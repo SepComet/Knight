@@ -116,8 +116,8 @@ public static class BattleMapCatalog
     public const float DefaultTileSizePixels = 32f;
     public const float DefaultRoomWidthTiles = 30f;
     public const float DefaultRoomHeightTiles = 20f;
-    public const float DefaultPlayerMoveSpeedTiles = 3.0f;
-    public const int DefaultPlayerMaxHp = 100;
+    public const float DefaultPlayerMoveSpeedTiles = 5.0f;
+    public const int DefaultPlayerMaxHp = 120;
 
     /// <summary>统一出口区域（右侧中央门，与服务端 ExitZone 一致）。</summary>
     public static BattleWallAabb DefaultExitZone { get; } = new(26.5f, 8.5f, 29.0f, 11.5f);

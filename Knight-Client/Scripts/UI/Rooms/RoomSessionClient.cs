@@ -13,7 +13,7 @@ namespace SepCore.UI.Rooms;
 public sealed class RoomSessionClient : IDisposable
 {
     private readonly INetworkMessageClient _network;
-    private readonly IDisposable _stateSubscription, _errorSubscription, _listSubscription, _gameStartSubscription;
+    private readonly IDisposable _stateSubscription, _errorSubscription, _listSubscription, _gameStartSubscription, _chatSubscription;
     private RoomPasswordMode? _pending;
     private uint _target;
     private float _elapsed;
@@ -24,6 +24,7 @@ public sealed class RoomSessionClient : IDisposable
     public event Action<RoomStatePush>? RoomChanged;
     public event Action? RoomLeft;
     public event Action<GameStart>? GameStarted;
+    public event Action<RoomChatPush>? RoomChatReceived;
     public event Action<string>? Failed;
     public event Action<IReadOnlyList<RoomSummary>>? RoomsListed;
 
@@ -34,6 +35,7 @@ public sealed class RoomSessionClient : IDisposable
         _errorSubscription = network.Subscribe<ProtocolError>(OnError);
         _listSubscription = network.Subscribe<GetRoomListResp>(OnList);
         _gameStartSubscription = network.Subscribe<GameStart>(OnGameStart);
+        _chatSubscription = network.Subscribe<RoomChatPush>(OnRoomChat);
         network.Disconnected += OnDisconnected;
     }
 
@@ -129,6 +131,30 @@ public sealed class RoomSessionClient : IDisposable
         catch (InvalidOperationException) { Failed?.Invoke("连接状态已变化，请重试"); }
     }
 
+    public void SetLoadout(uint characterId, uint weaponId)
+    {
+        if (IsBusy || Room == null || _network.State != NetworkState.Connected) return;
+        try { _network.Send(new SetLoadout { CharacterId = characterId, WeaponId = weaponId }); }
+        catch (InvalidOperationException) { Failed?.Invoke("连接状态已变化，请重试"); }
+    }
+
+    public void SendRoomChat(string content)
+    {
+        if (IsBusy || Room == null || _network.State != NetworkState.Connected) return;
+        var trimmed = (content ?? "").Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        if (trimmed.Length > 200)
+            trimmed = trimmed[..200];
+        try { _network.Send(new RoomChatReq { Content = trimmed }); }
+        catch (InvalidOperationException) { Failed?.Invoke("连接状态已变化，请重试"); }
+    }
+
+    private void OnRoomChat(RoomChatPush push)
+    {
+        if (Room == null) return;
+        RoomChatReceived?.Invoke(push.Clone());
+    }
+
     private void OnGameStart(GameStart gameStart)
     {
         GameStarted?.Invoke(gameStart.Clone());
@@ -194,6 +220,7 @@ public sealed class RoomSessionClient : IDisposable
         _errorSubscription.Dispose();
         _listSubscription.Dispose();
         _gameStartSubscription.Dispose();
+        _chatSubscription.Dispose();
         _network.Disconnected -= OnDisconnected;
     }
 }

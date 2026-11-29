@@ -151,6 +151,7 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 		seed:               args.Seed,
 		mapIDs:             args.MapIDs,
 		playerUIDs:         args.PlayerUIDs,
+		playerLoadouts:     args.PlayerLoadouts,
 		loadedTimeoutTicks: m.loadedTimeoutTicks,
 		snapshotEveryTicks: m.snapshotEveryTicks,
 		moveSpeed:          m.cfg.MoveSpeed,
@@ -250,6 +251,7 @@ func (m *Manager) persistAndBroadcastResult(report MatchFinishReport) {
 			DamageDealt: p.DamageDealt,
 			DamageTaken: p.DamageTaken,
 			Alive:       p.Alive,
+			CoinsEarned: p.CoinsEarned,
 		})
 	}
 

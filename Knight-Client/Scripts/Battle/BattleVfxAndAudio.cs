@@ -46,8 +46,18 @@ public partial class BattleVfxAndAudio : Node2D
         PlaySfx(SfxHit);
     }
 
-    public void SpawnHealOrBuffPopup(Vector2 godotPos, int healedHp, uint itemConfigId)
+    public void SpawnHealOrBuffPopup(Vector2 godotPos, int healedHp, uint itemConfigId, uint newWeaponId = 0)
     {
+        if (newWeaponId > 0)
+        {
+            var wp = GameCatalog.GetWeapon(newWeaponId);
+            var wpColor = new Color(wp.GlowColorHex);
+            SpawnFloatingText(godotPos + new Vector2(0, -20), $"装备: {wp.DisplayName}", wpColor);
+            SpawnRingEffect(godotPos, 30f, wpColor, 0.40f);
+            PlaySfx(SfxBuff);
+            return;
+        }
+
         if (healedHp > 0)
         {
             SpawnFloatingText(godotPos + new Vector2(0, -18), $"+{healedHp} HP", new Color("4ade80"));
@@ -67,11 +77,18 @@ public partial class BattleVfxAndAudio : Node2D
         PlaySfx(SfxBuff);
     }
 
-    public void SpawnSkillEffect(Vector2 godotPos, float facingRadians)
+    public void SpawnSkillEffect(Vector2 godotPos, float facingRadians, uint skillId = 1)
     {
-        SpawnRingEffect(godotPos, 52f, new Color("38bdf8"), 0.30f);
-        SpawnFloatingText(godotPos + new Vector2(0, -24), "冲刺斩!", new Color("7dd3fc"));
-        PlaySfx(SfxSkill);
+        var (text, color, radius) = skillId switch
+        {
+            2 => ("圣盾守护!", new Color("4ade80"), 46f),
+            3 => ("奥术新星!", new Color("c084fc"), 68f),
+            4 => ("群体治疗!", new Color("fde047"), 64f),
+            _ => ("冲刺斩!", new Color("7dd3fc"), 52f),
+        };
+        SpawnRingEffect(godotPos, radius, color, 0.35f);
+        SpawnFloatingText(godotPos + new Vector2(0, -24), text, color);
+        PlaySfx(skillId == 4 ? SfxHeal : SfxSkill);
     }
 
     public void PlayShootSfx() => PlaySfx(SfxShoot);

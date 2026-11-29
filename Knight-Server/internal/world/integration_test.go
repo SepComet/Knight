@@ -214,8 +214,9 @@ func TestFullStackM1StartLoadMoveDisconnect(t *testing.T) {
 			posAX = e.PosX
 		}
 	}
-	if math.Abs(float64(posAX-4.1)) > 1e-4 {
-		t.Fatalf("B observed A at x=%f, want 4.1", posAX)
+	wantX := float32(4.0) + world.DefaultMoveSpeed/30.0
+	if math.Abs(float64(posAX-wantX)) > 1e-4 {
+		t.Fatalf("B observed A at x=%f, want %f", posAX, wantX)
 	}
 
 	// 4. 玩家 B 断线 → 玩家 A 收到 PlayerLeft(uid=2)

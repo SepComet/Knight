@@ -1,0 +1,316 @@
+package world
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"knight-server/internal/event"
+	"knight-server/internal/tick"
+
+	knight "knight-server/protogen"
+)
+
+func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
+	chars := AllCharacters()
+	if len(chars) != 4 {
+		t.Fatalf("expected 4 characters, got %d", len(chars))
+	}
+	weapons := AllWeapons()
+	if len(weapons) != 7 {
+		t.Fatalf("expected 7 weapons, got %d", len(weapons))
+	}
+
+	// 验证角色配置与等级成长公式
+	ranger, ok := GetCharacterConfig(CharacterConfigRanger)
+	if !ok || ranger.BaseHP != 95 || ranger.Speed != 5.8 || ranger.SkillID != SkillConfigShield || ranger.UnlockCost != 100 {
+		t.Fatalf("unexpected ranger config: %+v", ranger)
+	}
+	if got := CharacterMaxHP(ranger, 5); got != 95+40 {
+		t.Fatalf("ranger lv5 MaxHP = %d, want 135", got)
+	}
+	if got := CharacterDamageScale(5); math.Abs(got-1.20) > 1e-6 {
+		t.Fatalf("lv5 DamageScale = %v, want 1.20", got)
+	}
+	if got := CharacterUpgradeCost(3); got != 150 {
+		t.Fatalf("lv3 UpgradeCost = %d, want 150", got)
+	}
+
+	// 验证 newRoom 使用 PlayerLoadout 正确初始化角色属性
+	sender := newFakeSender()
+	room, _ := newRoom(roomConfig{
+		roomID:     10,
+		seed:       42,
+		mapIDs:     []uint32{6},
+		playerUIDs: []uint64{101, 102},
+		playerLoadouts: []event.PlayerLoadout{
+			{UID: 101, CharacterID: CharacterConfigRanger, WeaponID: WeaponConfigSniper, CharacterLevel: 5},
+			{UID: 102, CharacterID: CharacterConfigPriest, WeaponID: WeaponConfigPlasma, CharacterLevel: 3},
+		},
+		loadedTimeoutTicks: 90,
+		snapshotEveryTicks: 2,
+		moveSpeed:          DefaultMoveSpeed,
+		playerRadius:       DefaultPlayerRadius,
+		playerHP:           DefaultPlayerHP,
+		uidSender:          sender,
+	})
+	p1 := room.byUID[101]
+	if p1.ConfigID != CharacterConfigRanger || p1.WeaponID != WeaponConfigSniper || p1.MaxHP != 135 || p1.MoveSpeed != 5.8 || p1.SkillID != SkillConfigShield {
+		t.Fatalf("p1 loadout mismatch: %+v", p1)
+	}
+	if proto1 := p1.toProto(); proto1.WeaponId != WeaponConfigSniper {
+		t.Fatalf("EntityState.WeaponId = %d, want %d", proto1.WeaponId, WeaponConfigSniper)
+	}
+	p2 := room.byUID[102]
+	if p2.ConfigID != CharacterConfigPriest || p2.WeaponID != WeaponConfigPlasma || p2.MaxHP != 130 || p2.SkillID != SkillConfigHealAura {
+		t.Fatalf("p2 loadout mismatch: %+v", p2)
+	}
+}
+
+func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
+	sender := newFakeSender()
+	room, _ := newRoom(roomConfig{
+		roomID:     11,
+		seed:       7,
+		mapIDs:     []uint32{6},
+		playerUIDs: []uint64{201},
+		playerLoadouts: []event.PlayerLoadout{
+			{UID: 201, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigSniper, CharacterLevel: 1},
+		},
+		loadedTimeoutTicks: 90,
+		snapshotEveryTicks: 2,
+		moveSpeed:          DefaultMoveSpeed,
+		playerRadius:       DefaultPlayerRadius,
+		playerHP:           DefaultPlayerHP,
+		uidSender:          sender,
+	})
+	room.handleRoomLoaded(201, 6)
+	p := room.byUID[201]
+	p.Pos = Vec2{X: 6, Y: 10}
+	p.Facing = 0
+
+	// 排成一列的 3 名敌人，验证狙击枪 PierceCount=3 单发贯穿全部 3 名目标
+	e1 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: 10}, ConfigID: EnemyConfigMelee})
+	e2 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 12, Y: 10}, ConfigID: EnemyConfigMelee})
+	e3 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 14, Y: 10}, ConfigID: EnemyConfigMelee})
+
+	room.tryFireWeapon(p)
+	for i := 0; i < 20; i++ {
+		room.tickProjectiles(1.0 / 30.0)
+	}
+	for idx, e := range []*EnemyEntity{e1, e2, e3} {
+		if e.HP != e.MaxHP-45 {
+			t.Fatalf("enemy[%d] HP = %d, want %d (sniper pierce failed)", idx, e.HP, e.MaxHP-45)
+		}
+	}
+
+	// 验证武器掉落箱（100 + weapon_id）拾取换枪并同步 ItemPicked.NewWeaponId
+	sender.drain(201)
+	crate := &PickupEntity{
+		EntityID: room.allocEntityID(),
+		ConfigID: PickupConfigWeaponBase + WeaponConfigPlasma,
+		Pos:      Vec2{X: p.Pos.X + 0.5, Y: p.Pos.Y},
+	}
+	room.pickups = append(room.pickups, crate)
+	room.tryPickupInteract(p)
+
+	if p.WeaponID != WeaponConfigPlasma {
+		t.Fatalf("WeaponID after crate pickup = %d, want %d", p.WeaponID, WeaponConfigPlasma)
+	}
+	foundPicked := false
+	for _, m := range sender.drain(201) {
+		if ip := m.GetItemPicked(); ip != nil && ip.NewWeaponId == WeaponConfigPlasma && ip.ItemConfigId == PickupConfigWeaponBase+WeaponConfigPlasma {
+			foundPicked = true
+		}
+	}
+	if !foundPicked {
+		t.Fatal("expected ItemPicked with NewWeaponId=WeaponConfigPlasma")
+	}
+
+	// 验证等离子激光炮穿透 + 溅射
+	p.WeaponCD = 0
+	e4 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: 10}, ConfigID: EnemyConfigElite})
+	e5 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10.2, Y: 11.1}, ConfigID: EnemyConfigMelee})
+	room.tryFireWeapon(p)
+	for i := 0; i < 15; i++ {
+		room.tickProjectiles(1.0 / 30.0)
+	}
+	if e4.HP >= e4.MaxHP || e5.HP >= e5.MaxHP {
+		t.Fatalf("plasma splash failed: e4=%d/%d e5=%d/%d", e4.HP, e4.MaxHP, e5.HP, e5.MaxHP)
+	}
+}
+
+func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
+	sender := newFakeSender()
+	room, _ := newRoom(roomConfig{
+		roomID:             12,
+		seed:               101, // 奇数种子 -> Boss 102 虚空大法师
+		mapIDs:             []uint32{9},
+		playerUIDs:         []uint64{301},
+		loadedTimeoutTicks: 90,
+		snapshotEveryTicks: 2,
+		moveSpeed:          DefaultMoveSpeed,
+		playerRadius:       DefaultPlayerRadius,
+		playerHP:           DefaultPlayerHP,
+		uidSender:          sender,
+	})
+	room.handleRoomLoaded(301, 9)
+
+	// 验证 seed % 2 == 1 生成 102 虚空大法师
+	if len(room.enemies) != 1 || !room.enemies[0].IsBoss || room.enemies[0].ConfigID != BossConfigVoidArchmage {
+		t.Fatalf("expected Boss 102 VoidArchmage for odd seed, got %+v", room.enemies)
+	}
+	boss := room.enemies[0]
+	p := room.byUID[301]
+	p.Pos = Vec2{X: 10, Y: 10}
+
+	// 推进 Boss 102 三种模式：瞬移十字弹幕 -> 螺旋弹幕 -> 召唤小怪护卫
+	initPos := boss.Pos
+	boss.AttackTimer = 0
+	room.tickBossAI(boss, p, 1.0/30.0)
+	if boss.Pos == initPos {
+		t.Fatal("expected VoidArchmage pattern 0 to teleport")
+	}
+	if len(room.projectiles) < 4 {
+		t.Fatalf("expected cross barrage projectiles, got %d", len(room.projectiles))
+	}
+
+	room.projectiles = nil
+	boss.AttackTimer = 0
+	room.tickBossAI(boss, p, 1.0/30.0)
+	if len(room.projectiles) != 6 {
+		t.Fatalf("expected 6 spiral projectiles in phase 1, got %d", len(room.projectiles))
+	}
+
+	boss.AttackTimer = 0
+	room.tickBossAI(boss, p, 1.0/30.0)
+	if len(room.enemies) < 2 {
+		t.Fatalf("expected VoidArchmage pattern 2 to summon minions, enemies=%d", len(room.enemies))
+	}
+
+	// 半血进入二阶段：触发护盾减伤 + StatusFlagBossPhase2 + 双螺旋 10 发
+	room.damageEnemy(p.EntityID, p.UID, boss, boss.MaxHP/2+1, boss.Pos)
+	if !boss.Phase2 || boss.ShieldTimer <= 0 {
+		t.Fatalf("expected VoidArchmage phase2 + shield, phase2=%v shield=%.2f", boss.Phase2, boss.ShieldTimer)
+	}
+	if flags := boss.statusFlags(); flags&(StatusFlagBossPhase2|StatusFlagShield) != (StatusFlagBossPhase2 | StatusFlagShield) {
+		t.Fatalf("unexpected boss phase2 flags: %d", flags)
+	}
+	room.projectiles = nil
+	boss.PatternIndex = 1
+	boss.AttackTimer = 0
+	room.tickBossAI(boss, p, 1.0/30.0)
+	if len(room.projectiles) != 10 {
+		t.Fatalf("expected 10 double-spiral projectiles in phase 2, got %d", len(room.projectiles))
+	}
+
+	// 验证精英词条与新普通怪（狙击手 4、炮台 5、自爆怪 6、祭司 7）
+	elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 18, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
+	if elite.statusFlags()&StatusFlagElite == 0 || elite.MaxHP <= builtinEnemies[EnemyConfigRanged].MaxHP {
+		t.Fatalf("elite modifier not applied: %+v", elite)
+	}
+
+	turret := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 16, Y: 10}, ConfigID: EnemyConfigTurret})
+	room.projectiles = nil
+	turret.AttackTimer = 0
+	room.tickTurretAI(turret, p, 1.0/30.0)
+	if len(room.projectiles) != 5 {
+		t.Fatalf("expected turret 5-way spread, got %d", len(room.projectiles))
+	}
+
+	kamikaze := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: p.Pos.X + 1.0, Y: p.Pos.Y}, ConfigID: EnemyConfigKamikaze})
+	hpBefore := p.HP
+	room.tickKamikazeAI(kamikaze, p, 1.0/30.0)
+	if kamikaze.Alive || p.HP >= hpBefore {
+		t.Fatalf("expected kamikaze self-destruct AOE, alive=%v hp=%d->%d", kamikaze.Alive, hpBefore, p.HP)
+	}
+
+	wounded := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 20, Y: 12}, ConfigID: EnemyConfigMelee})
+	wounded.HP = 20
+	priest := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 21, Y: 12}, ConfigID: EnemyConfigPriest})
+	priest.AttackTimer = 0
+	room.tickPriestAI(priest, p, 1.0/30.0)
+	if wounded.HP != 45 {
+		t.Fatalf("expected priest to heal wounded ally to 45, got %d", wounded.HP)
+	}
+
+	// 验证狙击怪（4）发射子弹 config_id == ProjConfigEnemySniper (13)
+	sniper := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 22, Y: 10}, ConfigID: EnemyConfigSniper})
+	room.projectiles = nil
+	sniper.AttackTimer = 0
+	room.tickSniperAI(sniper, p, 1.0/30.0)
+	if len(room.projectiles) != 1 || room.projectiles[0].ConfigID != ProjConfigEnemySniper {
+		t.Fatalf("expected sniper projectile config_id=%d (ProjConfigEnemySniper), got %+v", ProjConfigEnemySniper, room.projectiles)
+	}
+	if ProjConfigEnemySniper != 13 {
+		t.Fatalf("ProjConfigEnemySniper = %d, want 13", ProjConfigEnemySniper)
+	}
+}
+
+func TestM4MatchCoinsEarnedInGameResult(t *testing.T) {
+	bus := event.NewBus()
+	sender := newFakeSender()
+	recorder := &fakeMatchRecorder{}
+	runner, err := tick.NewRunner(tick.Config{Rate: 30})
+	if err != nil {
+		t.Fatalf("new runner: %v", err)
+	}
+	mgr := NewManager(Config{
+		TickRate: 30,
+		Recorder: recorder,
+	}, runner, sender, nil, bus)
+
+	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
+		RoomID:     99,
+		MapIDs:     []uint32{9},
+		Seed:       2, // 偶数种子 -> Boss 101
+		PlayerUIDs: []uint64{401},
+		PlayerLoadouts: []event.PlayerLoadout{
+			{UID: 401, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
+		},
+	})
+	mgr.Route(401, "hero", "c1", &knight.Envelope{
+		MsgId:   knight.MsgId_MSG_ROOM_LOADED,
+		Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 9}},
+	})
+	runner.Step(1)
+
+	// 击杀 Boss 触发胜利结算
+	room := mgr.roomForUID(401)
+	if room == nil {
+		t.Fatal("room missing")
+	}
+	runner.Post(func() {
+		boss := room.enemies[0]
+		room.damageEnemy(room.byUID[401].EntityID, 401, boss, boss.HP+10, boss.Pos)
+	})
+	runner.Step(2)
+
+	if err := mgr.WaitPersist(t.Context()); err != nil {
+		t.Fatalf("wait persist: %v", err)
+	}
+	// 等待 GameResult 送达
+	var gr *knight.GameResult
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, m := range sender.drain(401) {
+			if r := m.GetGameResult(); r != nil {
+				gr = r
+			}
+		}
+		if gr != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if gr == nil {
+		t.Fatal("expected GameResult")
+	}
+	// Victory + 1 kill = 80 + 5 = 85 coins
+	if len(gr.Results) != 1 || gr.Results[0].CoinsEarned != 85 {
+		t.Fatalf("unexpected GameResult.Results: %+v", gr.Results)
+	}
+	if recorder.count() != 1 || recorder.first().players[0].CoinsEarned != 85 {
+		t.Fatalf("recorder coins mismatch: %+v", recorder.first())
+	}
+}

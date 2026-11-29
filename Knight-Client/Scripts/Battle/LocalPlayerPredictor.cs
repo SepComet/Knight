@@ -42,11 +42,13 @@ public sealed class LocalPlayerPredictor
 
     private readonly PredictionConfig _config;
     private readonly List<PredictedEntry> _history = new();
+    private float _moveSpeedTiles;
     private bool _enabled = true;
     private BattleVec2 _basePosition;
     private uint _baseSeq;
 
     public PredictionConfig Config => _config;
+    public float MoveSpeedTiles => _moveSpeedTiles;
     public bool HasState { get; private set; }
     public BattleVec2 PredictedPosition { get; private set; }
     public BattleVec2 VisualErrorOffset { get; private set; }
@@ -80,6 +82,17 @@ public sealed class LocalPlayerPredictor
     public LocalPlayerPredictor(PredictionConfig? config = null)
     {
         _config = config ?? new PredictionConfig();
+        _moveSpeedTiles = float.IsFinite(_config.MoveSpeedTiles) && _config.MoveSpeedTiles > 0f
+            ? _config.MoveSpeedTiles
+            : BattleMapCatalog.DefaultPlayerMoveSpeedTiles;
+    }
+
+    /// <summary>动态更新本地预测移速（世界单位/秒）；非法或非正值将被忽略。</summary>
+    public void SetMoveSpeed(float moveSpeedTiles)
+    {
+        if (!float.IsFinite(moveSpeedTiles) || moveSpeedTiles <= 0f)
+            return;
+        _moveSpeedTiles = moveSpeedTiles;
     }
 
     /// <summary>使用初始权威状态重置预测器（出生/切房时调用）。</summary>
@@ -147,7 +160,7 @@ public sealed class LocalPlayerPredictor
                 pos,
                 cmd.MoveX,
                 cmd.MoveY,
-                _config.MoveSpeedTiles,
+                _moveSpeedTiles,
                 _config.StepSeconds,
                 _config.PlayerRadius,
                 map,
@@ -256,7 +269,7 @@ public sealed class LocalPlayerPredictor
             PredictedPosition,
             cmd.MoveX,
             cmd.MoveY,
-            _config.MoveSpeedTiles,
+            _moveSpeedTiles,
             _config.StepSeconds,
             _config.PlayerRadius,
             map,
@@ -373,7 +386,7 @@ public sealed class LocalPlayerPredictor
                 replayedPos,
                 cmd.MoveX,
                 cmd.MoveY,
-                _config.MoveSpeedTiles,
+                _moveSpeedTiles,
                 _config.StepSeconds,
                 _config.PlayerRadius,
                 map,

@@ -5,6 +5,8 @@
 [ext_resource type="Texture2D" uid="uid://dedj6mo1t3u57" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/nine_path_focus.png" id="4_wsi2j"]
 [ext_resource type="Script" uid="uid://r3kvdnkpsvja" path="res://Scripts/Runtime/UI/ButtonVisual.cs" id="button_visual"]
 [ext_resource type="Script" uid="uid://da0xv0am6lqov" path="res://Scripts/UI/Common/MainMenuView.cs" id="view_script"]
+[ext_resource type="Script" path="res://Scripts/UI/Progression/CharacterShopView.cs" id="shop_script"]
+[ext_resource type="Script" path="res://Scripts/UI/Progression/LeaderboardView.cs" id="leaderboard_script"]
 
 [sub_resource type="StyleBoxEmpty" id="button_empty"]
 
@@ -58,7 +60,7 @@ grow_vertical = 2
 [node name="Menu" type="VBoxContainer" parent="Center" unique_id=1884486806]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="Center/Menu" unique_id=2061093773]
 layout_mode = 2
@@ -177,6 +179,98 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Focus" type="Panel" parent="Center/Menu/HistoryButton/Panel" unique_id=409999599]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("focus")
+
+[node name="ShopButton" type="Button" parent="Center/Menu" unique_id=723855299]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 60)
+layout_mode = 2
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="Center/Menu/ShopButton" unique_id=1851709799]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"PrimaryButtonVisual"
+theme_override_styles/panel = SubResource("PrimaryButton_normal")
+script = ExtResource("button_visual")
+
+[node name="Label" type="Label" parent="Center/Menu/ShopButton/Panel" unique_id=1864334599]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_font_sizes/font_size = 30
+text = "角色商店"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Focus" type="Panel" parent="Center/Menu/ShopButton/Panel" unique_id=409999699]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("focus")
+
+[node name="LeaderboardButton" type="Button" parent="Center/Menu" unique_id=723855399]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 60)
+layout_mode = 2
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="Center/Menu/LeaderboardButton" unique_id=1851709899]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"PrimaryButtonVisual"
+theme_override_styles/panel = SubResource("PrimaryButton_normal")
+script = ExtResource("button_visual")
+
+[node name="Label" type="Label" parent="Center/Menu/LeaderboardButton/Panel" unique_id=1864334699]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
+theme_override_font_sizes/font_size = 30
+text = "排行榜"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Focus" type="Panel" parent="Center/Menu/LeaderboardButton/Panel" unique_id=409999799]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -436,6 +530,167 @@ layout_mode = 2
 size_flags_vertical = 3
 
 [node name="MatchHistoryList" type="VBoxContainer" parent="MatchHistoryPanel/HistoryMargin/HistoryVBox/HistoryScroll" unique_id=1990010010]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="CoinsLabel" type="Label" parent="." unique_id=1990020001]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 384.0
+offset_top = 36.0
+offset_right = 560.0
+offset_bottom = 72.0
+theme_override_colors/font_color = Color(0.99, 0.88, 0.28, 1)
+theme_override_font_sizes/font_size = 22
+text = "蓝币：0"
+vertical_alignment = 1
+
+[node name="CharacterShopPanel" type="PanelContainer" parent="." unique_id=1990030001]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -410.0
+offset_top = -250.0
+offset_right = 410.0
+offset_bottom = 250.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("shop_script")
+
+[node name="ShopMargin" type="MarginContainer" parent="CharacterShopPanel" unique_id=1990030002]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="ShopVBox" type="VBoxContainer" parent="CharacterShopPanel/ShopMargin" unique_id=1990030003]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ShopHeader" type="HBoxContainer" parent="CharacterShopPanel/ShopMargin/ShopVBox" unique_id=1990030004]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ShopTitle" type="Label" parent="CharacterShopPanel/ShopMargin/ShopVBox/ShopHeader" unique_id=1990030005]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+text = "角色商店与养成"
+
+[node name="ShopCoinsLabel" type="Label" parent="CharacterShopPanel/ShopMargin/ShopVBox/ShopHeader" unique_id=1990030006]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.88, 0.28, 1)
+theme_override_font_sizes/font_size = 18
+text = "蓝币余额：0"
+vertical_alignment = 1
+
+[node name="ShopRefreshButton" type="Button" parent="CharacterShopPanel/ShopMargin/ShopVBox/ShopHeader" unique_id=1990030007]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 36)
+layout_mode = 2
+text = "刷新"
+
+[node name="ShopCloseButton" type="Button" parent="CharacterShopPanel/ShopMargin/ShopVBox/ShopHeader" unique_id=1990030008]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 36)
+layout_mode = 2
+text = "关闭"
+
+[node name="ShopStatusLabel" type="Label" parent="CharacterShopPanel/ShopMargin/ShopVBox" unique_id=1990030009]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="ShopCardContainer" type="HBoxContainer" parent="CharacterShopPanel/ShopMargin/ShopVBox" unique_id=1990030010]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="LeaderboardPanel" type="PanelContainer" parent="." unique_id=1990040001]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -380.0
+offset_top = -250.0
+offset_right = 380.0
+offset_bottom = 250.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("leaderboard_script")
+
+[node name="LeaderboardMargin" type="MarginContainer" parent="LeaderboardPanel" unique_id=1990040002]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="LeaderboardVBox" type="VBoxContainer" parent="LeaderboardPanel/LeaderboardMargin" unique_id=1990040003]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LeaderboardHeader" type="HBoxContainer" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox" unique_id=1990040004]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="LeaderboardTitle" type="Label" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardHeader" unique_id=1990040005]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+text = "排行榜"
+
+[node name="LeaderboardSpeedrunTabButton" type="Button" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardHeader" unique_id=1990040006]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 36)
+layout_mode = 2
+text = "最快通关榜"
+
+[node name="LeaderboardKillsTabButton" type="Button" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardHeader" unique_id=1990040007]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 36)
+layout_mode = 2
+text = "总击杀榜"
+
+[node name="LeaderboardRefreshButton" type="Button" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardHeader" unique_id=1990040008]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 36)
+layout_mode = 2
+text = "刷新"
+
+[node name="LeaderboardCloseButton" type="Button" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardHeader" unique_id=1990040009]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 36)
+layout_mode = 2
+text = "关闭"
+
+[node name="LeaderboardStatusLabel" type="Label" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox" unique_id=1990040010]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "暂无上榜记录"
+
+[node name="LeaderboardScroll" type="ScrollContainer" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox" unique_id=1990040011]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LeaderboardList" type="VBoxContainer" parent="LeaderboardPanel/LeaderboardMargin/LeaderboardVBox/LeaderboardScroll" unique_id=1990040012]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

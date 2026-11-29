@@ -8,7 +8,7 @@
 script = ExtResource("mvc_view")
 texture_filter = 1
 theme = ExtResource("1_theme")
-custom_minimum_size = Vector2(240, 280)
+custom_minimum_size = Vector2(240, 170)
 size_flags_horizontal = 3
 
 [node name="Content" type="VBoxContainer" parent="."]

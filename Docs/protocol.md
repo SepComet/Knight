@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.3（M3 同步；`proto_version = 6`）
+**文档版本：** V0.4（M4 同步；`proto_version = 7`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -76,18 +76,23 @@ UDP 数据报 = [1B channel][4B cookie 小端][载荷]
 
 ## 3. HTTP 接口
 
-仅三个用途：注册、登录换取 token、战绩查询。数据格式 JSON，错误统一 `4xx + {"error": "<描述>"}`。
+用于账号注册/登录换取 token、局外养成（档案/角色解锁与升级/配置目录）、战绩与全服排行榜查询、弱网调试控制。数据格式 JSON，错误统一 `4xx + {"error": "<描述>"}`。
 
 | 方法与路径 | 说明 | 请求体 | 成功响应 | 失败 |
 |---|---|---|---|---|
-| `POST /api/v1/register` | 注册账号 | `{name, password}` | `200 {uid}` | `409` 名称已存在 |
+| `POST /api/v1/register` | 注册账号（自动赠送 1 号角色骑士 Lv.1） | `{name, password}` | `200 {uid}` | `409` 名称已存在 |
 | `POST /api/v1/login` | 登录换取 token | `{name, password}` | `200 {uid, name, token}` | `401` 凭证错误 |
+| `GET /api/v1/catalog` | 公开静态目录（角色/武器配置、等级成长与价格） | — | `200 {max_character_level, hp_per_level, damage_bonus_per_level, upgrade_cost_per_level, characters[], weapons[]}` | — |
 | `GET /api/v1/users/{uid}` | 用户基本信息 | — | `200 {uid, name, coins, created_at}` | `404` |
+| `GET /api/v1/users/{uid}/profile` | 用户档案（蓝币余额 + 已持有角色与等级，需本人 Bearer 鉴权） | — | `200 {uid, name, coins, characters:[{character_id, level, exp, acquired_at}]}` | `401` / `403` / `404` |
+| `POST /api/v1/users/{uid}/characters/unlock` | 蓝币解锁角色（MySQL 事务 `FOR UPDATE` 防超扣，需本人 Bearer 鉴权） | `{character_id}` | `200 {coins, character:{character_id, level, exp, acquired_at}}` | `400` 余额不足/非法 ID · `403` · `409` 已持有 |
+| `POST /api/v1/users/{uid}/characters/upgrade` | 蓝币升级角色（Lv 1~10，费用 `level * 50`，需本人 Bearer 鉴权） | `{character_id}` | `200 {coins, character_id, level}` | `400` 余额不足 · `403` · `404` 未持有 · `409` 已满级 |
 | `GET /api/v1/users/{uid}/matches` | 历史战绩列表 | — | `200 [{match_id, outcome, duration_sec, seed, character_id, weapon_id, kills, damage_dealt, damage_taken, alive, finished_at}]` | `404` |
+| `GET /api/v1/leaderboard?type=speedrun\|kills&limit=20` | 全服排行榜（公开；`speedrun` 最快通关榜，`kills` 历史总击杀榜） | — | `200 {type, entries[]}` | `400` 非法类型 |
 | `GET /api/v1/debug/netem` | 查询 KCP 弱网注入配置与统计（需开启 `KNIGHT_DEBUG_API_ENABLED=true`） | — | `200 {enabled, delay_ms, jitter_ms, loss_percent, direction, stats}` | `403` 未开启 |
 | `POST /api/v1/debug/netem` | 热更新 KCP 弱网注入参数（`delay_ms` 为单向延迟） | `{delay_ms, jitter_ms, loss_percent, direction, reset_stats}` | `200 {enabled, delay_ms, jitter_ms, loss_percent, direction, stats}` | `400` / `403` |
 
-- 查询接口需带 `Authorization: Bearer <token>`。
+- 除 `/register`、`/login`、`/catalog`、`/leaderboard` 外，用户接口均需带 `Authorization: Bearer <token>`（写操作及 `/profile` 强校验路径 `{uid}` 必须与 token 归属一致，越权返回 `403`）。
 - token：服务端生成的随机 128 位串，**内存态**，有效期 24h，进程重启失效（MVP 接受，见 §12 待定项）。
 - 密码加盐哈希存储，不落明文。
 - uid、match_id 与 seed 为 64 位无符号整数（超 JS 安全整数 2^53）：**JSON 中一律序列化为字符串**；KCP 侧 proto `uint64` 不受影响。
@@ -149,8 +154,8 @@ sequenceDiagram
 | 域段 | 消息 | 方向 | 用途 |
 |---|---|---|---|
 | 1~31 连接/会话 | `HandshakeReq` / `HandshakeAck` / `Heartbeat` / `Error` | 见表 | 握手、保活、错误 |
-| 32~63 大厅/房间 | `CreateRoomReq` `JoinRoomReq` `LeaveRoom` `SetReady` `StartGame` `GetRoomListReq` | C→S | 房间操作 |
-| | `RoomStatePush` `GameStart` `GetRoomListResp` | S→C | 房间状态广播、开局、房间列表 |
+| 32~63 大厅/房间 | `CreateRoomReq` `JoinRoomReq` `LeaveRoom` `SetReady` `StartGame` `GetRoomListReq` `SetLoadout` `RoomChatReq` | C→S | 房间操作、选角/选枪（`MSG_SET_LOADOUT = 41`）、房间聊天（`MSG_ROOM_CHAT_REQ = 42`） |
+| | `RoomStatePush` `GameStart` `GetRoomListResp` `RoomChatPush` | S→C | 房间状态广播（含成员 `character_id/weapon_id/character_level`）、开局、房间列表、房间聊天广播（`MSG_ROOM_CHAT_PUSH = 43`） |
 | 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`） |
 | | `RoomLoaded` | C→S | 加载确认 |
 | 96~127 高频 | `Snapshot` | S→C 单播 | 全量快照 |
@@ -163,6 +168,8 @@ sequenceDiagram
 | `CreateRoomReq` | 会话数上限 / 密码长度（≤32 字符） | `ERR_SERVER_FULL` / `ERR_INVALID_REQUEST` |
 | `JoinRoomReq` | 房间存在 / 密码匹配 / 未开局 / 未满 | `ERR_ROOM_NOT_FOUND` / `ERR_ROOM_PASSWORD_MISMATCH` / `ERR_GAME_ALREADY_STARTED` / `ERR_ROOM_FULL` |
 | `SetReady` | 会话处于 `ROOM_WAITING` | `ERR_INVALID_REQUEST` |
+| `SetLoadout` | 会话处于 `ROOM_WAITING` / 角色已持有 / 武器在 `1..7` / 限频（≥200ms） | `ERR_INVALID_REQUEST` |
+| `RoomChatReq` | 会话处于 `ROOM_WAITING` / 去首尾空白后长度 `1..200` / 限频（1s 至多 1 条） | `ERR_INVALID_REQUEST` |
 | `StartGame` | 发送者是房主 / 在场人数 ≥ `min_players_to_start` | `ERR_NOT_ROOM_OWNER` / `ERR_INVALID_REQUEST` |
 | `LeaveRoom` | 任意时刻可发 | 房主离开：剩余成员中最早加入者继任；无人则销毁房间（SRS §3.2） |
 
@@ -208,10 +215,10 @@ sequenceDiagram
 | `DamageEvent` | 每次命中 | `damage` 为本次实际扣血量（非负，致死时按剩余 HP 截断），驱动命中特效与飘字；权威 HP 以快照为准 |
 | `DoorState` | 房间内敌人清空（或 0 怪补给房激活）时 `DOOR_OPEN` | SRS §5.5 |
 | `RoomTransition` | 服务端控制切换（§6.4） | 携带全员出生点及 `room_index`（0-based）/ `total_rooms` 进度 |
-| `ItemPicked` | `BTN_INTERACT` 校验通过后 | `healed_hp` 为截断后实际恢复量，`item_config_id` 区分回血/攻增/护盾道具 |
+| `ItemPicked` | `BTN_INTERACT` 校验通过后 | `healed_hp` 为截断后实际恢复量，`item_config_id` 区分回血(1)/攻增(2)/护盾(3)/武器箱(`100+weapon_id`)；拾取武器箱时通过 `new_weapon_id` 同步新武器 |
 | `SkillEvent` | `BTN_SKILL` 冷却校验通过后 | 携带 `caster_id`、`skill_id`、施法位置/朝向与冷却时长，驱动客户端技能特效与音效 |
 | `PlayerLeft` | 对局中玩家心跳超时 | 该玩家规则判定视同被击败 |
-| `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id`，服务端已持久化（含 `seed` 与角色/武器快照） |
+| `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币奖励，服务端已在同一事务持久化战绩与蓝币 |
 
 服务端校验规则：
 
@@ -219,7 +226,7 @@ sequenceDiagram
 - **技能**：输入带 `BTN_SKILL`（bit2）且玩家存活且主动技能冷却结束 → 执行权威技能策略并广播 `SkillEvent`；冷却进度通过 `EntityState.skill_cd_remaining` / `skill_cd_total` 同步。
 - **拾取**：输入带 `BTN_INTERACT`（单帧边沿）→ 取拾取半径内最近且状态合法的道具；无合法目标静默忽略。半径数值归数值配置表（P1）。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`skill_cd_remaining`、`skill_cd_total` 与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
 
 ### 5.5 高频通道
 
@@ -351,7 +358,7 @@ Boss 被击败 / 全员被击败
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 6 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 7 | 双端 | 随 proto 改动递增 |
 
 ---
 

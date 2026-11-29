@@ -22,10 +22,10 @@ const (
 	DefaultSnapshotRate      = 15
 	DefaultRoomLoadedTimeout = 3 * time.Second
 
-	DefaultMoveSpeed      float32 = 3.0        // 世界单位/秒（32px/tile 下为 96px/s）
+	DefaultMoveSpeed      float32 = 5.0        // 世界单位/秒（对齐骑士默认速度）
 	DefaultPlayerRadius   float32 = 5.0 / 32.0 // 0.15625 世界单位（匹配 Player.tscn CircleShape2D radius=5）
-	DefaultPlayerHP       int32   = 100
-	DefaultPlayerConfigID uint32  = 1
+	DefaultPlayerHP       int32   = 120        // 对齐骑士 Lv1 基础生命
+	DefaultPlayerConfigID uint32  = CharacterConfigKnight
 	DefaultPlayerWeaponID uint32  = WeaponConfigRifle
 	DefaultPlayerSkillID  uint32  = SkillConfigDashSlash
 
@@ -60,6 +60,7 @@ type MatchPlayerStat struct {
 	DamageDealt int32
 	DamageTaken int32
 	Alive       bool
+	CoinsEarned uint32
 }
 
 // MatchFinishReport 对局结束报告，交给 Manager 持久化并下发 GameResult。
@@ -77,8 +78,11 @@ type PlayerEntity struct {
 	EntityID      uint32
 	UID           uint64
 	ConfigID      uint32
+	Level         uint32
 	WeaponID      uint32
 	SkillID       uint32
+	MoveSpeed     float32
+	DamageScale   float64
 	Pos           Vec2
 	Facing        float32
 	AnimState     knight.EntityAnimState
@@ -151,6 +155,7 @@ func (p *PlayerEntity) toProto() *knight.EntityState {
 		SkillCdRemaining: cdRem,
 		SkillCdTotal:     p.SkillCDTotal,
 		StatusFlags:      p.statusFlags(),
+		WeaponId:         p.WeaponID,
 	}
 }
 
@@ -197,6 +202,7 @@ type roomConfig struct {
 	seed               uint64
 	mapIDs             []uint32
 	playerUIDs         []uint64
+	playerLoadouts     []event.PlayerLoadout
 	loadedTimeoutTicks int
 	snapshotEveryTicks int
 	moveSpeed          float32
@@ -240,21 +246,55 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		onMatchFinish:      cfg.onMatchFinish,
 	}
 
-	skillCD := GetSkillStrategy(DefaultPlayerSkillID).Cooldown()
+	loadoutByUID := make(map[uint64]event.PlayerLoadout, len(cfg.playerLoadouts))
+	for _, lo := range cfg.playerLoadouts {
+		loadoutByUID[lo.UID] = lo
+	}
+
 	spawns := make([]*knight.SpawnAssignment, 0, len(cfg.playerUIDs))
 	for i, uid := range cfg.playerUIDs {
 		spawn := mapDef.Spawns[i%len(mapDef.Spawns)]
+		charID := DefaultPlayerConfigID
+		weaponID := DefaultPlayerWeaponID
+		level := uint32(1)
+		skillID := DefaultPlayerSkillID
+		maxHP := cfg.playerHP
+		moveSpeed := cfg.moveSpeed
+		if lo, hasLO := loadoutByUID[uid]; hasLO {
+			if IsValidCharacterID(lo.CharacterID) {
+				charID = lo.CharacterID
+			}
+			if IsValidWeaponID(lo.WeaponID) {
+				weaponID = lo.WeaponID
+			}
+			level = ClampCharacterLevel(lo.CharacterLevel)
+			if charCfg, ok := GetCharacterConfig(charID); ok {
+				maxHP = CharacterMaxHP(charCfg, level)
+				moveSpeed = charCfg.Speed
+				skillID = charCfg.SkillID
+			}
+		}
+		if maxHP <= 0 {
+			maxHP = DefaultPlayerHP
+		}
+		if moveSpeed <= 0 {
+			moveSpeed = DefaultMoveSpeed
+		}
+		skillCD := GetSkillStrategy(skillID).Cooldown()
 		p := &PlayerEntity{
 			EntityID:     r.allocEntityID(),
 			UID:          uid,
-			ConfigID:     DefaultPlayerConfigID,
-			WeaponID:     DefaultPlayerWeaponID,
-			SkillID:      DefaultPlayerSkillID,
+			ConfigID:     charID,
+			Level:        level,
+			WeaponID:     weaponID,
+			SkillID:      skillID,
+			MoveSpeed:    moveSpeed,
+			DamageScale:  CharacterDamageScale(level),
 			Pos:          spawn,
 			Facing:       0,
 			AnimState:    knight.EntityAnimState_ANIM_IDLE,
-			HP:           cfg.playerHP,
-			MaxHP:        cfg.playerHP,
+			HP:           maxHP,
+			MaxHP:        maxHP,
 			Alive:        true,
 			SkillCDTotal: skillCD,
 		}
@@ -395,9 +435,13 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 	}
 
 	if mx != 0 || my != 0 {
+		spd := p.MoveSpeed
+		if spd <= 0 {
+			spd = r.moveSpeed
+		}
 		next := Vec2{
-			X: p.Pos.X + mx*r.moveSpeed*stepSec,
-			Y: p.Pos.Y + my*r.moveSpeed*stepSec,
+			X: p.Pos.X + mx*spd*stepSec,
+			Y: p.Pos.Y + my*spd*stepSec,
 		}
 		p.Pos = resolveCollisions(next, r.playerRadius, r.mapDef)
 		p.AnimState = knight.EntityAnimState_ANIM_MOVING
@@ -644,9 +688,13 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 			DamageDealt: p.DamageDealt,
 			DamageTaken: p.DamageTaken,
 			Alive:       p.Alive,
+			CoinsEarned: CalcMatchCoins(outcome, p.Kills),
 		})
 	}
-	stats = append(stats, r.leftPlayers...)
+	for _, lp := range r.leftPlayers {
+		lp.CoinsEarned = CalcMatchCoins(outcome, lp.Kills)
+		stats = append(stats, lp)
+	}
 
 	report := MatchFinishReport{
 		RoomID:       r.id,

@@ -54,7 +54,7 @@ public sealed class NetSyncTests
         Assert.False(result.Reconciled);
         Assert.False(result.HardSnapped);
         Assert.True(result.PositionError < 1e-4f);
-        Assert.Equal(4f + 5f * 3f * (1f / 30f), predictor.PredictedPosition.X, 4);
+        Assert.Equal(4f + 5f * predictor.MoveSpeedTiles * predictor.Config.StepSeconds, predictor.PredictedPosition.X, 4);
         Assert.Equal(0f, predictor.VisualErrorOffset.X, 5);
         Assert.Equal(0f, predictor.VisualErrorOffset.Y, 5);
     }
@@ -76,8 +76,9 @@ public sealed class NetSyncTests
         var predictedBefore = predictor.RenderPosition;
 
         // Server says at seq=2 player was actually pushed back by 0.25 tiles (between ReconcileThreshold and SnapThreshold)
+        var stepDist = predictor.MoveSpeedTiles * predictor.Config.StepSeconds;
         tracker.Acknowledge(2u);
-        var authAtSeq2 = new BattleVec2(4f + 2f * 0.1f - 0.25f, 12f);
+        var authAtSeq2 = new BattleVec2(4f + 2f * stepDist - 0.25f, 12f);
 
         var result = predictor.Reconcile(
             authAtSeq2,
@@ -93,8 +94,8 @@ public sealed class NetSyncTests
         Assert.Equal(2, result.ReplayedInputs);
         Assert.InRange(result.PositionError, 0.24f, 0.26f);
 
-        // PredictedPosition should be authAtSeq2 + 2 replayed steps (+0.2 tiles)
-        Assert.Equal(authAtSeq2.X + 0.2f, predictor.PredictedPosition.X, 4);
+        // PredictedPosition should be authAtSeq2 + 2 replayed steps
+        Assert.Equal(authAtSeq2.X + 2f * stepDist, predictor.PredictedPosition.X, 4);
         // Immediately after soft reconcile, RenderPosition preserves continuity with prevRenderPos
         Assert.Equal(predictedBefore.X, predictor.RenderPosition.X, 4);
         Assert.True(MathF.Abs(predictor.VisualErrorOffset.X) > 0.2f);
@@ -134,7 +135,7 @@ public sealed class NetSyncTests
         Assert.Equal(1, result.ReplayedInputs);
         Assert.Equal(0f, predictor.VisualErrorOffset.X, 5);
         Assert.Equal(0f, predictor.VisualErrorOffset.Y, 5);
-        Assert.Equal(teleportPos.X + 0.1f, predictor.PredictedPosition.X, 4);
+        Assert.Equal(teleportPos.X + predictor.MoveSpeedTiles * predictor.Config.StepSeconds, predictor.PredictedPosition.X, 4);
         Assert.Equal(predictor.PredictedPosition, predictor.RenderPosition);
     }
 
@@ -359,7 +360,7 @@ public sealed class NetSyncTests
 
         Assert.False(result.Reconciled);
         Assert.True(result.PositionError < 1e-4f);
-        Assert.Equal(4f + 4f * 0.1f, predictor.PredictedPosition.X, 4);
+        Assert.Equal(4f + 4f * predictor.MoveSpeedTiles * predictor.Config.StepSeconds, predictor.PredictedPosition.X, 4);
     }
 
     [Fact]

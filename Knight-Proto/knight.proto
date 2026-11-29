@@ -43,6 +43,9 @@ enum MsgId {
   MSG_GAME_START = 38;       // S→C 开局通知
   MSG_GET_ROOM_LIST_REQ = 39;  // C→S 拉取房间列表
   MSG_GET_ROOM_LIST_RESP = 40; // S→C 房间列表应答
+  MSG_SET_LOADOUT = 41;        // C→S 设置局前角色与武器配置
+  MSG_ROOM_CHAT_REQ = 42;      // C→S 房间内发送聊天消息
+  MSG_ROOM_CHAT_PUSH = 43;     // S→C 房间内聊天消息广播
 
   // —— 64~95 游戏内可靠事件 ——
   MSG_ENTITY_SPAWN = 64;     // S→C 实体生成
@@ -65,7 +68,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 6（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 7（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -121,6 +124,25 @@ message SetReady {
   bool ready = 1;
 }
 
+// 局前配置角色与初始武器（WAITING 状态可发）
+message SetLoadout {
+  uint32 character_id = 1;  // 1..4（须已持有）
+  uint32 weapon_id = 2;     // 1..7
+}
+
+// 房间内发送聊天消息（trim 后 1..200 字符）
+message RoomChatReq {
+  string content = 1;
+}
+
+// 房间内聊天广播
+message RoomChatPush {
+  uint64 sender_uid = 1;
+  string sender_name = 2;
+  string content = 3;
+  int64 timestamp_ms = 4;
+}
+
 // 仅房主可发；服务端校验人数下限（min_players_to_start，默认 2，开发期可配 1）
 message StartGame {}
 
@@ -152,6 +174,9 @@ message RoomMember {
   uint64 uid = 1;
   string name = 2;
   bool ready = 3;
+  uint32 character_id = 4;     // 当前选用角色 ID（默认 1）
+  uint32 weapon_id = 5;        // 当前选用初始武器 ID（默认 1）
+  uint32 character_level = 6;  // 当前选用角色等级（默认 1）
 }
 
 // 对齐 SRS §6.1。MVP 服务端只使用 WAITING / RUNNING / CLOSED：
@@ -240,7 +265,8 @@ message ItemPicked {
   uint32 item_entity_id = 1;
   uint64 uid = 2;             // 拾取者
   int32 healed_hp = 3;        // 实际恢复量（可被最大生命值截断）
-  uint32 item_config_id = 4;  // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心）
+  uint32 item_config_id = 4;  // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 101..107=武器箱 100+weapon_id）
+  uint32 new_weapon_id = 5;   // 拾取武器箱时的新武器 ID（非武器拾取为 0）
 }
 
 // 主动技能触发事件（S→C，驱动客户端技能特效/音效与冷却同步）
@@ -277,6 +303,7 @@ message PlayerResult {
   int32 damage_dealt = 3;
   int32 damage_taken = 4;
   bool alive = 5;
+  uint32 coins_earned = 6;  // 本局获得的蓝币奖励
 }
 
 enum GameOutcome {
@@ -324,7 +351,8 @@ message EntityState {
   int32 max_hp = 10;              // 最大生命值
   float skill_cd_remaining = 11;  // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
   float skill_cd_total = 12;      // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
-  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段
+  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
+  uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）
@@ -383,6 +411,9 @@ message Envelope {
     GameStart game_start = 26;
     GetRoomListReq get_room_list_req = 27;
     GetRoomListResp get_room_list_resp = 28;
+    SetLoadout set_loadout = 29;
+    RoomChatReq room_chat_req = 42;
+    RoomChatPush room_chat_push = 43;
 
     // 64~95 游戏内可靠事件
     EntitySpawn entity_spawn = 30;

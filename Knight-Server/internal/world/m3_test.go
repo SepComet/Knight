@@ -150,13 +150,13 @@ func TestCombatWeaponsAndKillStats(t *testing.T) {
 		t.Fatalf("expected enemy damaged: hp=%d/%d dealt=%d", e.HP, e.MaxHP, p.DamageDealt)
 	}
 
-	// 2. 霰弹枪 3 发散射
+	// 2. 霰弹枪 5 发散射
 	p.WeaponID = WeaponConfigShotgun
 	p.WeaponCD = 0
 	room.projectiles = nil
 	room.tryFireWeapon(p)
-	if len(room.projectiles) != 3 {
-		t.Fatalf("shotgun should spawn 3 pellets, got %d", len(room.projectiles))
+	if len(room.projectiles) != 5 {
+		t.Fatalf("shotgun should spawn 5 pellets, got %d", len(room.projectiles))
 	}
 
 	// 3. 连发脉冲枪（首帧 1 发 + 后续 2 发）
@@ -323,20 +323,20 @@ func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 		t.Fatal("expected RoomTransition(map=6, idx=1, total=3)")
 	}
 
-	// 加载 Map 6 补给房：0 怪 → 立即开门且含 2 个道具
+	// 加载 Map 6 补给房：0 怪 → 立即开门且含 3 个道具（回血+护盾+武器箱）
 	room.handleRoomLoaded(101, 6)
-	if !room.doorOpen || len(room.pickups) != 2 {
-		t.Fatalf("supply room should open door immediately with 2 pickups: open=%v pickups=%d", room.doorOpen, len(room.pickups))
+	if !room.doorOpen || len(room.pickups) != 3 {
+		t.Fatalf("supply room should open door immediately with 3 pickups: open=%v pickups=%d", room.doorOpen, len(room.pickups))
 	}
 	sender.drain(101)
 
 	// 拾取回血药水
 	p := room.byUID[101]
-	p.HP = 70
+	p.HP = p.MaxHP - 30
 	p.Pos = room.pickups[0].Pos
 	room.applyInput(p, &knight.InputCmd{Seq: 10, Buttons: uint32(knight.InputButtons_BTN_INTERACT)}, 1.0/30.0)
-	if p.HP != 100 {
-		t.Fatalf("expected healed to 100, got %d", p.HP)
+	if p.HP != p.MaxHP {
+		t.Fatalf("expected healed to %d, got %d", p.MaxHP, p.HP)
 	}
 	gotPicked := false
 	for _, m := range sender.drain(101) {
@@ -364,7 +364,7 @@ func TestBossPhase2VictoryAndMatchPersistence(t *testing.T) {
 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: rec}, runner, sender, nil, bus)
 
-	const testSeed uint64 = 777888999
+	const testSeed uint64 = 777888998 // 偶数种子 -> Boss 101 地牢领主
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     99,
 		MapIDs:     []uint32{BossMapID},

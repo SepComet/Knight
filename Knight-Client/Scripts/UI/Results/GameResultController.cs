@@ -17,9 +17,9 @@ public sealed class GameResultController : UIController<GameResultView>
         View?.Render(Model);
     }
 
-    public void SetMatchResult(ulong matchId, bool isVictory, uint durationSec, IEnumerable<PlayerResult> players)
+    public void SetMatchResult(ulong matchId, bool isVictory, uint durationSec, IEnumerable<PlayerResult> players, uint localCoinsEarned = 0)
     {
-        Model.SetMatchSummary(matchId, isVictory, durationSec);
+        Model.SetMatchSummary(matchId, isVictory, durationSec, localCoinsEarned);
         Model.SetResults(players);
         View?.Render(Model);
     }

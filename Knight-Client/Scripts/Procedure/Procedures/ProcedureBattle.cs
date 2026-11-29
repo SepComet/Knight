@@ -177,23 +177,29 @@ public sealed class ProcedureBattle : ProcedureBase
         var isVictory = result.Outcome == GameOutcome.OutcomeVictory;
         _world?.PlayResultSfx(isVictory);
 
+        var localUid = _session?.LocalUid ?? 0UL;
+        uint localCoinsEarned = 0;
         var rows = new List<UiPlayerResult>(result.Results.Count);
         foreach (var pr in result.Results)
         {
             var name = _memberNames != null && _memberNames.TryGetValue(pr.Uid, out var resolved) && !string.IsNullOrWhiteSpace(resolved)
                 ? resolved
                 : $"玩家 #{pr.Uid % 10000}";
+            var weaponId = _world?.GetPlayerWeaponId(pr.Uid) ?? GameCatalog.DefaultWeaponId;
+            if (pr.Uid == localUid)
+                localCoinsEarned = pr.CoinsEarned;
             rows.Add(new UiPlayerResult(
                 Id: pr.Uid.ToString(),
                 Name: name,
-                Weapons: "骑士步枪",
+                Weapons: GameCatalog.GetWeaponName(weaponId),
                 TotalDamage: pr.DamageDealt,
                 Kills: pr.Kills,
                 DamageTaken: pr.DamageTaken,
-                Alive: pr.Alive));
+                Alive: pr.Alive,
+                CoinsEarned: pr.CoinsEarned));
         }
 
-        _uiApp.Results.SetMatchResult(result.MatchId, isVictory, result.DurationSec, rows);
+        _uiApp.Results.SetMatchResult(result.MatchId, isVictory, result.DurationSec, rows, localCoinsEarned);
         UIComponent.Instance?.Open(UIFormType.RoundSettlementForm);
         GD.Print($"[Procedure] 收到结算 GameResult (match_id={result.MatchId}, outcome={result.Outcome}, duration={result.DurationSec}s)");
     }

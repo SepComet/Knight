@@ -86,12 +86,21 @@ type OwnerChangedArgs struct {
 	ToUID   uint64
 }
 
+// PlayerLoadout 开局时单个玩家的角色、武器与等级快照。
+type PlayerLoadout struct {
+	UID            uint64
+	CharacterID    uint32
+	WeaponID       uint32
+	CharacterLevel uint32
+}
+
 // GameStartedArgs 是 GameStarted 的 payload（后续战绩记录的订阅落点）。
 type GameStartedArgs struct {
-	RoomID     uint32
-	MapIDs     []uint32
-	Seed       uint64
-	PlayerUIDs []uint64
+	RoomID         uint32
+	MapIDs         []uint32
+	Seed           uint64
+	PlayerUIDs     []uint64
+	PlayerLoadouts []PlayerLoadout
 }
 
 // ---- 游戏域（world.Manager 发布）----

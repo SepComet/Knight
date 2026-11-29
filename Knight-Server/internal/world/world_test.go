@@ -258,17 +258,18 @@ func TestInputBatchMovementAndUnicastSnapshot15Hz(t *testing.T) {
 		t.Fatalf("p2 last_input_seq = %d, want 1", s2[0].LastInputSeq)
 	}
 
-	// 位置推进校验：101 从 (4,12) 走 2 步 × 0.1 = 4.2；102 从 (4,8) 走 1 步 × 0.1 = 8.1
+	// 位置推进校验：101 从 (4,12) 走 2 步 × step；102 从 (4,8) 走 1 步 × step
+	step := DefaultMoveSpeed / 30.0
 	e1 := findEntityByUID(s1[0], 101)
 	e2 := findEntityByUID(s1[0], 102)
-	if math.Abs(float64(e1.PosX-4.2)) > 1e-4 || math.Abs(float64(e1.PosY-12.0)) > 1e-4 {
-		t.Fatalf("p1 pos = (%f, %f), want (4.2, 12.0)", e1.PosX, e1.PosY)
+	if math.Abs(float64(e1.PosX-(4.0+2*step))) > 1e-4 || math.Abs(float64(e1.PosY-12.0)) > 1e-4 {
+		t.Fatalf("p1 pos = (%f, %f), want (%f, 12.0)", e1.PosX, e1.PosY, 4.0+2*step)
 	}
 	if e1.Facing != 45 {
 		t.Fatalf("p1 facing = %f, want 45", e1.Facing)
 	}
-	if math.Abs(float64(e2.PosX-4.0)) > 1e-4 || math.Abs(float64(e2.PosY-8.1)) > 1e-4 {
-		t.Fatalf("p2 pos = (%f, %f), want (4.0, 8.1)", e2.PosX, e2.PosY)
+	if math.Abs(float64(e2.PosX-4.0)) > 1e-4 || math.Abs(float64(e2.PosY-(8.0+step))) > 1e-4 {
+		t.Fatalf("p2 pos = (%f, %f), want (4.0, %f)", e2.PosX, e2.PosY, 8.0+step)
 	}
 
 	// 重发包含已确认 seq=1,2 的批次（全量未确认重发语义）：只应执行新 seq=3，不能重复位移
@@ -290,8 +291,8 @@ func TestInputBatchMovementAndUnicastSnapshot15Hz(t *testing.T) {
 		t.Fatalf("expected last_input_seq=3, got %+v", s1After)
 	}
 	e1After := findEntityByUID(s1After[0], 101)
-	if math.Abs(float64(e1After.PosX-4.3)) > 1e-4 {
-		t.Fatalf("duplicate inputs applied: posX = %f, want 4.3", e1After.PosX)
+	if math.Abs(float64(e1After.PosX-(4.0+3*step))) > 1e-4 {
+		t.Fatalf("duplicate inputs applied: posX = %f, want %f", e1After.PosX, 4.0+3*step)
 	}
 }
 
@@ -373,8 +374,8 @@ func TestInputValidationAndClamping(t *testing.T) {
 	runner.Step(2)
 	snaps := sender.snapshots(101)
 	e := findEntityByUID(snaps[0], 101)
-	// 钳制到单位向量 (1/sqrt(2), 1/sqrt(2))，步长 0.1
-	wantDelta := float32(0.1 / math.Sqrt2)
+	// 钳制到单位向量 (1/sqrt(2), 1/sqrt(2))，步长 DefaultMoveSpeed/30
+	wantDelta := float32(float64(DefaultMoveSpeed/30.0) / math.Sqrt2)
 	if math.Abs(float64(e.PosX-(4.0+wantDelta))) > 1e-4 || math.Abs(float64(e.PosY-(12.0+wantDelta))) > 1e-4 {
 		t.Fatalf("clamped pos = (%f, %f), want (%f, %f)", e.PosX, e.PosY, 4.0+wantDelta, 12.0+wantDelta)
 	}
@@ -579,12 +580,12 @@ func TestInputRateBudgetAntiSpeedHackAndBurstRecovery(t *testing.T) {
 	deltaX := endX - startX
 	consumed := lastSnap.LastInputSeq - startSeq
 
-	// 30 tick 内严格只能消费 30 条输入，位移应等于 1.0x MoveSpeed（3.0 units），绝不能出现 4x（12.0）
+	// 30 tick 内严格只能消费 30 条输入，位移应等于 1.0x MoveSpeed，绝不能出现 4x
 	if consumed != 30 {
 		t.Fatalf("consumed inputs in 30 ticks = %d, want 30", consumed)
 	}
-	if math.Abs(float64(deltaX-3.0)) > 1e-3 {
-		t.Fatalf("displacement in 1s under 120Hz flood = %f, want 3.0 (1x MoveSpeed)", deltaX)
+	if math.Abs(float64(deltaX-DefaultMoveSpeed)) > 1e-3 {
+		t.Fatalf("displacement in 1s under 120Hz flood = %f, want %f (1x MoveSpeed)", deltaX, DefaultMoveSpeed)
 	}
 
 	// Part B: 抖动恢复测试 — 另建房间，静默 4 tick 后单 tick 突发 4 条输入，应立即全部消费。
@@ -625,8 +626,9 @@ func TestInputRateBudgetAntiSpeedHackAndBurstRecovery(t *testing.T) {
 		t.Fatalf("burst recovery last_input_seq = %d, want 4", bs.LastInputSeq)
 	}
 	be := findEntityByUID(bs, 201)
-	if math.Abs(float64(be.PosX-4.4)) > 1e-4 {
-		t.Fatalf("burst recovery posX = %f, want 4.4", be.PosX)
+	wantBurstX := float32(4.0) + 4*DefaultMoveSpeed/30.0
+	if math.Abs(float64(be.PosX-wantBurstX)) > 1e-4 {
+		t.Fatalf("burst recovery posX = %f, want %f", be.PosX, wantBurstX)
 	}
 }
 

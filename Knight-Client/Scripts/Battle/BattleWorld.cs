@@ -76,6 +76,9 @@ public partial class BattleWorld : Node2D
 
     private uint _localPlayerEntityId;
     private uint _activeBossEntityId;
+    private uint _localCharacterId = GameCatalog.DefaultCharacterId;
+    private uint _localWeaponId = GameCatalog.DefaultWeaponId;
+    private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private LocalPlayerInput? _localInput;
     private bool _interpolationEnabled = true;
     private double _syncClockSeconds;
@@ -84,6 +87,9 @@ public partial class BattleWorld : Node2D
 
     public BattleSessionClient? ActiveSession => _session;
     public uint LocalPlayerEntityId => _localPlayerEntityId;
+    public uint LocalCharacterId => _localCharacterId;
+    public uint LocalWeaponId => _localWeaponId;
+    public uint GetPlayerWeaponId(ulong uid) => _playerWeapons.TryGetValue(uid, out var wp) && wp > 0 ? wp : GameCatalog.DefaultWeaponId;
     public LocalPlayerInput? LocalInput => _localInput;
     public BattleMapDefinition ActiveMap => CurrentMap;
     public IReadOnlyDictionary<uint, IBattleEntityView> EntityViews => _entityViews;
@@ -422,8 +428,15 @@ public partial class BattleWorld : Node2D
         view.Node.ResetPhysicsInterpolation();
 
         _entityViews[entity.EntityId] = view;
+        if (entity.Type == EntityType.EntityPlayer && entity.PlayerUid != 0)
+        {
+            var wpId = entity.WeaponId > 0 ? entity.WeaponId : GameCatalog.DefaultWeaponId;
+            _playerWeapons[entity.PlayerUid] = wpId;
+        }
         if (isLocal)
         {
+            _localCharacterId = entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId;
+            _localWeaponId = entity.WeaponId > 0 ? entity.WeaponId : GameCatalog.DefaultWeaponId;
             var maxHp = entity.MaxHp > 0 ? entity.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
             UpdateHud(entity.Hp, maxHp, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
             UpdateSkillHud(entity);
@@ -433,9 +446,10 @@ public partial class BattleWorld : Node2D
             _activeBossEntityId = entity.EntityId;
             UpdateBossHud(entity);
         }
-        else if (entity.Type == EntityType.EntityProjectile && entity.ConfigId <= 4)
+        else if (entity.Type == EntityType.EntityProjectile && entity.ConfigId >= 1 && entity.ConfigId <= GameCatalog.Weapons.Count)
         {
             _vfx.PlayShootSfx();
+            _camera.AddTrauma(0.10f);
         }
     }
 
@@ -456,10 +470,12 @@ public partial class BattleWorld : Node2D
     private IBattleEntityView CreatePlayerEntityView(EntityState entity, out bool isLocal)
     {
         isLocal = _session != null && entity.PlayerUid != 0 && entity.PlayerUid == _session.LocalUid;
+        var characterId = entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId;
+        var moveSpeedTiles = GameCatalog.GetCharacter(characterId).Speed;
         var motor = _playerScene.Instantiate<PlayerMotor>();
         motor.Name = $"Player_{entity.EntityId}";
         motor.AuthoritativeDrive = true;
-        motor.MoveSpeed = BattleMapCatalog.DefaultPlayerMoveSpeedTiles * CurrentMap.TileSizePixels;
+        motor.MoveSpeed = moveSpeedTiles * CurrentMap.TileSizePixels;
 
         var godotPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         motor.GlobalPosition = godotPos;
@@ -470,7 +486,9 @@ public partial class BattleWorld : Node2D
         if (isLocal)
         {
             _localPlayerEntityId = entity.EntityId;
+            _localCharacterId = characterId;
             _localInput = localInput;
+            _localPredictor.SetMoveSpeed(moveSpeedTiles);
             _localPredictor.Reset(new BattleVec2(entity.PosX, entity.PosY), entity.Facing, alive);
             localInput.TouchMode = _touch != null;
             if (_touch != null)
@@ -552,8 +570,17 @@ public partial class BattleWorld : Node2D
             UpdateBossHud(entity);
         }
 
+        if (entity.Type == EntityType.EntityPlayer && entity.PlayerUid != 0 && entity.WeaponId > 0)
+            _playerWeapons[entity.PlayerUid] = entity.WeaponId;
+
         if (entity.EntityId == _localPlayerEntityId)
         {
+            if (entity.ConfigId > 0) _localCharacterId = entity.ConfigId;
+            if (entity.WeaponId > 0) _localWeaponId = entity.WeaponId;
+
+            var moveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
+            _localPredictor.SetMoveSpeed(moveSpeedTiles);
+
             var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
             var moving = entity.State == EntityAnimState.AnimMoving;
             var result = _localPredictor.Reconcile(
@@ -576,9 +603,11 @@ public partial class BattleWorld : Node2D
 
             if (view.Node is PlayerMotor localMotor)
             {
-                localMotor.Modulate = (entity.StatusFlags & 1u) != 0
+                localMotor.MoveSpeed = moveSpeedTiles * CurrentMap.TileSizePixels;
+                var baseTint = GetCharacterTint(_localCharacterId, isLocal: true);
+                localMotor.Modulate = (entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0
                     ? new Color("7dd3fc")
-                    : ((entity.StatusFlags & 4u) != 0 ? new Color("fde047") : Colors.White);
+                    : ((entity.StatusFlags & GameCatalog.StatusFlagDamageBuff) != 0 ? new Color("fde047") : baseTint);
             }
 
             var maxHp = entity.MaxHp > 0 ? entity.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
@@ -639,6 +668,11 @@ public partial class BattleWorld : Node2D
         var isLocalTarget = damage.TargetId == _localPlayerEntityId;
         _vfx.SpawnDamagePopup(godotPos, damage.Damage, isLocalTarget);
 
+        if (isLocalTarget)
+        {
+            _camera.AddTrauma(damage.Damage >= 20 ? 0.65f : 0.42f);
+        }
+
         if (isLocalTarget && damage.NewHp <= 0)
         {
             var maxHp = BattleMapCatalog.DefaultPlayerMaxHp;
@@ -648,8 +682,20 @@ public partial class BattleWorld : Node2D
             _localInput?.SetEnabled(false);
         }
 
-        if (_entityViews.TryGetValue(damage.TargetId, out var targetView) && targetView is BattleEnemyView enemyView)
-            enemyView.TriggerHitFlash();
+        if (_entityViews.TryGetValue(damage.TargetId, out var targetView))
+        {
+            if (targetView is BattleEnemyView enemyView)
+            {
+                enemyView.TriggerHitFlash();
+                _camera.AddTrauma(0.14f);
+            }
+            else if (targetView is PlayerMotor playerMotor)
+            {
+                var pres = playerMotor.GetNodeOrNull<PlayerPresentation>("Presentation");
+                pres?.TriggerHitFlash(0.12f);
+                pres?.TriggerSquash(new Vector2(1.32f, 0.72f));
+            }
+        }
     }
 
     private void OnDoorStateChanged(DoorStateValue state)
@@ -674,14 +720,35 @@ public partial class BattleWorld : Node2D
                 }
             }
         }
-        _vfx.SpawnHealOrBuffPopup(pos, picked.HealedHp, picked.ItemConfigId);
+        if (picked.NewWeaponId > 0)
+        {
+            _playerWeapons[picked.Uid] = picked.NewWeaponId;
+            if (_session != null && picked.Uid == _session.LocalUid)
+            {
+                _localWeaponId = picked.NewWeaponId;
+                if (_session.Entities.TryGetValue(_localPlayerEntityId, out var localEnt))
+                {
+                    var maxHp = localEnt.MaxHp > 0 ? localEnt.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
+                    UpdateHud(localEnt.Hp, maxHp, (int)_session.CurrentRoomIndex + 1);
+                }
+            }
+        }
+        _vfx.SpawnHealOrBuffPopup(pos, picked.HealedHp, picked.ItemConfigId, picked.NewWeaponId);
     }
 
     private void OnSkillEvent(SkillEvent skill)
     {
         var pos = CurrentMap.WorldToGodot(skill.PosX, skill.PosY);
         var rad = BattleMapDefinition.WorldDegreesToGodotRadians(skill.DirAngle);
-        _vfx.SpawnSkillEffect(pos, rad);
+        _vfx.SpawnSkillEffect(pos, rad, skill.SkillId);
+        _camera.AddTrauma(0.45f);
+        if (_entityViews.TryGetValue(skill.CasterId, out var casterView) && casterView is PlayerMotor casterMotor)
+        {
+            var pres = casterMotor.GetNodeOrNull<PlayerPresentation>("Presentation");
+            pres?.TriggerSquash(new Vector2(0.75f, 1.32f));
+            if (skill.SkillId == 1)
+                pres?.TriggerDashTrail(0.22f);
+        }
     }
 
     private void OnPlayerLeft(ulong uid, LeftReason reason)
@@ -793,18 +860,32 @@ public partial class BattleWorld : Node2D
         motor.AddChild(label);
     }
 
+    private static Color GetCharacterTint(uint characterId, bool isLocal)
+    {
+        var baseColor = characterId switch
+        {
+            2 => new Color("bbf7d0"), // 游侠
+            3 => new Color("e9d5ff"), // 法师
+            4 => new Color("fef08a"), // 牧师
+            _ => Colors.White,        // 骑士
+        };
+        return isLocal ? baseColor : baseColor.Lerp(new Color("b8e3ff"), 0.35f);
+    }
+
     private void UpdateHud(int hp, int maxHp, int minorStage)
     {
         if (_hud == null)
             return;
 
         var safeMax = maxHp > 0 ? maxHp : BattleMapCatalog.DefaultPlayerMaxHp;
+        var loadoutText = $"{GameCatalog.GetCharacterName(_localCharacterId)} · {GameCatalog.GetWeaponName(_localWeaponId)}";
         _hud.SetModel(new GameHudModel(
             Health: new ResourceValue(Math.Clamp(hp, 0, safeMax), safeMax),
             Mana: new ResourceValue(40, 40),
             Shield: new ResourceValue(0, 0),
             MajorStage: 1,
-            MinorStage: Math.Clamp(minorStage, 1, 5)));
+            MinorStage: Math.Clamp(minorStage, 1, 5),
+            LoadoutText: loadoutText));
     }
 
     private void UpdateSkillHud(EntityState localPlayer)
@@ -813,8 +894,9 @@ public partial class BattleWorld : Node2D
             return;
 
         var total = localPlayer.SkillCdTotal > 0f ? localPlayer.SkillCdTotal : 5f;
+        var charInfo = GameCatalog.GetCharacter(localPlayer.ConfigId > 0 ? localPlayer.ConfigId : _localCharacterId);
         _hud.SetSkillModel(new SkillHudModel(
-            SkillName: "冲刺斩 [Space]",
+            SkillName: $"{charInfo.SkillName} [Space]",
             CooldownRemaining: localPlayer.SkillCdRemaining,
             CooldownTotal: total,
             StatusFlags: localPlayer.StatusFlags));
@@ -829,7 +911,7 @@ public partial class BattleWorld : Node2D
         var isPhase2 = (boss.StatusFlags & BattleEnemyView.StatusBossPhase2) != 0;
         _hud.SetBossModel(new BossHudModel(
             Visible: boss.Hp > 0 && boss.State != EntityAnimState.AnimDead,
-            BossName: "地牢领主",
+            BossName: GameCatalog.GetBossName(boss.ConfigId),
             CurrentHp: boss.Hp,
             MaxHp: maxHp,
             IsPhase2: isPhase2));

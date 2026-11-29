@@ -31,65 +31,75 @@ namespace SepCore.Definition {
             "c3NhZ2UYAiABKAkiIQoNQ3JlYXRlUm9vbVJlcRIQCghwYXNzd29yZBgBIAEo",
             "CSIwCgtKb2luUm9vbVJlcRIPCgdyb29tX2lkGAEgASgNEhAKCHBhc3N3b3Jk",
             "GAIgASgJIgsKCUxlYXZlUm9vbSIZCghTZXRSZWFkeRINCgVyZWFkeRgBIAEo",
-            "CCILCglTdGFydEdhbWUiEAoOR2V0Um9vbUxpc3RSZXEicwoLUm9vbVN1bW1h",
-            "cnkSDwoHcm9vbV9pZBgBIAEoDRIUCgxoYXNfcGFzc3dvcmQYAiABKAgSFAoM",
-            "cGxheWVyX2NvdW50GAMgASgNEicKBXN0YXRlGAQgASgOMhgua25pZ2h0LlJv",
-            "b21TZXNzaW9uU3RhdGUiNQoPR2V0Um9vbUxpc3RSZXNwEiIKBXJvb21zGAEg",
-            "AygLMhMua25pZ2h0LlJvb21TdW1tYXJ5IoEBCg1Sb29tU3RhdGVQdXNoEg8K",
-            "B3Jvb21faWQYASABKA0SJwoFc3RhdGUYAiABKA4yGC5rbmlnaHQuUm9vbVNl",
-            "c3Npb25TdGF0ZRIRCglvd25lcl91aWQYAyABKAQSIwoHbWVtYmVycxgEIAMo",
-            "CzISLmtuaWdodC5Sb29tTWVtYmVyIjYKClJvb21NZW1iZXISCwoDdWlkGAEg",
-            "ASgEEgwKBG5hbWUYAiABKAkSDQoFcmVhZHkYAyABKAgiKgoJR2FtZVN0YXJ0",
-            "Eg8KB21hcF9pZHMYASADKA0SDAoEc2VlZBgCIAEoBCI0CgtFbnRpdHlTcGF3",
-            "bhIlCghlbnRpdGllcxgBIAMoCzITLmtuaWdodC5FbnRpdHlTdGF0ZSJKCg1F",
-            "bnRpdHlEZXNwYXduEhIKCmVudGl0eV9pZHMYASADKA0SJQoGcmVhc29uGAIg",
-            "ASgOMhUua25pZ2h0LkRlc3Bhd25SZWFzb24icwoLRGFtYWdlRXZlbnQSEwoL",
-            "YXR0YWNrZXJfaWQYASABKA0SEQoJdGFyZ2V0X2lkGAIgASgNEg0KBXBvc194",
-            "GAMgASgCEg0KBXBvc195GAQgASgCEg4KBm5ld19ocBgFIAEoBRIOCgZkYW1h",
-            "Z2UYBiABKAUiMgoJRG9vclN0YXRlEiUKBXN0YXRlGAEgASgOMhYua25pZ2h0",
-            "LkRvb3JTdGF0ZVZhbHVlInIKDlJvb21UcmFuc2l0aW9uEg4KBm1hcF9pZBgB",
-            "IAEoDRInCgZzcGF3bnMYAiADKAsyFy5rbmlnaHQuU3Bhd25Bc3NpZ25tZW50",
-            "EhIKCnJvb21faW5kZXgYAyABKA0SEwoLdG90YWxfcm9vbXMYBCABKA0iPAoP",
-            "U3Bhd25Bc3NpZ25tZW50EgsKA3VpZBgBIAEoBBINCgVwb3NfeBgCIAEoAhIN",
-            "CgVwb3NfeRgDIAEoAiIcCgpSb29tTG9hZGVkEg4KBm1hcF9pZBgBIAEoDSJc",
-            "CgpJdGVtUGlja2VkEhYKDml0ZW1fZW50aXR5X2lkGAEgASgNEgsKA3VpZBgC",
-            "IAEoBBIRCgloZWFsZWRfaHAYAyABKAUSFgoOaXRlbV9jb25maWdfaWQYBCAB",
-            "KA0ieAoKU2tpbGxFdmVudBIRCgljYXN0ZXJfaWQYASABKA0SEAoIc2tpbGxf",
-            "aWQYAiABKA0SDQoFcG9zX3gYAyABKAISDQoFcG9zX3kYBCABKAISEQoJZGly",
-            "X2FuZ2xlGAUgASgCEhQKDGNvb2xkb3duX3NlYxgGIAEoAiI9CgpQbGF5ZXJM",
-            "ZWZ0EgsKA3VpZBgBIAEoBBIiCgZyZWFzb24YAiABKA4yEi5rbmlnaHQuTGVm",
-            "dFJlYXNvbiKBAQoKR2FtZVJlc3VsdBIQCghtYXRjaF9pZBgBIAEoBBIkCgdv",
-            "dXRjb21lGAIgASgOMhMua25pZ2h0LkdhbWVPdXRjb21lEhQKDGR1cmF0aW9u",
-            "X3NlYxgDIAEoDRIlCgdyZXN1bHRzGAQgAygLMhQua25pZ2h0LlBsYXllclJl",
-            "c3VsdCJlCgxQbGF5ZXJSZXN1bHQSCwoDdWlkGAEgASgEEg0KBWtpbGxzGAIg",
-            "ASgNEhQKDGRhbWFnZV9kZWFsdBgDIAEoBRIUCgxkYW1hZ2VfdGFrZW4YBCAB",
-            "KAUSDQoFYWxpdmUYBSABKAgipQIKC0VudGl0eVN0YXRlEhEKCWVudGl0eV9p",
-            "ZBgBIAEoDRIgCgR0eXBlGAIgASgOMhIua25pZ2h0LkVudGl0eVR5cGUSDQoF",
-            "cG9zX3gYAyABKAISDQoFcG9zX3kYBCABKAISDgoGZmFjaW5nGAUgASgCEiYK",
-            "BXN0YXRlGAYgASgOMhcua25pZ2h0LkVudGl0eUFuaW1TdGF0ZRIKCgJocBgH",
-            "IAEoBRISCgpwbGF5ZXJfdWlkGAggASgEEhEKCWNvbmZpZ19pZBgJIAEoDRIO",
-            "CgZtYXhfaHAYCiABKAUSGgoSc2tpbGxfY2RfcmVtYWluaW5nGAsgASgCEhYK",
-            "DnNraWxsX2NkX3RvdGFsGAwgASgCEhQKDHN0YXR1c19mbGFncxgNIAEoDSJt",
-            "CghTbmFwc2hvdBIMCgR0aWNrGAEgASgNEhYKDmxhc3RfaW5wdXRfc2VxGAIg",
-            "ASgNEhQKDGJhc2VsaW5lX3NlcRgDIAEoDRIlCghlbnRpdGllcxgEIAMoCzIT",
-            "LmtuaWdodC5FbnRpdHlTdGF0ZSJbCghJbnB1dENtZBILCgNzZXEYASABKA0S",
-            "DgoGbW92ZV94GAIgASgCEg4KBm1vdmVfeRgDIAEoAhIRCglhaW1fYW5nbGUY",
-            "BCABKAISDwoHYnV0dG9ucxgFIAEoDSJBCgpJbnB1dEJhdGNoEhEKCWZpcnN0",
-            "X3NlcRgBIAEoDRIgCgZpbnB1dHMYAiADKAsyEC5rbmlnaHQuSW5wdXRDbWQi",
-            "iQkKCEVudmVsb3BlEh0KBm1zZ19pZBgBIAEoDjINLmtuaWdodC5Nc2dJZBIt",
-            "Cg1oYW5kc2hha2VfcmVxGAogASgLMhQua25pZ2h0LkhhbmRzaGFrZVJlcUgA",
-            "Ei0KDWhhbmRzaGFrZV9hY2sYCyABKAsyFC5rbmlnaHQuSGFuZHNoYWtlQWNr",
-            "SAASJgoJaGVhcnRiZWF0GAwgASgLMhEua25pZ2h0LkhlYXJ0YmVhdEgAEh4K",
-            "BWVycm9yGA0gASgLMg0ua25pZ2h0LkVycm9ySAASMAoPY3JlYXRlX3Jvb21f",
-            "cmVxGBQgASgLMhUua25pZ2h0LkNyZWF0ZVJvb21SZXFIABIsCg1qb2luX3Jv",
-            "b21fcmVxGBUgASgLMhMua25pZ2h0LkpvaW5Sb29tUmVxSAASJwoKbGVhdmVf",
-            "cm9vbRgWIAEoCzIRLmtuaWdodC5MZWF2ZVJvb21IABIlCglzZXRfcmVhZHkY",
-            "FyABKAsyEC5rbmlnaHQuU2V0UmVhZHlIABInCgpzdGFydF9nYW1lGBggASgL",
-            "MhEua25pZ2h0LlN0YXJ0R2FtZUgAEjAKD3Jvb21fc3RhdGVfcHVzaBgZIAEo",
-            "CzIVLmtuaWdodC5Sb29tU3RhdGVQdXNoSAASJwoKZ2FtZV9zdGFydBgaIAEo",
-            "CzIRLmtuaWdodC5HYW1lU3RhcnRIABIzChFnZXRfcm9vbV9saXN0X3JlcRgb",
-            "IAEoCzIWLmtuaWdodC5HZXRSb29tTGlzdFJlcUgAEjUKEmdldF9yb29tX2xp",
-            "c3RfcmVzcBgcIAEoCzIXLmtuaWdodC5HZXRSb29tTGlzdFJlc3BIABIrCgxl",
+            "CCI1CgpTZXRMb2Fkb3V0EhQKDGNoYXJhY3Rlcl9pZBgBIAEoDRIRCgl3ZWFw",
+            "b25faWQYAiABKA0iHgoLUm9vbUNoYXRSZXESDwoHY29udGVudBgBIAEoCSJe",
+            "CgxSb29tQ2hhdFB1c2gSEgoKc2VuZGVyX3VpZBgBIAEoBBITCgtzZW5kZXJf",
+            "bmFtZRgCIAEoCRIPCgdjb250ZW50GAMgASgJEhQKDHRpbWVzdGFtcF9tcxgE",
+            "IAEoAyILCglTdGFydEdhbWUiEAoOR2V0Um9vbUxpc3RSZXEicwoLUm9vbVN1",
+            "bW1hcnkSDwoHcm9vbV9pZBgBIAEoDRIUCgxoYXNfcGFzc3dvcmQYAiABKAgS",
+            "FAoMcGxheWVyX2NvdW50GAMgASgNEicKBXN0YXRlGAQgASgOMhgua25pZ2h0",
+            "LlJvb21TZXNzaW9uU3RhdGUiNQoPR2V0Um9vbUxpc3RSZXNwEiIKBXJvb21z",
+            "GAEgAygLMhMua25pZ2h0LlJvb21TdW1tYXJ5IoEBCg1Sb29tU3RhdGVQdXNo",
+            "Eg8KB3Jvb21faWQYASABKA0SJwoFc3RhdGUYAiABKA4yGC5rbmlnaHQuUm9v",
+            "bVNlc3Npb25TdGF0ZRIRCglvd25lcl91aWQYAyABKAQSIwoHbWVtYmVycxgE",
+            "IAMoCzISLmtuaWdodC5Sb29tTWVtYmVyIngKClJvb21NZW1iZXISCwoDdWlk",
+            "GAEgASgEEgwKBG5hbWUYAiABKAkSDQoFcmVhZHkYAyABKAgSFAoMY2hhcmFj",
+            "dGVyX2lkGAQgASgNEhEKCXdlYXBvbl9pZBgFIAEoDRIXCg9jaGFyYWN0ZXJf",
+            "bGV2ZWwYBiABKA0iKgoJR2FtZVN0YXJ0Eg8KB21hcF9pZHMYASADKA0SDAoE",
+            "c2VlZBgCIAEoBCI0CgtFbnRpdHlTcGF3bhIlCghlbnRpdGllcxgBIAMoCzIT",
+            "LmtuaWdodC5FbnRpdHlTdGF0ZSJKCg1FbnRpdHlEZXNwYXduEhIKCmVudGl0",
+            "eV9pZHMYASADKA0SJQoGcmVhc29uGAIgASgOMhUua25pZ2h0LkRlc3Bhd25S",
+            "ZWFzb24icwoLRGFtYWdlRXZlbnQSEwoLYXR0YWNrZXJfaWQYASABKA0SEQoJ",
+            "dGFyZ2V0X2lkGAIgASgNEg0KBXBvc194GAMgASgCEg0KBXBvc195GAQgASgC",
+            "Eg4KBm5ld19ocBgFIAEoBRIOCgZkYW1hZ2UYBiABKAUiMgoJRG9vclN0YXRl",
+            "EiUKBXN0YXRlGAEgASgOMhYua25pZ2h0LkRvb3JTdGF0ZVZhbHVlInIKDlJv",
+            "b21UcmFuc2l0aW9uEg4KBm1hcF9pZBgBIAEoDRInCgZzcGF3bnMYAiADKAsy",
+            "Fy5rbmlnaHQuU3Bhd25Bc3NpZ25tZW50EhIKCnJvb21faW5kZXgYAyABKA0S",
+            "EwoLdG90YWxfcm9vbXMYBCABKA0iPAoPU3Bhd25Bc3NpZ25tZW50EgsKA3Vp",
+            "ZBgBIAEoBBINCgVwb3NfeBgCIAEoAhINCgVwb3NfeRgDIAEoAiIcCgpSb29t",
+            "TG9hZGVkEg4KBm1hcF9pZBgBIAEoDSJzCgpJdGVtUGlja2VkEhYKDml0ZW1f",
+            "ZW50aXR5X2lkGAEgASgNEgsKA3VpZBgCIAEoBBIRCgloZWFsZWRfaHAYAyAB",
+            "KAUSFgoOaXRlbV9jb25maWdfaWQYBCABKA0SFQoNbmV3X3dlYXBvbl9pZBgF",
+            "IAEoDSJ4CgpTa2lsbEV2ZW50EhEKCWNhc3Rlcl9pZBgBIAEoDRIQCghza2ls",
+            "bF9pZBgCIAEoDRINCgVwb3NfeBgDIAEoAhINCgVwb3NfeRgEIAEoAhIRCglk",
+            "aXJfYW5nbGUYBSABKAISFAoMY29vbGRvd25fc2VjGAYgASgCIj0KClBsYXll",
+            "ckxlZnQSCwoDdWlkGAEgASgEEiIKBnJlYXNvbhgCIAEoDjISLmtuaWdodC5M",
+            "ZWZ0UmVhc29uIoEBCgpHYW1lUmVzdWx0EhAKCG1hdGNoX2lkGAEgASgEEiQK",
+            "B291dGNvbWUYAiABKA4yEy5rbmlnaHQuR2FtZU91dGNvbWUSFAoMZHVyYXRp",
+            "b25fc2VjGAMgASgNEiUKB3Jlc3VsdHMYBCADKAsyFC5rbmlnaHQuUGxheWVy",
+            "UmVzdWx0InsKDFBsYXllclJlc3VsdBILCgN1aWQYASABKAQSDQoFa2lsbHMY",
+            "AiABKA0SFAoMZGFtYWdlX2RlYWx0GAMgASgFEhQKDGRhbWFnZV90YWtlbhgE",
+            "IAEoBRINCgVhbGl2ZRgFIAEoCBIUCgxjb2luc19lYXJuZWQYBiABKA0iuAIK",
+            "C0VudGl0eVN0YXRlEhEKCWVudGl0eV9pZBgBIAEoDRIgCgR0eXBlGAIgASgO",
+            "MhIua25pZ2h0LkVudGl0eVR5cGUSDQoFcG9zX3gYAyABKAISDQoFcG9zX3kY",
+            "BCABKAISDgoGZmFjaW5nGAUgASgCEiYKBXN0YXRlGAYgASgOMhcua25pZ2h0",
+            "LkVudGl0eUFuaW1TdGF0ZRIKCgJocBgHIAEoBRISCgpwbGF5ZXJfdWlkGAgg",
+            "ASgEEhEKCWNvbmZpZ19pZBgJIAEoDRIOCgZtYXhfaHAYCiABKAUSGgoSc2tp",
+            "bGxfY2RfcmVtYWluaW5nGAsgASgCEhYKDnNraWxsX2NkX3RvdGFsGAwgASgC",
+            "EhQKDHN0YXR1c19mbGFncxgNIAEoDRIRCgl3ZWFwb25faWQYDiABKA0ibQoI",
+            "U25hcHNob3QSDAoEdGljaxgBIAEoDRIWCg5sYXN0X2lucHV0X3NlcRgCIAEo",
+            "DRIUCgxiYXNlbGluZV9zZXEYAyABKA0SJQoIZW50aXRpZXMYBCADKAsyEy5r",
+            "bmlnaHQuRW50aXR5U3RhdGUiWwoISW5wdXRDbWQSCwoDc2VxGAEgASgNEg4K",
+            "Bm1vdmVfeBgCIAEoAhIOCgZtb3ZlX3kYAyABKAISEQoJYWltX2FuZ2xlGAQg",
+            "ASgCEg8KB2J1dHRvbnMYBSABKA0iQQoKSW5wdXRCYXRjaBIRCglmaXJzdF9z",
+            "ZXEYASABKA0SIAoGaW5wdXRzGAIgAygLMhAua25pZ2h0LklucHV0Q21kIpIK",
+            "CghFbnZlbG9wZRIdCgZtc2dfaWQYASABKA4yDS5rbmlnaHQuTXNnSWQSLQoN",
+            "aGFuZHNoYWtlX3JlcRgKIAEoCzIULmtuaWdodC5IYW5kc2hha2VSZXFIABIt",
+            "Cg1oYW5kc2hha2VfYWNrGAsgASgLMhQua25pZ2h0LkhhbmRzaGFrZUFja0gA",
+            "EiYKCWhlYXJ0YmVhdBgMIAEoCzIRLmtuaWdodC5IZWFydGJlYXRIABIeCgVl",
+            "cnJvchgNIAEoCzINLmtuaWdodC5FcnJvckgAEjAKD2NyZWF0ZV9yb29tX3Jl",
+            "cRgUIAEoCzIVLmtuaWdodC5DcmVhdGVSb29tUmVxSAASLAoNam9pbl9yb29t",
+            "X3JlcRgVIAEoCzITLmtuaWdodC5Kb2luUm9vbVJlcUgAEicKCmxlYXZlX3Jv",
+            "b20YFiABKAsyES5rbmlnaHQuTGVhdmVSb29tSAASJQoJc2V0X3JlYWR5GBcg",
+            "ASgLMhAua25pZ2h0LlNldFJlYWR5SAASJwoKc3RhcnRfZ2FtZRgYIAEoCzIR",
+            "LmtuaWdodC5TdGFydEdhbWVIABIwCg9yb29tX3N0YXRlX3B1c2gYGSABKAsy",
+            "FS5rbmlnaHQuUm9vbVN0YXRlUHVzaEgAEicKCmdhbWVfc3RhcnQYGiABKAsy",
+            "ES5rbmlnaHQuR2FtZVN0YXJ0SAASMwoRZ2V0X3Jvb21fbGlzdF9yZXEYGyAB",
+            "KAsyFi5rbmlnaHQuR2V0Um9vbUxpc3RSZXFIABI1ChJnZXRfcm9vbV9saXN0",
+            "X3Jlc3AYHCABKAsyFy5rbmlnaHQuR2V0Um9vbUxpc3RSZXNwSAASKQoLc2V0",
+            "X2xvYWRvdXQYHSABKAsyEi5rbmlnaHQuU2V0TG9hZG91dEgAEiwKDXJvb21f",
+            "Y2hhdF9yZXEYKiABKAsyEy5rbmlnaHQuUm9vbUNoYXRSZXFIABIuCg5yb29t",
+            "X2NoYXRfcHVzaBgrIAEoCzIULmtuaWdodC5Sb29tQ2hhdFB1c2hIABIrCgxl",
             "bnRpdHlfc3Bhd24YHiABKAsyEy5rbmlnaHQuRW50aXR5U3Bhd25IABIvCg5l",
             "bnRpdHlfZGVzcGF3bhgfIAEoCzIVLmtuaWdodC5FbnRpdHlEZXNwYXduSAAS",
             "KwoMZGFtYWdlX2V2ZW50GCAgASgLMhMua25pZ2h0LkRhbWFnZUV2ZW50SAAS",
@@ -101,44 +111,45 @@ namespace SepCore.Definition {
             "YW1lX3Jlc3VsdBgmIAEoCzISLmtuaWdodC5HYW1lUmVzdWx0SAASKQoLc2tp",
             "bGxfZXZlbnQYJyABKAsyEi5rbmlnaHQuU2tpbGxFdmVudEgAEiQKCHNuYXBz",
             "aG90GCggASgLMhAua25pZ2h0LlNuYXBzaG90SAASKQoLaW5wdXRfYmF0Y2gY",
-            "KSABKAsyEi5rbmlnaHQuSW5wdXRCYXRjaEgAQgkKB3BheWxvYWQqtQQKBU1z",
+            "KSABKAsyEi5rbmlnaHQuSW5wdXRCYXRjaEgAQgkKB3BheWxvYWQq+QQKBU1z",
             "Z0lkEgwKCE1TR19OT05FEAASFQoRTVNHX0hBTkRTSEFLRV9SRVEQARIVChFN",
             "U0dfSEFORFNIQUtFX0FDSxACEhEKDU1TR19IRUFSVEJFQVQQAxINCglNU0df",
             "RVJST1IQBBIXChNNU0dfQ1JFQVRFX1JPT01fUkVRECASFQoRTVNHX0pPSU5f",
             "Uk9PTV9SRVEQIRISCg5NU0dfTEVBVkVfUk9PTRAiEhEKDU1TR19TRVRfUkVB",
             "RFkQIxISCg5NU0dfU1RBUlRfR0FNRRAkEhcKE01TR19ST09NX1NUQVRFX1BV",
             "U0gQJRISCg5NU0dfR0FNRV9TVEFSVBAmEhkKFU1TR19HRVRfUk9PTV9MSVNU",
-            "X1JFURAnEhoKFk1TR19HRVRfUk9PTV9MSVNUX1JFU1AQKBIUChBNU0dfRU5U",
-            "SVRZX1NQQVdOEEASFgoSTVNHX0VOVElUWV9ERVNQQVdOEEESFAoQTVNHX0RB",
-            "TUFHRV9FVkVOVBBCEhIKDk1TR19ET09SX1NUQVRFEEMSFwoTTVNHX1JPT01f",
-            "VFJBTlNJVElPThBEEhMKD01TR19ST09NX0xPQURFRBBFEhMKD01TR19JVEVN",
-            "X1BJQ0tFRBBGEhMKD01TR19QTEFZRVJfTEVGVBBHEhMKD01TR19HQU1FX1JF",
-            "U1VMVBBIEhMKD01TR19TS0lMTF9FVkVOVBBJEhAKDE1TR19TTkFQU0hPVBBg",
-            "EhMKD01TR19JTlBVVF9CQVRDSBBhKqcCCglFcnJvckNvZGUSCgoGRVJSX09L",
-            "EAASGAoURVJSX1ZFUlNJT05fTUlTTUFUQ0gQARIVChFFUlJfSU5WQUxJRF9U",
-            "T0tFThACEhYKEkVSUl9BTFJFQURZX09OTElORRADEhYKEkVSUl9ST09NX05P",
-            "VF9GT1VORBAEEhEKDUVSUl9ST09NX0ZVTEwQBRIcChhFUlJfR0FNRV9BTFJF",
-            "QURZX1NUQVJURUQQBhIWChJFUlJfTk9UX1JPT01fT1dORVIQBxIXChNFUlJf",
-            "SU5WQUxJRF9SRVFVRVNUEAgSEwoPRVJSX1NFUlZFUl9GVUxMEAkSFgoSRVJS",
-            "X0tJQ0tFRF9USU1FT1VUEAoSHgoaRVJSX1JPT01fUEFTU1dPUkRfTUlTTUFU",
-            "Q0gQCyp+ChBSb29tU2Vzc2lvblN0YXRlEhAKDFJPT01fV0FJVElORxAAEhIK",
-            "DlJPT01fUFJFUEFSSU5HEAESEAoMUk9PTV9SVU5OSU5HEAISEAoMUk9PTV9W",
-            "SUNUT1JZEAMSDwoLUk9PTV9ERUZFQVQQBBIPCgtST09NX0NMT1NFRBAFKm0K",
-            "DURlc3Bhd25SZWFzb24SEgoOREVTUEFXTl9LSUxMRUQQABIUChBERVNQQVdO",
-            "X0NPTlNVTUVEEAESGAoUREVTUEFXTl9MSUZFVElNRV9FTkQQAhIYChRERVNQ",
-            "QVdOX1JPT01fQ0xFQU5VUBADKjAKDkRvb3JTdGF0ZVZhbHVlEg8KC0RPT1Jf",
-            "TE9DS0VEEAASDQoJRE9PUl9PUEVOEAEqIQoKTGVmdFJlYXNvbhITCg9MRUZU",
-            "X0RJU0NPTk5FQ1QQACpICgtHYW1lT3V0Y29tZRIQCgxPVVRDT01FX05PTkUQ",
-            "ABITCg9PVVRDT01FX1ZJQ1RPUlkQARISCg5PVVRDT01FX0RFRkVBVBACKn0K",
-            "CkVudGl0eVR5cGUSDwoLRU5USVRZX05PTkUQABIRCg1FTlRJVFlfUExBWUVS",
-            "EAESEAoMRU5USVRZX0VORU1ZEAISDwoLRU5USVRZX0JPU1MQAxIVChFFTlRJ",
-            "VFlfUFJPSkVDVElMRRAEEhEKDUVOVElUWV9QSUNLVVAQBSp1Cg9FbnRpdHlB",
-            "bmltU3RhdGUSDQoJQU5JTV9OT05FEAASDQoJQU5JTV9JRExFEAESDwoLQU5J",
-            "TV9NT1ZJTkcQAhISCg5BTklNX0FUVEFDS0lORxADEhAKDEFOSU1fREFNQUdF",
-            "RBAEEg0KCUFOSU1fREVBRBAFKk0KDElucHV0QnV0dG9ucxIMCghCVE5fTk9O",
-            "RRAAEg4KCkJUTl9BVFRBQ0sQARIQCgxCVE5fSU5URVJBQ1QQAhINCglCVE5f",
-            "U0tJTEwQBEItWhZrbmlnaHQtc2VydmVyL3Byb3RvZ2VuqgISU2VwQ29yZS5E",
-            "ZWZpbml0aW9uYgZwcm90bzM="));
+            "X1JFURAnEhoKFk1TR19HRVRfUk9PTV9MSVNUX1JFU1AQKBITCg9NU0dfU0VU",
+            "X0xPQURPVVQQKRIVChFNU0dfUk9PTV9DSEFUX1JFURAqEhYKEk1TR19ST09N",
+            "X0NIQVRfUFVTSBArEhQKEE1TR19FTlRJVFlfU1BBV04QQBIWChJNU0dfRU5U",
+            "SVRZX0RFU1BBV04QQRIUChBNU0dfREFNQUdFX0VWRU5UEEISEgoOTVNHX0RP",
+            "T1JfU1RBVEUQQxIXChNNU0dfUk9PTV9UUkFOU0lUSU9OEEQSEwoPTVNHX1JP",
+            "T01fTE9BREVEEEUSEwoPTVNHX0lURU1fUElDS0VEEEYSEwoPTVNHX1BMQVlF",
+            "Ul9MRUZUEEcSEwoPTVNHX0dBTUVfUkVTVUxUEEgSEwoPTVNHX1NLSUxMX0VW",
+            "RU5UEEkSEAoMTVNHX1NOQVBTSE9UEGASEwoPTVNHX0lOUFVUX0JBVENIEGEq",
+            "pwIKCUVycm9yQ29kZRIKCgZFUlJfT0sQABIYChRFUlJfVkVSU0lPTl9NSVNN",
+            "QVRDSBABEhUKEUVSUl9JTlZBTElEX1RPS0VOEAISFgoSRVJSX0FMUkVBRFlf",
+            "T05MSU5FEAMSFgoSRVJSX1JPT01fTk9UX0ZPVU5EEAQSEQoNRVJSX1JPT01f",
+            "RlVMTBAFEhwKGEVSUl9HQU1FX0FMUkVBRFlfU1RBUlRFRBAGEhYKEkVSUl9O",
+            "T1RfUk9PTV9PV05FUhAHEhcKE0VSUl9JTlZBTElEX1JFUVVFU1QQCBITCg9F",
+            "UlJfU0VSVkVSX0ZVTEwQCRIWChJFUlJfS0lDS0VEX1RJTUVPVVQQChIeChpF",
+            "UlJfUk9PTV9QQVNTV09SRF9NSVNNQVRDSBALKn4KEFJvb21TZXNzaW9uU3Rh",
+            "dGUSEAoMUk9PTV9XQUlUSU5HEAASEgoOUk9PTV9QUkVQQVJJTkcQARIQCgxS",
+            "T09NX1JVTk5JTkcQAhIQCgxST09NX1ZJQ1RPUlkQAxIPCgtST09NX0RFRkVB",
+            "VBAEEg8KC1JPT01fQ0xPU0VEEAUqbQoNRGVzcGF3blJlYXNvbhISCg5ERVNQ",
+            "QVdOX0tJTExFRBAAEhQKEERFU1BBV05fQ09OU1VNRUQQARIYChRERVNQQVdO",
+            "X0xJRkVUSU1FX0VORBACEhgKFERFU1BBV05fUk9PTV9DTEVBTlVQEAMqMAoO",
+            "RG9vclN0YXRlVmFsdWUSDwoLRE9PUl9MT0NLRUQQABINCglET09SX09QRU4Q",
+            "ASohCgpMZWZ0UmVhc29uEhMKD0xFRlRfRElTQ09OTkVDVBAAKkgKC0dhbWVP",
+            "dXRjb21lEhAKDE9VVENPTUVfTk9ORRAAEhMKD09VVENPTUVfVklDVE9SWRAB",
+            "EhIKDk9VVENPTUVfREVGRUFUEAIqfQoKRW50aXR5VHlwZRIPCgtFTlRJVFlf",
+            "Tk9ORRAAEhEKDUVOVElUWV9QTEFZRVIQARIQCgxFTlRJVFlfRU5FTVkQAhIP",
+            "CgtFTlRJVFlfQk9TUxADEhUKEUVOVElUWV9QUk9KRUNUSUxFEAQSEQoNRU5U",
+            "SVRZX1BJQ0tVUBAFKnUKD0VudGl0eUFuaW1TdGF0ZRINCglBTklNX05PTkUQ",
+            "ABINCglBTklNX0lETEUQARIPCgtBTklNX01PVklORxACEhIKDkFOSU1fQVRU",
+            "QUNLSU5HEAMSEAoMQU5JTV9EQU1BR0VEEAQSDQoJQU5JTV9ERUFEEAUqTQoM",
+            "SW5wdXRCdXR0b25zEgwKCEJUTl9OT05FEAASDgoKQlROX0FUVEFDSxABEhAK",
+            "DEJUTl9JTlRFUkFDVBACEg0KCUJUTl9TS0lMTBAEQi1aFmtuaWdodC1zZXJ2",
+            "ZXIvcHJvdG9nZW6qAhJTZXBDb3JlLkRlZmluaXRpb25iBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::SepCore.Definition.MsgId), typeof(global::SepCore.Definition.ErrorCode), typeof(global::SepCore.Definition.RoomSessionState), typeof(global::SepCore.Definition.DespawnReason), typeof(global::SepCore.Definition.DoorStateValue), typeof(global::SepCore.Definition.LeftReason), typeof(global::SepCore.Definition.GameOutcome), typeof(global::SepCore.Definition.EntityType), typeof(global::SepCore.Definition.EntityAnimState), typeof(global::SepCore.Definition.InputButtons), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -150,12 +161,15 @@ namespace SepCore.Definition {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.JoinRoomReq), global::SepCore.Definition.JoinRoomReq.Parser, new[]{ "RoomId", "Password" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.LeaveRoom), global::SepCore.Definition.LeaveRoom.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.SetReady), global::SepCore.Definition.SetReady.Parser, new[]{ "Ready" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.SetLoadout), global::SepCore.Definition.SetLoadout.Parser, new[]{ "CharacterId", "WeaponId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomChatReq), global::SepCore.Definition.RoomChatReq.Parser, new[]{ "Content" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomChatPush), global::SepCore.Definition.RoomChatPush.Parser, new[]{ "SenderUid", "SenderName", "Content", "TimestampMs" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.StartGame), global::SepCore.Definition.StartGame.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.GetRoomListReq), global::SepCore.Definition.GetRoomListReq.Parser, null, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomSummary), global::SepCore.Definition.RoomSummary.Parser, new[]{ "RoomId", "HasPassword", "PlayerCount", "State" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.GetRoomListResp), global::SepCore.Definition.GetRoomListResp.Parser, new[]{ "Rooms" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomStatePush), global::SepCore.Definition.RoomStatePush.Parser, new[]{ "RoomId", "State", "OwnerUid", "Members" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomMember), global::SepCore.Definition.RoomMember.Parser, new[]{ "Uid", "Name", "Ready" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomMember), global::SepCore.Definition.RoomMember.Parser, new[]{ "Uid", "Name", "Ready", "CharacterId", "WeaponId", "CharacterLevel" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.GameStart), global::SepCore.Definition.GameStart.Parser, new[]{ "MapIds", "Seed" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntitySpawn), global::SepCore.Definition.EntitySpawn.Parser, new[]{ "Entities" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntityDespawn), global::SepCore.Definition.EntityDespawn.Parser, new[]{ "EntityIds", "Reason" }, null, null, null, null),
@@ -164,16 +178,16 @@ namespace SepCore.Definition {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomTransition), global::SepCore.Definition.RoomTransition.Parser, new[]{ "MapId", "Spawns", "RoomIndex", "TotalRooms" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.SpawnAssignment), global::SepCore.Definition.SpawnAssignment.Parser, new[]{ "Uid", "PosX", "PosY" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.RoomLoaded), global::SepCore.Definition.RoomLoaded.Parser, new[]{ "MapId" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.ItemPicked), global::SepCore.Definition.ItemPicked.Parser, new[]{ "ItemEntityId", "Uid", "HealedHp", "ItemConfigId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.ItemPicked), global::SepCore.Definition.ItemPicked.Parser, new[]{ "ItemEntityId", "Uid", "HealedHp", "ItemConfigId", "NewWeaponId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.SkillEvent), global::SepCore.Definition.SkillEvent.Parser, new[]{ "CasterId", "SkillId", "PosX", "PosY", "DirAngle", "CooldownSec" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerLeft), global::SepCore.Definition.PlayerLeft.Parser, new[]{ "Uid", "Reason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.GameResult), global::SepCore.Definition.GameResult.Parser, new[]{ "MatchId", "Outcome", "DurationSec", "Results" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerResult), global::SepCore.Definition.PlayerResult.Parser, new[]{ "Uid", "Kills", "DamageDealt", "DamageTaken", "Alive" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntityState), global::SepCore.Definition.EntityState.Parser, new[]{ "EntityId", "Type", "PosX", "PosY", "Facing", "State", "Hp", "PlayerUid", "ConfigId", "MaxHp", "SkillCdRemaining", "SkillCdTotal", "StatusFlags" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerResult), global::SepCore.Definition.PlayerResult.Parser, new[]{ "Uid", "Kills", "DamageDealt", "DamageTaken", "Alive", "CoinsEarned" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntityState), global::SepCore.Definition.EntityState.Parser, new[]{ "EntityId", "Type", "PosX", "PosY", "Facing", "State", "Hp", "PlayerUid", "ConfigId", "MaxHp", "SkillCdRemaining", "SkillCdTotal", "StatusFlags", "WeaponId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Snapshot), global::SepCore.Definition.Snapshot.Parser, new[]{ "Tick", "LastInputSeq", "BaselineSeq", "Entities" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputCmd), global::SepCore.Definition.InputCmd.Parser, new[]{ "Seq", "MoveX", "MoveY", "AimAngle", "Buttons" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputBatch), global::SepCore.Definition.InputBatch.Parser, new[]{ "FirstSeq", "Inputs" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Envelope), global::SepCore.Definition.Envelope.Parser, new[]{ "MsgId", "HandshakeReq", "HandshakeAck", "Heartbeat", "Error", "CreateRoomReq", "JoinRoomReq", "LeaveRoom", "SetReady", "StartGame", "RoomStatePush", "GameStart", "GetRoomListReq", "GetRoomListResp", "EntitySpawn", "EntityDespawn", "DamageEvent", "DoorState", "RoomTransition", "RoomLoaded", "ItemPicked", "PlayerLeft", "GameResult", "SkillEvent", "Snapshot", "InputBatch" }, new[]{ "Payload" }, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Envelope), global::SepCore.Definition.Envelope.Parser, new[]{ "MsgId", "HandshakeReq", "HandshakeAck", "Heartbeat", "Error", "CreateRoomReq", "JoinRoomReq", "LeaveRoom", "SetReady", "StartGame", "RoomStatePush", "GameStart", "GetRoomListReq", "GetRoomListResp", "SetLoadout", "RoomChatReq", "RoomChatPush", "EntitySpawn", "EntityDespawn", "DamageEvent", "DoorState", "RoomTransition", "RoomLoaded", "ItemPicked", "PlayerLeft", "GameResult", "SkillEvent", "Snapshot", "InputBatch" }, new[]{ "Payload" }, null, null, null)
           }));
     }
     #endregion
@@ -243,6 +257,18 @@ namespace SepCore.Definition {
     /// S→C 房间列表应答
     /// </summary>
     [pbr::OriginalName("MSG_GET_ROOM_LIST_RESP")] MsgGetRoomListResp = 40,
+    /// <summary>
+    /// C→S 设置局前角色与武器配置
+    /// </summary>
+    [pbr::OriginalName("MSG_SET_LOADOUT")] MsgSetLoadout = 41,
+    /// <summary>
+    /// C→S 房间内发送聊天消息
+    /// </summary>
+    [pbr::OriginalName("MSG_ROOM_CHAT_REQ")] MsgRoomChatReq = 42,
+    /// <summary>
+    /// S→C 房间内聊天消息广播
+    /// </summary>
+    [pbr::OriginalName("MSG_ROOM_CHAT_PUSH")] MsgRoomChatPush = 43,
     /// <summary>
     /// —— 64~95 游戏内可靠事件 ——
     /// </summary>
@@ -438,7 +464,7 @@ namespace SepCore.Definition {
 
   #region Messages
   /// <summary>
-  /// PROTO_VERSION = 6（任何改动 +1，见文件头规则 2）
+  /// PROTO_VERSION = 7（任何改动 +1，见文件头规则 2）
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class HandshakeReq : pb::IMessage<HandshakeReq>
@@ -2124,6 +2150,763 @@ namespace SepCore.Definition {
   }
 
   /// <summary>
+  /// 局前配置角色与初始武器（WAITING 状态可发）
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class SetLoadout : pb::IMessage<SetLoadout>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<SetLoadout> _parser = new pb::MessageParser<SetLoadout>(() => new SetLoadout());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<SetLoadout> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[8]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SetLoadout() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SetLoadout(SetLoadout other) : this() {
+      characterId_ = other.characterId_;
+      weaponId_ = other.weaponId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public SetLoadout Clone() {
+      return new SetLoadout(this);
+    }
+
+    /// <summary>Field number for the "character_id" field.</summary>
+    public const int CharacterIdFieldNumber = 1;
+    private uint characterId_;
+    /// <summary>
+    /// 1..4（须已持有）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint CharacterId {
+      get { return characterId_; }
+      set {
+        characterId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "weapon_id" field.</summary>
+    public const int WeaponIdFieldNumber = 2;
+    private uint weaponId_;
+    /// <summary>
+    /// 1..7
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint WeaponId {
+      get { return weaponId_; }
+      set {
+        weaponId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as SetLoadout);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(SetLoadout other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (CharacterId != other.CharacterId) return false;
+      if (WeaponId != other.WeaponId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (CharacterId != 0) hash ^= CharacterId.GetHashCode();
+      if (WeaponId != 0) hash ^= WeaponId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (CharacterId != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(CharacterId);
+      }
+      if (WeaponId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(WeaponId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (CharacterId != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(CharacterId);
+      }
+      if (WeaponId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(WeaponId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (CharacterId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(CharacterId);
+      }
+      if (WeaponId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(WeaponId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(SetLoadout other) {
+      if (other == null) {
+        return;
+      }
+      if (other.CharacterId != 0) {
+        CharacterId = other.CharacterId;
+      }
+      if (other.WeaponId != 0) {
+        WeaponId = other.WeaponId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            CharacterId = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            WeaponId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            CharacterId = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            WeaponId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// 房间内发送聊天消息（trim 后 1..200 字符）
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class RoomChatReq : pb::IMessage<RoomChatReq>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<RoomChatReq> _parser = new pb::MessageParser<RoomChatReq>(() => new RoomChatReq());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<RoomChatReq> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[9]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatReq() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatReq(RoomChatReq other) : this() {
+      content_ = other.content_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatReq Clone() {
+      return new RoomChatReq(this);
+    }
+
+    /// <summary>Field number for the "content" field.</summary>
+    public const int ContentFieldNumber = 1;
+    private string content_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Content {
+      get { return content_; }
+      set {
+        content_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as RoomChatReq);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(RoomChatReq other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Content != other.Content) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Content.Length != 0) hash ^= Content.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Content.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Content);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Content.Length != 0) {
+        output.WriteRawTag(10);
+        output.WriteString(Content);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Content.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Content);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(RoomChatReq other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Content.Length != 0) {
+        Content = other.Content;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 10: {
+            Content = input.ReadString();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 10: {
+            Content = input.ReadString();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// 房间内聊天广播
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class RoomChatPush : pb::IMessage<RoomChatPush>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<RoomChatPush> _parser = new pb::MessageParser<RoomChatPush>(() => new RoomChatPush());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<RoomChatPush> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[10]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatPush() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatPush(RoomChatPush other) : this() {
+      senderUid_ = other.senderUid_;
+      senderName_ = other.senderName_;
+      content_ = other.content_;
+      timestampMs_ = other.timestampMs_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public RoomChatPush Clone() {
+      return new RoomChatPush(this);
+    }
+
+    /// <summary>Field number for the "sender_uid" field.</summary>
+    public const int SenderUidFieldNumber = 1;
+    private ulong senderUid_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong SenderUid {
+      get { return senderUid_; }
+      set {
+        senderUid_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "sender_name" field.</summary>
+    public const int SenderNameFieldNumber = 2;
+    private string senderName_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string SenderName {
+      get { return senderName_; }
+      set {
+        senderName_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "content" field.</summary>
+    public const int ContentFieldNumber = 3;
+    private string content_ = "";
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public string Content {
+      get { return content_; }
+      set {
+        content_ = pb::ProtoPreconditions.CheckNotNull(value, "value");
+      }
+    }
+
+    /// <summary>Field number for the "timestamp_ms" field.</summary>
+    public const int TimestampMsFieldNumber = 4;
+    private long timestampMs_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public long TimestampMs {
+      get { return timestampMs_; }
+      set {
+        timestampMs_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as RoomChatPush);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(RoomChatPush other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (SenderUid != other.SenderUid) return false;
+      if (SenderName != other.SenderName) return false;
+      if (Content != other.Content) return false;
+      if (TimestampMs != other.TimestampMs) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (SenderUid != 0UL) hash ^= SenderUid.GetHashCode();
+      if (SenderName.Length != 0) hash ^= SenderName.GetHashCode();
+      if (Content.Length != 0) hash ^= Content.GetHashCode();
+      if (TimestampMs != 0L) hash ^= TimestampMs.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (SenderUid != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(SenderUid);
+      }
+      if (SenderName.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(SenderName);
+      }
+      if (Content.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(Content);
+      }
+      if (TimestampMs != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(TimestampMs);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (SenderUid != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(SenderUid);
+      }
+      if (SenderName.Length != 0) {
+        output.WriteRawTag(18);
+        output.WriteString(SenderName);
+      }
+      if (Content.Length != 0) {
+        output.WriteRawTag(26);
+        output.WriteString(Content);
+      }
+      if (TimestampMs != 0L) {
+        output.WriteRawTag(32);
+        output.WriteInt64(TimestampMs);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (SenderUid != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(SenderUid);
+      }
+      if (SenderName.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(SenderName);
+      }
+      if (Content.Length != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeStringSize(Content);
+      }
+      if (TimestampMs != 0L) {
+        size += 1 + pb::CodedOutputStream.ComputeInt64Size(TimestampMs);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(RoomChatPush other) {
+      if (other == null) {
+        return;
+      }
+      if (other.SenderUid != 0UL) {
+        SenderUid = other.SenderUid;
+      }
+      if (other.SenderName.Length != 0) {
+        SenderName = other.SenderName;
+      }
+      if (other.Content.Length != 0) {
+        Content = other.Content;
+      }
+      if (other.TimestampMs != 0L) {
+        TimestampMs = other.TimestampMs;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            SenderUid = input.ReadUInt64();
+            break;
+          }
+          case 18: {
+            SenderName = input.ReadString();
+            break;
+          }
+          case 26: {
+            Content = input.ReadString();
+            break;
+          }
+          case 32: {
+            TimestampMs = input.ReadInt64();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            SenderUid = input.ReadUInt64();
+            break;
+          }
+          case 18: {
+            SenderName = input.ReadString();
+            break;
+          }
+          case 26: {
+            Content = input.ReadString();
+            break;
+          }
+          case 32: {
+            TimestampMs = input.ReadInt64();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
   /// 仅房主可发；服务端校验人数下限（min_players_to_start，默认 2，开发期可配 1）
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -2141,7 +2924,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[8]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[11]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2306,7 +3089,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[9]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[12]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2470,7 +3253,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[10]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[13]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2791,7 +3574,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[11]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[14]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -2984,7 +3767,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[12]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[15]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3282,7 +4065,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[13]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[16]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3305,6 +4088,9 @@ namespace SepCore.Definition {
       uid_ = other.uid_;
       name_ = other.name_;
       ready_ = other.ready_;
+      characterId_ = other.characterId_;
+      weaponId_ = other.weaponId_;
+      characterLevel_ = other.characterLevel_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -3350,6 +4136,51 @@ namespace SepCore.Definition {
       }
     }
 
+    /// <summary>Field number for the "character_id" field.</summary>
+    public const int CharacterIdFieldNumber = 4;
+    private uint characterId_;
+    /// <summary>
+    /// 当前选用角色 ID（默认 1）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint CharacterId {
+      get { return characterId_; }
+      set {
+        characterId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "weapon_id" field.</summary>
+    public const int WeaponIdFieldNumber = 5;
+    private uint weaponId_;
+    /// <summary>
+    /// 当前选用初始武器 ID（默认 1）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint WeaponId {
+      get { return weaponId_; }
+      set {
+        weaponId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "character_level" field.</summary>
+    public const int CharacterLevelFieldNumber = 6;
+    private uint characterLevel_;
+    /// <summary>
+    /// 当前选用角色等级（默认 1）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint CharacterLevel {
+      get { return characterLevel_; }
+      set {
+        characterLevel_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -3368,6 +4199,9 @@ namespace SepCore.Definition {
       if (Uid != other.Uid) return false;
       if (Name != other.Name) return false;
       if (Ready != other.Ready) return false;
+      if (CharacterId != other.CharacterId) return false;
+      if (WeaponId != other.WeaponId) return false;
+      if (CharacterLevel != other.CharacterLevel) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -3378,6 +4212,9 @@ namespace SepCore.Definition {
       if (Uid != 0UL) hash ^= Uid.GetHashCode();
       if (Name.Length != 0) hash ^= Name.GetHashCode();
       if (Ready != false) hash ^= Ready.GetHashCode();
+      if (CharacterId != 0) hash ^= CharacterId.GetHashCode();
+      if (WeaponId != 0) hash ^= WeaponId.GetHashCode();
+      if (CharacterLevel != 0) hash ^= CharacterLevel.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -3408,6 +4245,18 @@ namespace SepCore.Definition {
         output.WriteRawTag(24);
         output.WriteBool(Ready);
       }
+      if (CharacterId != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(CharacterId);
+      }
+      if (WeaponId != 0) {
+        output.WriteRawTag(40);
+        output.WriteUInt32(WeaponId);
+      }
+      if (CharacterLevel != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(CharacterLevel);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -3430,6 +4279,18 @@ namespace SepCore.Definition {
         output.WriteRawTag(24);
         output.WriteBool(Ready);
       }
+      if (CharacterId != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(CharacterId);
+      }
+      if (WeaponId != 0) {
+        output.WriteRawTag(40);
+        output.WriteUInt32(WeaponId);
+      }
+      if (CharacterLevel != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(CharacterLevel);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -3448,6 +4309,15 @@ namespace SepCore.Definition {
       }
       if (Ready != false) {
         size += 1 + 1;
+      }
+      if (CharacterId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(CharacterId);
+      }
+      if (WeaponId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(WeaponId);
+      }
+      if (CharacterLevel != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(CharacterLevel);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -3469,6 +4339,15 @@ namespace SepCore.Definition {
       }
       if (other.Ready != false) {
         Ready = other.Ready;
+      }
+      if (other.CharacterId != 0) {
+        CharacterId = other.CharacterId;
+      }
+      if (other.WeaponId != 0) {
+        WeaponId = other.WeaponId;
+      }
+      if (other.CharacterLevel != 0) {
+        CharacterLevel = other.CharacterLevel;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -3499,6 +4378,18 @@ namespace SepCore.Definition {
           }
           case 24: {
             Ready = input.ReadBool();
+            break;
+          }
+          case 32: {
+            CharacterId = input.ReadUInt32();
+            break;
+          }
+          case 40: {
+            WeaponId = input.ReadUInt32();
+            break;
+          }
+          case 48: {
+            CharacterLevel = input.ReadUInt32();
             break;
           }
         }
@@ -3532,6 +4423,18 @@ namespace SepCore.Definition {
             Ready = input.ReadBool();
             break;
           }
+          case 32: {
+            CharacterId = input.ReadUInt32();
+            break;
+          }
+          case 40: {
+            WeaponId = input.ReadUInt32();
+            break;
+          }
+          case 48: {
+            CharacterLevel = input.ReadUInt32();
+            break;
+          }
         }
       }
     }
@@ -3558,7 +4461,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[14]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[17]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3790,7 +4693,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[15]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[18]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -3977,7 +4880,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[16]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[19]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4206,7 +5109,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[17]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[20]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4604,7 +5507,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[18]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[21]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -4806,7 +5709,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[19]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[22]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5113,7 +6016,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[20]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[23]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5389,7 +6292,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[21]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[24]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5590,7 +6493,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[22]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[25]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -5614,6 +6517,7 @@ namespace SepCore.Definition {
       uid_ = other.uid_;
       healedHp_ = other.healedHp_;
       itemConfigId_ = other.itemConfigId_;
+      newWeaponId_ = other.newWeaponId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -5669,7 +6573,7 @@ namespace SepCore.Definition {
     public const int ItemConfigIdFieldNumber = 4;
     private uint itemConfigId_;
     /// <summary>
-    /// 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心）
+    /// 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 101..107=武器箱 100+weapon_id）
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -5677,6 +6581,21 @@ namespace SepCore.Definition {
       get { return itemConfigId_; }
       set {
         itemConfigId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "new_weapon_id" field.</summary>
+    public const int NewWeaponIdFieldNumber = 5;
+    private uint newWeaponId_;
+    /// <summary>
+    /// 拾取武器箱时的新武器 ID（非武器拾取为 0）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint NewWeaponId {
+      get { return newWeaponId_; }
+      set {
+        newWeaponId_ = value;
       }
     }
 
@@ -5699,6 +6618,7 @@ namespace SepCore.Definition {
       if (Uid != other.Uid) return false;
       if (HealedHp != other.HealedHp) return false;
       if (ItemConfigId != other.ItemConfigId) return false;
+      if (NewWeaponId != other.NewWeaponId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -5710,6 +6630,7 @@ namespace SepCore.Definition {
       if (Uid != 0UL) hash ^= Uid.GetHashCode();
       if (HealedHp != 0) hash ^= HealedHp.GetHashCode();
       if (ItemConfigId != 0) hash ^= ItemConfigId.GetHashCode();
+      if (NewWeaponId != 0) hash ^= NewWeaponId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -5744,6 +6665,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(32);
         output.WriteUInt32(ItemConfigId);
       }
+      if (NewWeaponId != 0) {
+        output.WriteRawTag(40);
+        output.WriteUInt32(NewWeaponId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -5770,6 +6695,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(32);
         output.WriteUInt32(ItemConfigId);
       }
+      if (NewWeaponId != 0) {
+        output.WriteRawTag(40);
+        output.WriteUInt32(NewWeaponId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -5791,6 +6720,9 @@ namespace SepCore.Definition {
       }
       if (ItemConfigId != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(ItemConfigId);
+      }
+      if (NewWeaponId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(NewWeaponId);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -5815,6 +6747,9 @@ namespace SepCore.Definition {
       }
       if (other.ItemConfigId != 0) {
         ItemConfigId = other.ItemConfigId;
+      }
+      if (other.NewWeaponId != 0) {
+        NewWeaponId = other.NewWeaponId;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -5849,6 +6784,10 @@ namespace SepCore.Definition {
           }
           case 32: {
             ItemConfigId = input.ReadUInt32();
+            break;
+          }
+          case 40: {
+            NewWeaponId = input.ReadUInt32();
             break;
           }
         }
@@ -5886,6 +6825,10 @@ namespace SepCore.Definition {
             ItemConfigId = input.ReadUInt32();
             break;
           }
+          case 40: {
+            NewWeaponId = input.ReadUInt32();
+            break;
+          }
         }
       }
     }
@@ -5911,7 +6854,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[23]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[26]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6316,7 +7259,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[24]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[27]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6551,7 +7494,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[25]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[28]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6852,7 +7795,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[26]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[29]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -6877,6 +7820,7 @@ namespace SepCore.Definition {
       damageDealt_ = other.damageDealt_;
       damageTaken_ = other.damageTaken_;
       alive_ = other.alive_;
+      coinsEarned_ = other.coinsEarned_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -6946,6 +7890,21 @@ namespace SepCore.Definition {
       }
     }
 
+    /// <summary>Field number for the "coins_earned" field.</summary>
+    public const int CoinsEarnedFieldNumber = 6;
+    private uint coinsEarned_;
+    /// <summary>
+    /// 本局获得的蓝币奖励
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint CoinsEarned {
+      get { return coinsEarned_; }
+      set {
+        coinsEarned_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -6966,6 +7925,7 @@ namespace SepCore.Definition {
       if (DamageDealt != other.DamageDealt) return false;
       if (DamageTaken != other.DamageTaken) return false;
       if (Alive != other.Alive) return false;
+      if (CoinsEarned != other.CoinsEarned) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -6978,6 +7938,7 @@ namespace SepCore.Definition {
       if (DamageDealt != 0) hash ^= DamageDealt.GetHashCode();
       if (DamageTaken != 0) hash ^= DamageTaken.GetHashCode();
       if (Alive != false) hash ^= Alive.GetHashCode();
+      if (CoinsEarned != 0) hash ^= CoinsEarned.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -7016,6 +7977,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(40);
         output.WriteBool(Alive);
       }
+      if (CoinsEarned != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(CoinsEarned);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7046,6 +8011,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(40);
         output.WriteBool(Alive);
       }
+      if (CoinsEarned != 0) {
+        output.WriteRawTag(48);
+        output.WriteUInt32(CoinsEarned);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7070,6 +8039,9 @@ namespace SepCore.Definition {
       }
       if (Alive != false) {
         size += 1 + 1;
+      }
+      if (CoinsEarned != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(CoinsEarned);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7097,6 +8069,9 @@ namespace SepCore.Definition {
       }
       if (other.Alive != false) {
         Alive = other.Alive;
+      }
+      if (other.CoinsEarned != 0) {
+        CoinsEarned = other.CoinsEarned;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -7135,6 +8110,10 @@ namespace SepCore.Definition {
           }
           case 40: {
             Alive = input.ReadBool();
+            break;
+          }
+          case 48: {
+            CoinsEarned = input.ReadUInt32();
             break;
           }
         }
@@ -7176,6 +8155,10 @@ namespace SepCore.Definition {
             Alive = input.ReadBool();
             break;
           }
+          case 48: {
+            CoinsEarned = input.ReadUInt32();
+            break;
+          }
         }
       }
     }
@@ -7203,7 +8186,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[27]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[30]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -7236,6 +8219,7 @@ namespace SepCore.Definition {
       skillCdRemaining_ = other.skillCdRemaining_;
       skillCdTotal_ = other.skillCdTotal_;
       statusFlags_ = other.statusFlags_;
+      weaponId_ = other.weaponId_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -7417,7 +8401,7 @@ namespace SepCore.Definition {
     public const int StatusFlagsFieldNumber = 13;
     private uint statusFlags_;
     /// <summary>
-    /// 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段
+    /// 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -7425,6 +8409,21 @@ namespace SepCore.Definition {
       get { return statusFlags_; }
       set {
         statusFlags_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "weapon_id" field.</summary>
+    public const int WeaponIdFieldNumber = 14;
+    private uint weaponId_;
+    /// <summary>
+    /// 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint WeaponId {
+      get { return weaponId_; }
+      set {
+        weaponId_ = value;
       }
     }
 
@@ -7456,6 +8455,7 @@ namespace SepCore.Definition {
       if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(SkillCdRemaining, other.SkillCdRemaining)) return false;
       if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(SkillCdTotal, other.SkillCdTotal)) return false;
       if (StatusFlags != other.StatusFlags) return false;
+      if (WeaponId != other.WeaponId) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -7476,6 +8476,7 @@ namespace SepCore.Definition {
       if (SkillCdRemaining != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(SkillCdRemaining);
       if (SkillCdTotal != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(SkillCdTotal);
       if (StatusFlags != 0) hash ^= StatusFlags.GetHashCode();
+      if (WeaponId != 0) hash ^= WeaponId.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -7546,6 +8547,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(104);
         output.WriteUInt32(StatusFlags);
       }
+      if (WeaponId != 0) {
+        output.WriteRawTag(112);
+        output.WriteUInt32(WeaponId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -7608,6 +8613,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(104);
         output.WriteUInt32(StatusFlags);
       }
+      if (WeaponId != 0) {
+        output.WriteRawTag(112);
+        output.WriteUInt32(WeaponId);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -7656,6 +8665,9 @@ namespace SepCore.Definition {
       }
       if (StatusFlags != 0) {
         size += 1 + pb::CodedOutputStream.ComputeUInt32Size(StatusFlags);
+      }
+      if (WeaponId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(WeaponId);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -7707,6 +8719,9 @@ namespace SepCore.Definition {
       }
       if (other.StatusFlags != 0) {
         StatusFlags = other.StatusFlags;
+      }
+      if (other.WeaponId != 0) {
+        WeaponId = other.WeaponId;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -7777,6 +8792,10 @@ namespace SepCore.Definition {
           }
           case 104: {
             StatusFlags = input.ReadUInt32();
+            break;
+          }
+          case 112: {
+            WeaponId = input.ReadUInt32();
             break;
           }
         }
@@ -7850,6 +8869,10 @@ namespace SepCore.Definition {
             StatusFlags = input.ReadUInt32();
             break;
           }
+          case 112: {
+            WeaponId = input.ReadUInt32();
+            break;
+          }
         }
       }
     }
@@ -7875,7 +8898,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[28]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[31]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8182,7 +9205,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[29]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[32]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8545,7 +9568,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[30]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[33]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8776,7 +9799,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[31]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[34]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -8836,6 +9859,15 @@ namespace SepCore.Definition {
           break;
         case PayloadOneofCase.GetRoomListResp:
           GetRoomListResp = other.GetRoomListResp.Clone();
+          break;
+        case PayloadOneofCase.SetLoadout:
+          SetLoadout = other.SetLoadout.Clone();
+          break;
+        case PayloadOneofCase.RoomChatReq:
+          RoomChatReq = other.RoomChatReq.Clone();
+          break;
+        case PayloadOneofCase.RoomChatPush:
+          RoomChatPush = other.RoomChatPush.Clone();
           break;
         case PayloadOneofCase.EntitySpawn:
           EntitySpawn = other.EntitySpawn.Clone();
@@ -9058,6 +10090,42 @@ namespace SepCore.Definition {
       }
     }
 
+    /// <summary>Field number for the "set_loadout" field.</summary>
+    public const int SetLoadoutFieldNumber = 29;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.SetLoadout SetLoadout {
+      get { return payloadCase_ == PayloadOneofCase.SetLoadout ? (global::SepCore.Definition.SetLoadout) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.SetLoadout;
+      }
+    }
+
+    /// <summary>Field number for the "room_chat_req" field.</summary>
+    public const int RoomChatReqFieldNumber = 42;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.RoomChatReq RoomChatReq {
+      get { return payloadCase_ == PayloadOneofCase.RoomChatReq ? (global::SepCore.Definition.RoomChatReq) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.RoomChatReq;
+      }
+    }
+
+    /// <summary>Field number for the "room_chat_push" field.</summary>
+    public const int RoomChatPushFieldNumber = 43;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.RoomChatPush RoomChatPush {
+      get { return payloadCase_ == PayloadOneofCase.RoomChatPush ? (global::SepCore.Definition.RoomChatPush) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.RoomChatPush;
+      }
+    }
+
     /// <summary>Field number for the "entity_spawn" field.</summary>
     public const int EntitySpawnFieldNumber = 30;
     /// <summary>
@@ -9225,6 +10293,9 @@ namespace SepCore.Definition {
       GameStart = 26,
       GetRoomListReq = 27,
       GetRoomListResp = 28,
+      SetLoadout = 29,
+      RoomChatReq = 42,
+      RoomChatPush = 43,
       EntitySpawn = 30,
       EntityDespawn = 31,
       DamageEvent = 32,
@@ -9281,6 +10352,9 @@ namespace SepCore.Definition {
       if (!object.Equals(GameStart, other.GameStart)) return false;
       if (!object.Equals(GetRoomListReq, other.GetRoomListReq)) return false;
       if (!object.Equals(GetRoomListResp, other.GetRoomListResp)) return false;
+      if (!object.Equals(SetLoadout, other.SetLoadout)) return false;
+      if (!object.Equals(RoomChatReq, other.RoomChatReq)) return false;
+      if (!object.Equals(RoomChatPush, other.RoomChatPush)) return false;
       if (!object.Equals(EntitySpawn, other.EntitySpawn)) return false;
       if (!object.Equals(EntityDespawn, other.EntityDespawn)) return false;
       if (!object.Equals(DamageEvent, other.DamageEvent)) return false;
@@ -9315,6 +10389,9 @@ namespace SepCore.Definition {
       if (payloadCase_ == PayloadOneofCase.GameStart) hash ^= GameStart.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.GetRoomListReq) hash ^= GetRoomListReq.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.GetRoomListResp) hash ^= GetRoomListResp.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.SetLoadout) hash ^= SetLoadout.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.RoomChatReq) hash ^= RoomChatReq.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.RoomChatPush) hash ^= RoomChatPush.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.EntitySpawn) hash ^= EntitySpawn.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.EntityDespawn) hash ^= EntityDespawn.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.DamageEvent) hash ^= DamageEvent.GetHashCode();
@@ -9402,6 +10479,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(226, 1);
         output.WriteMessage(GetRoomListResp);
       }
+      if (payloadCase_ == PayloadOneofCase.SetLoadout) {
+        output.WriteRawTag(234, 1);
+        output.WriteMessage(SetLoadout);
+      }
       if (payloadCase_ == PayloadOneofCase.EntitySpawn) {
         output.WriteRawTag(242, 1);
         output.WriteMessage(EntitySpawn);
@@ -9449,6 +10530,14 @@ namespace SepCore.Definition {
       if (payloadCase_ == PayloadOneofCase.InputBatch) {
         output.WriteRawTag(202, 2);
         output.WriteMessage(InputBatch);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatReq) {
+        output.WriteRawTag(210, 2);
+        output.WriteMessage(RoomChatReq);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatPush) {
+        output.WriteRawTag(218, 2);
+        output.WriteMessage(RoomChatPush);
       }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
@@ -9516,6 +10605,10 @@ namespace SepCore.Definition {
         output.WriteRawTag(226, 1);
         output.WriteMessage(GetRoomListResp);
       }
+      if (payloadCase_ == PayloadOneofCase.SetLoadout) {
+        output.WriteRawTag(234, 1);
+        output.WriteMessage(SetLoadout);
+      }
       if (payloadCase_ == PayloadOneofCase.EntitySpawn) {
         output.WriteRawTag(242, 1);
         output.WriteMessage(EntitySpawn);
@@ -9563,6 +10656,14 @@ namespace SepCore.Definition {
       if (payloadCase_ == PayloadOneofCase.InputBatch) {
         output.WriteRawTag(202, 2);
         output.WriteMessage(InputBatch);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatReq) {
+        output.WriteRawTag(210, 2);
+        output.WriteMessage(RoomChatReq);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatPush) {
+        output.WriteRawTag(218, 2);
+        output.WriteMessage(RoomChatPush);
       }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
@@ -9615,6 +10716,15 @@ namespace SepCore.Definition {
       }
       if (payloadCase_ == PayloadOneofCase.GetRoomListResp) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(GetRoomListResp);
+      }
+      if (payloadCase_ == PayloadOneofCase.SetLoadout) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(SetLoadout);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatReq) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(RoomChatReq);
+      }
+      if (payloadCase_ == PayloadOneofCase.RoomChatPush) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(RoomChatPush);
       }
       if (payloadCase_ == PayloadOneofCase.EntitySpawn) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(EntitySpawn);
@@ -9745,6 +10855,24 @@ namespace SepCore.Definition {
             GetRoomListResp = new global::SepCore.Definition.GetRoomListResp();
           }
           GetRoomListResp.MergeFrom(other.GetRoomListResp);
+          break;
+        case PayloadOneofCase.SetLoadout:
+          if (SetLoadout == null) {
+            SetLoadout = new global::SepCore.Definition.SetLoadout();
+          }
+          SetLoadout.MergeFrom(other.SetLoadout);
+          break;
+        case PayloadOneofCase.RoomChatReq:
+          if (RoomChatReq == null) {
+            RoomChatReq = new global::SepCore.Definition.RoomChatReq();
+          }
+          RoomChatReq.MergeFrom(other.RoomChatReq);
+          break;
+        case PayloadOneofCase.RoomChatPush:
+          if (RoomChatPush == null) {
+            RoomChatPush = new global::SepCore.Definition.RoomChatPush();
+          }
+          RoomChatPush.MergeFrom(other.RoomChatPush);
           break;
         case PayloadOneofCase.EntitySpawn:
           if (EntitySpawn == null) {
@@ -9960,6 +11088,15 @@ namespace SepCore.Definition {
             GetRoomListResp = subBuilder;
             break;
           }
+          case 234: {
+            global::SepCore.Definition.SetLoadout subBuilder = new global::SepCore.Definition.SetLoadout();
+            if (payloadCase_ == PayloadOneofCase.SetLoadout) {
+              subBuilder.MergeFrom(SetLoadout);
+            }
+            input.ReadMessage(subBuilder);
+            SetLoadout = subBuilder;
+            break;
+          }
           case 242: {
             global::SepCore.Definition.EntitySpawn subBuilder = new global::SepCore.Definition.EntitySpawn();
             if (payloadCase_ == PayloadOneofCase.EntitySpawn) {
@@ -10066,6 +11203,24 @@ namespace SepCore.Definition {
             }
             input.ReadMessage(subBuilder);
             InputBatch = subBuilder;
+            break;
+          }
+          case 338: {
+            global::SepCore.Definition.RoomChatReq subBuilder = new global::SepCore.Definition.RoomChatReq();
+            if (payloadCase_ == PayloadOneofCase.RoomChatReq) {
+              subBuilder.MergeFrom(RoomChatReq);
+            }
+            input.ReadMessage(subBuilder);
+            RoomChatReq = subBuilder;
+            break;
+          }
+          case 346: {
+            global::SepCore.Definition.RoomChatPush subBuilder = new global::SepCore.Definition.RoomChatPush();
+            if (payloadCase_ == PayloadOneofCase.RoomChatPush) {
+              subBuilder.MergeFrom(RoomChatPush);
+            }
+            input.ReadMessage(subBuilder);
+            RoomChatPush = subBuilder;
             break;
           }
         }
@@ -10208,6 +11363,15 @@ namespace SepCore.Definition {
             GetRoomListResp = subBuilder;
             break;
           }
+          case 234: {
+            global::SepCore.Definition.SetLoadout subBuilder = new global::SepCore.Definition.SetLoadout();
+            if (payloadCase_ == PayloadOneofCase.SetLoadout) {
+              subBuilder.MergeFrom(SetLoadout);
+            }
+            input.ReadMessage(subBuilder);
+            SetLoadout = subBuilder;
+            break;
+          }
           case 242: {
             global::SepCore.Definition.EntitySpawn subBuilder = new global::SepCore.Definition.EntitySpawn();
             if (payloadCase_ == PayloadOneofCase.EntitySpawn) {
@@ -10314,6 +11478,24 @@ namespace SepCore.Definition {
             }
             input.ReadMessage(subBuilder);
             InputBatch = subBuilder;
+            break;
+          }
+          case 338: {
+            global::SepCore.Definition.RoomChatReq subBuilder = new global::SepCore.Definition.RoomChatReq();
+            if (payloadCase_ == PayloadOneofCase.RoomChatReq) {
+              subBuilder.MergeFrom(RoomChatReq);
+            }
+            input.ReadMessage(subBuilder);
+            RoomChatReq = subBuilder;
+            break;
+          }
+          case 346: {
+            global::SepCore.Definition.RoomChatPush subBuilder = new global::SepCore.Definition.RoomChatPush();
+            if (payloadCase_ == PayloadOneofCase.RoomChatPush) {
+              subBuilder.MergeFrom(RoomChatPush);
+            }
+            input.ReadMessage(subBuilder);
+            RoomChatPush = subBuilder;
             break;
           }
         }

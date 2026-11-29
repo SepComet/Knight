@@ -124,17 +124,22 @@ func testCharacters(ctx context.Context, t *testing.T, st *Store) {
 	t.Helper()
 	uid, _ := newTestUser(ctx, t, st)
 
+	// CreateUser 默认已赠送 1 号角色（骑士），再次 GrantCharacter(1) 应幂等返回 false
+	if row1, err := st.GetCharacter(ctx, uid, 1); err != nil || row1.Level != 1 {
+		t.Fatalf("default char 1 = %+v, %v; want owned lv1", row1, err)
+	}
 	newly, err := st.GrantCharacter(ctx, uid, 1)
-	if err != nil || !newly {
-		t.Fatalf("grant = %v, %v; want newly granted", newly, err)
-	}
-	// 重复解锁幂等
-	newly, err = st.GrantCharacter(ctx, uid, 1)
 	if err != nil || newly {
-		t.Fatalf("re-grant = %v, %v; want idempotent false", newly, err)
+		t.Fatalf("re-grant default 1 = %v, %v; want idempotent false", newly, err)
 	}
-	if _, err := st.GrantCharacter(ctx, uid, 2); err != nil {
-		t.Fatalf("grant 2: %v", err)
+	// 新解锁角色 2 首次返回 newly=true，重复解锁幂等返回 false
+	newly, err = st.GrantCharacter(ctx, uid, 2)
+	if err != nil || !newly {
+		t.Fatalf("grant 2 = %v, %v; want newly granted", newly, err)
+	}
+	newly, err = st.GrantCharacter(ctx, uid, 2)
+	if err != nil || newly {
+		t.Fatalf("re-grant 2 = %v, %v; want idempotent false", newly, err)
 	}
 
 	rows, err := st.ListCharacters(ctx, uid)

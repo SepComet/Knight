@@ -6,7 +6,7 @@ import (
 )
 
 // MatchPlayerRow 对局中单个玩家的结算明细（对齐 GameResult.PlayerResult，
-// 外加对局时角色/武器快照）。
+// 外加对局时角色/武器快照与本局蓝币奖励）。
 type MatchPlayerRow struct {
 	UID         uint64
 	CharacterID uint32 // 对局时使用的角色 config_id
@@ -15,6 +15,7 @@ type MatchPlayerRow struct {
 	DamageDealt int32
 	DamageTaken int32
 	Alive       bool
+	CoinsEarned uint32 // 本局结算发放的蓝币（在同一事务内累加到 users.coins）
 }
 
 // MatchRow 一条历史战绩（对齐 protocol.md §3 的 /matches 列表项）。
@@ -62,6 +63,13 @@ func (s *Store) InsertMatchWithSeed(ctx context.Context, matchID uint64, outcome
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			matchID, p.UID, p.CharacterID, p.WeaponID, p.Kills, p.DamageDealt, p.DamageTaken, alive); err != nil {
 			return err
+		}
+		if p.CoinsEarned > 0 {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE users SET coins = coins + ? WHERE uid = ?`,
+				p.CoinsEarned, p.UID); err != nil {
+				return err
+			}
 		}
 	}
 

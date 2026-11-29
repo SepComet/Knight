@@ -12,7 +12,8 @@ public sealed record PlayerResult(
     long TotalDamage,
     uint Kills = 0,
     int DamageTaken = 0,
-    bool Alive = true);
+    bool Alive = true,
+    uint CoinsEarned = 0);
 
 public sealed class GameResultModel
 {
@@ -20,6 +21,7 @@ public sealed class GameResultModel
     public bool HasOutcome { get; private set; }
     public bool IsVictory { get; private set; }
     public uint DurationSec { get; private set; }
+    public uint LocalCoinsEarned { get; private set; }
     public IReadOnlyList<PlayerResult> Players { get; private set; } = Array.Empty<PlayerResult>();
 
     public string TitleText => !HasOutcome ? "本局结算" : (IsVictory ? "地牢通关 · 胜利!" : "全员阵亡 · 失败");
@@ -32,16 +34,18 @@ public sealed class GameResultModel
                 return "";
             var sec = DurationSec;
             var duration = $"{sec / 60:00}:{sec % 60:00}";
-            return MatchId > 0 ? $"对局 #{MatchId} · 耗时 {duration}" : $"耗时 {duration}";
+            var baseText = MatchId > 0 ? $"对局 #{MatchId} · 耗时 {duration}" : $"耗时 {duration}";
+            return LocalCoinsEarned > 0 ? $"{baseText} · 获得 +{LocalCoinsEarned} 蓝币" : baseText;
         }
     }
 
-    public void SetMatchSummary(ulong matchId, bool isVictory, uint durationSec)
+    public void SetMatchSummary(ulong matchId, bool isVictory, uint durationSec, uint localCoinsEarned = 0)
     {
         MatchId = matchId;
         HasOutcome = true;
         IsVictory = isVictory;
         DurationSec = durationSec;
+        LocalCoinsEarned = localCoinsEarned;
     }
 
     public void SetResults(IEnumerable<PlayerResult> players)

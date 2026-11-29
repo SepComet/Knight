@@ -13,7 +13,7 @@ public readonly record struct ResourceValue(double Current, double Maximum)
 }
 
 public sealed record GameHudModel(ResourceValue Health, ResourceValue Mana, ResourceValue Shield,
-    int MajorStage = 1, int MinorStage = 1)
+    int MajorStage = 1, int MinorStage = 1, string LoadoutText = "")
 {
     public static GameHudModel Empty { get; } = new(new(0, 0), new(0, 0), new(0, 0));
     public string StageText => $"{Math.Clamp(MajorStage, 1, 3)}-{Math.Clamp(MinorStage, 1, 5)}";

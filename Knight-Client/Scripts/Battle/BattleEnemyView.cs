@@ -7,11 +7,12 @@ namespace SepCore.Battle;
 /// <summary>
 /// 小怪与 Boss 实体视图（实现 <see cref="IBattleEntityView"/>）。
 /// - 存活时加入 "attackable" 组供触屏自动瞄准（<see cref="SepCore.Gameplay.Player.PlayerAim"/>）；
-/// - 渲染精灵/几何剪影、头顶血条、受击闪白与 Boss 二阶段狂暴光环。
+/// - 按 <see cref="GameCatalog"/> 区分 7 种普通怪、精英词条（StatusFlagElite=16）光环与 2 种 Boss（101 地牢领主 / 102 虚空大法师）。
 /// </summary>
 public partial class BattleEnemyView : Node2D, IBattleEntityView
 {
-    public const uint StatusBossPhase2 = 8u;
+    public const uint StatusBossPhase2 = GameCatalog.StatusFlagBossPhase2;
+    public const uint StatusElite = GameCatalog.StatusFlagElite;
 
     public Node2D Node => this;
     public bool IsBoss { get; private set; }
@@ -19,15 +20,21 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     public int CurrentHp { get; private set; }
     public int MaxHp { get; private set; } = 1;
     public bool IsPhase2 { get; private set; }
+    public bool IsElite { get; private set; }
     public bool Alive { get; private set; } = true;
 
     private Sprite2D? _sprite;
+    private ShaderMaterial? _flashMaterial;
+    private Label? _badgeLabel;
     private float _hitFlashTimer;
     private float _phasePulseTime;
     private float _facingRadians;
     private bool _moving;
     private float _radiusPixels = 14f;
+    private float _baseSpriteScale = 1f;
+    private Vector2 _squashScale = Vector2.One;
     private Color _baseColor = new("e05a47");
+    private Color _tintColor = Colors.White;
 
     public void Configure(bool isBoss, uint configId, int hp, int maxHp)
     {
@@ -37,24 +44,37 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         Alive = CurrentHp > 0;
 
-        (_radiusPixels, _baseColor, var texturePath, var hFrames, var vFrames, var spriteScale) = ResolveVisualSpec(isBoss, configId);
+        var spec = GameCatalog.GetEnemy(configId, isBoss);
+        _radiusPixels = spec.RadiusPixels;
+        _baseColor = new Color(spec.FallbackColorHex);
+        _tintColor = new Color(spec.TintHex);
 
         if (_sprite == null)
         {
             _sprite = new Sprite2D { TextureFilter = TextureFilterEnum.Nearest };
+            if (ResourceLoader.Exists("res://Shaders/HitFlash.gdshader"))
+            {
+                var shader = GD.Load<Shader>("res://Shaders/HitFlash.gdshader");
+                if (shader != null)
+                {
+                    _flashMaterial = new ShaderMaterial { Shader = shader };
+                    _sprite.Material = _flashMaterial;
+                }
+            }
             AddChild(_sprite);
         }
 
-        var tex = !string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath)
-            ? GD.Load<Texture2D>(texturePath)
+        _baseSpriteScale = spec.SpriteScale;
+        var tex = !string.IsNullOrEmpty(spec.TexturePath) && ResourceLoader.Exists(spec.TexturePath)
+            ? GD.Load<Texture2D>(spec.TexturePath)
             : null;
         if (tex != null)
         {
             _sprite.Texture = tex;
-            _sprite.Hframes = hFrames;
-            _sprite.Vframes = vFrames;
+            _sprite.Hframes = spec.HFrames;
+            _sprite.Vframes = spec.VFrames;
             _sprite.Frame = 0;
-            _sprite.Scale = new Vector2(spriteScale, spriteScale);
+            _sprite.Scale = new Vector2(_baseSpriteScale, _baseSpriteScale);
             _sprite.Visible = true;
         }
         else
@@ -73,16 +93,46 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             MaxHp = maxHp;
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         IsPhase2 = IsBoss && (statusFlags & StatusBossPhase2) != 0;
+        IsElite = !IsBoss && (statusFlags & StatusElite) != 0;
         if (CurrentHp <= 0)
             Alive = false;
 
+        UpdateEliteBadge();
         SyncAttackableGroup();
         QueueRedraw();
     }
 
+    private void UpdateEliteBadge()
+    {
+        if (IsElite && Alive)
+        {
+            if (_badgeLabel == null)
+            {
+                _badgeLabel = new Label
+                {
+                    Text = "★精英",
+                    Position = new Vector2(-28, -_radiusPixels - 24f),
+                    Size = new Vector2(56, 14),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    MouseFilter = Control.MouseFilterEnum.Ignore,
+                };
+                _badgeLabel.AddThemeFontSizeOverride("font_size", 9);
+                _badgeLabel.Modulate = new Color("fde047");
+                AddChild(_badgeLabel);
+            }
+            _badgeLabel.Visible = true;
+        }
+        else if (_badgeLabel != null)
+        {
+            _badgeLabel.Visible = false;
+        }
+    }
+
     public void TriggerHitFlash()
     {
-        _hitFlashTimer = 0.14f;
+        _hitFlashTimer = 0.12f;
+        _squashScale = new Vector2(1.28f, 0.74f);
+        _flashMaterial?.SetShaderParameter("flash_amount", 1.0f);
         QueueRedraw();
     }
 
@@ -94,6 +144,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             _facingRadians = facingRadians;
         _moving = alive && moving;
         Alive = alive;
+        UpdateEliteBadge();
         SyncAttackableGroup();
     }
 
@@ -102,13 +153,17 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         var dt = (float)Math.Clamp(delta, 0.0, 0.1);
         var needsRedraw = false;
 
+        var squashAlpha = 1f - MathF.Exp(-18f * dt);
+        _squashScale = _squashScale.Lerp(Vector2.One, squashAlpha);
+
         if (_hitFlashTimer > 0f)
         {
             _hitFlashTimer = Math.Max(0f, _hitFlashTimer - dt);
+            _flashMaterial?.SetShaderParameter("flash_amount", _hitFlashTimer / 0.12f);
             needsRedraw = true;
         }
 
-        if (IsPhase2 && Alive)
+        if ((IsPhase2 || IsElite) && Alive)
         {
             _phasePulseTime += dt * 4.5f;
             needsRedraw = true;
@@ -120,14 +175,14 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             if (MathF.Abs(facingX) > 0.1f)
                 _sprite.FlipH = facingX < 0f;
 
-            if (_hitFlashTimer > 0f)
-                _sprite.Modulate = new Color(2.2f, 2.2f, 2.2f, 1f);
-            else if (IsPhase2)
-                _sprite.Modulate = new Color(1.15f, 0.52f, 0.62f, 1f);
-            else if (ConfigId == 3 && !IsBoss)
-                _sprite.Modulate = new Color(1.15f, 0.85f, 0.45f, 1f);
+            _sprite.Scale = new Vector2(_baseSpriteScale * _squashScale.X, _baseSpriteScale * _squashScale.Y);
+
+            if (IsPhase2)
+                _sprite.Modulate = ConfigId == 102u ? new Color(0.95f, 0.55f, 1.35f, 1f) : new Color(1.15f, 0.52f, 0.62f, 1f);
+            else if (IsElite)
+                _sprite.Modulate = new Color(1.25f, 1.05f, 0.55f, 1f);
             else
-                _sprite.Modulate = Colors.White;
+                _sprite.Modulate = _tintColor;
 
             if (_moving && _sprite.Hframes * _sprite.Vframes > 1)
                 _sprite.Frame = (int)(Time.GetTicksMsec() / 160UL) % Math.Max(1, _sprite.Hframes);
@@ -145,11 +200,19 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         // 脚底阴影
         DrawCircle(new Vector2(0, _radiusPixels * 0.55f), _radiusPixels * 0.75f, new Color(0f, 0f, 0f, 0.35f));
 
-        // Boss 二阶段脉冲光环
+        // 精英怪金色脉冲光环
+        if (IsElite)
+        {
+            var pulse = 1.0f + 0.12f * MathF.Sin(_phasePulseTime);
+            DrawArc(Vector2.Zero, _radiusPixels * 1.28f * pulse, 0f, Mathf.Tau, 24, new Color("facc15", 0.9f), 2.2f);
+        }
+
+        // Boss 二阶段脉冲光环（102 虚空大法师用紫罗兰色，101 地牢领主用绯红色）
         if (IsPhase2)
         {
             var pulse = 1.0f + 0.14f * MathF.Sin(_phasePulseTime);
-            DrawArc(Vector2.Zero, _radiusPixels * 1.35f * pulse, 0f, Mathf.Tau, 28, new Color("ff3b5c", 0.85f), 2.5f);
+            var ringColor = ConfigId == 102u ? new Color("a855f7", 0.9f) : new Color("ff3b5c", 0.85f);
+            DrawArc(Vector2.Zero, _radiusPixels * 1.35f * pulse, 0f, Mathf.Tau, 28, ringColor, 2.5f);
         }
 
         // 无贴图兜底绘制
@@ -160,15 +223,15 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             DrawArc(Vector2.Zero, _radiusPixels, 0f, Mathf.Tau, 20, new Color("1b1b22"), 1.5f);
         }
 
-        // 头顶小血条（Boss 同时在 HUD 顶部显示大血条）
-        var barWidth = IsBoss ? 56f : 30f;
+        // 头顶小血条
+        var barWidth = IsBoss ? 56f : (IsElite ? 38f : 30f);
         var barHeight = IsBoss ? 5f : 4f;
         var barTop = -_radiusPixels - (IsBoss ? 18f : 10f);
         var bgRect = new Rect2(-barWidth * 0.5f, barTop, barWidth, barHeight);
         var ratio = Math.Clamp((float)CurrentHp / Math.Max(1, MaxHp), 0f, 1f);
         var fillColor = IsBoss
-            ? (IsPhase2 ? new Color("ff2e63") : new Color("e84545"))
-            : (ConfigId == 3 ? new Color("f39c12") : new Color("e74c3c"));
+            ? (IsPhase2 ? (ConfigId == 102u ? new Color("a855f7") : new Color("ff2e63")) : (ConfigId == 102u ? new Color("8b5cf6") : new Color("e84545")))
+            : (IsElite || ConfigId == 3 ? new Color("facc15") : new Color("e74c3c"));
 
         DrawRect(bgRect, new Color(0.08f, 0.09f, 0.12f, 0.85f));
         DrawRect(new Rect2(bgRect.Position, new Vector2(barWidth * ratio, barHeight)), fillColor);
@@ -199,29 +262,5 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     public override void _EnterTree()
     {
         SyncAttackableGroup();
-    }
-
-    private static (float RadiusPx, Color FallbackColor, string TexturePath, int HFrames, int VFrames, float Scale)
-        ResolveVisualSpec(bool isBoss, uint configId)
-    {
-        if (isBoss)
-        {
-            return (
-                30f,
-                new Color("c0392b"),
-                "res://Textures/Ninja Adventure - Asset Pack/Actor/Boss/DemonCyclop/Idle.png",
-                4, 1, 1.35f);
-        }
-
-        return configId switch
-        {
-            // 1 = 近战怪
-            1 => (14f, new Color("4cd137"), "res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Slime/Slime.png", 4, 4, 1.4f),
-            // 2 = 远程怪
-            2 => (14f, new Color("9b59b6"), "res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Skull/SpriteSheet.png", 4, 4, 1.4f),
-            // 3 = 精英近战卫士
-            3 => (18f, new Color("e67e22"), "res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Slime/Slime.png", 4, 4, 1.85f),
-            _ => (14f, new Color("e05a47"), "res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Slime/Slime.png", 4, 4, 1.4f),
-        };
     }
 }

@@ -66,6 +66,12 @@ public partial class GameHudView : UIForm
         RenderResource("Mana", model.Mana);
         RenderResource("Shield", model.Shield);
         GetNode<Label>("%StageLabel").Text = model.StageText;
+        var playerLabel = GetNodeOrNull<Label>("%PlayerNameLabel");
+        if (playerLabel != null)
+        {
+            playerLabel.Text = model.LoadoutText;
+            playerLabel.Visible = !string.IsNullOrWhiteSpace(model.LoadoutText);
+        }
     }
 
     public void RenderSkill(SkillHudModel model)

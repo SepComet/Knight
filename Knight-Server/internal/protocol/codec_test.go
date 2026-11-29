@@ -113,3 +113,24 @@ func TestEncodeDecodeSkillEvent(t *testing.T) {
 		t.Fatalf("unexpected skill event: %+v", se)
 	}
 }
+
+func TestEncodeDecodeM4Messages(t *testing.T) {
+	cases := []*knight.Envelope{
+		{Payload: &knight.Envelope_SetLoadout{SetLoadout: &knight.SetLoadout{CharacterId: 2, WeaponId: 5}}},
+		{Payload: &knight.Envelope_RoomChatReq{RoomChatReq: &knight.RoomChatReq{Content: "hello"}}},
+		{Payload: &knight.Envelope_RoomChatPush{RoomChatPush: &knight.RoomChatPush{SenderUid: 1, SenderName: "a", Content: "hi", TimestampMs: 123}}},
+	}
+	for _, c := range cases {
+		data, err := Encode(c)
+		if err != nil {
+			t.Fatalf("encode %T: %v", c.Payload, err)
+		}
+		got, err := Decode(data)
+		if err != nil {
+			t.Fatalf("decode %T: %v", c.Payload, err)
+		}
+		if got.MsgId != c.MsgId {
+			t.Fatalf("msg_id = %v, want %v", got.MsgId, c.MsgId)
+		}
+	}
+}

@@ -132,6 +132,7 @@ func main() {
 		MinPlayers:       cfg.MinPlayers,
 		MaxRooms:         cfg.MaxRooms,
 		DungeonGenerator: world.GenerateDungeon,
+		CharacterChecker: accounts,
 	}, gate, mgr, bus)
 
 	// ---- 战斗世界（游戏域 64~127）----
@@ -230,6 +231,7 @@ func (r *mysqlMatchRecorder) RecordMatch(ctx context.Context, outcome knight.Gam
 			DamageDealt: p.DamageDealt,
 			DamageTaken: p.DamageTaken,
 			Alive:       p.Alive,
+			CoinsEarned: p.CoinsEarned,
 		})
 	}
 	if err := r.store.InsertMatchWithSeed(ctx, matchID, uint32(outcome), durationSec, seed, rows); err != nil {

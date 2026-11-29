@@ -111,6 +111,9 @@ public class EnvelopeCodecTests
         Assert.Equal(MsgId.MsgStartGame, EnvelopeCodec.MsgIdFor<StartGame>());
         Assert.Equal(MsgId.MsgRoomStatePush, EnvelopeCodec.MsgIdFor<RoomStatePush>());
         Assert.Equal(MsgId.MsgGameStart, EnvelopeCodec.MsgIdFor<GameStart>());
+        Assert.Equal(MsgId.MsgSetLoadout, EnvelopeCodec.MsgIdFor<SetLoadout>());
+        Assert.Equal(MsgId.MsgRoomChatReq, EnvelopeCodec.MsgIdFor<RoomChatReq>());
+        Assert.Equal(MsgId.MsgRoomChatPush, EnvelopeCodec.MsgIdFor<RoomChatPush>());
         Assert.Equal(MsgId.MsgEntitySpawn, EnvelopeCodec.MsgIdFor<EntitySpawn>());
         Assert.Equal(MsgId.MsgEntityDespawn, EnvelopeCodec.MsgIdFor<EntityDespawn>());
         Assert.Equal(MsgId.MsgDamageEvent, EnvelopeCodec.MsgIdFor<DamageEvent>());
@@ -171,6 +174,9 @@ public class EnvelopeCodecTests
             case Envelope.PayloadOneofCase.GameStart: envelope.GameStart = new GameStart(); break;
             case Envelope.PayloadOneofCase.GetRoomListReq: envelope.GetRoomListReq = new GetRoomListReq(); break;
             case Envelope.PayloadOneofCase.GetRoomListResp: envelope.GetRoomListResp = new GetRoomListResp(); break;
+            case Envelope.PayloadOneofCase.SetLoadout: envelope.SetLoadout = new SetLoadout(); break;
+            case Envelope.PayloadOneofCase.RoomChatReq: envelope.RoomChatReq = new RoomChatReq(); break;
+            case Envelope.PayloadOneofCase.RoomChatPush: envelope.RoomChatPush = new RoomChatPush(); break;
             case Envelope.PayloadOneofCase.EntitySpawn: envelope.EntitySpawn = new EntitySpawn(); break;
             case Envelope.PayloadOneofCase.EntityDespawn: envelope.EntityDespawn = new EntityDespawn(); break;
             case Envelope.PayloadOneofCase.DamageEvent: envelope.DamageEvent = new DamageEvent(); break;

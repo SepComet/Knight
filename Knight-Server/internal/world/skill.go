@@ -88,10 +88,7 @@ func (skillDashSlash) Execute(r *Room, p *PlayerEntity, cmd *knight.InputCmd) (f
 	}
 
 	p.InvulnTimer = 0.5
-	dmg := int32(25)
-	if p.AtkBuffTimer > 0 {
-		dmg = dmg * 3 / 2
-	}
+	dmg := r.calcPlayerDamage(p, 25)
 	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, 2.2, dmg)
 	return p.Pos.X, p.Pos.Y, dirAngle
 }
@@ -116,10 +113,7 @@ func (skillNovaBurst) ID() uint32        { return SkillConfigNovaBurst }
 func (skillNovaBurst) Cooldown() float32 { return 7.0 }
 
 func (skillNovaBurst) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) (float32, float32, float32) {
-	dmg := int32(40)
-	if p.AtkBuffTimer > 0 {
-		dmg = dmg * 3 / 2
-	}
+	dmg := r.calcPlayerDamage(p, 40)
 	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, 4.0, dmg)
 	return p.Pos.X, p.Pos.Y, p.Facing
 }

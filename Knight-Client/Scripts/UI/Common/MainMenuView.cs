@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SepCore.UI.Auth.Services;
+using SepCore.UI.Progression;
 using SepCore.UI.Results;
 
 namespace SepCore.UI.Common;
@@ -10,6 +12,10 @@ public partial class MainMenuView : ScreenView
 {
     public event Action? StartRequested, SettingsRequested, QuitRequested, AccountRequested;
     public event Action? HistoryRequested, HistoryRefreshRequested, HistoryCloseRequested;
+    public event Action? ShopRequested, ShopRefreshRequested, ShopCloseRequested;
+    public event Action<uint>? UnlockCharacterRequested, UpgradeCharacterRequested;
+    public event Action? LeaderboardRequested, LeaderboardRefreshRequested, LeaderboardCloseRequested;
+    public event Action<string>? LeaderboardTypeChanged;
 
     public override void _Ready()
     {
@@ -29,18 +35,55 @@ public partial class MainMenuView : ScreenView
         var closeBtn = GetNodeOrNull<Button>("%MatchHistoryCloseButton");
         if (closeBtn != null)
             closeBtn.Pressed += () => HistoryCloseRequested?.Invoke();
+
+        var shopBtn = GetNodeOrNull<Button>("%ShopButton");
+        if (shopBtn != null)
+            shopBtn.Pressed += () => ShopRequested?.Invoke();
+
+        var leaderboardBtn = GetNodeOrNull<Button>("%LeaderboardButton");
+        if (leaderboardBtn != null)
+            leaderboardBtn.Pressed += () => LeaderboardRequested?.Invoke();
+
+        var shopPanel = GetNodeOrNull<CharacterShopView>("%CharacterShopPanel");
+        if (shopPanel != null)
+        {
+            shopPanel.UnlockRequested += id => UnlockCharacterRequested?.Invoke(id);
+            shopPanel.UpgradeRequested += id => UpgradeCharacterRequested?.Invoke(id);
+            shopPanel.RefreshRequested += () => ShopRefreshRequested?.Invoke();
+            shopPanel.CloseRequested += () => ShopCloseRequested?.Invoke();
+        }
+
+        var leaderboardPanel = GetNodeOrNull<LeaderboardView>("%LeaderboardPanel");
+        if (leaderboardPanel != null)
+        {
+            leaderboardPanel.TypeChanged += type => LeaderboardTypeChanged?.Invoke(type);
+            leaderboardPanel.RefreshRequested += () => LeaderboardRefreshRequested?.Invoke();
+            leaderboardPanel.CloseRequested += () => LeaderboardCloseRequested?.Invoke();
+        }
     }
 
-    public void RenderAccount(bool authenticated, string name, bool busy)
+    public void RenderAccount(bool authenticated, string name, bool busy, int coins = 0)
     {
         GetNode<Label>("%AccountLabel").Text = busy ? "登录中…" : authenticated ? $"{name} · 退出登录" : "登录";
         var account = GetNode<Button>("%AccountButton");
         account.Disabled = busy;
         account.TooltipText = authenticated ? "退出登录" : "登录 / 注册";
         GetNode<Button>("%StartButton").Disabled = busy || !authenticated;
+
         var historyBtn = GetNodeOrNull<Button>("%HistoryButton");
         if (historyBtn != null)
             historyBtn.Disabled = busy || !authenticated;
+
+        var shopBtn = GetNodeOrNull<Button>("%ShopButton");
+        if (shopBtn != null)
+            shopBtn.Disabled = busy || !authenticated;
+
+        var coinsLabel = GetNodeOrNull<Label>("%CoinsLabel");
+        if (coinsLabel != null)
+        {
+            coinsLabel.Visible = authenticated;
+            coinsLabel.Text = $"蓝币：{coins}";
+        }
     }
 
     public void RenderMatchHistory(bool visible, bool loading, string statusMessage, IReadOnlyList<MatchHistoryEntry> entries)
@@ -93,5 +136,27 @@ public partial class MainMenuView : ScreenView
             row.AddChild(label);
             list.AddChild(row);
         }
+    }
+
+    public void RenderShop(
+        bool visible,
+        bool loading,
+        string statusMessage,
+        int coins,
+        IReadOnlyList<OwnedCharacterData> ownedCharacters)
+    {
+        var shopPanel = GetNodeOrNull<CharacterShopView>("%CharacterShopPanel");
+        shopPanel?.Render(visible, loading, statusMessage, coins, ownedCharacters);
+    }
+
+    public void RenderLeaderboard(
+        bool visible,
+        string boardType,
+        bool loading,
+        string statusMessage,
+        IReadOnlyList<LeaderboardEntryData> entries)
+    {
+        var leaderboardPanel = GetNodeOrNull<LeaderboardView>("%LeaderboardPanel");
+        leaderboardPanel?.Render(visible, boardType, loading, statusMessage, entries);
     }
 }

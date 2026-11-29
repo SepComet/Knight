@@ -89,6 +89,12 @@ func expectedMsgID(env *knight.Envelope) (knight.MsgId, bool) {
 		return knight.MsgId_MSG_GET_ROOM_LIST_REQ, true
 	case *knight.Envelope_GetRoomListResp:
 		return knight.MsgId_MSG_GET_ROOM_LIST_RESP, true
+	case *knight.Envelope_SetLoadout:
+		return knight.MsgId_MSG_SET_LOADOUT, true
+	case *knight.Envelope_RoomChatReq:
+		return knight.MsgId_MSG_ROOM_CHAT_REQ, true
+	case *knight.Envelope_RoomChatPush:
+		return knight.MsgId_MSG_ROOM_CHAT_PUSH, true
 	// 64~95 游戏内可靠事件
 	case *knight.Envelope_EntitySpawn:
 		return knight.MsgId_MSG_ENTITY_SPAWN, true

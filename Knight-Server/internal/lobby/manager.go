@@ -11,13 +11,16 @@
 package lobby
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"log"
 	mathrand "math/rand/v2"
 	"sort"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"knight-server/internal/event"
 	"knight-server/internal/kcp2k"
@@ -25,6 +28,12 @@ import (
 
 	knight "knight-server/protogen"
 )
+
+// CharacterChecker 校验玩家是否持有指定角色及其当前等级（由上层 store/account 注入）；
+// 为 nil 时（纯内存单测）默认所有角色 1..4 均已持有且等级为 1。
+type CharacterChecker interface {
+	GetCharacterLevel(ctx context.Context, uid uint64, characterID uint32) (level uint32, owned bool, err error)
+}
 
 // Config 大厅配置。
 type Config struct {
@@ -36,16 +45,38 @@ type Config struct {
 	// DungeonGenerator 可选程序化地牢生成器（由上层注入 world.GenerateDungeon，避免 lobby 耦合 world）；
 	// 为空时回落为默认 4 房随机序列 [1, 2..5, 6..8, 9]。
 	DungeonGenerator func(seed uint64) []uint32
+	// CharacterChecker 可选角色持有与等级校验器；为空时放行 1..4 全部角色（Lv1）。
+	CharacterChecker CharacterChecker
+	// LoadoutMinInterval 单玩家 SetLoadout 最小间隔；<=0 时默认 200ms。
+	LoadoutMinInterval time.Duration
+	// ChatMinInterval 单玩家 RoomChatReq 最小间隔；<=0 时默认 1s。
+	ChatMinInterval time.Duration
+	// Now 可选时钟源（测试注入）；为空时使用 time.Now。
+	Now func() time.Time
 }
 
-// maxRoomPasswordLen 房间密码长度上限（knight.proto CreateRoomReq 注释）。
-const maxRoomPasswordLen = 32
+// 协议校验上限常量。
+const (
+	maxRoomPasswordLen     = 32
+	minCharacterID         = 1
+	maxCharacterID         = 4
+	minWeaponID            = 1
+	maxWeaponID            = 7
+	maxRoomChatRunes       = 200
+	defaultLoadoutInterval = 200 * time.Millisecond
+	defaultChatInterval    = time.Second
+)
 
 // Member 房间成员。ConnID 由 session 层管理，广播按 uid 定向发送（UIDSender）。
 type Member struct {
-	UID   uint64
-	Name  string
-	Ready bool
+	UID            uint64
+	Name           string
+	Ready          bool
+	CharacterID    uint32
+	WeaponID       uint32
+	CharacterLevel uint32
+	lastLoadoutAt  time.Time
+	lastChatAt     time.Time
 }
 
 // Room 游戏房间（大厅阶段）。
@@ -87,7 +118,26 @@ func (r *Room) full(max int) bool { return len(r.members) >= max }
 func pushRoomState(r *Room) *knight.Envelope {
 	members := make([]*knight.RoomMember, 0, len(r.members))
 	for _, m := range r.members {
-		members = append(members, &knight.RoomMember{Uid: m.UID, Name: m.Name, Ready: m.Ready})
+		charID := m.CharacterID
+		if charID == 0 {
+			charID = 1
+		}
+		weaponID := m.WeaponID
+		if weaponID == 0 {
+			weaponID = 1
+		}
+		charLv := m.CharacterLevel
+		if charLv == 0 {
+			charLv = 1
+		}
+		members = append(members, &knight.RoomMember{
+			Uid:            m.UID,
+			Name:           m.Name,
+			Ready:          m.Ready,
+			CharacterId:    charID,
+			WeaponId:       weaponID,
+			CharacterLevel: charLv,
+		})
 	}
 	return &knight.Envelope{Payload: &knight.Envelope_RoomStatePush{RoomStatePush: &knight.RoomStatePush{
 		RoomId:   r.ID,
@@ -126,6 +176,15 @@ type Manager struct {
 // NewManager 构造并订阅 SessionEnd（断线/超时 → 在房间内按退房处理）。
 // 订阅随进程常驻（对齐客户端 NetworkEventBridge 约定），不退订。
 func NewManager(cfg Config, gate Sender, uidSender UIDSender, bus *event.Bus) *Manager {
+	if cfg.LoadoutMinInterval <= 0 {
+		cfg.LoadoutMinInterval = defaultLoadoutInterval
+	}
+	if cfg.ChatMinInterval <= 0 {
+		cfg.ChatMinInterval = defaultChatInterval
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	m := &Manager{
 		cfg:        cfg,
 		gate:       gate,
@@ -157,29 +216,100 @@ func (m *Manager) RoomCount() int {
 // 各 handler 在持锁状态下收集待发布事件（返回闭包），Route 在锁外统一发布——
 // 事件处理器同步执行，持锁发布会让回调大厅方法的处理器死锁。
 func (m *Manager) Route(uid uint64, name string, connID string, env *knight.Envelope) {
+	// 涉及外部存储查询的逻辑在锁外完成，避免持锁阻塞或死锁。
+	var defaultCharLv uint32 = 1
+	var loadoutLv uint32 = 1
+	var loadoutOwned = true
+	switch env.Payload.(type) {
+	case *knight.Envelope_CreateRoomReq, *knight.Envelope_JoinRoomReq:
+		defaultCharLv, _ = m.queryCharacter(uid, 1)
+	case *knight.Envelope_SetLoadout:
+		if errMsg := m.checkAndMarkLoadoutRate(uid); errMsg != "" {
+			m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, errMsg)
+			return
+		}
+		req := env.GetSetLoadout()
+		if req.GetCharacterId() >= minCharacterID && req.GetCharacterId() <= maxCharacterID {
+			loadoutLv, loadoutOwned = m.queryCharacter(uid, req.GetCharacterId())
+		}
+	}
+
 	var pending []func()
 	m.mu.Lock()
 	switch env.Payload.(type) {
 	case *knight.Envelope_CreateRoomReq:
-		pending = m.handleCreate(uid, name, connID, env.GetCreateRoomReq())
+		pending = m.handleCreate(uid, name, connID, env.GetCreateRoomReq(), defaultCharLv)
 	case *knight.Envelope_JoinRoomReq:
-		pending = m.handleJoin(uid, name, connID, env.GetJoinRoomReq())
+		pending = m.handleJoin(uid, name, connID, env.GetJoinRoomReq(), defaultCharLv)
 	case *knight.Envelope_LeaveRoom:
 		pending = m.handleLeave(uid)
 	case *knight.Envelope_SetReady:
 		pending = m.handleSetReady(uid, connID, env.GetSetReady())
+	case *knight.Envelope_SetLoadout:
+		pending = m.handleSetLoadout(uid, connID, env.GetSetLoadout(), loadoutLv, loadoutOwned)
+	case *knight.Envelope_RoomChatReq:
+		pending = m.handleRoomChat(uid, connID, env.GetRoomChatReq())
 	case *knight.Envelope_StartGame:
 		pending = m.handleStart(uid, connID)
 	case *knight.Envelope_GetRoomListReq:
 		pending = m.handleGetRoomList(connID)
 	default:
-		// 64~127 游戏内消息：下一轮实现
+		// 64~127 游戏内消息：由 world 路由处理
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not implemented yet")
 	}
 	m.mu.Unlock()
 	for _, p := range pending {
 		p()
 	}
+}
+
+// checkAndMarkLoadoutRate 在查询外部存储前校验房间状态与每玩家 SetLoadout 最小间隔，
+// 防止高频 SetLoadout 在单线程 KCP gate goroutine 上放大为数据库阻塞。
+func (m *Manager) checkAndMarkLoadoutRate(uid uint64) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	roomID, ok := m.roomOf[uid]
+	if !ok {
+		return "not in a room"
+	}
+	room := m.rooms[roomID]
+	if room.State != knight.RoomSessionState_ROOM_WAITING {
+		return "game already started"
+	}
+	mem := room.find(uid)
+	if mem == nil {
+		return "not in a room"
+	}
+	now := m.cfg.Now()
+	if !mem.lastLoadoutAt.IsZero() && now.Sub(mem.lastLoadoutAt) < m.cfg.LoadoutMinInterval {
+		return "loadout change too frequent"
+	}
+	mem.lastLoadoutAt = now
+	return ""
+}
+
+// queryCharacter 查询角色持有与等级；未配 CharacterChecker 时全部放行（Lv1），默认角色 1 始终合法。
+func (m *Manager) queryCharacter(uid uint64, characterID uint32) (uint32, bool) {
+	if m.cfg.CharacterChecker == nil {
+		return 1, true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	lv, owned, err := m.cfg.CharacterChecker.GetCharacterLevel(ctx, uid, characterID)
+	if err != nil {
+		log.Printf("[lobby] query character failed uid=%d char=%d: %v", uid, characterID, err)
+		if characterID == 1 {
+			return 1, true
+		}
+		return 1, false
+	}
+	if !owned && characterID == 1 {
+		return 1, true
+	}
+	if lv == 0 {
+		lv = 1
+	}
+	return lv, owned
 }
 
 // onSessionEnd 会话结束（断线/超时）：在房间内按退房处理并广播。
@@ -219,7 +349,7 @@ func (m *Manager) onGameEnded(roomID uint32) {
 
 // ---------------------------------------------------------------- 房间操作
 
-func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.CreateRoomReq) []func() {
+func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.CreateRoomReq, defaultCharLv uint32) []func() {
 	if _, inRoom := m.roomOf[uid]; inRoom {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "already in a room")
 		return nil
@@ -236,7 +366,13 @@ func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.Crea
 
 	room := &Room{ID: m.nextRoomID, State: knight.RoomSessionState_ROOM_WAITING, password: req.GetPassword()}
 	m.nextRoomID++
-	room.members = append(room.members, &Member{UID: uid, Name: name})
+	room.members = append(room.members, &Member{
+		UID:            uid,
+		Name:           name,
+		CharacterID:    1,
+		WeaponID:       1,
+		CharacterLevel: defaultCharLv,
+	})
 	m.rooms[room.ID] = room
 	m.roomOf[uid] = room.ID
 
@@ -248,7 +384,7 @@ func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.Crea
 	}}
 }
 
-func (m *Manager) handleJoin(uid uint64, name, connID string, req *knight.JoinRoomReq) []func() {
+func (m *Manager) handleJoin(uid uint64, name, connID string, req *knight.JoinRoomReq, defaultCharLv uint32) []func() {
 	if _, inRoom := m.roomOf[uid]; inRoom {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "already in a room")
 		return nil
@@ -272,7 +408,13 @@ func (m *Manager) handleJoin(uid uint64, name, connID string, req *knight.JoinRo
 		return nil
 	}
 
-	room.members = append(room.members, &Member{UID: uid, Name: name})
+	room.members = append(room.members, &Member{
+		UID:            uid,
+		Name:           name,
+		CharacterID:    1,
+		WeaponID:       1,
+		CharacterLevel: defaultCharLv,
+	})
 	m.roomOf[uid] = room.ID
 
 	log.Printf("[lobby] uid=%d joined room %d (%d/%d)", uid, room.ID, len(room.members), m.cfg.MaxPlayers)
@@ -345,6 +487,92 @@ func (m *Manager) handleSetReady(uid uint64, connID string, req *knight.SetReady
 	return nil // 准备状态无独立事件，RoomStatePush 已覆盖
 }
 
+func (m *Manager) handleSetLoadout(uid uint64, connID string, req *knight.SetLoadout, charLevel uint32, owned bool) []func() {
+	roomID, ok := m.roomOf[uid]
+	if !ok {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not in a room")
+		return nil
+	}
+	room := m.rooms[roomID]
+	if room.State != knight.RoomSessionState_ROOM_WAITING {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "game already started")
+		return nil
+	}
+	charID := req.GetCharacterId()
+	weaponID := req.GetWeaponId()
+	if charID < minCharacterID || charID > maxCharacterID {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid character_id")
+		return nil
+	}
+	if weaponID < minWeaponID || weaponID > maxWeaponID {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid weapon_id")
+		return nil
+	}
+	if !owned {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "character not owned")
+		return nil
+	}
+	mem := room.find(uid)
+	if mem == nil {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not in a room")
+		return nil
+	}
+	mem.CharacterID = charID
+	mem.WeaponID = weaponID
+	if charLevel == 0 {
+		charLevel = 1
+	}
+	mem.CharacterLevel = charLevel
+	m.broadcast(room)
+	return nil
+}
+
+func (m *Manager) handleRoomChat(uid uint64, connID string, req *knight.RoomChatReq) []func() {
+	roomID, ok := m.roomOf[uid]
+	if !ok {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not in a room")
+		return nil
+	}
+	room := m.rooms[roomID]
+	if room.State != knight.RoomSessionState_ROOM_WAITING {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "chat only allowed in waiting room")
+		return nil
+	}
+	mem := room.find(uid)
+	if mem == nil {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not in a room")
+		return nil
+	}
+	now := m.cfg.Now()
+	if !mem.lastChatAt.IsZero() && now.Sub(mem.lastChatAt) < m.cfg.ChatMinInterval {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "chat too frequent")
+		return nil
+	}
+	content := strings.TrimSpace(req.GetContent())
+	n := utf8.RuneCountInString(content)
+	if n == 0 || n > maxRoomChatRunes {
+		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid chat content length")
+		return nil
+	}
+	data, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_RoomChatPush{
+		RoomChatPush: &knight.RoomChatPush{
+			SenderUid:   uid,
+			SenderName:  mem.Name,
+			Content:     content,
+			TimestampMs: now.UnixMilli(),
+		},
+	}})
+	if err != nil {
+		log.Printf("[lobby] encode room chat push failed: %v", err)
+		return nil
+	}
+	mem.lastChatAt = now
+	for _, member := range room.members {
+		m.uidSender.SendToUID(member.UID, data, kcp2k.ChannelReliable)
+	}
+	return nil
+}
+
 func (m *Manager) handleStart(uid uint64, connID string) []func() {
 	roomID, ok := m.roomOf[uid]
 	if !ok {
@@ -387,16 +615,36 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 	m.broadcast(room) // RoomStatePush{RUNNING}
 
 	playerUIDs := make([]uint64, 0, len(room.members))
+	playerLoadouts := make([]event.PlayerLoadout, 0, len(room.members))
 	for _, mem := range room.members {
 		playerUIDs = append(playerUIDs, mem.UID)
+		charID := mem.CharacterID
+		if charID == 0 {
+			charID = 1
+		}
+		weaponID := mem.WeaponID
+		if weaponID == 0 {
+			weaponID = 1
+		}
+		charLv := mem.CharacterLevel
+		if charLv == 0 {
+			charLv = 1
+		}
+		playerLoadouts = append(playerLoadouts, event.PlayerLoadout{
+			UID:            mem.UID,
+			CharacterID:    charID,
+			WeaponID:       weaponID,
+			CharacterLevel: charLv,
+		})
 	}
 	startRoomID := room.ID
 	return []func(){func() {
 		event.Publish(m.bus, event.GameStarted, event.GameStartedArgs{
-			RoomID:     startRoomID,
-			MapIDs:     mapIDs,
-			Seed:       seed,
-			PlayerUIDs: playerUIDs,
+			RoomID:         startRoomID,
+			MapIDs:         mapIDs,
+			Seed:           seed,
+			PlayerUIDs:     playerUIDs,
+			PlayerLoadouts: playerLoadouts,
 		})
 	}}
 }

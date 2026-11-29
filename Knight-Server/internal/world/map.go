@@ -38,6 +38,7 @@ type EnemySpawnSpec struct {
 	Pos      Vec2
 	ConfigID uint32
 	IsBoss   bool
+	IsElite  bool
 }
 
 // PickupSpawnSpec 房间内初始道具配置。
@@ -137,7 +138,7 @@ var builtinMaps = map[uint32]MapDef{
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
 			{Pos: Vec2{X: 15, Y: 14}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 15, Y: 6}, ConfigID: EnemyConfigMelee},
+			{Pos: Vec2{X: 15, Y: 6}, ConfigID: EnemyConfigKamikaze},
 			{Pos: Vec2{X: 23, Y: 10}, ConfigID: EnemyConfigRanged},
 		},
 	},
@@ -157,8 +158,8 @@ var builtinMaps = map[uint32]MapDef{
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
 			{Pos: Vec2{X: 19, Y: 15}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 19, Y: 5}, ConfigID: EnemyConfigRanged},
-			{Pos: Vec2{X: 24, Y: 10}, ConfigID: EnemyConfigMelee},
+			{Pos: Vec2{X: 19, Y: 5}, ConfigID: EnemyConfigSniper},
+			{Pos: Vec2{X: 24, Y: 10}, ConfigID: EnemyConfigTurret},
 		},
 	},
 	4: {
@@ -175,9 +176,9 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 17, Y: 15}, ConfigID: EnemyConfigRanged},
+			{Pos: Vec2{X: 17, Y: 15}, ConfigID: EnemyConfigPriest},
 			{Pos: Vec2{X: 22, Y: 12}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 22, Y: 4}, ConfigID: EnemyConfigRanged},
+			{Pos: Vec2{X: 22, Y: 4}, ConfigID: EnemyConfigSniper},
 		},
 	},
 	5: {
@@ -194,9 +195,9 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 16, Y: 10}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 22, Y: 15}, ConfigID: EnemyConfigRanged},
-			{Pos: Vec2{X: 22, Y: 5}, ConfigID: EnemyConfigMelee},
+			{Pos: Vec2{X: 16, Y: 10}, ConfigID: EnemyConfigTurret},
+			{Pos: Vec2{X: 22, Y: 15}, ConfigID: EnemyConfigKamikaze},
+			{Pos: Vec2{X: 22, Y: 5}, ConfigID: EnemyConfigRanged},
 		},
 	},
 	6: {
@@ -216,6 +217,7 @@ var builtinMaps = map[uint32]MapDef{
 		PickupSpawns: []PickupSpawnSpec{
 			{Pos: Vec2{X: 15, Y: 11.5}, ConfigID: PickupConfigHealth},
 			{Pos: Vec2{X: 15, Y: 8.5}, ConfigID: PickupConfigShield},
+			{Pos: Vec2{X: 18, Y: 10}, ConfigID: PickupConfigWeaponBase + WeaponConfigPlasma},
 		},
 	},
 	7: {
@@ -233,6 +235,7 @@ var builtinMaps = map[uint32]MapDef{
 		PickupSpawns: []PickupSpawnSpec{
 			{Pos: Vec2{X: 14, Y: 10}, ConfigID: PickupConfigAtkBuff},
 			{Pos: Vec2{X: 17, Y: 10}, ConfigID: PickupConfigHealth},
+			{Pos: Vec2{X: 20, Y: 10}, ConfigID: PickupConfigWeaponBase + WeaponConfigSniper},
 		},
 	},
 	8: {
@@ -251,10 +254,10 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 18, Y: 13}, ConfigID: EnemyConfigElite},
-			{Pos: Vec2{X: 18, Y: 7}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 24, Y: 14}, ConfigID: EnemyConfigRanged},
-			{Pos: Vec2{X: 24, Y: 6}, ConfigID: EnemyConfigRanged},
+			{Pos: Vec2{X: 18, Y: 13}, ConfigID: EnemyConfigElite, IsElite: true},
+			{Pos: Vec2{X: 18, Y: 7}, ConfigID: EnemyConfigPriest},
+			{Pos: Vec2{X: 24, Y: 14}, ConfigID: EnemyConfigRanged, IsElite: true},
+			{Pos: Vec2{X: 24, Y: 6}, ConfigID: EnemyConfigSniper},
 		},
 	},
 	9: {
@@ -272,7 +275,8 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 22, Y: 10}, ConfigID: BossConfigLord, IsBoss: true},
+			// ConfigID=0 + IsBoss=true：进房时按 seed % 2 确定性选择 101(地牢领主) 或 102(虚空大法师)
+			{Pos: Vec2{X: 22, Y: 10}, ConfigID: 0, IsBoss: true},
 		},
 	},
 }

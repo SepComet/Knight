@@ -343,12 +343,32 @@ public partial class DevAgentComponent : GlobalComponent
         {
             var members = new List<RoomMemberDto>(room.Members.Count);
             foreach (var m in room.Members)
-                members.Add(new RoomMemberDto(m.Uid, m.Name, m.Ready));
+            {
+                members.Add(new RoomMemberDto(
+                    m.Uid,
+                    m.Name,
+                    m.Ready,
+                    m.CharacterId > 0 ? m.CharacterId : GameCatalog.DefaultCharacterId,
+                    m.WeaponId > 0 ? m.WeaponId : GameCatalog.DefaultWeaponId,
+                    m.CharacterLevel > 0 ? m.CharacterLevel : 1u));
+            }
+
+            var chatMessages = uiApp.Waiting.Model.ChatMessages;
+            RoomChatMessageDto? latestChat = null;
+            if (chatMessages.Count > 0)
+            {
+                var last = chatMessages[^1];
+                latestChat = new RoomChatMessageDto(last.SenderUid, last.SenderName, last.Content, last.TimestampMs);
+            }
 
             roomState = new RoomStateDto(
                 room.RoomId,
                 room.State.ToString(),
                 room.OwnerUid,
+                uiApp.Waiting.Model.LocalCharacterId,
+                uiApp.Waiting.Model.LocalWeaponId,
+                chatMessages.Count,
+                latestChat,
                 members);
         }
 
@@ -391,6 +411,7 @@ public partial class DevAgentComponent : GlobalComponent
                     entity.PlayerUid,
                     entity.Type.ToString(),
                     entity.ConfigId,
+                    entity.WeaponId,
                     entity.PosX,
                     entity.PosY,
                     godotPos.X,
@@ -419,7 +440,7 @@ public partial class DevAgentComponent : GlobalComponent
             {
                 var pResults = new List<MatchPlayerResultDto>(gr.Results.Count);
                 foreach (var pr in gr.Results)
-                    pResults.Add(new MatchPlayerResultDto(pr.Uid, pr.Kills, pr.DamageDealt, pr.DamageTaken, pr.Alive));
+                    pResults.Add(new MatchPlayerResultDto(pr.Uid, pr.Kills, pr.DamageDealt, pr.DamageTaken, pr.Alive, pr.CoinsEarned));
                 matchResultDto = new MatchResultDto(gr.MatchId, gr.Outcome.ToString(), gr.DurationSec, pResults);
             }
 
@@ -440,6 +461,8 @@ public partial class DevAgentComponent : GlobalComponent
                 localSkillCdRem,
                 localSkillCdTotal,
                 localStatusFlags,
+                world.LocalCharacterId,
+                world.LocalWeaponId,
                 resultShown,
                 matchResultDto,
                 session.LastSnapshotTick,
@@ -450,6 +473,10 @@ public partial class DevAgentComponent : GlobalComponent
         }
 
         MatchHistoryStateDto? matchHistoryState = null;
+        ProfileStateDto? profileState = null;
+        ShopStateDto? shopState = null;
+        LeaderboardStateDto? leaderboardState = null;
+        var activeModal = "";
         if (uiApp != null)
         {
             var entries = new List<MatchHistoryEntryDto>(uiApp.MainMenu.MatchHistory.Count);
@@ -464,6 +491,39 @@ public partial class DevAgentComponent : GlobalComponent
                 uiApp.MainMenu.HistoryLoading,
                 uiApp.MainMenu.HistoryMessage,
                 entries);
+
+            var ownedChars = new List<OwnedCharacterDto>(uiApp.MainMenu.OwnedCharacters.Count);
+            foreach (var ch in uiApp.MainMenu.OwnedCharacters)
+                ownedChars.Add(new OwnedCharacterDto(ch.CharacterId, ch.Level));
+            profileState = new ProfileStateDto(uiApp.MainMenu.Coins, ownedChars);
+
+            shopState = new ShopStateDto(
+                uiApp.MainMenu.ShopVisible,
+                uiApp.MainMenu.ShopLoading,
+                uiApp.MainMenu.ShopMessage);
+
+            var lbEntries = new List<LeaderboardEntryDto>(uiApp.MainMenu.LeaderboardEntries.Count);
+            foreach (var le in uiApp.MainMenu.LeaderboardEntries)
+            {
+                lbEntries.Add(new LeaderboardEntryDto(
+                    le.Rank,
+                    le.MatchId,
+                    le.DurationSec,
+                    le.Players.ToList(),
+                    le.Uid,
+                    le.Name,
+                    le.TotalKills,
+                    le.Matches));
+            }
+            leaderboardState = new LeaderboardStateDto(
+                uiApp.MainMenu.LeaderboardVisible,
+                uiApp.MainMenu.LeaderboardType,
+                uiApp.MainMenu.LeaderboardLoading,
+                uiApp.MainMenu.LeaderboardMessage,
+                lbEntries.Count,
+                lbEntries);
+
+            activeModal = uiApp.MainMenu.ActiveModalName;
         }
 
         var uiState = CollectUiState(tree?.Root);
@@ -472,7 +532,11 @@ public partial class DevAgentComponent : GlobalComponent
             _config.InstanceId,
             scenePath,
             procedureName,
+            activeModal,
             networkState,
+            profileState,
+            shopState,
+            leaderboardState,
             roomState,
             battleState,
             matchHistoryState,
@@ -494,6 +558,13 @@ public partial class DevAgentComponent : GlobalComponent
             "open_match_history" => ExecuteMatchHistoryAction(open: true, refresh: false),
             "refresh_match_history" => ExecuteMatchHistoryAction(open: true, refresh: true),
             "close_match_history" => ExecuteMatchHistoryAction(open: false, refresh: false),
+            "open_shop" => ExecuteOpenShop(),
+            "unlock_character" => ExecuteUnlockCharacter(req),
+            "upgrade_character" => ExecuteUpgradeCharacter(req),
+            "open_leaderboard" => ExecuteOpenLeaderboard(req),
+            "set_loadout" => ExecuteSetLoadout(req),
+            "send_chat" => ExecuteSendChat(req),
+            "close_modal" => ExecuteCloseModal(),
             _ => (400, new ErrorResponse(false, $"Unsupported action type: {actionType}")),
         };
     }
@@ -698,6 +769,82 @@ public partial class DevAgentComponent : GlobalComponent
             uiApp.OpenMatchHistory();
 
         return (200, new ActionResult(true, refresh ? "refresh_match_history" : "open_match_history", null, null, null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteOpenShop()
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        uiApp.OpenShop();
+        return (200, new ActionResult(true, "open_shop", null, null, null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteUnlockCharacter(ActionRequest req)
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        var charId = req.CharacterId ?? 0u;
+        if (charId == 0u)
+            return (400, new ErrorResponse(false, "unlock_character requires positive character_id"));
+        uiApp.UnlockCharacter(charId);
+        return (200, new ActionResult(true, "unlock_character", null, charId.ToString(), null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteUpgradeCharacter(ActionRequest req)
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        var charId = req.CharacterId ?? 0u;
+        if (charId == 0u)
+            return (400, new ErrorResponse(false, "upgrade_character requires positive character_id"));
+        uiApp.UpgradeCharacter(charId);
+        return (200, new ActionResult(true, "upgrade_character", null, charId.ToString(), null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteOpenLeaderboard(ActionRequest req)
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        var boardType = !string.IsNullOrWhiteSpace(req.BoardType) ? req.BoardType!
+            : (!string.IsNullOrWhiteSpace(req.Text) ? req.Text! : "speedrun");
+        uiApp.OpenLeaderboard(boardType);
+        return (200, new ActionResult(true, "open_leaderboard", null, boardType, null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteSetLoadout(ActionRequest req)
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        var charId = req.CharacterId ?? uiApp.Waiting.Model.LocalCharacterId;
+        var weaponId = req.WeaponId ?? uiApp.Waiting.Model.LocalWeaponId;
+        uiApp.SetLoadout(charId, weaponId);
+        return (200, new ActionResult(true, "set_loadout", null, $"{charId}:{weaponId}", null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteSendChat(ActionRequest req)
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        var content = !string.IsNullOrWhiteSpace(req.Content) ? req.Content! : (req.Text ?? "");
+        if (string.IsNullOrWhiteSpace(content))
+            return (400, new ErrorResponse(false, "send_chat requires content or text"));
+        uiApp.SendRoomChat(content);
+        return (200, new ActionResult(true, "send_chat", null, content, null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteCloseModal()
+    {
+        var uiApp = UIComponent.Instance?.GetNodeOrNull<UiApplication>("UiApplication");
+        if (uiApp == null)
+            return (404, new ErrorResponse(false, "UiApplication not available"));
+        uiApp.CloseAllModals();
+        return (200, new ActionResult(true, "close_modal", null, null, null, null, null));
     }
 
     private (int StatusCode, object Payload) CaptureScreenshotOnMainThread(string targetPath)
@@ -907,19 +1054,64 @@ public partial class DevAgentComponent : GlobalComponent
     private sealed record RoomMemberDto(
         [property: JsonPropertyName("uid")] ulong Uid,
         [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("ready")] bool Ready);
+        [property: JsonPropertyName("ready")] bool Ready,
+        [property: JsonPropertyName("character_id")] uint CharacterId,
+        [property: JsonPropertyName("weapon_id")] uint WeaponId,
+        [property: JsonPropertyName("character_level")] uint CharacterLevel);
+
+    private sealed record RoomChatMessageDto(
+        [property: JsonPropertyName("sender_uid")] ulong SenderUid,
+        [property: JsonPropertyName("sender_name")] string SenderName,
+        [property: JsonPropertyName("content")] string Content,
+        [property: JsonPropertyName("timestamp_ms")] long TimestampMs);
 
     private sealed record RoomStateDto(
         [property: JsonPropertyName("room_id")] uint RoomId,
         [property: JsonPropertyName("state")] string State,
         [property: JsonPropertyName("owner_uid")] ulong OwnerUid,
+        [property: JsonPropertyName("local_character_id")] uint LocalCharacterId,
+        [property: JsonPropertyName("local_weapon_id")] uint LocalWeaponId,
+        [property: JsonPropertyName("chat_count")] int ChatCount,
+        [property: JsonPropertyName("latest_chat")] RoomChatMessageDto? LatestChat,
         [property: JsonPropertyName("members")] List<RoomMemberDto> Members);
+
+    private sealed record OwnedCharacterDto(
+        [property: JsonPropertyName("character_id")] uint CharacterId,
+        [property: JsonPropertyName("level")] int Level);
+
+    private sealed record ProfileStateDto(
+        [property: JsonPropertyName("coins")] int Coins,
+        [property: JsonPropertyName("owned_characters")] List<OwnedCharacterDto> OwnedCharacters);
+
+    private sealed record ShopStateDto(
+        [property: JsonPropertyName("open")] bool Open,
+        [property: JsonPropertyName("loading")] bool Loading,
+        [property: JsonPropertyName("message")] string Message);
+
+    private sealed record LeaderboardEntryDto(
+        [property: JsonPropertyName("rank")] int Rank,
+        [property: JsonPropertyName("match_id")] string MatchId,
+        [property: JsonPropertyName("duration_sec")] int DurationSec,
+        [property: JsonPropertyName("players")] List<string> Players,
+        [property: JsonPropertyName("uid")] ulong Uid,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("total_kills")] int TotalKills,
+        [property: JsonPropertyName("matches")] int Matches);
+
+    private sealed record LeaderboardStateDto(
+        [property: JsonPropertyName("open")] bool Open,
+        [property: JsonPropertyName("type")] string Type,
+        [property: JsonPropertyName("loading")] bool Loading,
+        [property: JsonPropertyName("message")] string Message,
+        [property: JsonPropertyName("count")] int Count,
+        [property: JsonPropertyName("entries")] List<LeaderboardEntryDto> Entries);
 
     private sealed record BattleEntityDto(
         [property: JsonPropertyName("entity_id")] uint EntityId,
         [property: JsonPropertyName("player_uid")] ulong PlayerUid,
         [property: JsonPropertyName("type")] string Type,
         [property: JsonPropertyName("config_id")] uint ConfigId,
+        [property: JsonPropertyName("weapon_id")] uint WeaponId,
         [property: JsonPropertyName("world_x")] float WorldX,
         [property: JsonPropertyName("world_y")] float WorldY,
         [property: JsonPropertyName("godot_x")] float GodotX,
@@ -946,7 +1138,8 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("kills")] uint Kills,
         [property: JsonPropertyName("damage_dealt")] int DamageDealt,
         [property: JsonPropertyName("damage_taken")] int DamageTaken,
-        [property: JsonPropertyName("alive")] bool Alive);
+        [property: JsonPropertyName("alive")] bool Alive,
+        [property: JsonPropertyName("coins_earned")] uint CoinsEarned);
 
     private sealed record MatchResultDto(
         [property: JsonPropertyName("match_id")] ulong MatchId,
@@ -969,6 +1162,8 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("local_skill_cd_remaining")] float LocalSkillCdRemaining,
         [property: JsonPropertyName("local_skill_cd_total")] float LocalSkillCdTotal,
         [property: JsonPropertyName("local_status_flags")] uint LocalStatusFlags,
+        [property: JsonPropertyName("local_character_id")] uint LocalCharacterId,
+        [property: JsonPropertyName("local_weapon_id")] uint LocalWeaponId,
         [property: JsonPropertyName("result_shown")] bool ResultShown,
         [property: JsonPropertyName("match_result")] MatchResultDto? MatchResult,
         [property: JsonPropertyName("last_tick")] uint LastTick,
@@ -1020,7 +1215,11 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("instance_id")] string InstanceId,
         [property: JsonPropertyName("scene")] string Scene,
         [property: JsonPropertyName("procedure")] string Procedure,
+        [property: JsonPropertyName("active_modal")] string ActiveModal,
         [property: JsonPropertyName("network")] NetworkStateDto Network,
+        [property: JsonPropertyName("profile")] ProfileStateDto? Profile,
+        [property: JsonPropertyName("shop")] ShopStateDto? Shop,
+        [property: JsonPropertyName("leaderboard")] LeaderboardStateDto? Leaderboard,
         [property: JsonPropertyName("room")] RoomStateDto? Room,
         [property: JsonPropertyName("battle")] BattleStateDto? Battle,
         [property: JsonPropertyName("match_history")] MatchHistoryStateDto? MatchHistory,
@@ -1031,7 +1230,11 @@ public partial class DevAgentComponent : GlobalComponent
         [JsonPropertyName("type")] public string? Type { get; set; }
         [JsonPropertyName("name")] public string? Name { get; set; }
         [JsonPropertyName("text")] public string? Text { get; set; }
+        [JsonPropertyName("content")] public string? Content { get; set; }
         [JsonPropertyName("placeholder")] public string? Placeholder { get; set; }
+        [JsonPropertyName("board_type")] public string? BoardType { get; set; }
+        [JsonPropertyName("character_id")] public uint? CharacterId { get; set; }
+        [JsonPropertyName("weapon_id")] public uint? WeaponId { get; set; }
         [JsonPropertyName("move_x")] public float? MoveX { get; set; }
         [JsonPropertyName("move_y")] public float? MoveY { get; set; }
         [JsonPropertyName("aim_deg")] public float? AimDeg { get; set; }

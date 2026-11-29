@@ -14,6 +14,8 @@ var (
 	ErrNameTaken         = errors.New("store: name already taken")
 	ErrNotFound          = errors.New("store: not found")
 	ErrInsufficientCoins = errors.New("store: insufficient coins")
+	ErrAlreadyOwned      = errors.New("store: character already owned")
+	ErrMaxLevel          = errors.New("store: character already at max level")
 )
 
 // User 账号信息。
@@ -24,17 +26,26 @@ type User struct {
 	CreatedAt time.Time
 }
 
-// CreateUser 注册账号；uid 由应用层雪花生成，名称唯一冲突返回 ErrNameTaken。
+// CreateUser 注册账号并自动赠送默认角色 1（骑士）；uid 由应用层雪花生成，名称唯一冲突返回 ErrNameTaken。
 func (s *Store) CreateUser(ctx context.Context, uid uint64, name, passwordHash string) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO users (uid, name, password_hash) VALUES (?, ?, ?)`, uid, name, passwordHash)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO users (uid, name, password_hash) VALUES (?, ?, ?)`, uid, name, passwordHash); err != nil {
 		if isDuplicateEntry(err) {
 			return ErrNameTaken
 		}
 		return err
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx,
+		`INSERT IGNORE INTO characters (uid, character_id, level, exp) VALUES (?, 1, 1, 0)`, uid); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetUserByName 按名称查账号（登录用）。

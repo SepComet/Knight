@@ -38,6 +38,9 @@ public static class EnvelopeCodec
             case MsgId.MsgGameStart: envelope.GameStart = As<GameStart>(message); break;
             case MsgId.MsgGetRoomListReq: envelope.GetRoomListReq = As<GetRoomListReq>(message); break;
             case MsgId.MsgGetRoomListResp: envelope.GetRoomListResp = As<GetRoomListResp>(message); break;
+            case MsgId.MsgSetLoadout: envelope.SetLoadout = As<SetLoadout>(message); break;
+            case MsgId.MsgRoomChatReq: envelope.RoomChatReq = As<RoomChatReq>(message); break;
+            case MsgId.MsgRoomChatPush: envelope.RoomChatPush = As<RoomChatPush>(message); break;
             // 64~95 游戏内可靠事件
             case MsgId.MsgEntitySpawn: envelope.EntitySpawn = As<EntitySpawn>(message); break;
             case MsgId.MsgEntityDespawn: envelope.EntityDespawn = As<EntityDespawn>(message); break;
@@ -102,6 +105,9 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.GameStart => envelope.GameStart,
             Envelope.PayloadOneofCase.GetRoomListReq => envelope.GetRoomListReq,
             Envelope.PayloadOneofCase.GetRoomListResp => envelope.GetRoomListResp,
+            Envelope.PayloadOneofCase.SetLoadout => envelope.SetLoadout,
+            Envelope.PayloadOneofCase.RoomChatReq => envelope.RoomChatReq,
+            Envelope.PayloadOneofCase.RoomChatPush => envelope.RoomChatPush,
             Envelope.PayloadOneofCase.EntitySpawn => envelope.EntitySpawn,
             Envelope.PayloadOneofCase.EntityDespawn => envelope.EntityDespawn,
             Envelope.PayloadOneofCase.DamageEvent => envelope.DamageEvent,
@@ -136,6 +142,9 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.GameStart => MsgId.MsgGameStart,
             Envelope.PayloadOneofCase.GetRoomListReq => MsgId.MsgGetRoomListReq,
             Envelope.PayloadOneofCase.GetRoomListResp => MsgId.MsgGetRoomListResp,
+            Envelope.PayloadOneofCase.SetLoadout => MsgId.MsgSetLoadout,
+            Envelope.PayloadOneofCase.RoomChatReq => MsgId.MsgRoomChatReq,
+            Envelope.PayloadOneofCase.RoomChatPush => MsgId.MsgRoomChatPush,
             Envelope.PayloadOneofCase.EntitySpawn => MsgId.MsgEntitySpawn,
             Envelope.PayloadOneofCase.EntityDespawn => MsgId.MsgEntityDespawn,
             Envelope.PayloadOneofCase.DamageEvent => MsgId.MsgDamageEvent,
@@ -177,6 +186,9 @@ public static class EnvelopeCodec
             var t when t == typeof(GameStart) => MsgId.MsgGameStart,
             var t when t == typeof(GetRoomListReq) => MsgId.MsgGetRoomListReq,
             var t when t == typeof(GetRoomListResp) => MsgId.MsgGetRoomListResp,
+            var t when t == typeof(SetLoadout) => MsgId.MsgSetLoadout,
+            var t when t == typeof(RoomChatReq) => MsgId.MsgRoomChatReq,
+            var t when t == typeof(RoomChatPush) => MsgId.MsgRoomChatPush,
             // 64~95 游戏内可靠事件
             var t when t == typeof(EntitySpawn) => MsgId.MsgEntitySpawn,
             var t when t == typeof(EntityDespawn) => MsgId.MsgEntityDespawn,

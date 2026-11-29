@@ -28,6 +28,7 @@ type Pinger interface {
 type Server struct {
 	db           Pinger
 	accounts     Accounts
+	meta         MetaProgression
 	tokens       TokenLookup
 	netem        NetEmController
 	debugEnabled bool
@@ -35,8 +36,18 @@ type Server struct {
 
 // NewServer 构造 HTTP 接口服务。
 // db 可为 nil（healthz 只报服务状态）；accounts/tokens 为 nil 时账号路由返回 503。
+// 若 accounts 同时实现 MetaProgression，将自动装配局外养成与排行榜路由。
 func NewServer(db Pinger, accounts Accounts, tokens TokenLookup) *Server {
-	return &Server{db: db, accounts: accounts, tokens: tokens}
+	s := &Server{db: db, accounts: accounts, tokens: tokens}
+	if m, ok := accounts.(MetaProgression); ok {
+		s.meta = m
+	}
+	return s
+}
+
+// SetMeta 显式注入局外养成与排行榜业务实现（测试用）。
+func (s *Server) SetMeta(meta MetaProgression) {
+	s.meta = meta
 }
 
 // SetDebugEnabled 控制是否启用 /api/v1/debug/* 调试路由（默认关闭，未开启时返回 403）。
@@ -53,10 +64,15 @@ func (s *Server) SetNetEm(netem NetEmController) {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /api/v1/catalog", s.handleCatalog)
+	mux.HandleFunc("GET /api/v1/leaderboard", s.guardMetaPublic(s.handleLeaderboard))
 	mux.HandleFunc("POST /api/v1/register", s.guardAccounts(s.handleRegister))
 	mux.HandleFunc("POST /api/v1/login", s.guardAccounts(s.handleLogin))
 	mux.HandleFunc("GET /api/v1/users/{uid}", s.guardAccounts(s.handleUser))
 	mux.HandleFunc("GET /api/v1/users/{uid}/matches", s.guardAccounts(s.handleMatches))
+	mux.HandleFunc("GET /api/v1/users/{uid}/profile", s.guardMetaAuth(s.handleProfile))
+	mux.HandleFunc("POST /api/v1/users/{uid}/characters/unlock", s.guardMetaAuth(s.handleUnlockCharacter))
+	mux.HandleFunc("POST /api/v1/users/{uid}/characters/upgrade", s.guardMetaAuth(s.handleUpgradeCharacter))
 	mux.HandleFunc("GET /api/v1/debug/netem", s.guardNetEm(s.handleGetNetEm))
 	mux.HandleFunc("POST /api/v1/debug/netem", s.guardNetEm(s.handleSetNetEm))
 	return s.logRequests(mux)

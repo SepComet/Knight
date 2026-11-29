@@ -41,12 +41,12 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/margin_left = 48
 theme_override_constants/margin_right = 48
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_bottom = 32
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_bottom = 18
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 
 [node name="Title" type="Label" parent="Margin/Layout"]
@@ -70,6 +70,75 @@ size_flags_vertical = 3
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+
+[node name="LoadoutBar" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="CharacterPrompt" type="Label" parent="Margin/Layout/LoadoutBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "出战角色："
+vertical_alignment = 1
+
+[node name="CharacterSelector" type="OptionButton" parent="Margin/Layout/LoadoutBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 40)
+layout_mode = 2
+
+[node name="WeaponPrompt" type="Label" parent="Margin/Layout/LoadoutBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "初始武器："
+vertical_alignment = 1
+
+[node name="WeaponSelector" type="OptionButton" parent="Margin/Layout/LoadoutBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 40)
+layout_mode = 2
+
+[node name="ChatPanel" type="PanelContainer" parent="Margin/Layout"]
+custom_minimum_size = Vector2(0, 116)
+layout_mode = 2
+
+[node name="ChatMargin" type="MarginContainer" parent="Margin/Layout/ChatPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="ChatVBox" type="VBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ChatScroll" type="ScrollContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChatMessagesList" type="VBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ChatInputRow" type="HBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChatInput" type="LineEdit" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatInputRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入房间聊天内容…"
+max_length = 200
+
+[node name="ChatSendButton" type="Button" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatInputRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 36)
+layout_mode = 2
+text = "发送"
 
 [node name="Actions" type="HBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
