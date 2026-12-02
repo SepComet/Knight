@@ -1,0 +1,35 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="TileSet" path="res://Prefabs/Map/DungeonTileSet.tres" id="1_tileset"]
+
+[node name="RoomTemplate" type="Node2D"]
+texture_filter = 1
+
+[node name="FloorLayer" type="TileMapLayer" parent="."]
+scale = Vector2(2, 2)
+tile_set = ExtResource("1_tileset")
+
+[node name="DetailLayer" type="TileMapLayer" parent="."]
+scale = Vector2(2, 2)
+tile_set = ExtResource("1_tileset")
+
+[node name="WallLayer" type="TileMapLayer" parent="."]
+scale = Vector2(2, 2)
+tile_set = ExtResource("1_tileset")
+
+[node name="DecorLayer" type="TileMapLayer" parent="."]
+y_sort_enabled = true
+scale = Vector2(2, 2)
+tile_set = ExtResource("1_tileset")
+
+[node name="Markers" type="Node2D" parent="."]
+
+[node name="PlayerSpawn" type="Marker2D" parent="Markers"]
+unique_name_in_owner = true
+position = Vector2(160, 320)
+
+[node name="ExitGate" type="Marker2D" parent="Markers"]
+unique_name_in_owner = true
+position = Vector2(800, 320)
+
+[node name="EnemySpawns" type="Node2D" parent="Markers"]

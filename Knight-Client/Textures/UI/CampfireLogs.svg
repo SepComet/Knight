@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="128" height="64">
+  <!-- Stone ring base -->
+  <ellipse cx="30" cy="48" rx="12" ry="7" fill="#141824"/>
+  <ellipse cx="98" cy="48" rx="12" ry="7" fill="#141824"/>
+  <ellipse cx="48" cy="52" rx="14" ry="7" fill="#0d111a"/>
+  <ellipse cx="80" cy="52" rx="14" ry="7" fill="#0d111a"/>
+  <ellipse cx="64" cy="53" rx="16" ry="7" fill="#090c14"/>
+
+  <!-- Crossed firewood logs -->
+  <g stroke="#080b12" stroke-width="2" stroke-linejoin="round">
+    <path d="M26 44 L96 28 L101 37 L31 52 Z" fill="#161218"/>
+    <path d="M102 44 L32 28 L27 37 L97 52 Z" fill="#120f15"/>
+    <path d="M40 46 L88 42 L90 50 L42 53 Z" fill="#0d0b10"/>
+  </g>
+
+  <!-- Glowing ember bed -->
+  <ellipse cx="64" cy="42" rx="20" ry="7" fill="#ea580c" opacity="0.75"/>
+  <ellipse cx="64" cy="41" rx="13" ry="4.5" fill="#fbbf24" opacity="0.85"/>
+  <ellipse cx="64" cy="40" rx="6" ry="2.2" fill="#fef08a" opacity="0.95"/>
+</svg>

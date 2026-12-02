@@ -3,6 +3,7 @@
 [ext_resource type="Theme" uid="uid://pngc76s6u1a" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
 [ext_resource type="Texture2D" uid="uid://ci4w1tjl853ox" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/button_normal.png" id="2_gix03"]
 [ext_resource type="Texture2D" uid="uid://dedj6mo1t3u57" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/nine_path_focus.png" id="4_wsi2j"]
+[ext_resource type="Texture2D" path="res://Textures/UI/MainMenuBg.png" id="bg_tex"]
 [ext_resource type="Script" uid="uid://r3kvdnkpsvja" path="res://Scripts/Runtime/UI/ButtonVisual.cs" id="button_visual"]
 [ext_resource type="Script" uid="uid://da0xv0am6lqov" path="res://Scripts/UI/Common/MainMenuView.cs" id="view_script"]
 [ext_resource type="Script" path="res://Scripts/UI/Progression/CharacterShopView.cs" id="shop_script"]
@@ -20,6 +21,97 @@ texture_margin_left = 3.0
 texture_margin_top = 3.0
 texture_margin_right = 3.0
 texture_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="SecondaryBtn_normal"]
+bg_color = Color(0.14, 0.18, 0.27, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.3, 0.37, 0.52, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="SecondaryBtn_hover"]
+bg_color = Color(0.2, 0.25, 0.37, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.52, 0.64, 0.85, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="SecondaryBtn_pressed"]
+bg_color = Color(0.1, 0.13, 0.2, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.24, 0.3, 0.44, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="SecondaryBtn_disabled"]
+bg_color = Color(0.1, 0.12, 0.18, 0.6)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.2, 0.24, 0.34, 0.55)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="IconBtn_normal"]
+bg_color = Color(0.13, 0.16, 0.24, 0.88)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.28, 0.35, 0.48, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="IconBtn_hover"]
+bg_color = Color(0.2, 0.25, 0.37, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.88, 0.66, 0.28, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="IconBtn_pressed"]
+bg_color = Color(0.09, 0.11, 0.17, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.24, 0.3, 0.42, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+anti_aliasing = false
 
 [sub_resource type="StyleBoxTexture" id="focus"]
 texture = ExtResource("4_wsi2j")
@@ -49,27 +141,97 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Center" type="CenterContainer" parent="." unique_id=1408774286]
+[node name="BackgroundImage" type="TextureRect" parent="." unique_id=1919203994]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("bg_tex")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Menu" type="VBoxContainer" parent="Center" unique_id=1884486806]
-custom_minimum_size = Vector2(360, 0)
-layout_mode = 2
+[node name="BackdropFx" type="Control" parent="." unique_id=1919203993]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftColumn" type="VBoxContainer" parent="." unique_id=1884486806]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 68.0
+offset_top = -188.0
+offset_right = 428.0
+offset_bottom = 188.0
+grow_vertical = 2
 theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="Center/Menu" unique_id=2061093773]
+[node name="BrandHeader" type="VBoxContainer" parent="LeftColumn" unique_id=1884486807]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleRow" type="HBoxContainer" parent="LeftColumn/BrandHeader" unique_id=1884486810]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleCrest" type="Control" parent="LeftColumn/BrandHeader/TitleRow" unique_id=1884486811]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 58)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="LeftColumn/BrandHeader/TitleRow" unique_id=2061093773]
 layout_mode = 2
 theme_type_variation = &"BrandTitle"
+theme_override_colors/font_color = Color(0.99, 0.82, 0.36, 1)
+theme_override_colors/font_shadow_color = Color(0.05, 0.06, 0.1, 0.92)
+theme_override_colors/font_outline_color = Color(0.14, 0.09, 0.05, 1)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 64
 text = "KNIGHT"
+horizontal_alignment = 0
 
-[node name="StartButton" type="Button" parent="Center/Menu" unique_id=1264870828]
+[node name="SubtitleRow" type="HBoxContainer" parent="LeftColumn/BrandHeader" unique_id=1884486812]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="EditionBadge" type="Label" parent="LeftColumn/BrandHeader/SubtitleRow" unique_id=1884486813]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.32, 1)
+theme_override_font_sizes/font_size = 13
+text = "◆ 4P CO-OP"
+
+[node name="Subtitle" type="Label" parent="LeftColumn/BrandHeader/SubtitleRow" unique_id=2061093774]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.7, 0.78, 0.9, 1)
+theme_override_font_sizes/font_size = 14
+text = "PIXEL DUNGEON SHOOTER"
+
+[node name="AccentBar" type="ColorRect" parent="LeftColumn/BrandHeader" unique_id=2061093775]
+custom_minimum_size = Vector2(220, 3)
+layout_mode = 2
+size_flags_horizontal = 0
+color = Color(0.94, 0.62, 0.24, 0.92)
+
+[node name="Spacer" type="Control" parent="LeftColumn" unique_id=1884486808]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+
+[node name="StartButton" type="Button" parent="LeftColumn" unique_id=1264870828]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 80)
+custom_minimum_size = Vector2(360, 68)
 layout_mode = 2
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -77,7 +239,7 @@ theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="Center/Menu/StartButton" unique_id=2004675252]
+[node name="Panel" type="Panel" parent="LeftColumn/StartButton" unique_id=2004675252]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -89,7 +251,7 @@ theme_type_variation = &"PrimaryButtonVisual"
 theme_override_styles/panel = SubResource("PrimaryButton_normal")
 script = ExtResource("button_visual")
 
-[node name="Shadow" type="Panel" parent="Center/Menu/StartButton/Panel" unique_id=627226389]
+[node name="Shadow" type="Panel" parent="LeftColumn/StartButton/Panel" unique_id=627226389]
 show_behind_parent = true
 layout_mode = 1
 anchors_preset = 15
@@ -104,7 +266,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme_type_variation = &"PrimaryButtonShadow"
 
-[node name="Label" type="Label" parent="Center/Menu/StartButton/Panel" unique_id=604017839]
+[node name="Label" type="Label" parent="LeftColumn/StartButton/Panel" unique_id=604017839]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -112,12 +274,12 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 30
 text = "开始游戏"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Focus" type="Panel" parent="Center/Menu/StartButton/Panel" unique_id=1076204192]
+[node name="Focus" type="Panel" parent="LeftColumn/StartButton/Panel" unique_id=1076204192]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -128,17 +290,22 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("focus")
 
-[node name="HistoryButton" type="Button" parent="Center/Menu" unique_id=723855199]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 64)
+[node name="SecondaryRow" type="HBoxContainer" parent="LeftColumn" unique_id=1884486809]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ShopButton" type="Button" parent="LeftColumn/SecondaryRow" unique_id=723855299]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 46)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="Center/Menu/HistoryButton" unique_id=1851709699]
+[node name="Panel" type="Panel" parent="LeftColumn/SecondaryRow/ShopButton" unique_id=723855300]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -146,85 +313,26 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_type_variation = &"PrimaryButtonVisual"
-theme_override_styles/panel = SubResource("PrimaryButton_normal")
 script = ExtResource("button_visual")
+NormalStyle = SubResource("SecondaryBtn_normal")
+HoverStyle = SubResource("SecondaryBtn_hover")
+PressedStyle = SubResource("SecondaryBtn_pressed")
+DisabledStyle = SubResource("SecondaryBtn_disabled")
 
-[node name="Shadow" type="Panel" parent="Center/Menu/HistoryButton/Panel" unique_id=382814899]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonShadow"
-
-[node name="Label" type="Label" parent="Center/Menu/HistoryButton/Panel" unique_id=1864334499]
+[node name="Label" type="Label" parent="LeftColumn/SecondaryRow/ShopButton/Panel" unique_id=723855301]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 32
-text = "历史战绩"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Focus" type="Panel" parent="Center/Menu/HistoryButton/Panel" unique_id=409999599]
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("focus")
-
-[node name="ShopButton" type="Button" parent="Center/Menu" unique_id=723855299]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 60)
-layout_mode = 2
-theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/pressed = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
-theme_override_styles/disabled = SubResource("button_empty")
-theme_override_styles/focus = SubResource("button_empty")
-
-[node name="Panel" type="Panel" parent="Center/Menu/ShopButton" unique_id=1851709799]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonVisual"
-theme_override_styles/panel = SubResource("PrimaryButton_normal")
-script = ExtResource("button_visual")
-
-[node name="Label" type="Label" parent="Center/Menu/ShopButton/Panel" unique_id=1864334599]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 18
 text = "角色商店"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Focus" type="Panel" parent="Center/Menu/ShopButton/Panel" unique_id=409999699]
+[node name="Focus" type="Panel" parent="LeftColumn/SecondaryRow/ShopButton/Panel" unique_id=723855302]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -233,19 +341,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("focus")
 
-[node name="LeaderboardButton" type="Button" parent="Center/Menu" unique_id=723855399]
+[node name="HistoryButton" type="Button" parent="LeftColumn/SecondaryRow" unique_id=723855199]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 60)
+custom_minimum_size = Vector2(112, 46)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="Center/Menu/LeaderboardButton" unique_id=1851709899]
+[node name="Panel" type="Panel" parent="LeftColumn/SecondaryRow/HistoryButton" unique_id=723855200]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -253,24 +361,74 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_type_variation = &"PrimaryButtonVisual"
-theme_override_styles/panel = SubResource("PrimaryButton_normal")
 script = ExtResource("button_visual")
+NormalStyle = SubResource("SecondaryBtn_normal")
+HoverStyle = SubResource("SecondaryBtn_hover")
+PressedStyle = SubResource("SecondaryBtn_pressed")
+DisabledStyle = SubResource("SecondaryBtn_disabled")
 
-[node name="Label" type="Label" parent="Center/Menu/LeaderboardButton/Panel" unique_id=1864334699]
+[node name="Label" type="Label" parent="LeftColumn/SecondaryRow/HistoryButton/Panel" unique_id=723855201]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 18
+text = "历史战绩"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Focus" type="Panel" parent="LeftColumn/SecondaryRow/HistoryButton/Panel" unique_id=723855202]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeaderboardButton" type="Button" parent="LeftColumn/SecondaryRow" unique_id=723855399]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="LeftColumn/SecondaryRow/LeaderboardButton" unique_id=723855400]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("button_visual")
+NormalStyle = SubResource("SecondaryBtn_normal")
+HoverStyle = SubResource("SecondaryBtn_hover")
+PressedStyle = SubResource("SecondaryBtn_pressed")
+DisabledStyle = SubResource("SecondaryBtn_disabled")
+
+[node name="Label" type="Label" parent="LeftColumn/SecondaryRow/LeaderboardButton/Panel" unique_id=723855401]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.86, 0.9, 0.96, 1)
+theme_override_font_sizes/font_size = 18
 text = "排行榜"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Focus" type="Panel" parent="Center/Menu/LeaderboardButton/Panel" unique_id=409999799]
+[node name="Focus" type="Panel" parent="LeftColumn/SecondaryRow/LeaderboardButton/Panel" unique_id=723855402]
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -279,143 +437,31 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("focus")
 
-[node name="SettingsButton" type="Button" parent="Center/Menu" unique_id=723855101]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 80)
-layout_mode = 2
-theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/pressed = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
-theme_override_styles/disabled = SubResource("button_empty")
-theme_override_styles/focus = SubResource("button_empty")
-
-[node name="Panel" type="Panel" parent="Center/Menu/SettingsButton" unique_id=1851709610]
+[node name="TopRightBar" type="HBoxContainer" parent="." unique_id=1884486820]
 layout_mode = 1
-anchors_preset = 15
+anchors_preset = 1
+anchor_left = 1.0
 anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonVisual"
-theme_override_styles/panel = SubResource("PrimaryButton_normal")
-script = ExtResource("button_visual")
-
-[node name="Shadow" type="Panel" parent="Center/Menu/SettingsButton/Panel" unique_id=382814823]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonShadow"
-
-[node name="Label" type="Label" parent="Center/Menu/SettingsButton/Panel" unique_id=1864334467]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 40
-text = "设置"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Focus" type="Panel" parent="Center/Menu/SettingsButton/Panel" unique_id=409999501]
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("focus")
-
-[node name="QuitButton" type="Button" parent="Center/Menu" unique_id=1513142360]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 80)
-layout_mode = 2
-theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/pressed = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
-theme_override_styles/disabled = SubResource("button_empty")
-theme_override_styles/focus = SubResource("button_empty")
-
-[node name="Panel" type="Panel" parent="Center/Menu/QuitButton" unique_id=1685435194]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonVisual"
-theme_override_styles/panel = SubResource("PrimaryButton_normal")
-script = ExtResource("button_visual")
-
-[node name="Shadow" type="Panel" parent="Center/Menu/QuitButton/Panel" unique_id=1935434299]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"PrimaryButtonShadow"
-
-[node name="Label" type="Label" parent="Center/Menu/QuitButton/Panel" unique_id=747219100]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 40
-text = "退出游戏"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Focus" type="Panel" parent="Center/Menu/QuitButton/Panel" unique_id=1982686274]
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("focus")
-[node name="AccountButton" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 24.0
+offset_left = -190.0
 offset_top = 24.0
-offset_right = 364.0
-offset_bottom = 80.0
+offset_right = -28.0
+offset_bottom = 70.0
+grow_horizontal = 0
+theme_override_constants/separation = 12
+
+[node name="AccountButton" type="Button" parent="TopRightBar" unique_id=1884486821]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+tooltip_text = "登录 / 账号"
 theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="AccountButton"]
+[node name="Panel" type="Panel" parent="TopRightBar/AccountButton" unique_id=1884486822]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -423,52 +469,120 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_type_variation = &"SecondaryButtonVisual"
 script = ExtResource("button_visual")
-StyleType = &"SecondaryButton"
 CaptionName = &"AccountLabel"
+NormalStyle = SubResource("IconBtn_normal")
+HoverStyle = SubResource("IconBtn_hover")
+PressedStyle = SubResource("IconBtn_pressed")
 
-[node name="Shadow" type="Panel" parent="AccountButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-show_behind_parent = true
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-theme_type_variation = &"SecondaryButtonShadow"
-
-[node name="AccountLabel" type="Label" parent="AccountButton/Panel"]
+[node name="AccountLabel" type="Label" parent="TopRightBar/AccountButton/Panel" unique_id=1884486823]
 unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-offset_left = 16.0
-offset_right = -16.0
-text = "登录"
-horizontal_alignment = 1
-vertical_alignment = 1
-text_overrun_behavior = 3
-
-[node name="Focus" type="Panel" parent="AccountButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
 visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "登录"
 
+[node name="Focus" type="Panel" parent="TopRightBar/AccountButton/Panel" unique_id=1884486824]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SettingsButton" type="Button" parent="TopRightBar" unique_id=723855101]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+tooltip_text = "设置"
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="TopRightBar/SettingsButton" unique_id=1758325410]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("button_visual")
+NormalStyle = SubResource("IconBtn_normal")
+HoverStyle = SubResource("IconBtn_hover")
+PressedStyle = SubResource("IconBtn_pressed")
+
+[node name="Label" type="Label" parent="TopRightBar/SettingsButton/Panel" unique_id=2035634376]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "设置"
+
+[node name="Focus" type="Panel" parent="TopRightBar/SettingsButton/Panel" unique_id=615808313]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="QuitButton" type="Button" parent="TopRightBar" unique_id=1513142360]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+tooltip_text = "退出游戏"
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="TopRightBar/QuitButton" unique_id=1702106171]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("button_visual")
+NormalStyle = SubResource("IconBtn_normal")
+HoverStyle = SubResource("IconBtn_hover")
+PressedStyle = SubResource("IconBtn_pressed")
+
+[node name="Label" type="Label" parent="TopRightBar/QuitButton/Panel" unique_id=747219100]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "退出游戏"
+
+[node name="Focus" type="Panel" parent="TopRightBar/QuitButton/Panel" unique_id=1982686274]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="MatchHistoryPanel" type="PanelContainer" parent="." unique_id=1990010001]
 unique_name_in_owner = true

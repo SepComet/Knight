@@ -64,7 +64,12 @@ content_margin_left = 20.0
 content_margin_top = 12.0
 content_margin_right = 20.0
 content_margin_bottom = 12.0
-bg_color = Color(0.33, 0.38, 0.29, 1)
+bg_color = Color(0.1, 0.13, 0.2, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.26, 0.33, 0.48, 1)
 anti_aliasing = false
 
 [sub_resource type="StyleBoxFlat" id="track"]
@@ -72,7 +77,7 @@ content_margin_left = 20.0
 content_margin_top = 12.0
 content_margin_right = 20.0
 content_margin_bottom = 12.0
-bg_color = Color(0.2, 0.19, 0.16, 1)
+bg_color = Color(0.05, 0.07, 0.11, 1)
 anti_aliasing = false
 
 [sub_resource type="StyleBoxFlat" id="background"]
@@ -80,7 +85,7 @@ content_margin_left = 20.0
 content_margin_top = 12.0
 content_margin_right = 20.0
 content_margin_bottom = 12.0
-bg_color = Color(0.27, 0.25, 0.18, 1)
+bg_color = Color(0.07, 0.09, 0.14, 1)
 anti_aliasing = false
 
 [sub_resource type="StyleBoxTexture" id="PrimaryButton_disabled"]

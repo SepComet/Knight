@@ -36,6 +36,23 @@ public partial class GameHudView : UIForm
     private Label? _doorStateLabel;
     private Label? _minimapLabel;
 
+    private ProgressBar? _healthBar;
+    private ProgressBar? _healthTrailBar;
+    private float _healthTrailValue;
+    private float _healthTrailHoldTimer;
+    private float _lastHealthValue = -1f;
+    private float _healthRatio = 1f;
+
+    private ProgressBar? _bossTrailBar;
+    private float _bossTrailValue;
+    private float _bossTrailHoldTimer;
+    private float _lastBossValue = -1f;
+
+    private ColorRect? _lowHpVignette;
+    private ShaderMaterial? _vignetteMaterial;
+    private float _vignettePulseTime;
+    private bool _wasSkillReady = true;
+
     public override void OnOpen(object? userData)
     {
         WireControls();
@@ -92,6 +109,14 @@ public partial class GameHudView : UIForm
             _skillCooldownText.Text = model.StatusText;
             _skillCooldownText.Modulate = model.IsReady ? new Color("86efac") : new Color("fde047");
         }
+        if (model.IsReady && !_wasSkillReady && _skillCooldownBar != null)
+        {
+            _skillCooldownBar.PivotOffset = _skillCooldownBar.Size * 0.5f;
+            var tween = _skillCooldownBar.CreateTween();
+            tween.TweenProperty(_skillCooldownBar, "scale", new Vector2(1.08f, 1.25f), 0.08f);
+            tween.TweenProperty(_skillCooldownBar, "scale", Vector2.One, 0.14f);
+        }
+        _wasSkillReady = model.IsReady;
         if (_buffStatusLabel != null)
         {
             var flags = model.StatusFlags;
@@ -127,6 +152,8 @@ public partial class GameHudView : UIForm
             _bossHealthBar.MaxValue = maxHp;
             _bossHealthBar.Value = curHp;
             _bossHealthBar.Modulate = model.IsPhase2 ? new Color("ff2e63") : Colors.White;
+            UpdateTrailOnValue(_bossHealthBar, _bossTrailBar, curHp, maxHp,
+                ref _bossTrailValue, ref _bossTrailHoldTimer, ref _lastBossValue);
         }
         if (_bossHealthText != null)
             _bossHealthText.Text = $"{curHp} / {maxHp}";
@@ -200,6 +227,13 @@ public partial class GameHudView : UIForm
         _bossNameLabel = GetNodeOrNull<Label>("%BossNameLabel");
         _bossHealthBar = GetNodeOrNull<ProgressBar>("%BossHealthBar");
         _bossHealthText = GetNodeOrNull<Label>("%BossHealthText");
+        _healthBar = GetNodeOrNull<ProgressBar>("%HealthBar");
+
+        if (_healthBar != null && _healthTrailBar == null)
+            _healthTrailBar = CreateTrailBar(_healthBar, new Color("fde68a"));
+        if (_bossHealthBar != null && _bossTrailBar == null)
+            _bossTrailBar = CreateTrailBar(_bossHealthBar, new Color("fecaca"));
+        EnsureLowHpVignette();
 
         _skillNameLabel = GetNodeOrNull<Label>("%SkillNameLabel");
         _skillCooldownBar = GetNodeOrNull<ProgressBar>("%SkillCooldownBar");
@@ -243,8 +277,174 @@ public partial class GameHudView : UIForm
     {
         var bar = GetNode<ProgressBar>("%" + name + "Bar");
         // Godot requires a nonzero range; the display still reports the real zero maximum.
-        bar.MaxValue = resource.SafeMaximum > 0 ? resource.SafeMaximum : 1;
+        var maxVal = resource.SafeMaximum > 0 ? resource.SafeMaximum : 1;
+        bar.MaxValue = maxVal;
         bar.Value = resource.SafeCurrent;
         GetNode<Label>("%" + name + "Text").Text = $"{resource.SafeCurrent:0.##} / {resource.SafeMaximum:0.##}";
+
+        if (name == "Health")
+        {
+            var cur = (float)resource.SafeCurrent;
+            var max = (float)maxVal;
+            _healthRatio = resource.SafeMaximum > 0 ? Math.Clamp(cur / (float)resource.SafeMaximum, 0f, 1f) : 1f;
+            UpdateTrailOnValue(bar, _healthTrailBar, cur, max,
+                ref _healthTrailValue, ref _healthTrailHoldTimer, ref _lastHealthValue);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        var dt = (float)Math.Clamp(delta, 0.0, 0.1);
+        TickTrail(_healthBar, _healthTrailBar, ref _healthTrailValue, ref _healthTrailHoldTimer, dt);
+        TickTrail(_bossHealthBar, _bossTrailBar, ref _bossTrailValue, ref _bossTrailHoldTimer, dt);
+
+        if (_vignetteMaterial != null)
+        {
+            var targetIntensity = _healthRatio is > 0f and <= 0.30f
+                ? (1f - _healthRatio / 0.30f) * 0.45f + 0.25f
+                : 0f;
+            if (targetIntensity > 0f)
+            {
+                _vignettePulseTime += dt * 5.2f;
+                var pulse = 0.75f + 0.25f * MathF.Sin(_vignettePulseTime);
+                _vignetteMaterial.SetShaderParameter("intensity", targetIntensity * pulse);
+            }
+            else
+            {
+                _vignetteMaterial.SetShaderParameter("intensity", 0f);
+            }
+        }
+    }
+
+    private static ProgressBar? CreateTrailBar(ProgressBar foregroundBar, Color trailColor)
+    {
+        var parent = foregroundBar.GetParent();
+        if (parent == null)
+            return null;
+
+        var trail = new ProgressBar
+        {
+            Name = foregroundBar.Name + "Trail",
+            ShowPercentage = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            SizeFlagsHorizontal = foregroundBar.SizeFlagsHorizontal,
+            SizeFlagsVertical = foregroundBar.SizeFlagsVertical,
+            CustomMinimumSize = foregroundBar.CustomMinimumSize,
+            AnchorLeft = foregroundBar.AnchorLeft,
+            AnchorTop = foregroundBar.AnchorTop,
+            AnchorRight = foregroundBar.AnchorRight,
+            AnchorBottom = foregroundBar.AnchorBottom,
+            OffsetLeft = foregroundBar.OffsetLeft,
+            OffsetTop = foregroundBar.OffsetTop,
+            OffsetRight = foregroundBar.OffsetRight,
+            OffsetBottom = foregroundBar.OffsetBottom,
+            MaxValue = foregroundBar.MaxValue,
+            Value = foregroundBar.Value,
+        };
+
+        var bgStyle = foregroundBar.GetThemeStylebox("background")?.Duplicate() as StyleBox ?? new StyleBoxFlat { BgColor = new Color(0.08f, 0.09f, 0.12f, 0.85f) };
+        trail.AddThemeStyleboxOverride("background", bgStyle);
+        trail.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = trailColor });
+        foregroundBar.AddThemeStyleboxOverride("background", new StyleBoxEmpty());
+
+        var container = foregroundBar.GetParent();
+        if (container is Control)
+        {
+            // Place trail behind foreground in the same rect if parent is not a BoxContainer;
+            // if parent IS a BoxContainer, add trail inside foregroundBar with ShowBehindParent!
+            if (container is BoxContainer)
+            {
+                trail.SetAnchorsPreset(LayoutPreset.FullRect);
+                trail.OffsetLeft = 0;
+                trail.OffsetTop = 0;
+                trail.OffsetRight = 0;
+                trail.OffsetBottom = 0;
+                trail.ShowBehindParent = true;
+                foregroundBar.AddChild(trail);
+                return trail;
+            }
+            parent.AddChild(trail);
+            parent.MoveChild(trail, foregroundBar.GetIndex());
+            return trail;
+        }
+        return null;
+    }
+
+    private static void UpdateTrailOnValue(
+        ProgressBar fg, ProgressBar? trail, float current, float max,
+        ref float trailValue, ref float holdTimer, ref float lastValue)
+    {
+        if (trail == null)
+            return;
+
+        trail.MaxValue = max;
+        if (lastValue < 0f || current >= lastValue)
+        {
+            trailValue = current;
+            trail.Value = current;
+            holdTimer = 0f;
+        }
+        else if (current < lastValue)
+        {
+            if (trailValue < lastValue)
+                trailValue = lastValue;
+            holdTimer = 0.26f;
+        }
+        lastValue = current;
+    }
+
+    private static void TickTrail(ProgressBar? fg, ProgressBar? trail, ref float trailValue, ref float holdTimer, float dt)
+    {
+        if (fg == null || trail == null)
+            return;
+
+        var target = (float)fg.Value;
+        if (trailValue <= target)
+        {
+            trailValue = target;
+            trail.Value = target;
+            return;
+        }
+
+        if (holdTimer > 0f)
+        {
+            holdTimer = Math.Max(0f, holdTimer - dt);
+            return;
+        }
+
+        var speed = Math.Max(20f, (float)fg.MaxValue * 0.65f);
+        trailValue = Math.Max(target, trailValue - speed * dt);
+        trail.Value = trailValue;
+    }
+
+    private void EnsureLowHpVignette()
+    {
+        if (_lowHpVignette != null)
+            return;
+
+        var shader = new Shader
+        {
+            Code = """
+                shader_type canvas_item;
+                uniform float intensity : hint_range(0.0, 1.0) = 0.0;
+                void fragment() {
+                    vec2 d = UV - vec2(0.5);
+                    float dist = length(d) * 1.4142;
+                    float edge = smoothstep(0.48, 1.0, dist);
+                    COLOR = vec4(0.9, 0.08, 0.12, edge * intensity);
+                }
+                """
+        };
+        _vignetteMaterial = new ShaderMaterial { Shader = shader };
+        _lowHpVignette = new ColorRect
+        {
+            Name = "LowHpVignette",
+            MouseFilter = MouseFilterEnum.Ignore,
+            ZIndex = -1,
+            Material = _vignetteMaterial,
+        };
+        _lowHpVignette.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_lowHpVignette);
+        MoveChild(_lowHpVignette, 0);
     }
 }

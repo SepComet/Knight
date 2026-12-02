@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using SepCore.Battle;
 using SepCore.Gameplay.Player;
 using SepCore.UI.Battle;
 
@@ -13,6 +14,8 @@ public partial class PlayerSandbox : Node2D
     public static readonly Vector2 StationPosition = new(180, 360);
     public const float StationRadius = 50;
     private PlayerMotor _player;
+    private PlayerPresentation _playerPresentation;
+    private PlayerCamera _camera;
     private LocalPlayerInput _input;
     private TouchControlsView _touch;
     private Label _status, _feedback, _mode;
@@ -20,6 +23,7 @@ public partial class PlayerSandbox : Node2D
     private int _interactions, _shots, _weapon;
     private float _shotCooldown, _pulse, _skillCooldown, _feedbackTime;
     private bool _stationLit;
+    private readonly List<BattleEnemyView> _dummies = new();
     private readonly List<(Vector2 Start, Vector2 End, float Life)> _tracers = new();
     private readonly Rect2[] _walls = {
         new(0, 0, 960, 20), new(0, 620, 960, 20), new(0, 0, 20, 640), new(940, 0, 20, 640),
@@ -35,12 +39,20 @@ public partial class PlayerSandbox : Node2D
             wall.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = rect.Size } });
             AddChild(wall);
         }
-        foreach (var position in new[] { new Vector2(270, 180), new Vector2(580, 220), new Vector2(800, 460) })
+        var dummySpecs = new (Vector2 Pos, bool IsBoss, uint ConfigId, uint Status, string Label)[]
         {
-            var target = new Node2D { Position = position };
-            AddChild(target);
-            target.AddToGroup("attackable");
-            AddWorldLabel("练习靶", position + new Vector2(-20, 20));
+            (new Vector2(270, 180), false, 1u, 0u, "木桩怪（普通）"),
+            (new Vector2(580, 220), false, 3u, BattleEnemyView.StatusElite, "木桩怪（精英）"),
+            (new Vector2(800, 460), true, 101u, BattleEnemyView.StatusBossPhase2, "木桩 Boss"),
+        };
+        foreach (var (position, isBoss, configId, status, label) in dummySpecs)
+        {
+            var dummy = new BattleEnemyView { Position = position };
+            dummy.Configure(isBoss, configId, 200, 200);
+            dummy.UpdateCombatState(200, 200, status);
+            AddChild(dummy);
+            _dummies.Add(dummy);
+            AddWorldLabel(label, position + new Vector2(-28, 22));
         }
         AddWorldLabel("碰撞 / 滑墙", new(328, 380));
         AddWorldLabel("交互测试台", StationPosition + new Vector2(-40, 32));
@@ -48,13 +60,14 @@ public partial class PlayerSandbox : Node2D
         _player = GD.Load<PackedScene>("res://Prefabs/Entity/Player.tscn").Instantiate<PlayerMotor>();
         _player.Position = new Vector2(180, 250);
         AddChild(_player);
+        _playerPresentation = _player.GetNode<PlayerPresentation>("Presentation");
         _input = _player.GetNode<LocalPlayerInput>("%LocalInput");
         _input.CommandSampled += OnCommand;
         _input.SwitchWeaponRequested += SwitchWeapon;
         _input.SkillRequested += UseSkill;
-        var camera = new PlayerCamera { Target = _player, Zoom = new Vector2(1.5f, 1.5f), Position = _player.Position };
-        AddChild(camera);
-        camera.SetRoomBounds(new Rect2(0, 0, 960, 640));
+        _camera = new PlayerCamera { Target = _player, Zoom = new Vector2(1.5f, 1.5f), Position = _player.Position };
+        AddChild(_camera);
+        _camera.SetRoomBounds(new Rect2(0, 0, 960, 640));
         BuildHud();
         if (OS.GetCmdlineUserArgs().Contains("--sandbox-capture")) Capture();
     }
@@ -107,6 +120,13 @@ public partial class PlayerSandbox : Node2D
         tools.AddChild(_allowInteraction);
         AddButton("切换武器  [Q]", SwitchWeapon);
         AddButton("使用技能  [Space]", UseSkill);
+        AddButton("模拟受击", () => {
+            if (!_player.Alive) return;
+            _playerPresentation.TriggerHitFlash(0.12f);
+            _playerPresentation.TriggerSquash(new Vector2(1.32f, 0.72f));
+            _camera.AddTrauma(0.45f);
+            Notify("触发受击闪白 + 挤压 + 震屏");
+        });
         AddButton("切换存活 / 死亡", () => { _player.Alive = !_player.Alive; _input.SetEnabled(_player.Alive); Notify(_player.Alive ? "已恢复操作" : "死亡：移动与操作已禁用"); });
         AddButton("重置位置", () => { _input.SetEnabled(false); _player.Alive = true; _player.Teleport(new Vector2(180, 250)); _input.SetEnabled(true); Notify("已返回出生点"); });
         _feedback = new Label { AnchorTop = 1, AnchorBottom = 1, OffsetLeft = 24, OffsetTop = -46, OffsetBottom = -12,
@@ -129,11 +149,17 @@ public partial class PlayerSandbox : Node2D
         {
             _shots++;
             _shotCooldown = _weapon == 0 ? 0.15f : 0.45f;
+            _camera.AddTrauma(_weapon == 0 ? 0.09f : 0.24f);
+            _playerPresentation.TriggerAttackVisual();
             var count = _weapon == 0 ? 1 : 5;
             for (var i = 0; i < count; i++)
             {
-                var direction = Vector2.FromAngle(command.AimRadians + (i - (count - 1) / 2f) * 0.09f);
-                _tracers.Add((_player.Position + direction * 10, _player.Position + direction * 105, 0.13f));
+                var bulletAngle = command.AimRadians + (i - (count - 1) / 2f) * 0.09f;
+                var direction = Vector2.FromAngle(bulletAngle);
+                var start = _playerPresentation.GetMuzzleGlobalPosition(command.AimRadians);
+                var end = start + direction * 130;
+                _tracers.Add((start, end, 0.13f));
+                TryHitDummy(start, end);
             }
         }
         if (command.InteractPressed && _input.InteractionAvailable)
@@ -148,6 +174,10 @@ public partial class PlayerSandbox : Node2D
     {
         if (!_player.Alive) return;
         _weapon = 1 - _weapon;
+        if (_weapon == 0)
+            _playerPresentation.SetWeaponStyle(new Color("fff4a3"), new Color("ff9f43"), 13f, 1u);
+        else
+            _playerPresentation.SetWeaponStyle(new Color("fca5a5"), new Color("ef4444"), 13f, 2u);
         Notify($"已切换为{(_weapon == 0 ? "步枪（连续示意线）" : "散弹（扇形示意线）")}");
     }
 
@@ -157,7 +187,33 @@ public partial class PlayerSandbox : Node2D
         if (_skillCooldown > 0) { Notify($"技能冷却中：{_skillCooldown:0.0}s"); return; }
         _skillCooldown = 3;
         _pulse = 0.65f;
-        Notify("技能已触发：扩散光环（测试表现）");
+        _camera.AddTrauma(0.45f);
+        _playerPresentation.TriggerSquash(new Vector2(0.75f, 1.32f));
+        _playerPresentation.TriggerDashTrail(0.22f);
+        Notify("技能已触发：扩散光环 + 残影 + 震屏");
+    }
+
+    private void TryHitDummy(Vector2 start, Vector2 end)
+    {
+        var seg = end - start;
+        var lenSq = seg.LengthSquared();
+        if (lenSq <= 0.001f) return;
+
+        foreach (var dummy in _dummies)
+        {
+            var t = Math.Clamp((dummy.Position - start).Dot(seg) / lenSq, 0f, 1f);
+            var closest = start + seg * t;
+            if (closest.DistanceTo(dummy.Position) <= 22f)
+            {
+                dummy.TriggerHitFlash();
+                var nextHp = dummy.CurrentHp - 20;
+                if (nextHp <= 0)
+                    nextHp = dummy.MaxHp;
+                dummy.UpdateCombatState(nextHp, dummy.MaxHp,
+                    dummy.IsElite ? BattleEnemyView.StatusElite : (dummy.IsPhase2 ? BattleEnemyView.StatusBossPhase2 : 0u));
+                _camera.AddTrauma(0.12f);
+            }
+        }
     }
 
     private void Notify(string text) { _feedback.Text = text; _feedbackTime = 3; }

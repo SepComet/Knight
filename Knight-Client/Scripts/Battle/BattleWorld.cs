@@ -68,6 +68,7 @@ public partial class BattleWorld : Node2D
     private IReadOnlyDictionary<ulong, string>? _memberNames;
 
     private readonly BattleMapLoader _mapLoader = new();
+    private readonly BattleRoomRenderer _roomRenderer = new();
     private BattleMapDefinition CurrentMap => _mapLoader.CurrentMap;
     private readonly Dictionary<uint, IBattleEntityView> _entityViews = new();
     private readonly LocalPlayerPredictor _localPredictor = new();
@@ -432,6 +433,12 @@ public partial class BattleWorld : Node2D
         {
             var wpId = entity.WeaponId > 0 ? entity.WeaponId : GameCatalog.DefaultWeaponId;
             _playerWeapons[entity.PlayerUid] = wpId;
+            if (view is PlayerMotor pm)
+            {
+                var wp = GameCatalog.GetWeapon(wpId);
+                pm.GetNodeOrNull<PlayerPresentation>("Presentation")
+                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, wpId);
+            }
         }
         if (isLocal)
         {
@@ -450,6 +457,22 @@ public partial class BattleWorld : Node2D
         {
             _vfx.PlayShootSfx();
             _camera.AddTrauma(0.10f);
+            var projPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+            PlayerMotor? shooter = null;
+            var bestDistSq = 36f * 36f;
+            foreach (var v in _entityViews.Values)
+            {
+                if (v is PlayerMotor pm && IsInstanceValid(pm))
+                {
+                    var dSq = pm.GlobalPosition.DistanceSquaredTo(projPos);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        shooter = pm;
+                    }
+                }
+            }
+            shooter?.GetNodeOrNull<PlayerPresentation>("Presentation")?.TriggerAttackVisual();
         }
     }
 
@@ -645,6 +668,9 @@ public partial class BattleWorld : Node2D
         if (!_entityViews.Remove(entityId, out var view))
             return;
 
+        if (view is BattleProjectileView projView && IsInstanceValid(projView))
+            _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, projView.ConfigId is 4u or 12u);
+
         if (entityId == _localPlayerEntityId)
         {
             if (_localInput != null)
@@ -730,6 +756,19 @@ public partial class BattleWorld : Node2D
                 {
                     var maxHp = localEnt.MaxHp > 0 ? localEnt.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
                     UpdateHud(localEnt.Hp, maxHp, (int)_session.CurrentRoomIndex + 1);
+                }
+            }
+            if (_session != null)
+            {
+                var wp = GameCatalog.GetWeapon(picked.NewWeaponId);
+                foreach (var ent in _session.Entities.Values)
+                {
+                    if (ent.Type == EntityType.EntityPlayer && ent.PlayerUid == picked.Uid
+                        && _entityViews.TryGetValue(ent.EntityId, out var pv) && pv is PlayerMotor pm)
+                    {
+                        pm.GetNodeOrNull<PlayerPresentation>("Presentation")
+                            ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, picked.NewWeaponId);
+                    }
                 }
             }
         }
@@ -956,55 +995,8 @@ public partial class BattleWorld : Node2D
 
     public override void _Draw()
     {
-        var bounds = CurrentMap.RoomBoundsGodot;
-        var tile = CurrentMap.TileSizePixels;
-        var palette = CurrentMap.Palette;
-
-        // 地面底色与 1-tile 网格线（与服务端世界单位 1:1 对齐，各房间模板有专属配色）
-        DrawRect(bounds, new Color(palette.FloorHex));
-        var gridColor = new Color(palette.GridHex);
-        for (var x = 0f; x <= bounds.Size.X; x += tile)
-            DrawLine(new Vector2(x, 0), new Vector2(x, bounds.Size.Y), gridColor);
-        for (var y = 0f; y <= bounds.Size.Y; y += tile)
-            DrawLine(new Vector2(0, y), new Vector2(bounds.Size.X, y), gridColor);
-
-        // 出口区域门可视化（右侧中央 ExitZone：锁定=暗红栅栏，开启=翠绿脉冲传送区）
-        var exitRect = CurrentMap.ExitZoneGodot;
-        if (DoorOpen)
-        {
-            var pulse = 0.25f + 0.14f * MathF.Sin(_doorPulseTime);
-            DrawRect(exitRect, new Color(0.18f, 0.85f, 0.45f, pulse));
-            DrawRect(exitRect, new Color("4ade80"), false, 2.5f);
-            // 向右引导箭头
-            var center = exitRect.GetCenter();
-            DrawLine(center + new Vector2(-14, 0), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
-            DrawLine(center + new Vector2(4, -9), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
-            DrawLine(center + new Vector2(4, 9), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
-        }
-        else
-        {
-            DrawRect(exitRect, new Color(0.75f, 0.22f, 0.22f, 0.20f));
-            DrawRect(exitRect, new Color("ef4444", 0.75f), false, 2f);
-            for (var barY = exitRect.Position.Y + 12f; barY < exitRect.End.Y; barY += 16f)
-            {
-                DrawLine(
-                    new Vector2(exitRect.Position.X + 4f, barY),
-                    new Vector2(exitRect.End.X - 4f, barY),
-                    new Color("fca5a5", 0.45f),
-                    2f);
-            }
-        }
-
-        // 矩形墙体 AABB
-        var shadowColor = new Color(palette.WallShadowHex);
-        var wallColor = new Color(palette.WallHex);
-        var topColor = new Color(palette.WallTopHex);
-        foreach (var wall in _mapLoader.WallRects)
-        {
-            DrawRect(new Rect2(wall.Position + new Vector2(3, 5), wall.Size), shadowColor);
-            DrawRect(wall, wallColor);
-            DrawLine(wall.Position, new Vector2(wall.End.X, wall.Position.Y), topColor, 2);
-        }
+        TextureFilter = TextureFilterEnum.Nearest;
+        _roomRenderer.DrawRoom(this, CurrentMap, _mapLoader.WallRects, DoorOpen, _doorPulseTime);
     }
 
     public override void _ExitTree()

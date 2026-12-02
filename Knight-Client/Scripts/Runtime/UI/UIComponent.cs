@@ -92,6 +92,7 @@ public partial class UIComponent : GlobalComponent
         form.Config = config;
         RequireLayer(config.UIGroupName).AddChild(form);
         form.OnOpen(userData);
+        form.PlayOpenTransition();
 
         RequireStack(config.UIGroupName).Add(form);
         ViewListOf(formId).Add(form);
@@ -112,7 +113,7 @@ public partial class UIComponent : GlobalComponent
         form.OnClose();
         FormClosed?.Invoke(form);
         RefreshPauseState(groupName);
-        form.QueueFree();
+        form.PlayCloseTransitionAndFree();
     }
 
     /// <summary>当前打开的该类型实例(多实例时返回最新创建的);未打开为 null。</summary>

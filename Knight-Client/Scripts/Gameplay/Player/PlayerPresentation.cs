@@ -1,39 +1,402 @@
 #nullable enable
+using System;
 using Godot;
 
 namespace SepCore.Gameplay.Player;
 
-/// <summary>Renders Ninja Adventure direction columns and walk animation rows.</summary>
+/// <summary>
+/// Renders Ninja Adventure direction columns and walk animation rows,
+/// plus foot shadow, breathing/walk bob, squash &amp; stretch, hit-flash shader,
+/// movement dust, and dash afterimages.
+/// </summary>
 public partial class PlayerPresentation : Node2D
 {
+    private const string HitFlashShaderPath = "res://Shaders/HitFlash.gdshader";
+
     [Export] public PlayerMotor Motor { get; set; } = null!;
     [Export] public Texture2D IdleTexture { get; set; } = null!;
     [Export] public Texture2D WalkTexture { get; set; } = null!;
     [Export] public Texture2D DeadTexture { get; set; } = null!;
     [Export(PropertyHint.Range, "1,30,1")] public float WalkFramesPerSecond { get; set; } = 8;
-    private Sprite2D _sprite = null!;
-    private double _walkTime;
+    [Export(PropertyHint.Range, "0.5,3,0.05")] public float SpriteScale { get; set; } = 1.5f;
 
-    public override void _Ready() => _sprite = GetNode<Sprite2D>("%BodySprite");
+    private Sprite2D _sprite = null!;
+    private ShaderMaterial? _flashMaterial;
+    private CpuParticles2D? _dustParticles;
+    private WeaponRigNode? _weaponRig;
+    private Vector2 _baseSpritePos;
+    private Vector2 _squashScale = Vector2.One;
+    private double _walkTime;
+    private double _animTime;
+    private float _hitFlashTimer;
+    private float _hitFlashDuration = 0.11f;
+    private float _dashTrailTimer;
+    private float _dashTrailSpawnCooldown;
+    private bool _facingLeft;
+
+    public override void _Ready()
+    {
+        _sprite = GetNode<Sprite2D>("%BodySprite");
+        _baseSpritePos = new Vector2(_sprite.Position.X, _sprite.Position.Y * SpriteScale);
+        _sprite.Position = _baseSpritePos;
+        _sprite.Scale = new Vector2(SpriteScale, SpriteScale);
+
+        if (ResourceLoader.Exists(HitFlashShaderPath))
+        {
+            var shader = GD.Load<Shader>(HitFlashShaderPath);
+            if (shader != null)
+            {
+                _flashMaterial = new ShaderMaterial { Shader = shader };
+                _sprite.Material = _flashMaterial;
+            }
+        }
+
+        _dustParticles = CreateDustParticles();
+        AddChild(_dustParticles);
+
+        _weaponRig = new WeaponRigNode { Position = new Vector2(0f, -6.5f) };
+        AddChild(_weaponRig);
+    }
+
+    /// <summary>Triggers a white hit-flash on the character sprite.</summary>
+    public void TriggerHitFlash(float duration = 0.11f)
+    {
+        _hitFlashDuration = Math.Max(0.02f, duration);
+        _hitFlashTimer = _hitFlashDuration;
+        _flashMaterial?.SetShaderParameter("flash_amount", 1.0f);
+    }
+
+    /// <summary>Applies an instantaneous squash/stretch impulse that smoothly recovers.</summary>
+    public void TriggerSquash(Vector2 scale)
+    {
+        _squashScale = scale;
+    }
+
+    /// <summary>Spawns fading afterimages over a short duration (e.g. dash/skill).</summary>
+    public void TriggerDashTrail(float duration = 0.22f)
+    {
+        _dashTrailTimer = Math.Max(_dashTrailTimer, duration);
+        _dashTrailSpawnCooldown = 0f;
+    }
+
+    /// <summary>Updates the visual style of the held weapon.</summary>
+    public void SetWeaponStyle(Color coreColor, Color glowColor, float barrelLength = 10f, uint weaponId = 1)
+    {
+        _weaponRig?.SetStyle(coreColor, glowColor, barrelLength, weaponId);
+    }
+
+    /// <summary>Triggers weapon recoil kickback, muzzle flash, and subtle body squash.</summary>
+    public void TriggerAttackVisual()
+    {
+        _weaponRig?.TriggerRecoil();
+        TriggerSquash(new Vector2(1.10f, 0.90f));
+    }
+
+    /// <summary>Returns the current world-space muzzle position of the held weapon.</summary>
+    public Vector2 GetMuzzleGlobalPosition(float aimRadians)
+    {
+        if (_weaponRig != null)
+            return _weaponRig.GetMuzzleGlobalPosition(aimRadians);
+        return GlobalPosition + new Vector2(0f, -6.5f) + Vector2.FromAngle(aimRadians) * 18f;
+    }
 
     public override void _Process(double delta)
     {
+        var dt = (float)Math.Clamp(delta, 0.0, 0.1);
+        _animTime += dt;
+
+        // Recover squash & stretch smoothly
+        var squashAlpha = 1f - MathF.Exp(-18f * dt);
+        _squashScale = _squashScale.Lerp(Vector2.One, squashAlpha);
+
+        // Update hit flash
+        if (_hitFlashTimer > 0f)
+        {
+            _hitFlashTimer = Math.Max(0f, _hitFlashTimer - dt);
+            var amount = _hitFlashTimer / _hitFlashDuration;
+            _flashMaterial?.SetShaderParameter("flash_amount", amount);
+        }
+
         if (!Motor.Alive)
         {
             _sprite.Texture = DeadTexture;
             _sprite.Hframes = _sprite.Vframes = 1;
             _sprite.Frame = 0;
+            _sprite.Scale = _squashScale * SpriteScale;
+            _sprite.Rotation = 0f;
+            _sprite.Position = _baseSpritePos;
             _walkTime = 0;
+            _dashTrailTimer = 0f;
+            if (_dustParticles != null)
+                _dustParticles.Emitting = false;
+            if (_weaponRig != null)
+                _weaponRig.Visible = false;
+            QueueRedraw();
             return;
         }
+
+        if (_weaponRig != null)
+        {
+            _weaponRig.Visible = true;
+            _weaponRig.UpdateAim(Motor.FacingRadians, dt);
+        }
+
         var walking = Motor.IsMoving;
         _walkTime = walking ? _walkTime + delta : 0;
         var facing = Vector2.FromAngle(Motor.FacingRadians);
-        var direction = Mathf.Abs(facing.X) > Mathf.Abs(facing.Y)
-            ? (facing.X < 0 ? 2 : 3) : (facing.Y < 0 ? 1 : 0);
+        if (facing.X < -0.05f)
+            _facingLeft = true;
+        else if (facing.X > 0.05f)
+            _facingLeft = false;
+        var direction = _facingLeft ? 2 : 3;
+
         _sprite.Texture = walking ? WalkTexture : IdleTexture;
         _sprite.Hframes = 4;
         _sprite.Vframes = walking ? 4 : 1;
         _sprite.Frame = direction + (walking ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);
+
+        // Subtle breathing when idle, rhythmic bounce + tilt when walking
+        var animScale = Vector2.One;
+        var bobOffsetY = 0f;
+        var tilt = 0f;
+        if (walking)
+        {
+            var stepPhase = (float)(_walkTime * WalkFramesPerSecond * MathF.PI * 0.5f);
+            bobOffsetY = -MathF.Abs(MathF.Sin(stepPhase)) * 1.6f;
+            tilt = MathF.Sin(stepPhase) * 0.045f;
+        }
+        else
+        {
+            var breath = MathF.Sin((float)_animTime * 3.6f);
+            animScale = new Vector2(1f - breath * 0.025f, 1f + breath * 0.04f);
+            bobOffsetY = -breath * 0.35f;
+        }
+
+        var finalScale = new Vector2(_squashScale.X * animScale.X, _squashScale.Y * animScale.Y);
+        _sprite.Scale = finalScale * SpriteScale;
+        _sprite.Rotation = tilt;
+        // Anchor squash/stretch near feet so the character doesn't float off the ground
+        _sprite.Position = _baseSpritePos + new Vector2(0f, bobOffsetY + (1f - finalScale.Y) * 8f * SpriteScale);
+
+        if (_dustParticles != null)
+            _dustParticles.Emitting = walking;
+
+        if (_dashTrailTimer > 0f)
+        {
+            _dashTrailTimer = Math.Max(0f, _dashTrailTimer - dt);
+            _dashTrailSpawnCooldown -= dt;
+            if (_dashTrailSpawnCooldown <= 0f)
+            {
+                SpawnGhostAfterimage();
+                _dashTrailSpawnCooldown = 0.045f;
+            }
+        }
+
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        // Soft layered pixel-art ground shadow beneath the character's feet
+        var shadowAlpha = Motor.Alive ? 0.36f : 0.2f;
+        var shadowScale = (Motor.Alive ? 1f : 0.85f) * SpriteScale;
+        DrawEllipse(new Vector2(0f, 3f * SpriteScale), 7.5f * shadowScale, 3.2f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha));
+        DrawEllipse(new Vector2(0f, 3f * SpriteScale), 5.2f * shadowScale, 2.0f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha * 0.65f));
+    }
+
+    private void DrawEllipse(Vector2 center, float rx, float ry, Color color)
+    {
+        const int segments = 16;
+        var points = new Vector2[segments];
+        for (var i = 0; i < segments; i++)
+        {
+            var angle = i * Mathf.Tau / segments;
+            points[i] = center + new Vector2(MathF.Cos(angle) * rx, MathF.Sin(angle) * ry);
+        }
+        DrawColoredPolygon(points, color);
+    }
+
+    private void SpawnGhostAfterimage()
+    {
+        var parent = GetParent()?.GetParent();
+        if (parent == null || _sprite.Texture == null)
+            return;
+
+        var ghost = new Sprite2D
+        {
+            Texture = _sprite.Texture,
+            Hframes = _sprite.Hframes,
+            Vframes = _sprite.Vframes,
+            Frame = _sprite.Frame,
+            TextureFilter = TextureFilterEnum.Nearest,
+            GlobalPosition = _sprite.GlobalPosition,
+            Scale = _sprite.Scale,
+            Rotation = _sprite.Rotation,
+            Modulate = new Color(0.55f, 0.85f, 1.0f, 0.55f),
+            ZIndex = _sprite.ZIndex - 1,
+        };
+        parent.AddChild(ghost);
+
+        var tween = ghost.CreateTween();
+        tween.TweenProperty(ghost, "modulate:a", 0f, 0.18f);
+        tween.TweenCallback(Callable.From(ghost.QueueFree));
+    }
+
+    private static CpuParticles2D CreateDustParticles()
+    {
+        var particles = new CpuParticles2D
+        {
+            Name = "FootDust",
+            Position = new Vector2(0f, 3f),
+            LocalCoords = false,
+            Emitting = false,
+            Amount = 10,
+            Lifetime = 0.32f,
+            Direction = new Vector2(0f, -1f),
+            Spread = 140f,
+            Gravity = new Vector2(0f, -10f),
+            InitialVelocityMin = 6f,
+            InitialVelocityMax = 16f,
+            ScaleAmountMin = 1.6f,
+            ScaleAmountMax = 3.0f,
+            Color = new Color(0.86f, 0.84f, 0.78f, 0.55f),
+            ZIndex = -1,
+        };
+        var ramp = new Gradient();
+        ramp.SetColor(0, new Color(0.9f, 0.88f, 0.82f, 0.6f));
+        ramp.SetColor(1, new Color(0.9f, 0.88f, 0.82f, 0f));
+        particles.ColorRamp = ramp;
+        return particles;
+    }
+
+    private sealed partial class WeaponRigNode : Node2D
+    {
+        private Color _coreColor = new("fff4a3");
+        private Color _glowColor = new("ff9f43");
+        private float _barrelLength = 13f;
+        private uint _weaponId = 1;
+        private float _recoilOffset;
+        private float _muzzleFlashTimer;
+
+        public void SetStyle(Color coreColor, Color glowColor, float barrelLength, uint weaponId)
+        {
+            _coreColor = coreColor;
+            _glowColor = glowColor;
+            _barrelLength = Math.Clamp(barrelLength, 10f, 20f);
+            _weaponId = weaponId;
+            QueueRedraw();
+        }
+
+        public Vector2 GetMuzzleGlobalPosition(float aimRadians)
+        {
+            var rx = 7.5f;
+            var muzzleX = _weaponId == 5 ? rx + _barrelLength + 10.5f : rx + _barrelLength + 4.5f;
+            var flipY = Vector2.FromAngle(aimRadians).X < -0.05f ? -1f : 1f;
+            var localMuzzle = new Vector2(muzzleX, -0.5f * flipY);
+            return GlobalPosition + localMuzzle.Rotated(aimRadians);
+        }
+
+        public void TriggerRecoil()
+        {
+            _recoilOffset = 5.0f;
+            _muzzleFlashTimer = 0.075f;
+            QueueRedraw();
+        }
+
+        public void UpdateAim(float facingRadians, float dt)
+        {
+            Rotation = facingRadians;
+            var dir = Vector2.FromAngle(facingRadians);
+            Scale = new Vector2(1f, dir.X < -0.05f ? -1f : 1f);
+            ZIndex = 1;
+
+            var needsRedraw = false;
+            if (_recoilOffset > 0.01f)
+            {
+                _recoilOffset = Mathf.Lerp(_recoilOffset, 0f, 1f - MathF.Exp(-24f * dt));
+                needsRedraw = true;
+            }
+            else if (_recoilOffset != 0f)
+            {
+                _recoilOffset = 0f;
+                needsRedraw = true;
+            }
+
+            if (_muzzleFlashTimer > 0f)
+            {
+                _muzzleFlashTimer = Math.Max(0f, _muzzleFlashTimer - dt);
+                needsRedraw = true;
+            }
+
+            if (needsRedraw)
+                QueueRedraw();
+        }
+
+        private void DrawOutlinedRect(Rect2 rect, Color fill)
+        {
+            var outline = new Color("14161f");
+            DrawRect(new Rect2(rect.Position - Vector2.One, rect.Size + new Vector2(2f, 2f)), outline);
+            DrawRect(rect, fill);
+        }
+
+        public override void _Draw()
+        {
+            var rx = 7.5f - _recoilOffset;
+            var darkMetal = new Color("2f3347");
+            var midMetal = new Color("545b77");
+            var lightMetal = new Color("9aa4c2");
+
+            // Grip & stock
+            DrawOutlinedRect(new Rect2(rx - 0.5f, 1.0f, 3.8f, 4.8f), darkMetal);
+
+            switch (_weaponId)
+            {
+                case 2: // Shotgun: chunky body + pump + thick short barrel
+                    DrawOutlinedRect(new Rect2(rx - 3.5f, -2.5f, 10.5f, 4.5f), midMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.2f, 8.5f, 3.4f), lightMetal);
+                    DrawOutlinedRect(new Rect2(rx + 7.5f, 1.2f, 5.5f, 2.2f), new Color("92400e"));
+                    DrawRect(new Rect2(rx + 1.0f, -1.6f, 4.5f, 1.8f), _glowColor);
+                    break;
+                case 4: // Grenade: drum cylinder + wide launcher barrel
+                    DrawOutlinedRect(new Rect2(rx - 2.0f, -3.2f, 8.5f, 6.2f), midMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.0f, -2.4f, 8.5f, 4.4f), lightMetal);
+                    DrawRect(new Rect2(rx + 0.5f, -1.8f, 4.2f, 3.2f), _glowColor);
+                    break;
+                case 5: // Sniper: long sleek barrel + scope
+                    DrawOutlinedRect(new Rect2(rx - 3.0f, -2.2f, 9.5f, 3.8f), darkMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.0f, -1.6f, _barrelLength + 3.5f, 2.2f), lightMetal);
+                    DrawOutlinedRect(new Rect2(rx + 0.5f, -5.0f, 6.5f, 2.2f), midMetal);
+                    DrawRect(new Rect2(rx + 1.5f, -1.3f, 5.0f, 1.4f), _glowColor);
+                    break;
+                case 6: // SMG: compact body + extended mag
+                    DrawOutlinedRect(new Rect2(rx + 2.5f, 2.5f, 2.6f, 5.2f), darkMetal);
+                    DrawOutlinedRect(new Rect2(rx - 1.5f, -2.4f, 8.0f, 4.0f), midMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.2f, -1.7f, 5.5f, 2.3f), lightMetal);
+                    DrawRect(new Rect2(rx + 0.5f, -1.5f, 4.0f, 1.5f), _glowColor);
+                    break;
+                case 7: // Laser: futuristic split emitter + glowing core
+                    DrawOutlinedRect(new Rect2(rx - 2.5f, -3.0f, 9.0f, 5.4f), midMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.8f, 9.0f, 1.8f), lightMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, 0.4f, 9.0f, 1.8f), lightMetal);
+                    DrawRect(new Rect2(rx + 1.5f, -1.4f, 10.5f, 2.0f), _glowColor);
+                    DrawRect(new Rect2(rx + 3.0f, -0.8f, 8.0f, 0.9f), _coreColor);
+                    break;
+                default: // Rifle / Burst
+                    DrawOutlinedRect(new Rect2(rx - 3.0f, -2.4f, 9.5f, 4.0f), midMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.2f, -1.8f, _barrelLength - 2.5f, 2.5f), lightMetal);
+                    DrawRect(new Rect2(rx + 0.5f, -1.5f, 5.0f, 1.6f), _glowColor);
+                    break;
+            }
+
+            if (_muzzleFlashTimer > 0f)
+            {
+                var t = _muzzleFlashTimer / 0.075f;
+                var muzzleX = _weaponId == 5 ? rx + _barrelLength + 10.5f : rx + _barrelLength + 4.5f;
+                var muzzle = new Vector2(muzzleX, -0.5f);
+                DrawCircle(muzzle, 7.2f * t, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.58f * t));
+                DrawCircle(muzzle, 4.2f * t, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.92f * t));
+                DrawCircle(muzzle, 2.0f * t, Colors.White);
+            }
+        }
     }
 }
