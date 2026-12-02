@@ -7,41 +7,93 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	knight "knight-server/protogen"
 )
 
-// Decode 解析单个 KCP 包载荷（Envelope 字节）并校验 msg_id / payload 一致性。
+// Codec 抽象 Envelope 编解码格式，用于 Protobuf 二进制与 JSON 对照实验。
+type Codec interface {
+	FormatName() string
+	Encode(env *knight.Envelope) ([]byte, error)
+	Decode(data []byte) (*knight.Envelope, error)
+}
+
+// ProtobufCodec 默认 Protobuf 二进制编解码器。
+type ProtobufCodec struct{}
+
+func (ProtobufCodec) FormatName() string                           { return "protobuf" }
+func (ProtobufCodec) Encode(env *knight.Envelope) ([]byte, error)  { return Encode(env) }
+func (ProtobufCodec) Decode(data []byte) (*knight.Envelope, error) { return Decode(data) }
+
+// JSONCodec Protobuf JSON 编解码器（与客户端 JsonEnvelopeCodec 对齐）。
+type JSONCodec struct{}
+
+func (JSONCodec) FormatName() string { return "json" }
+
+func (JSONCodec) Encode(env *knight.Envelope) ([]byte, error) {
+	if err := prepareEncode(env); err != nil {
+		return nil, err
+	}
+	return protojson.Marshal(env)
+}
+
+func (JSONCodec) Decode(data []byte) (*knight.Envelope, error) {
+	env := &knight.Envelope{}
+	if err := protojson.Unmarshal(data, env); err != nil {
+		return nil, fmt.Errorf("json envelope 解析失败: %w", err)
+	}
+	if err := validateDecoded(env); err != nil {
+		return nil, err
+	}
+	return env, nil
+}
+
+// Decode 解析单个传输包载荷（Envelope 字节）并校验 msg_id / payload 一致性。
 func Decode(data []byte) (*knight.Envelope, error) {
 	env := &knight.Envelope{}
 	if err := proto.Unmarshal(data, env); err != nil {
 		return nil, fmt.Errorf("envelope 解析失败: %w", err)
 	}
-	if env.GetPayload() == nil {
-		return nil, errors.New("envelope 缺少 payload")
-	}
-	expected, ok := expectedMsgID(env)
-	if !ok {
-		return nil, fmt.Errorf("envelope 未知 payload 分支: %T", env.Payload)
-	}
-	if env.MsgId != expected {
-		return nil, fmt.Errorf("msg_id 与 payload 不一致: msg_id=%v payload=%T 期望 msg_id=%v",
-			env.MsgId, env.Payload, expected)
+	if err := validateDecoded(env); err != nil {
+		return nil, err
 	}
 	return env, nil
 }
 
-// Encode 填充 msg_id（按 payload 分支推导）并序列化。payload 为空返回错误。
-func Encode(env *knight.Envelope) ([]byte, error) {
+func validateDecoded(env *knight.Envelope) error {
 	if env.GetPayload() == nil {
-		return nil, errors.New("envelope 缺少 payload")
+		return errors.New("envelope 缺少 payload")
 	}
 	expected, ok := expectedMsgID(env)
 	if !ok {
-		return nil, fmt.Errorf("未定义的 payload 分支: %T", env.Payload)
+		return fmt.Errorf("envelope 未知 payload 分支: %T", env.Payload)
+	}
+	if env.MsgId != expected {
+		return fmt.Errorf("msg_id 与 payload 不一致: msg_id=%v payload=%T 期望 msg_id=%v",
+			env.MsgId, env.Payload, expected)
+	}
+	return nil
+}
+
+func prepareEncode(env *knight.Envelope) error {
+	if env.GetPayload() == nil {
+		return errors.New("envelope 缺少 payload")
+	}
+	expected, ok := expectedMsgID(env)
+	if !ok {
+		return fmt.Errorf("未定义的 payload 分支: %T", env.Payload)
 	}
 	env.MsgId = expected
+	return nil
+}
+
+// Encode 填充 msg_id（按 payload 分支推导）并序列化。payload 为空返回错误。
+func Encode(env *knight.Envelope) ([]byte, error) {
+	if err := prepareEncode(env); err != nil {
+		return nil, err
+	}
 	return proto.Marshal(env)
 }
 

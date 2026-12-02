@@ -32,6 +32,14 @@ type Config struct {
 	// 立即断开会让客户端永远收不到 Error；客户端收到 Error 会自行断开，
 	// 此延迟只是服务端兜底清理。0 = 默认 500ms。
 	DisconnectDelay time.Duration
+	// Codec Envelope 编解码器（nil 时默认使用 ProtobufCodec）。
+	Codec protocol.Codec
+}
+
+// Gate 传输层网关抽象（*kcp2k.Server 满足），隔离 KCP / TCP 底层传输实现。
+type Gate interface {
+	Send(connID string, data []byte, channel kcp2k.Channel)
+	Disconnect(connID string)
 }
 
 // Router 业务消息路由：握手完成后的业务消息（大厅/游戏）交由此处理。
@@ -62,7 +70,8 @@ type sess struct {
 type Manager struct {
 	cfg    Config
 	tokens TokenValidator
-	gate   *kcp2k.Server
+	gate   Gate
+	codec  protocol.Codec
 	bus    *event.Bus
 
 	mu     sync.Mutex
@@ -73,13 +82,18 @@ type Manager struct {
 	byUID    map[uint64]string // uid → connID（同 uid 在线判定）
 }
 
-// NewManager 构造并挂接到 kcp2k gate 的回调。bus 不可为空：
+// NewManager 构造并挂接到传输层 gate 的回调。bus 不可为空：
 // 会话生命周期事件（SessionReady/SessionEnd）经其发布，供大厅等消费方订阅。
-func NewManager(cfg Config, tokens TokenValidator, gate *kcp2k.Server, bus *event.Bus) *Manager {
+func NewManager(cfg Config, tokens TokenValidator, gate Gate, bus *event.Bus) *Manager {
+	codec := cfg.Codec
+	if codec == nil {
+		codec = protocol.ProtobufCodec{}
+	}
 	m := &Manager{
 		cfg:      cfg,
 		tokens:   tokens,
 		gate:     gate,
+		codec:    codec,
 		bus:      bus,
 		sessions: make(map[string]*sess),
 		byUID:    make(map[uint64]string),
@@ -98,7 +112,7 @@ func (m *Manager) OnKcpConnect(connID string) {
 
 // OnKcpData 收到应用层消息（Envelope 字节）。
 func (m *Manager) OnKcpData(connID string, data []byte, _ kcp2k.Channel) {
-	env, err := protocol.Decode(data)
+	env, err := m.codec.Decode(data)
 	if err != nil {
 		// 协议违规：应答错误并断开
 		m.reject(connID, knight.ErrorCode_ERR_INVALID_REQUEST, err.Error(), event.SessionEndRejected)
@@ -194,7 +208,9 @@ func (m *Manager) handleHandshake(s *sess, env *knight.Envelope) {
 	m.mu.Unlock()
 
 	// 握手成功：回 HandshakeAck{uid, name}
-	if data, err := protocol.EncodeAck(&knight.HandshakeAck{Uid: uid, Name: name}); err == nil {
+	if data, err := m.codec.Encode(&knight.Envelope{Payload: &knight.Envelope_HandshakeAck{
+		HandshakeAck: &knight.HandshakeAck{Uid: uid, Name: name},
+	}}); err == nil {
 		m.gate.Send(s.connID, data, kcp2k.ChannelReliable)
 	}
 
@@ -260,7 +276,9 @@ func (m *Manager) reject(connID string, code knight.ErrorCode, message, endReaso
 		}
 		m.mu.Unlock()
 	}
-	if data, err := protocol.EncodeError(code, message); err == nil {
+	if data, err := m.codec.Encode(&knight.Envelope{Payload: &knight.Envelope_Error{
+		Error: &knight.Error{Code: code, Message: message},
+	}}); err == nil {
 		m.gate.Send(connID, data, kcp2k.ChannelReliable)
 	}
 	if endReason != "" {

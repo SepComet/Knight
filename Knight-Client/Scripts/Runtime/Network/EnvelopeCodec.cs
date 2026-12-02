@@ -16,9 +16,13 @@ namespace SepCore.Runtime.Network;
 /// </remarks>
 public static class EnvelopeCodec
 {
-    /// <summary>编码为单个 KCP 包载荷（Envelope 序列化字节）。</summary>
+    /// <summary>编码为单个传输包载荷（Envelope 序列化字节）。</summary>
     /// <exception cref="ArgumentException">MsgId 未定义或不匹配 message 类型时抛出。</exception>
-    public static byte[] Encode(MsgId msgId, IMessage message)
+    public static byte[] Encode(MsgId msgId, IMessage message) => Wrap(msgId, message).ToByteArray();
+
+    /// <summary>将 (MsgId, IMessage) 封装为 Envelope（供二进制/JSON 等多编码器复用）。</summary>
+    /// <exception cref="ArgumentException">MsgId 未定义或不匹配 message 类型时抛出。</exception>
+    public static Envelope Wrap(MsgId msgId, IMessage message)
     {
         var envelope = new Envelope { MsgId = msgId };
         switch (msgId)
@@ -59,10 +63,10 @@ public static class EnvelopeCodec
                 throw new ArgumentException($"未定义的 MsgId: {msgId}", nameof(msgId));
         }
 
-        return envelope.ToByteArray();
+        return envelope;
     }
 
-    /// <summary>解析单个 KCP 包并校验 msg_id / payload 一致性。</summary>
+    /// <summary>解析单个传输包并校验 msg_id / payload 一致性。</summary>
     /// <exception cref="EnvelopeViolationException">解析失败、空载荷或两者不一致（协议违规）时抛出。</exception>
     public static Envelope Decode(ReadOnlySpan<byte> data)
     {
@@ -76,6 +80,13 @@ public static class EnvelopeCodec
             throw new EnvelopeViolationException($"Envelope 解析失败:{e.Message}", e);
         }
 
+        return Validate(envelope);
+    }
+
+    /// <summary>校验已反序列化的 Envelope 是否包含有效且与 msg_id 一致的 payload。</summary>
+    /// <exception cref="EnvelopeViolationException">空载荷或 msg_id 与 payload 不一致时抛出。</exception>
+    public static Envelope Validate(Envelope envelope)
+    {
         if (envelope.PayloadCase == Envelope.PayloadOneofCase.None)
             throw new EnvelopeViolationException("Envelope 缺少 payload");
 

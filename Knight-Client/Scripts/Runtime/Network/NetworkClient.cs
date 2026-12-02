@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using Google.Protobuf;
 using SepCore.Definition;
-using kcp2k;
 
 namespace SepCore.Runtime.Network;
 
@@ -56,27 +55,31 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
     public event Action<string>? Disconnected;
 
     private readonly NetworkClientConfig _config;
+    private readonly Func<ITransportClient> _transportFactory;
+    private readonly IEnvelopeCodec _codec;
     private readonly Dictionary<MsgId, List<Action<Envelope>>> _handlers = new();
 
-    private KcpClient? _client;
+    private ITransportClient? _transport;
     private string _token = "";
     private string? _lastError;
     private string? _disconnectReason;
     private float _handshakeElapsed;
     private float _heartbeatElapsed;
-    private double _elapsedSeconds;
-    private readonly KcpLossRateEstimator _lossEstimator = new();
 
-    public NetworkClient(NetworkClientConfig? config = null)
+    public NetworkClient(
+        NetworkClientConfig? config = null,
+        Func<ITransportClient>? transportFactory = null,
+        IEnvelopeCodec? codec = null)
     {
         _config = config ?? new NetworkClientConfig();
+        _transportFactory = transportFactory ?? (() => new KcpTransportClient());
+        _codec = codec ?? ProtobufEnvelopeCodec.Instance;
     }
 
     // ---------------------------------------------------------------- 连接生命周期
 
     /// <summary>
-    /// 发起连接并发起应用层握手。KCP 初始参数按协议固定:
-    /// nodelay=1, interval=10, resend=2, nc=1(关闭拥塞控制);断线判定超时 10s。
+    /// 发起连接并发起应用层握手。底层传输与编解码器由构造注入（默认 KCP + Protobuf）。
     /// </summary>
     public void Connect(string host, ushort port, string token)
     {
@@ -88,40 +91,29 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         _disconnectReason = null;
         _handshakeElapsed = 0f;
         _heartbeatElapsed = 0f;
-        _elapsedSeconds = 0.0;
-        _lossEstimator.Reset();
         State = NetworkState.Connecting;
 
-        _client = new KcpClient(
-            OnConnected: OnKcpConnected,
-            OnData: OnKcpData,
-            OnDisconnected: OnKcpDisconnected,
-            OnError: (error, message) =>
-            {
-                // 仅记录最近的错误作为断线原因;kcp2k 的超时/死链错误随后会触发 OnDisconnected。
-                _lastError = $"{error}:{message}";
-            },
-            config: new KcpConfig(
-                NoDelay: true,            // nodelay=1
-                Interval: 10,             // interval=10
-                FastResend: 2,            // resend=2
-                CongestionWindow: false,  // nc=1(关闭拥塞控制)
-                Timeout: 10_000));        // 10s 无入包判定断线(协议 §4.2)
+        var transport = _transportFactory();
+        transport.Connected += OnTransportConnected;
+        transport.DataReceived += OnTransportData;
+        transport.Disconnected += OnTransportDisconnected;
+        transport.ErrorOccurred += OnTransportError;
+        _transport = transport;
 
-        // DNS 解析失败等错误会经 OnError/OnDisconnected 回调同步抵达,状态机自动回 Disconnected。
-        _client.Connect(host, port);
+        // DNS 解析失败等错误会经 ErrorOccurred/Disconnected 回调同步抵达,状态机自动回 Disconnected。
+        transport.Connect(host, port);
     }
 
     /// <summary>主动断开。幂等:已断开时无事发生。reason 作为最终断线原因上报。</summary>
     public void Disconnect(string reason = "客户端主动断开")
     {
-        var client = _client;
-        if (State == NetworkState.Disconnected || client == null)
+        var transport = _transport;
+        if (State == NetworkState.Disconnected || transport == null)
             return;
 
         _disconnectReason ??= reason;
-        // kcp2k 的 Disconnect 会同步触发 OnKcpDisconnected → Teardown(置 Disconnected 并发事件)。
-        client.Disconnect();
+        // 传输层的 Disconnect 可能同步触发 Disconnected → Teardown(置 Disconnected 并发事件)。
+        transport.Disconnect();
         if (State != NetworkState.Disconnected)
             Teardown();
     }
@@ -154,19 +146,13 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         public void Dispose() { _remove?.Invoke(); _remove = null; }
     }
 
-    /// <summary>每帧驱动:kcp2k 泵 + 握手超时 + 无条件心跳。仅在非 Disconnected 状态有实际工作。</summary>
+    /// <summary>每帧驱动:传输层泵 + 握手超时 + 无条件心跳。仅在非 Disconnected 状态有实际工作。</summary>
     public void Update(float delta)
     {
         if (State == NetworkState.Disconnected)
             return;
 
-        _client?.Tick();
-
-        if (float.IsFinite(delta) && delta > 0f)
-            _elapsedSeconds += delta;
-
-        if (_client != null && State == NetworkState.Connected)
-            _lossEstimator.Sample(_elapsedSeconds, _client.TotalSegmentsSent, _client.TotalRetransmits);
+        _transport?.Tick(delta);
 
         if (State == NetworkState.Connecting)
         {
@@ -185,10 +171,10 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         }
     }
 
-    // ---------------------------------------------------------------- kcp2k 回调(全部在 Update 调用线程上同步触发)
+    // ---------------------------------------------------------------- 传输层回调(全部在 Update 调用线程上同步触发)
 
-    /// <summary>kcp2k 通道建立(bare 握手完成)→ 发起应用层握手。</summary>
-    private void OnKcpConnected()
+    /// <summary>传输层通道建立→ 发起应用层握手。</summary>
+    private void OnTransportConnected()
     {
         SendEnvelope(MsgId.MsgHandshakeReq, new HandshakeReq
         {
@@ -197,7 +183,7 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         });
     }
 
-    private void OnKcpData(ArraySegment<byte> segment, KcpChannel channel)
+    private void OnTransportData(ArraySegment<byte> segment)
     {
         if (State == NetworkState.Disconnected)
             return;
@@ -205,7 +191,7 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         Envelope envelope;
         try
         {
-            envelope = EnvelopeCodec.Decode(segment.AsSpan());
+            envelope = _codec.Decode(segment.AsSpan());
         }
         catch (EnvelopeViolationException e)
         {
@@ -259,31 +245,39 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         }
     }
 
-    private void OnKcpDisconnected()
+    private void OnTransportError(string error)
+    {
+        _lastError = error;
+    }
+
+    private void OnTransportDisconnected(string _)
     {
         Teardown();
     }
 
-    /// <summary>只读获取当前 KCP 传输层的实时 RTT（ms）与滑动窗口上行重传率（无副作用）。</summary>
+    /// <summary>只读获取当前传输层的实时统计快照（无副作用）。</summary>
     public NetworkTransportStats GetTransportStats()
     {
-        var client = _client;
-        if (client == null || State != NetworkState.Connected)
+        var transport = _transport;
+        if (transport == null || State != NetworkState.Connected)
             return default;
 
-        var srtt = client.SmoothedRttMs;
-        var rttMs = srtt > 0 ? (float)srtt : (float)client.rttInMilliseconds;
-        var sent = client.TotalSegmentsSent;
-        var retrans = client.TotalRetransmits;
-        return new NetworkTransportStats(rttMs, _lossEstimator.CurrentLossRate, sent, retrans);
+        return transport.GetStats();
     }
 
-    /// <summary>统一拆除状态机并上报断线原因:显式断开原因 > kcp2k 错误 > 默认文案。</summary>
+    /// <summary>统一拆除状态机并上报断线原因:显式断开原因 > 传输层错误 > 默认文案。</summary>
     private void Teardown()
     {
         State = NetworkState.Disconnected;
-        _client = null;
-        _lossEstimator.Reset();
+        var transport = _transport;
+        _transport = null;
+        if (transport != null)
+        {
+            transport.Connected -= OnTransportConnected;
+            transport.DataReceived -= OnTransportData;
+            transport.Disconnected -= OnTransportDisconnected;
+            transport.ErrorOccurred -= OnTransportError;
+        }
         Disconnected?.Invoke(_disconnectReason ?? _lastError ?? "连接断开");
     }
 
@@ -298,10 +292,10 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
 
     private void SendEnvelope(MsgId msgId, IMessage message)
     {
-        var client = _client;
-        if (client == null)
+        var transport = _transport;
+        if (transport == null)
             return; // 断线竞态:连接已拆除,静默丢弃
 
-        client.Send(new ArraySegment<byte>(EnvelopeCodec.Encode(msgId, message)), KcpChannel.Reliable);
+        transport.Send(new ArraySegment<byte>(_codec.Encode(msgId, message)));
     }
 }

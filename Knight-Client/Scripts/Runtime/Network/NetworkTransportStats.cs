@@ -5,15 +5,18 @@ using System.Collections.Generic;
 namespace SepCore.Runtime.Network;
 
 /// <summary>
-/// 底层 KCP 传输层实时统计快照：
-/// - <see cref="RttMs"/>：来自 KCP SRTT（若尚未产生 ACK 样本则回退至 Ping/Pong RTT），单位 ms；
-/// - <see cref="LossRate"/>：基于滑动窗口内 KCP 上行（C→S）段重传率（重传段 / (新发段 + 重传段)，含快速重传，不含下行丢包），范围 [0, 1]。
+/// 底层传输层实时统计快照：
+/// - <see cref="RttMs"/>：来自传输层 SRTT（若无可用样本则为 0 或应用层 RTT），单位 ms；
+/// - <see cref="LossRate"/>：基于滑动窗口内上行（C→S）段重传率（KCP 专用，TCP 固定为 0），范围 [0, 1]；
+/// - <see cref="BytesSent"/> / <see cref="BytesReceived"/>：传输层累计发送/接收负载字节数（用于带宽对照实验）。
 /// </summary>
 public readonly record struct NetworkTransportStats(
     float RttMs,
     float LossRate,
     uint SegmentsSent,
-    uint Retransmits);
+    uint Retransmits,
+    ulong BytesSent = 0,
+    ulong BytesReceived = 0);
 
 /// <summary>
 /// 基于滑动窗口的 KCP 上行重传率估算器（纯 C#，可单元测试）。
