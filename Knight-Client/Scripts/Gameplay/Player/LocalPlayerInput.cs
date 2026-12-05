@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Godot;
 using SepCore.UI.Battle;
 
@@ -13,16 +14,40 @@ public partial class LocalPlayerInput : Node
     public event Action<PlayerCommand>? CommandSampled;
     public event Action? SwitchWeaponRequested;
     public event Action? SkillRequested;
-    public bool InteractionAvailable { get; set; }
-    public bool IsInteractionMode => _primary.IsInteractionMode(InteractionAvailable);
+
+    public PrimaryInteractKind InteractionKind { get; set; } = PrimaryInteractKind.None;
+
+    public bool InteractionAvailable
+    {
+        get => InteractionKind != PrimaryInteractKind.None;
+        set => InteractionKind = value
+            ? (InteractionKind != PrimaryInteractKind.None ? InteractionKind : PrimaryInteractKind.Pickup)
+            : PrimaryInteractKind.None;
+    }
+
+    public PrimaryInteractKind EffectiveInteractKind => _primary.GetEffectiveInteractKind(InteractionKind);
+    public bool IsInteractionMode => _primary.IsInteractionMode(InteractionKind);
     public bool HasSyntheticInput => _synthetic.IsActive;
+
+    /// <summary>可选外部自动瞄准候选集提供器（由 BattleWorld 注入，避免场景树组扫描）。</summary>
+    public Func<IReadOnlyList<AutoAimCandidate>>? AutoAimCandidatesProvider { get; set; }
+
+    /// <summary>移动端自动瞄准最大锁敌半径（Godot 像素单位，默认 16 tiles × 32px = 512px）。</summary>
+    public float AutoAimMaxRange { get; set; } = AutoAimSelector.DefaultMaxRangeWorldTiles * 32f;
+
+    /// <summary>最近一次触屏自动瞄准决策结果（用于绘制准星指示环与 DevAgent 查询）。</summary>
+    public AutoAimResult LastAutoAimResult { get; private set; }
+
     private readonly PrimaryActionState _primary = new();
     private readonly PlayerInputBuffer _input = new();
     private readonly SyntheticInputOverride _synthetic = new();
-    private TouchControlsView? _touch;
+    private readonly TouchBindingGuard<TouchControlsView> _touchGuard = new(IsTouchViewAlive);
     private bool _focused = true;
     private bool _enabled = true;
     private bool _wasAlive = true;
+
+    private static bool IsTouchViewAlive(TouchControlsView view)
+        => GodotObject.IsInstanceValid(view) && !view.IsQueuedForDeletion();
 
     public override void _Ready() => Motor.InputSource = Sample;
 
@@ -32,20 +57,49 @@ public partial class LocalPlayerInput : Node
         bool attackHeld = false,
         bool interact = false,
         double? durationSeconds = null,
-        bool skill = false)
-        => _synthetic.Set(movement, aimRadians, attackHeld, interact, durationSeconds, skill);
+        bool skill = false,
+        bool switchWeapon = false)
+        => _synthetic.Set(movement, aimRadians, attackHeld, interact, durationSeconds, skill, switchWeapon);
 
     public void ClearSyntheticInput() => _synthetic.Clear();
+
+    /// <summary>触发一次切枪边沿请求（兼容键鼠 Q、触屏切枪键与 DevAgent swap_weapon）。</summary>
+    public void RequestSwitchWeapon()
+    {
+        if (!_enabled || !Motor.Alive)
+            return;
+
+        if (_synthetic.IsActive)
+            _synthetic.RequestSwitchWeapon();
+        else
+            _input.RequestSwitchWeapon();
+        SwitchWeaponRequested?.Invoke();
+    }
 
     public void BindTouch(TouchControlsView view)
     {
         UnbindTouch();
-        _touch = view;
+        if (!IsTouchViewAlive(view))
+            return;
+
+        _touchGuard.Bind(view);
         view.MovementChanged += OnMovement;
         view.AttackChanged += OnAttack;
         view.SwitchWeaponRequested += OnSwitchWeapon;
         view.SkillRequested += OnSkill;
         view.InteractRequested += OnInteract;
+        view.Closed += OnTouchClosed;
+        view.SetPrimaryInteractKind(EffectiveInteractKind);
+    }
+
+    public void UnbindTouch()
+    {
+        var hadBinding = _touchGuard.Unbind(UnsubscribeTouchEvents);
+        if (!hadBinding)
+            return;
+
+        _input.Reset();
+        _primary.Reset();
     }
 
     public void SetEnabled(bool enabled)
@@ -53,32 +107,53 @@ public partial class LocalPlayerInput : Node
         _enabled = enabled;
         _input.Reset();
         _primary.Reset();
-        if (!enabled) _synthetic.Clear();
-        _touch?.ResetInput();
+        if (!enabled)
+        {
+            _synthetic.Clear();
+            LastAutoAimResult = default;
+        }
+        _touchGuard.ResolveValid(OnTouchInvalidated)?.ResetInput();
     }
 
     public override void _UnhandledInput(InputEvent input)
     {
-        if (!_enabled || !_focused || !Motor.Alive || TouchMode || input.IsEcho()) return;
-        if (input.IsActionPressed("player_attack")) _primary.SetHeld(true, InteractionAvailable);
-        if (input.IsActionReleased("player_attack")) _primary.SetHeld(false, InteractionAvailable);
+        if (!_enabled || !_focused || !Motor.Alive || input.IsEcho()) return;
+        // 即使处于桌面 --touch-ui 调试预览态，也允许调试快捷键 Q 切枪
+        if (input.IsActionPressed("player_switch_weapon"))
+        {
+            OnSwitchWeapon();
+            return;
+        }
+        if (TouchMode) return;
+        if (input.IsActionPressed("player_attack")) _primary.SetHeld(true, InteractionKind);
+        if (input.IsActionReleased("player_attack")) _primary.SetHeld(false, InteractionKind);
         if (input.IsActionPressed("player_interact")) OnInteract();
-        if (input.IsActionPressed("player_switch_weapon")) OnSwitchWeapon();
         if (input.IsActionPressed("player_skill")) OnSkill();
     }
 
     public override void _Process(double delta)
     {
+        if (!_enabled)
+        {
+            _touchGuard.ResolveValid(OnTouchInvalidated);
+            return;
+        }
+
         _synthetic.Advance(delta);
         if (_wasAlive && !Motor.Alive)
         {
             _input.Reset();
             _primary.Reset();
             _synthetic.Clear();
-            _touch?.ResetInput();
+            LastAutoAimResult = default;
+            _touchGuard.ResolveValid(OnTouchInvalidated)?.ResetInput();
         }
         _wasAlive = Motor.Alive;
-        _touch?.SetPrimaryInteraction(IsInteractionMode);
+
+        _touchGuard.TryPushFrameUpdate(
+            inputEnabled: _enabled && Motor.Alive,
+            push: view => view.SetPrimaryInteractKind(EffectiveInteractKind),
+            onInvalidated: OnTouchInvalidated);
     }
 
     private PlayerCommand Sample()
@@ -87,27 +162,44 @@ public partial class LocalPlayerInput : Node
         {
             _input.Reset();
             _synthetic.Clear();
-            return new(Vector2.Zero, Motor.FacingRadians, false, false, false);
+            LastAutoAimResult = default;
+            return new(Vector2.Zero, Motor.FacingRadians, false, false, false, false);
         }
         if (_synthetic.TrySample(Motor.FacingRadians, out var syntheticCommand))
         {
+            // 若触屏模式开启且未显式覆盖瞄准角，仍实时计算自动瞄准结果（方便 E2E 观测自动锁敌）
+            if (TouchMode && !_synthetic.AimRadians.HasValue)
+            {
+                var aimResult = ComputeAutoAim(syntheticCommand.Movement);
+                LastAutoAimResult = aimResult;
+                syntheticCommand = syntheticCommand with { AimRadians = aimResult.AimRadians };
+            }
+            else if (TouchMode)
+            {
+                LastAutoAimResult = ComputeAutoAim(syntheticCommand.Movement);
+            }
             CommandSampled?.Invoke(syntheticCommand);
             return syntheticCommand;
         }
-        if (!_focused) { _input.Reset(); return new(Vector2.Zero, Motor.FacingRadians, false, false, false); }
+        if (!_focused)
+        {
+            _input.Reset();
+            return new(Vector2.Zero, Motor.FacingRadians, false, false, false, false);
+        }
         var aim = Motor.FacingRadians;
-        var canAttack = true;
+        const bool canAttack = true;
         if (TouchMode)
         {
-            var target = PlayerAim.NearestTarget(GetTree(), Motor.GlobalPosition);
-            canAttack = target != null;
-            if (target != null) aim = (target.GlobalPosition - Motor.GlobalPosition).Angle();
+            var aimResult = ComputeAutoAim(_input.Movement);
+            LastAutoAimResult = aimResult;
+            aim = aimResult.AimRadians;
         }
         else
         {
+            LastAutoAimResult = default;
             _input.Movement = Input.GetVector("player_left", "player_right", "player_up", "player_down");
             // Only unhandled presses begin an action. Always observe release, even over GUI.
-            if (!Input.IsActionPressed("player_attack")) _primary.SetHeld(false, InteractionAvailable);
+            if (!Input.IsActionPressed("player_attack")) _primary.SetHeld(false, InteractionKind);
             var offset = Motor.GetGlobalMousePosition() - Motor.GlobalPosition;
             if (!offset.IsZeroApprox()) aim = offset.Angle();
         }
@@ -118,6 +210,20 @@ public partial class LocalPlayerInput : Node
         return command;
     }
 
+    private AutoAimResult ComputeAutoAim(Vector2 movement)
+    {
+        IReadOnlyList<AutoAimCandidate>? candidates = AutoAimCandidatesProvider != null
+            ? AutoAimCandidatesProvider()
+            : (GetTree() is { } tree ? PlayerAim.CollectAttackableCandidates(tree) : null);
+
+        return AutoAimSelector.Select(
+            Motor.GlobalPosition,
+            candidates,
+            movement,
+            Motor.FacingRadians,
+            AutoAimMaxRange);
+    }
+
     public override void _Notification(int what)
     {
         if (what == NotificationApplicationFocusOut) { _focused = false; _input.Reset(); _primary.Reset(); }
@@ -125,32 +231,46 @@ public partial class LocalPlayerInput : Node
     }
 
     private void OnMovement(Vector2 movement) => _input.Movement = movement;
+
     private void OnAttack(bool held)
     {
-        if (_enabled && _focused && Motor.Alive) _primary.SetHeld(held, InteractionAvailable);
+        if (_enabled && _focused && Motor.Alive) _primary.SetHeld(held, InteractionKind);
     }
+
     private void OnInteract()
     {
         if (_enabled && _focused && Motor.Alive) _input.RequestInteraction();
     }
-    private void OnSwitchWeapon() { if (_enabled && _focused && Motor.Alive) SwitchWeaponRequested?.Invoke(); }
+
+    private void OnSwitchWeapon()
+    {
+        if (!_enabled || !_focused || !Motor.Alive) return;
+        RequestSwitchWeapon();
+    }
+
     private void OnSkill()
     {
         if (!_enabled || !_focused || !Motor.Alive) return;
         _input.RequestSkill();
         SkillRequested?.Invoke();
     }
-    private void UnbindTouch()
+
+    private void OnTouchClosed() => UnbindTouch();
+
+    private void OnTouchInvalidated()
     {
-        if (_touch == null) return;
-        _touch.MovementChanged -= OnMovement;
-        _touch.AttackChanged -= OnAttack;
-        _touch.SwitchWeaponRequested -= OnSwitchWeapon;
-        _touch.SkillRequested -= OnSkill;
-        _touch.InteractRequested -= OnInteract;
-        _touch = null;
         _input.Reset();
         _primary.Reset();
+    }
+
+    private void UnsubscribeTouchEvents(TouchControlsView view)
+    {
+        view.MovementChanged -= OnMovement;
+        view.AttackChanged -= OnAttack;
+        view.SwitchWeaponRequested -= OnSwitchWeapon;
+        view.SkillRequested -= OnSkill;
+        view.InteractRequested -= OnInteract;
+        view.Closed -= OnTouchClosed;
     }
 
     public override void _ExitTree()

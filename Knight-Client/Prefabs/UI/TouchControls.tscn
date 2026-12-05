@@ -76,10 +76,10 @@ unique_name_in_owner = true
 layout_mode = 1
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 40.0
-offset_top = -236.0
-offset_right = 236.0
-offset_bottom = -40.0
+offset_left = 44.0
+offset_top = -240.0
+offset_right = 240.0
+offset_bottom = -44.0
 mouse_filter = 2
 
 [node name="JoystickBase" type="PanelContainer" parent="MoveJoystick"]
@@ -146,24 +146,26 @@ mouse_filter = 2
 visible = false
 
 [node name="CombatActions" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -330.0
-offset_top = -260.0
-offset_right = -32.0
-offset_bottom = -32.0
+offset_left = -368.0
+offset_top = -308.0
+offset_right = -28.0
+offset_bottom = -28.0
 mouse_filter = 2
 
 [node name="AttackButton" type="Button" parent="CombatActions"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 154.0
-offset_top = 84.0
-offset_right = 290.0
-offset_bottom = 220.0
+offset_left = 180.0
+offset_top = 132.0
+offset_right = 316.0
+offset_bottom = 268.0
+custom_minimum_size = Vector2(136, 136)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -228,10 +230,11 @@ visible = false
 [node name="SwitchWeaponButton" type="Button" parent="CombatActions"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 14.0
-offset_top = 132.0
-offset_right = 110.0
-offset_bottom = 228.0
+offset_left = 204.0
+offset_top = 16.0
+offset_right = 292.0
+offset_bottom = 104.0
+custom_minimum_size = Vector2(88, 88)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -305,10 +308,11 @@ text = "交互"
 [node name="SkillButton" type="Button" parent="CombatActions"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 20.0
-offset_top = 0.0
-offset_right = 124.0
-offset_bottom = 104.0
+offset_left = 64.0
+offset_top = 56.0
+offset_right = 160.0
+offset_bottom = 152.0
+custom_minimum_size = Vector2(96, 96)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")

@@ -1,9 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using SepCore.Battle;
 using SepCore.Definition;
+using SepCore.DevAgent;
 using SepCore.Runtime.Fsm;
 using SepCore.Runtime.Network;
 using SepCore.Runtime.UI;
@@ -93,7 +95,10 @@ public sealed class ProcedureBattle : ProcedureBase
             ui.Open(UIFormType.RoundHUDForm, GameHudModel.Empty);
 
             TouchControlsView? touchView = null;
-            if (OS.HasFeature("mobile"))
+            var enableTouchUi = OS.HasFeature("mobile")
+                || DevAgentConfig.HasTouchUiFlag(OS.GetCmdlineUserArgs())
+                || DevAgentConfig.HasTouchUiFlag(OS.GetCmdlineArgs());
+            if (enableTouchUi)
             {
                 ui.Open(UIFormType.JoystickForm);
                 touchView = ui.FindView(UIFormType.JoystickForm) as TouchControlsView;
@@ -174,11 +179,13 @@ public sealed class ProcedureBattle : ProcedureBase
 
         _resultShown = true;
         _world?.SetInputEnabled(false);
+        _world?.DetachTouchUi();
         var isVictory = result.Outcome == GameOutcome.OutcomeVictory;
         _world?.PlayResultSfx(isVictory);
 
         var localUid = _session?.LocalUid ?? 0UL;
         uint localCoinsEarned = 0;
+        CoinsBreakdown? localCoinsBreakdown = null;
         var rows = new List<UiPlayerResult>(result.Results.Count);
         foreach (var pr in result.Results)
         {
@@ -187,7 +194,16 @@ public sealed class ProcedureBattle : ProcedureBase
                 : $"玩家 #{pr.Uid % 10000}";
             var weaponId = _world?.GetPlayerWeaponId(pr.Uid) ?? GameCatalog.DefaultWeaponId;
             if (pr.Uid == localUid)
+            {
                 localCoinsEarned = pr.CoinsEarned;
+                localCoinsBreakdown = new CoinsBreakdown(
+                    Progress: pr.CoinsProgress,
+                    Kills: pr.CoinsKills,
+                    GoldConvert: pr.CoinsGoldConvert,
+                    Bonus: pr.CoinsBonus,
+                    GoldRemaining: pr.GoldRemaining,
+                    Total: pr.CoinsEarned);
+            }
             rows.Add(new UiPlayerResult(
                 Id: pr.Uid.ToString(),
                 Name: name,
@@ -196,10 +212,15 @@ public sealed class ProcedureBattle : ProcedureBase
                 Kills: pr.Kills,
                 DamageTaken: pr.DamageTaken,
                 Alive: pr.Alive,
-                CoinsEarned: pr.CoinsEarned));
+                CoinsEarned: pr.CoinsEarned,
+                CoinsProgress: pr.CoinsProgress,
+                CoinsKills: pr.CoinsKills,
+                CoinsGoldConvert: pr.CoinsGoldConvert,
+                CoinsBonus: pr.CoinsBonus,
+                GoldRemaining: pr.GoldRemaining));
         }
 
-        _uiApp.Results.SetMatchResult(result.MatchId, isVictory, result.DurationSec, rows, localCoinsEarned);
+        _uiApp.Results.SetMatchResult(result.MatchId, isVictory, result.DurationSec, rows, localCoinsEarned, localCoinsBreakdown);
         UIComponent.Instance?.Open(UIFormType.RoundSettlementForm);
         GD.Print($"[Procedure] 收到结算 GameResult (match_id={result.MatchId}, outcome={result.Outcome}, duration={result.DurationSec}s)");
     }

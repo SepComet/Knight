@@ -421,7 +421,11 @@ public partial class DevAgentComponent : GlobalComponent
                     entity.Hp,
                     entity.MaxHp,
                     entity.SkillCdRemaining,
-                    entity.StatusFlags));
+                    entity.StatusFlags,
+                    entity.Gold,
+                    entity.SecondaryWeaponId,
+                    entity.ShopPrice,
+                    entity.ShopItemConfigId));
             }
 
             var netSyncSnapshot = world.GetNetSyncSnapshot();
@@ -440,7 +444,20 @@ public partial class DevAgentComponent : GlobalComponent
             {
                 var pResults = new List<MatchPlayerResultDto>(gr.Results.Count);
                 foreach (var pr in gr.Results)
-                    pResults.Add(new MatchPlayerResultDto(pr.Uid, pr.Kills, pr.DamageDealt, pr.DamageTaken, pr.Alive, pr.CoinsEarned));
+                {
+                    pResults.Add(new MatchPlayerResultDto(
+                        pr.Uid,
+                        pr.Kills,
+                        pr.DamageDealt,
+                        pr.DamageTaken,
+                        pr.Alive,
+                        pr.CoinsEarned,
+                        pr.CoinsProgress,
+                        pr.CoinsKills,
+                        pr.CoinsGoldConvert,
+                        pr.CoinsBonus,
+                        pr.GoldRemaining));
+                }
                 matchResultDto = new MatchResultDto(gr.MatchId, gr.Outcome.ToString(), gr.DurationSec, pResults);
             }
 
@@ -463,6 +480,14 @@ public partial class DevAgentComponent : GlobalComponent
                 localStatusFlags,
                 world.LocalCharacterId,
                 world.LocalWeaponId,
+                world.LocalSecondaryWeaponId,
+                world.LocalGold,
+                world.TouchUiVisible,
+                world.PrimaryButtonMode,
+                world.GroundBubbleVisible,
+                world.GroundBubbleText,
+                world.AutoAimTargetId,
+                world.AutoAimTargetKindName,
                 resultShown,
                 matchResultDto,
                 session.LastSnapshotTick,
@@ -551,6 +576,8 @@ public partial class DevAgentComponent : GlobalComponent
             "set_text" => ExecuteSetText(req),
             "set_input" => ExecuteSetInput(req),
             "clear_input" => ExecuteClearInput(),
+            "set_touch_ui" => ExecuteSetTouchUi(req),
+            "swap_weapon" => ExecuteSwapWeapon(),
             "set_prediction" => ExecuteSetPrediction(req),
             "set_interpolation" => ExecuteSetInterpolation(req),
             "toggle_net_debug" => ExecuteToggleNetDebug(req),
@@ -679,7 +706,8 @@ public partial class DevAgentComponent : GlobalComponent
             req.Attack ?? false,
             req.Interact ?? false,
             durationSeconds,
-            req.Skill ?? false);
+            req.Skill ?? false,
+            req.SwapWeapon ?? false);
 
         return (200, new ActionResult(true, "set_input", null, null, null, null, null));
     }
@@ -689,6 +717,26 @@ public partial class DevAgentComponent : GlobalComponent
         var localInput = FindActiveLocalInput();
         localInput?.ClearSyntheticInput();
         return (200, new ActionResult(true, "clear_input", null, null, null, localInput != null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteSetTouchUi(ActionRequest req)
+    {
+        if (GetTree()?.CurrentScene is not BattleWorld world)
+            return (404, new ErrorResponse(false, "Current scene is not BattleWorld"));
+
+        var target = req.Enabled ?? !world.TouchUiVisible;
+        var visible = world.SetTouchUiEnabled(target);
+        return (200, new ActionResult(true, "set_touch_ui", null, null, null, null, null, visible, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteSwapWeapon()
+    {
+        var localInput = FindActiveLocalInput();
+        if (localInput == null)
+            return (404, new ErrorResponse(false, "No active LocalPlayerInput found in current scene"));
+
+        localInput.RequestSwitchWeapon();
+        return (200, new ActionResult(true, "swap_weapon", null, null, null, null, null));
     }
 
     private (int StatusCode, object Payload) ExecuteSetPrediction(ActionRequest req)
@@ -1121,7 +1169,11 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("hp")] int Hp,
         [property: JsonPropertyName("max_hp")] int MaxHp,
         [property: JsonPropertyName("skill_cd_remaining")] float SkillCdRemaining,
-        [property: JsonPropertyName("status_flags")] uint StatusFlags);
+        [property: JsonPropertyName("status_flags")] uint StatusFlags,
+        [property: JsonPropertyName("gold")] uint Gold = 0,
+        [property: JsonPropertyName("secondary_weapon_id")] uint SecondaryWeaponId = 0,
+        [property: JsonPropertyName("shop_price")] uint ShopPrice = 0,
+        [property: JsonPropertyName("shop_item_config_id")] uint ShopItemConfigId = 0);
 
     private sealed record NetSyncStateDto(
         [property: JsonPropertyName("prediction_enabled")] bool PredictionEnabled,
@@ -1139,7 +1191,12 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("damage_dealt")] int DamageDealt,
         [property: JsonPropertyName("damage_taken")] int DamageTaken,
         [property: JsonPropertyName("alive")] bool Alive,
-        [property: JsonPropertyName("coins_earned")] uint CoinsEarned);
+        [property: JsonPropertyName("coins_earned")] uint CoinsEarned,
+        [property: JsonPropertyName("coins_progress")] uint CoinsProgress = 0,
+        [property: JsonPropertyName("coins_kills")] uint CoinsKills = 0,
+        [property: JsonPropertyName("coins_gold_convert")] uint CoinsGoldConvert = 0,
+        [property: JsonPropertyName("coins_bonus")] uint CoinsBonus = 0,
+        [property: JsonPropertyName("gold_remaining")] uint GoldRemaining = 0);
 
     private sealed record MatchResultDto(
         [property: JsonPropertyName("match_id")] ulong MatchId,
@@ -1164,6 +1221,14 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("local_status_flags")] uint LocalStatusFlags,
         [property: JsonPropertyName("local_character_id")] uint LocalCharacterId,
         [property: JsonPropertyName("local_weapon_id")] uint LocalWeaponId,
+        [property: JsonPropertyName("secondary_weapon_id")] uint SecondaryWeaponId,
+        [property: JsonPropertyName("gold")] uint Gold,
+        [property: JsonPropertyName("touch_ui_visible")] bool TouchUiVisible,
+        [property: JsonPropertyName("primary_button_mode")] string PrimaryButtonMode,
+        [property: JsonPropertyName("ground_bubble_visible")] bool GroundBubbleVisible,
+        [property: JsonPropertyName("ground_bubble_text")] string GroundBubbleText,
+        [property: JsonPropertyName("auto_aim_target_id")] uint AutoAimTargetId,
+        [property: JsonPropertyName("auto_aim_target_kind")] string AutoAimTargetKind,
         [property: JsonPropertyName("result_shown")] bool ResultShown,
         [property: JsonPropertyName("match_result")] MatchResultDto? MatchResult,
         [property: JsonPropertyName("last_tick")] uint LastTick,
@@ -1241,6 +1306,7 @@ public partial class DevAgentComponent : GlobalComponent
         [JsonPropertyName("attack")] public bool? Attack { get; set; }
         [JsonPropertyName("interact")] public bool? Interact { get; set; }
         [JsonPropertyName("skill")] public bool? Skill { get; set; }
+        [JsonPropertyName("swap_weapon")] public bool? SwapWeapon { get; set; }
         [JsonPropertyName("duration_ms")] public int? DurationMs { get; set; }
         [JsonPropertyName("enabled")] public bool? Enabled { get; set; }
         [JsonPropertyName("expanded")] public bool? Expanded { get; set; }

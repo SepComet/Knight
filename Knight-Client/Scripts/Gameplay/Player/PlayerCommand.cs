@@ -8,4 +8,5 @@ public readonly record struct PlayerCommand(
     float AimRadians,
     bool AttackHeld,
     bool InteractPressed,
-    bool SkillPressed = false);
+    bool SkillPressed = false,
+    bool SwitchWeaponPressed = false);

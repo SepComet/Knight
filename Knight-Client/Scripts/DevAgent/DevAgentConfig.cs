@@ -16,12 +16,32 @@ public sealed class DevAgentConfig
 
     public int Port { get; }
     public string InstanceId { get; }
+    public bool TouchUi { get; }
     public bool IsEnabled => Port is >= MinPort and <= MaxPort;
 
-    public DevAgentConfig(int port, string instanceId)
+    public DevAgentConfig(int port, string instanceId, bool touchUi = false)
     {
         Port = port is >= MinPort and <= MaxPort ? port : 0;
         InstanceId = instanceId ?? "";
+        TouchUi = touchUi;
+    }
+
+    public static bool HasTouchUiFlag(IReadOnlyList<string>? args)
+    {
+        if (args == null || args.Count == 0)
+            return false;
+
+        for (var i = 0; i < args.Count; i++)
+        {
+            var arg = args[i];
+            if (string.Equals(arg, "--touch-ui", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(arg, "--touch-ui=true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(arg, "--touch-ui=1", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -61,7 +81,7 @@ public sealed class DevAgentConfig
             }
         }
 
-        return new DevAgentConfig(port, instanceId);
+        return new DevAgentConfig(port, instanceId, HasTouchUiFlag(args));
     }
 
     private static int ParsePort(string? raw)

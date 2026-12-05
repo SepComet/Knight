@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Godot;
 using SepCore.Definition;
 using SepCore.Gameplay.Player;
+using SepCore.Runtime.UI;
 using SepCore.UI.Battle;
 
 namespace SepCore.Battle;
@@ -54,13 +55,14 @@ public partial class BattleWorld : Node2D
 {
     private const string PlayerPrefabPath = "res://Prefabs/Entity/Player.tscn";
     private const float NetDebugRefreshIntervalSeconds = 0.1f;
-    private const float PickupInteractRadiusTiles = 2.0f;
+    private const float PickupInteractRadiusTiles = 2.2f;
 
     private Node2D _wallsRoot = null!;
     private Node2D _entitiesRoot = null!;
     private PlayerCamera _camera = null!;
     private PackedScene _playerScene = null!;
     private BattleVfxAndAudio _vfx = null!;
+    private AutoAimReticleOverlay? _reticleOverlay;
 
     private BattleSessionClient? _session;
     private GameHudController? _hud;
@@ -79,22 +81,59 @@ public partial class BattleWorld : Node2D
     private uint _activeBossEntityId;
     private uint _localCharacterId = GameCatalog.DefaultCharacterId;
     private uint _localWeaponId = GameCatalog.DefaultWeaponId;
+    private uint _localSecondaryWeaponId;
+    private uint _localGold;
+    private BattleResourceState _localResources = BattleResourceState.Empty;
+    private SkillHudModel _lastSkillModel = SkillHudModel.Default;
+    private bool _insufficientEnergyHint;
+    private float _insufficientEnergyHintTimer;
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
+    private readonly List<AutoAimCandidate> _autoAimCandidates = new();
+    private readonly GroundPromptTracker _groundPromptTracker = new();
     private LocalPlayerInput? _localInput;
     private bool _interpolationEnabled = true;
     private double _syncClockSeconds;
     private float _netDebugRefreshAccumulator;
     private float _doorPulseTime;
 
+    private const float InsufficientEnergyHintDurationSeconds = 0.8f;
+
     public BattleSessionClient? ActiveSession => _session;
     public uint LocalPlayerEntityId => _localPlayerEntityId;
     public uint LocalCharacterId => _localCharacterId;
     public uint LocalWeaponId => _localWeaponId;
+    public uint LocalSecondaryWeaponId => _localSecondaryWeaponId;
+    public uint LocalGold => _localGold;
+    public BattleResourceState LocalResources => _localResources;
+    public bool InsufficientEnergyHint => _insufficientEnergyHint;
     public uint GetPlayerWeaponId(ulong uid) => _playerWeapons.TryGetValue(uid, out var wp) && wp > 0 ? wp : GameCatalog.DefaultWeaponId;
     public LocalPlayerInput? LocalInput => _localInput;
     public BattleMapDefinition ActiveMap => CurrentMap;
     public IReadOnlyDictionary<uint, IBattleEntityView> EntityViews => _entityViews;
     public bool DoorOpen => _session?.DoorOpen ?? false;
+
+    public bool TouchUiVisible => _touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion() && _touch.Visible;
+
+    public string PrimaryButtonMode
+    {
+        get
+        {
+            var kind = _touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion()
+                ? _touch.PrimaryMode
+                : (_localInput?.EffectiveInteractKind ?? PrimaryInteractKind.None);
+            return kind switch
+            {
+                PrimaryInteractKind.Pickup => "pickup",
+                PrimaryInteractKind.Buy => "buy",
+                _ => "attack",
+            };
+        }
+    }
+
+    public bool GroundBubbleVisible => _groundPromptTracker.ActivePrompt.HasValue;
+    public string GroundBubbleText => _groundPromptTracker.ActivePrompt?.CombinedText ?? "";
+    public uint AutoAimTargetId => _localInput?.LastAutoAimResult.TargetEntityId ?? 0u;
+    public string AutoAimTargetKindName => _localInput?.LastAutoAimResult.TargetKindName ?? "none";
 
     public bool PredictionEnabled
     {
@@ -119,6 +158,8 @@ public partial class BattleWorld : Node2D
         _playerScene = GD.Load<PackedScene>(PlayerPrefabPath);
         _vfx = new BattleVfxAndAudio { Name = "BattleVfxAndAudio" };
         AddChild(_vfx);
+        _reticleOverlay = new AutoAimReticleOverlay { Name = "AutoAimReticleOverlay" };
+        AddChild(_reticleOverlay);
     }
 
     private const double MaxSyncDeltaSeconds = 0.05;
@@ -150,8 +191,13 @@ public partial class BattleWorld : Node2D
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
 
-            UpdateLocalInteractionHint(_localPredictor.RenderPosition);
+            if (_localPredictor.Alive)
+                UpdateLocalInteractionHint(_localPredictor.RenderPosition);
+            else
+                ClearLocalInteractionHint();
         }
+
+        UpdateAutoAimReticle((float)clampedDelta);
 
         if (_interpolationEnabled && _remoteInterpolators.Count > 0)
         {
@@ -173,6 +219,16 @@ public partial class BattleWorld : Node2D
 
         if (_hud != null)
         {
+            if (_insufficientEnergyHintTimer > 0f)
+            {
+                _insufficientEnergyHintTimer = Math.Max(0f, _insufficientEnergyHintTimer - (float)clampedDelta);
+                if (_insufficientEnergyHintTimer <= 0f && _insufficientEnergyHint)
+                {
+                    _insufficientEnergyHint = false;
+                    UpdateHud(_localResources, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+                }
+            }
+
             _netDebugRefreshAccumulator += (float)delta;
             if (_netDebugRefreshAccumulator >= NetDebugRefreshIntervalSeconds)
             {
@@ -208,9 +264,16 @@ public partial class BattleWorld : Node2D
         {
             _hud.PredictionToggled += OnHudPredictionToggled;
             _hud.InterpolationToggled += OnHudInterpolationToggled;
-            if (OS.HasFeature("mobile"))
+            var touchVisible = TouchUiVisible;
+            _hud.SetTouchControlsVisible(touchVisible);
+            if (OS.HasFeature("mobile") || touchVisible)
                 _hud.SetNetDebugExpanded(false);
             PushNetDebugToHud();
+        }
+        if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+        {
+            _touch.SetWeaponInfo(_localWeaponId, _localSecondaryWeaponId);
+            _touch.SetSkillCooldown(_lastSkillModel);
         }
     }
 
@@ -234,13 +297,91 @@ public partial class BattleWorld : Node2D
         {
             _hud.PredictionToggled -= OnHudPredictionToggled;
             _hud.InterpolationToggled -= OnHudInterpolationToggled;
+            _hud.SetTouchControlsVisible(false);
         }
 
         ClearEntities();
+        _localResources = BattleResourceState.Empty;
+        _localGold = 0;
+        _localSecondaryWeaponId = 0;
+        _lastSkillModel = SkillHudModel.Default;
         _syncMetrics.Reset();
         _hud = null;
         _touch = null;
         _memberNames = null;
+    }
+
+    /// <summary>动态开关触屏操作层与移动端自动瞄准模式（用于移动端默认启用及桌面调试/E2E 联调）。</summary>
+    public bool SetTouchUiEnabled(bool enabled)
+    {
+        if (enabled)
+        {
+            if (_touch == null || !IsInstanceValid(_touch) || _touch.IsQueuedForDeletion())
+            {
+                var ui = UIComponent.Instance;
+                if (ui != null)
+                {
+                    ui.Open(UIFormType.JoystickForm);
+                    _touch = ui.FindView(UIFormType.JoystickForm) as TouchControlsView;
+                }
+            }
+            if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+            {
+                _touch.Visible = true;
+                _touch.OnResume();
+                _touch.SetWeaponInfo(_localWeaponId, _localSecondaryWeaponId);
+                _touch.SetSkillCooldown(_lastSkillModel);
+                if (_localInput != null && IsInstanceValid(_localInput))
+                {
+                    _localInput.BindTouch(_touch);
+                    _localInput.TouchMode = true;
+                }
+            }
+        }
+        else
+        {
+            if (_localInput != null && IsInstanceValid(_localInput))
+            {
+                _localInput.TouchMode = false;
+                _localInput.UnbindTouch();
+            }
+            if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+            {
+                _touch.ResetInput();
+                _touch.Visible = false;
+            }
+        }
+
+        var visibleNow = TouchUiVisible;
+        _hud?.SetTouchControlsVisible(visibleNow);
+        if (visibleNow)
+        {
+            // 开启触屏 UI 时默认收起右上角网络调试面板，避免与右上角切枪/技能键重叠
+            _hud?.SetNetDebugExpanded(false);
+            PushNetDebugToHud();
+        }
+        else
+        {
+            _reticleOverlay?.ClearTarget();
+        }
+        return visibleNow;
+    }
+
+    /// <summary>对局结算或离场时显式解绑触屏控制层引用，防止 UI 释放后继续推送更新。</summary>
+    public void DetachTouchUi()
+    {
+        if (_localInput != null && IsInstanceValid(_localInput))
+        {
+            _localInput.TouchMode = false;
+            _localInput.UnbindTouch();
+        }
+        if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+        {
+            _touch.ResetInput();
+        }
+        _touch = null;
+        _hud?.SetTouchControlsVisible(false);
+        _reticleOverlay?.ClearTarget();
     }
 
     public void SetInputEnabled(bool enabled)
@@ -395,7 +536,12 @@ public partial class BattleWorld : Node2D
         if (_session != null && _session.Spawns.TryGetValue(_session.LocalUid, out var localSpawn))
             _camera.GlobalPosition = CurrentMap.WorldToGodot(localSpawn.PosX, localSpawn.PosY);
 
-        UpdateHud(BattleMapCatalog.DefaultPlayerMaxHp, BattleMapCatalog.DefaultPlayerMaxHp, (int)transition.RoomIndex + 1);
+        var transitionResources = _localResources.ResolveForRoomTransition(
+            transition.RoomIndex,
+            GameCatalog.GetCharacter(_localCharacterId));
+        _insufficientEnergyHint = false;
+        _insufficientEnergyHintTimer = 0f;
+        UpdateHud(transitionResources, (int)transition.RoomIndex + 1);
         _hud?.SetBossModel(BossHudModel.Hidden);
         PushDungeonProgressToHud();
 
@@ -444,8 +590,9 @@ public partial class BattleWorld : Node2D
         {
             _localCharacterId = entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId;
             _localWeaponId = entity.WeaponId > 0 ? entity.WeaponId : GameCatalog.DefaultWeaponId;
-            var maxHp = entity.MaxHp > 0 ? entity.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
-            UpdateHud(entity.Hp, maxHp, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            _localSecondaryWeaponId = entity.SecondaryWeaponId;
+            _localGold = entity.Gold;
+            UpdateHudFromEntity(entity, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
             UpdateSkillHud(entity);
         }
         else if (entity.Type == EntityType.EntityBoss)
@@ -486,6 +633,8 @@ public partial class BattleWorld : Node2D
             EntityType.EntityBoss => CreateEnemyEntityView(entity, isBoss: true),
             EntityType.EntityProjectile => CreateProjectileEntityView(entity),
             EntityType.EntityPickup => CreatePickupEntityView(entity),
+            EntityType.EntityDestructible => CreateDestructibleEntityView(entity),
+            EntityType.EntityShopStand => CreateShopStandEntityView(entity),
             _ => null,
         };
     }
@@ -513,8 +662,11 @@ public partial class BattleWorld : Node2D
             _localInput = localInput;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
             _localPredictor.Reset(new BattleVec2(entity.PosX, entity.PosY), entity.Facing, alive);
-            localInput.TouchMode = _touch != null;
-            if (_touch != null)
+            localInput.AutoAimMaxRange = AutoAimSelector.DefaultMaxRangeWorldTiles * CurrentMap.TileSizePixels;
+            localInput.AutoAimCandidatesProvider = CollectAutoAimCandidates;
+            var touchVisible = TouchUiVisible;
+            localInput.TouchMode = touchVisible;
+            if (touchVisible && _touch != null)
                 localInput.BindTouch(_touch);
             localInput.SetEnabled(alive);
             localInput.CommandSampled += OnLocalCommandSampled;
@@ -564,6 +716,24 @@ public partial class BattleWorld : Node2D
         return view;
     }
 
+    private IBattleEntityView CreateDestructibleEntityView(EntityState entity)
+    {
+        var view = new BattleDestructibleView { Name = $"Ore_{entity.EntityId}" };
+        view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+        _entitiesRoot.AddChild(view);
+        view.Configure(entity.ConfigId, entity.Hp, entity.MaxHp);
+        return view;
+    }
+
+    private IBattleEntityView CreateShopStandEntityView(EntityState entity)
+    {
+        var view = new BattlePickupView { Name = $"ShopStand_{entity.EntityId}" };
+        view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+        _entitiesRoot.AddChild(view);
+        view.ConfigureShopStand(entity.ShopItemConfigId, entity.ShopPrice);
+        return view;
+    }
+
     private static bool ShouldInterpolateEntity(EntityType entityType, bool isLocal)
     {
         if (isLocal)
@@ -575,6 +745,7 @@ public partial class BattleWorld : Node2D
             EntityType.EntityEnemy => true,
             EntityType.EntityBoss => true,
             EntityType.EntityProjectile => true,
+            EntityType.EntityPickup => true,
             _ => false,
         };
     }
@@ -586,6 +757,13 @@ public partial class BattleWorld : Node2D
 
         if (view is BattleEnemyView enemyView)
             enemyView.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
+        else if (view is BattleDestructibleView oreView)
+            oreView.UpdateHp(entity.Hp, entity.MaxHp);
+        else if (view is BattlePickupView shopView && entity.Type == EntityType.EntityShopStand)
+        {
+            if (shopView.ConfigId != entity.ShopItemConfigId || shopView.ShopPrice != entity.ShopPrice)
+                shopView.ConfigureShopStand(entity.ShopItemConfigId, entity.ShopPrice);
+        }
 
         if (entity.Type == EntityType.EntityBoss)
         {
@@ -594,12 +772,23 @@ public partial class BattleWorld : Node2D
         }
 
         if (entity.Type == EntityType.EntityPlayer && entity.PlayerUid != 0 && entity.WeaponId > 0)
+        {
+            var prevWp = _playerWeapons.TryGetValue(entity.PlayerUid, out var oldWp) ? oldWp : 0u;
             _playerWeapons[entity.PlayerUid] = entity.WeaponId;
+            if (prevWp != entity.WeaponId && view is PlayerMotor weaponPm)
+            {
+                var wp = GameCatalog.GetWeapon(entity.WeaponId);
+                weaponPm.GetNodeOrNull<PlayerPresentation>("Presentation")
+                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, entity.WeaponId);
+            }
+        }
 
         if (entity.EntityId == _localPlayerEntityId)
         {
             if (entity.ConfigId > 0) _localCharacterId = entity.ConfigId;
             if (entity.WeaponId > 0) _localWeaponId = entity.WeaponId;
+            _localSecondaryWeaponId = entity.SecondaryWeaponId;
+            _localGold = entity.Gold;
 
             var moveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
@@ -614,6 +803,9 @@ public partial class BattleWorld : Node2D
                 _session?.LastAckedInputSeq ?? 0u,
                 _session?.PendingInputs ?? Array.Empty<InputCmd>(),
                 CurrentMap);
+
+            if (!alive)
+                ClearLocalInteractionHint();
 
             _syncMetrics.RecordSample(_syncClockSeconds, result.PositionError, result.Reconciled);
 
@@ -633,8 +825,7 @@ public partial class BattleWorld : Node2D
                     : ((entity.StatusFlags & GameCatalog.StatusFlagDamageBuff) != 0 ? new Color("fde047") : baseTint);
             }
 
-            var maxHp = entity.MaxHp > 0 ? entity.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
-            UpdateHud(entity.Hp, maxHp, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            UpdateHudFromEntity(entity, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
             UpdateSkillHud(entity);
             return;
         }
@@ -665,6 +856,14 @@ public partial class BattleWorld : Node2D
             _hud?.SetBossModel(BossHudModel.Hidden);
         }
 
+        if (_groundPromptTracker.NotifyEntityDespawned(entityId))
+        {
+            if (_localInput != null && IsInstanceValid(_localInput))
+                _localInput.InteractionAvailable = false;
+            if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+                _touch.SetPrimaryInteractKind(PrimaryInteractKind.None);
+        }
+
         if (!_entityViews.Remove(entityId, out var view))
             return;
 
@@ -673,6 +872,7 @@ public partial class BattleWorld : Node2D
 
         if (entityId == _localPlayerEntityId)
         {
+            ClearLocalInteractionHint();
             if (_localInput != null)
             {
                 _localInput.CommandSampled -= OnLocalCommandSampled;
@@ -692,28 +892,34 @@ public partial class BattleWorld : Node2D
     {
         var godotPos = CurrentMap.WorldToGodot(damage.PosX, damage.PosY);
         var isLocalTarget = damage.TargetId == _localPlayerEntityId;
-        _vfx.SpawnDamagePopup(godotPos, damage.Damage, isLocalTarget);
+        var totalHit = Math.Max(0, damage.Damage) + Math.Max(0, damage.ShieldAbsorbed);
+        if (totalHit > 0 || damage.Damage > 0)
+            _vfx.SpawnDamagePopup(godotPos, damage.Damage, isLocalTarget, damage.IsCrit, damage.ShieldAbsorbed);
 
-        if (isLocalTarget)
+        if (isLocalTarget && totalHit > 0)
         {
-            _camera.AddTrauma(damage.Damage >= 20 ? 0.65f : 0.42f);
+            _camera.AddTrauma(totalHit >= 20 ? 0.65f : 0.42f);
         }
 
-        if (isLocalTarget && damage.NewHp <= 0)
+        if (isLocalTarget && damage.NewHp <= 0 && damage.Damage > 0)
         {
-            var maxHp = BattleMapCatalog.DefaultPlayerMaxHp;
-            if (_session != null && _session.Entities.TryGetValue(_localPlayerEntityId, out var localEnt) && localEnt.MaxHp > 0)
-                maxHp = localEnt.MaxHp;
-            UpdateHud(0, maxHp, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            var deadResources = _localResources with { Hp = 0, Shield = 0 };
+            UpdateHud(deadResources, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            ClearLocalInteractionHint();
             _localInput?.SetEnabled(false);
         }
 
-        if (_entityViews.TryGetValue(damage.TargetId, out var targetView))
+        if (totalHit > 0 && _entityViews.TryGetValue(damage.TargetId, out var targetView))
         {
             if (targetView is BattleEnemyView enemyView)
             {
                 enemyView.TriggerHitFlash();
                 _camera.AddTrauma(0.14f);
+            }
+            else if (targetView is BattleDestructibleView oreView)
+            {
+                oreView.TriggerHitFlash();
+                _camera.AddTrauma(0.10f);
             }
             else if (targetView is PlayerMotor playerMotor)
             {
@@ -752,10 +958,18 @@ public partial class BattleWorld : Node2D
             if (_session != null && picked.Uid == _session.LocalUid)
             {
                 _localWeaponId = picked.NewWeaponId;
+                if (BattleResourceState.CanFireWeapon(_localWeaponId, _localResources.Energy))
+                {
+                    _insufficientEnergyHint = false;
+                    _insufficientEnergyHintTimer = 0f;
+                }
                 if (_session.Entities.TryGetValue(_localPlayerEntityId, out var localEnt))
                 {
-                    var maxHp = localEnt.MaxHp > 0 ? localEnt.MaxHp : BattleMapCatalog.DefaultPlayerMaxHp;
-                    UpdateHud(localEnt.Hp, maxHp, (int)_session.CurrentRoomIndex + 1);
+                    UpdateHudFromEntity(localEnt, (int)_session.CurrentRoomIndex + 1);
+                }
+                else
+                {
+                    UpdateHud(_localResources, (int)_session.CurrentRoomIndex + 1);
                 }
             }
             if (_session != null)
@@ -772,7 +986,7 @@ public partial class BattleWorld : Node2D
                 }
             }
         }
-        _vfx.SpawnHealOrBuffPopup(pos, picked.HealedHp, picked.ItemConfigId, picked.NewWeaponId);
+        _vfx.SpawnHealOrBuffPopup(pos, picked.HealedHp, picked.ItemConfigId, picked.NewWeaponId, picked.RestoredEnergy, picked.GoldGained);
     }
 
     private void OnSkillEvent(SkillEvent skill)
@@ -804,11 +1018,23 @@ public partial class BattleWorld : Node2D
         var aimDeg = BattleMapDefinition.GodotAimRadiansToWorldDegrees(command.AimRadians);
         uint buttons = 0;
         if (command.AttackHeld)
+        {
             buttons |= (uint)InputButtons.BtnAttack;
+            if (BattleResourceState.IsInsufficientEnergy(_localWeaponId, _localResources.Energy))
+            {
+                var changed = !_insufficientEnergyHint;
+                _insufficientEnergyHint = true;
+                _insufficientEnergyHintTimer = InsufficientEnergyHintDurationSeconds;
+                if (changed)
+                    UpdateHud(_localResources, (int)_session.CurrentRoomIndex + 1);
+            }
+        }
         if (command.InteractPressed)
             buttons |= (uint)InputButtons.BtnInteract;
         if (command.SkillPressed)
             buttons |= (uint)InputButtons.BtnSkill;
+        if (command.SwitchWeaponPressed)
+            buttons |= (uint)InputButtons.BtnSwapWeapon;
 
         var cmd = _session.SampleAndSendInput(moveX, moveY, aimDeg, buttons);
         if (cmd != null && _localPlayerEntityId != 0 && _localPredictor.HasState)
@@ -833,26 +1059,112 @@ public partial class BattleWorld : Node2D
         if (_localInput == null || _session == null)
             return;
 
-        var nearPickup = false;
-        var maxDistSq = PickupInteractRadiusTiles * PickupInteractRadiusTiles;
+        var update = _groundPromptTracker.Update(
+            _session.Entities.Values,
+            localWorldPos,
+            PickupInteractRadiusTiles,
+            localAlive: _localPredictor.Alive);
+
+        _localInput.InteractionKind = update.InteractKind;
+        if (!update.Changed)
+            return;
+
+        if (update.HideEntityId != 0
+            && _entityViews.TryGetValue(update.HideEntityId, out var prevView)
+            && prevView is BattlePickupView prevPickup
+            && IsInstanceValid(prevPickup))
+        {
+            prevPickup.SetGroundPrompt(null);
+        }
+
+        if (update.ShowPrompt.HasValue
+            && _entityViews.TryGetValue(update.ShowPrompt.Value.EntityId, out var curView)
+            && curView is BattlePickupView curPickup
+            && IsInstanceValid(curPickup))
+        {
+            curPickup.SetGroundPrompt(update.ShowPrompt.Value);
+        }
+    }
+
+    private void ClearLocalInteractionHint()
+    {
+        var clear = _groundPromptTracker.Clear();
+        if (clear.HideEntityId != 0
+            && _entityViews.TryGetValue(clear.HideEntityId, out var prevView)
+            && prevView is BattlePickupView prevPickup
+            && IsInstanceValid(prevPickup))
+        {
+            prevPickup.SetGroundPrompt(null);
+        }
+
+        if (_localInput != null && IsInstanceValid(_localInput))
+            _localInput.InteractionAvailable = false;
+
+        if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+            _touch.SetPrimaryInteractKind(PrimaryInteractKind.None);
+    }
+
+    private IReadOnlyList<AutoAimCandidate> CollectAutoAimCandidates()
+    {
+        _autoAimCandidates.Clear();
+        if (_session == null)
+            return _autoAimCandidates;
+
         foreach (var entity in _session.Entities.Values)
         {
-            if (entity.Type != EntityType.EntityPickup)
+            AutoAimTargetKind kind;
+            if (entity.Type is EntityType.EntityEnemy or EntityType.EntityBoss)
+                kind = AutoAimTargetKind.Enemy;
+            else if (entity.Type == EntityType.EntityDestructible)
+                kind = AutoAimTargetKind.Destructible;
+            else
                 continue;
-            var dx = entity.PosX - localWorldPos.X;
-            var dy = entity.PosY - localWorldPos.Y;
-            if (dx * dx + dy * dy <= maxDistSq)
-            {
-                nearPickup = true;
-                break;
-            }
+
+            var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
+            if (!alive)
+                continue;
+
+            Vector2 godotPos;
+            if (_entityViews.TryGetValue(entity.EntityId, out var view) && IsInstanceValid(view.Node))
+                godotPos = view.Node.GlobalPosition;
+            else
+                godotPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+
+            _autoAimCandidates.Add(new AutoAimCandidate(entity.EntityId, kind, godotPos, Alive: true));
         }
-        _localInput.InteractionAvailable = nearPickup;
+
+        return _autoAimCandidates;
+    }
+
+    private void UpdateAutoAimReticle(float dt)
+    {
+        if (_reticleOverlay == null || !IsInstanceValid(_reticleOverlay))
+            return;
+
+        if (!TouchUiVisible || _localInput == null || !IsInstanceValid(_localInput))
+        {
+            _reticleOverlay.ClearTarget();
+            return;
+        }
+
+        var aim = _localInput.LastAutoAimResult;
+        if (!aim.HasTarget)
+        {
+            _reticleOverlay.ClearTarget();
+            return;
+        }
+
+        Vector2 pos = aim.TargetPosition;
+        if (_entityViews.TryGetValue(aim.TargetEntityId, out var view) && IsInstanceValid(view.Node))
+            pos = view.Node.GlobalPosition;
+
+        _reticleOverlay.SetTarget(pos, aim.TargetKind, dt);
     }
 
     private void ApplyStateToView(IBattleEntityView view, EntityState entity)
     {
-        var alive = entity.State != EntityAnimState.AnimDead && (entity.Type == EntityType.EntityProjectile || entity.Type == EntityType.EntityPickup || entity.Hp > 0);
+        var alive = entity.State != EntityAnimState.AnimDead
+            && (entity.Type is EntityType.EntityProjectile or EntityType.EntityPickup or EntityType.EntityShopStand || entity.Hp > 0);
         var moving = entity.State == EntityAnimState.AnimMoving;
         ApplyWorldStateToView(view, new BattleVec2(entity.PosX, entity.PosY), entity.Facing, moving, alive);
     }
@@ -871,7 +1183,8 @@ public partial class BattleWorld : Node2D
 
     private static EntitySnapshotSample ToSnapshotSample(EntityState entity, double timestampSeconds)
     {
-        var alive = entity.State != EntityAnimState.AnimDead && (entity.Type == EntityType.EntityProjectile || entity.Type == EntityType.EntityPickup || entity.Hp > 0);
+        var alive = entity.State != EntityAnimState.AnimDead
+            && (entity.Type is EntityType.EntityProjectile or EntityType.EntityPickup or EntityType.EntityShopStand || entity.Hp > 0);
         var moving = entity.State == EntityAnimState.AnimMoving;
         return new EntitySnapshotSample(
             timestampSeconds,
@@ -911,34 +1224,53 @@ public partial class BattleWorld : Node2D
         return isLocal ? baseColor : baseColor.Lerp(new Color("b8e3ff"), 0.35f);
     }
 
-    private void UpdateHud(int hp, int maxHp, int minorStage)
+    private void UpdateHudFromEntity(EntityState entity, int minorStage)
     {
+        var character = GameCatalog.GetCharacter(_localCharacterId);
+        var resources = BattleResourceState.FromEntityState(entity, character);
+        _localGold = entity.Gold;
+        _localSecondaryWeaponId = entity.SecondaryWeaponId;
+        if (BattleResourceState.CanFireWeapon(_localWeaponId, resources.Energy))
+        {
+            _insufficientEnergyHint = false;
+            _insufficientEnergyHintTimer = 0f;
+        }
+        UpdateHud(resources, minorStage);
+        if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+            _touch.SetWeaponInfo(_localWeaponId, _localSecondaryWeaponId);
+    }
+
+    private void UpdateHud(BattleResourceState resources, int minorStage)
+    {
+        _localResources = resources;
         if (_hud == null)
             return;
 
-        var safeMax = maxHp > 0 ? maxHp : BattleMapCatalog.DefaultPlayerMaxHp;
         var loadoutText = $"{GameCatalog.GetCharacterName(_localCharacterId)} · {GameCatalog.GetWeaponName(_localWeaponId)}";
         _hud.SetModel(new GameHudModel(
-            Health: new ResourceValue(Math.Clamp(hp, 0, safeMax), safeMax),
-            Mana: new ResourceValue(40, 40),
-            Shield: new ResourceValue(0, 0),
+            Health: resources.HealthResource,
+            Mana: resources.EnergyResource,
+            Shield: resources.ShieldResource,
             MajorStage: 1,
             MinorStage: Math.Clamp(minorStage, 1, 5),
-            LoadoutText: loadoutText));
+            LoadoutText: loadoutText,
+            InsufficientEnergyHint: _insufficientEnergyHint,
+            Gold: _localGold));
     }
 
     private void UpdateSkillHud(EntityState localPlayer)
     {
-        if (_hud == null)
-            return;
-
         var total = localPlayer.SkillCdTotal > 0f ? localPlayer.SkillCdTotal : 5f;
         var charInfo = GameCatalog.GetCharacter(localPlayer.ConfigId > 0 ? localPlayer.ConfigId : _localCharacterId);
-        _hud.SetSkillModel(new SkillHudModel(
+        var skillModel = new SkillHudModel(
             SkillName: $"{charInfo.SkillName} [Space]",
             CooldownRemaining: localPlayer.SkillCdRemaining,
             CooldownTotal: total,
-            StatusFlags: localPlayer.StatusFlags));
+            StatusFlags: localPlayer.StatusFlags);
+        _lastSkillModel = skillModel;
+        _hud?.SetSkillModel(skillModel);
+        if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+            _touch.SetSkillCooldown(skillModel);
     }
 
     private void UpdateBossHud(EntityState boss)
@@ -972,13 +1304,18 @@ public partial class BattleWorld : Node2D
 
     private void ClearEntities()
     {
+        ClearLocalInteractionHint();
         if (_localInput != null)
         {
             _localInput.CommandSampled -= OnLocalCommandSampled;
+            _localInput.AutoAimCandidatesProvider = null;
             _localInput = null;
         }
         _localPlayerEntityId = 0;
         _activeBossEntityId = 0;
+        _insufficientEnergyHint = false;
+        _insufficientEnergyHintTimer = 0f;
+        _reticleOverlay?.ClearTarget();
         _localPredictor.Clear();
         _remoteInterpolators.Clear();
 
@@ -1002,5 +1339,57 @@ public partial class BattleWorld : Node2D
     public override void _ExitTree()
     {
         UnbindSession();
+    }
+
+    /// <summary>移动端自动瞄准锁定指示环（绘制于实体上方 Z=42）。</summary>
+    private sealed partial class AutoAimReticleOverlay : Node2D
+    {
+        private bool _hasTarget;
+        private Vector2 _targetPos;
+        private AutoAimTargetKind _targetKind;
+        private float _pulse;
+
+        public override void _Ready()
+        {
+            ZIndex = 42;
+            Visible = false;
+        }
+
+        public void SetTarget(Vector2 godotPos, AutoAimTargetKind kind, float dt)
+        {
+            _hasTarget = true;
+            _targetPos = godotPos;
+            _targetKind = kind;
+            _pulse += dt * 6.0f;
+            Visible = true;
+            QueueRedraw();
+        }
+
+        public void ClearTarget()
+        {
+            if (!_hasTarget && !Visible)
+                return;
+            _hasTarget = false;
+            Visible = false;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (!_hasTarget)
+                return;
+
+            var color = _targetKind == AutoAimTargetKind.Destructible
+                ? new Color("fbbf24")
+                : new Color("f87171");
+            var radius = 20f + 2.5f * MathF.Sin(_pulse);
+            DrawArc(_targetPos, radius, 0f, Mathf.Tau, 28, new Color(color.R, color.G, color.B, 0.9f), 2.2f);
+            for (var i = 0; i < 4; i++)
+            {
+                var angle = i * Mathf.Pi * 0.5f + _pulse * 0.25f;
+                var dir = Vector2.FromAngle(angle);
+                DrawLine(_targetPos + dir * (radius - 4f), _targetPos + dir * (radius + 5f), color, 2.2f);
+            }
+        }
     }
 }
