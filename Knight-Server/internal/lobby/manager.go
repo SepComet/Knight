@@ -42,9 +42,11 @@ type Config struct {
 	MaxRooms   int // 同时存在房间数上限
 	// SeedGenerator 可选随机种子生成器（测试可注入固定种子）；为空时使用加密随机数。
 	SeedGenerator func() uint64
-	// DungeonGenerator 可选程序化地牢生成器（由上层注入 world.GenerateDungeon，避免 lobby 耦合 world）；
-	// 为空时回落为默认 4 房随机序列 [1, 2..5, 6..8, 9]。
+	// DungeonGenerator 可选程序化地牢生成器（由上层注入，避免 lobby 耦合 world）；
+	// 生产环境应注入与 1-1 网格图拓扑一致的生成器，为空时回落为默认 4 房线性序列 [1, 2..5, 6..8, 9]。
 	DungeonGenerator func(seed uint64) []uint32
+	// UseGridDungeon 控制开局是否启用 3.1~3.4 大关-小关 2D 网格地牢模式（生产入口默认启用 true）。
+	UseGridDungeon bool
 	// CharacterChecker 可选角色持有与等级校验器；为空时放行 1..4 全部角色（Lv1）。
 	CharacterChecker CharacterChecker
 	// LoadoutMinInterval 单玩家 SetLoadout 最小间隔；<=0 时默认 200ms。
@@ -645,6 +647,7 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 			Seed:           seed,
 			PlayerUIDs:     playerUIDs,
 			PlayerLoadouts: playerLoadouts,
+			UseGridDungeon: m.cfg.UseGridDungeon,
 		})
 	}}
 }

@@ -266,6 +266,14 @@ type Room struct {
 	currentIdx int
 	mapDef     MapDef
 
+	// 3.1~3.2 大关-小关 2D 网格地牢状态
+	gridMode           bool
+	floor              *FloorInstance
+	totalMinorStages   uint32
+	entryDir           uint32
+	transitionSeq      uint32
+	sharedResourceDrop bool
+
 	startedAt time.Time
 	rng       *rand.Rand
 
@@ -289,9 +297,11 @@ type Room struct {
 	byUID        map[uint64]*PlayerEntity
 	leftPlayers  []MatchPlayerStat
 
-	enemies     []*EnemyEntity
-	projectiles []*ProjectileEntity
-	pickups     []*PickupEntity
+	enemies       []*EnemyEntity
+	projectiles   []*ProjectileEntity
+	pickups       []*PickupEntity
+	shopStands    []*ShopStandEntity
+	destructibles []*DestructibleEntity
 
 	uidSender     UIDSender
 	onMatchFinish func(report MatchFinishReport)
@@ -301,6 +311,9 @@ type roomConfig struct {
 	roomID             uint32
 	seed               uint64
 	mapIDs             []uint32
+	useGridDungeon     bool
+	totalMinorStages   uint32
+	sharedResourceDrop *bool
 	playerUIDs         []uint64
 	playerLoadouts     []event.PlayerLoadout
 	loadedTimeoutTicks int
@@ -313,17 +326,46 @@ type roomConfig struct {
 }
 
 func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
-	mapIDs := append([]uint32(nil), cfg.mapIDs...)
-	if len(mapIDs) == 0 {
-		mapIDs = []uint32{Map1ID}
-	}
-	mapDef, ok := GetMap(mapIDs[0])
-	if !ok {
-		mapDef = map1Def
-	}
 	seed := cfg.seed
 	if seed == 0 {
 		seed = uint64(time.Now().UnixNano())
+	}
+
+	sharedDrop := true
+	if cfg.sharedResourceDrop != nil {
+		sharedDrop = *cfg.sharedResourceDrop
+	}
+
+	var floor *FloorInstance
+	var mapIDs []uint32
+	var mapDef MapDef
+	var spawnPoints []Vec2
+
+	if cfg.useGridDungeon {
+		totalMinor := cfg.totalMinorStages
+		if totalMinor == 0 {
+			totalMinor = DefaultTotalMinorStages
+		}
+		floor = GenerateFloorGraph(seed, DefaultMajorStage, 1, totalMinor)
+		startNode := floor.CurrentNode()
+		var ok bool
+		mapDef, ok = GetMap(startNode.MapID)
+		if !ok {
+			mapDef = map1Def
+		}
+		mapIDs = floor.MapIDs()
+		spawnPoints = EntrySpawnsForDir(DoorNone)
+	} else {
+		mapIDs = append([]uint32(nil), cfg.mapIDs...)
+		if len(mapIDs) == 0 {
+			mapIDs = []uint32{Map1ID}
+		}
+		var ok bool
+		mapDef, ok = GetMap(mapIDs[0])
+		if !ok {
+			mapDef = map1Def
+		}
+		spawnPoints = mapDef.Spawns
 	}
 
 	r := &Room{
@@ -332,6 +374,12 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		mapIDs:             mapIDs,
 		currentIdx:         0,
 		mapDef:             mapDef,
+		gridMode:           cfg.useGridDungeon,
+		floor:              floor,
+		totalMinorStages:   cfg.totalMinorStages,
+		entryDir:           DoorNone,
+		transitionSeq:      1,
+		sharedResourceDrop: sharedDrop,
 		startedAt:          time.Now(),
 		rng:                rand.New(rand.NewPCG(seed, seed^0xa5a5a5a5a5a5a5a5)),
 		phase:              phaseLoading,
@@ -353,7 +401,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 
 	spawns := make([]*knight.SpawnAssignment, 0, len(cfg.playerUIDs))
 	for i, uid := range cfg.playerUIDs {
-		spawn := mapDef.Spawns[i%len(mapDef.Spawns)]
+		spawn := resolveCollisions(spawnPoints[i%len(spawnPoints)], cfg.playerRadius, mapDef)
 		charID := DefaultPlayerConfigID
 		weaponID := DefaultPlayerWeaponID
 		level := uint32(1)
@@ -505,15 +553,23 @@ func (r *Room) tickActive(dt time.Duration) {
 	// 2. 弹道推进与命中伤害判定
 	r.tickProjectiles(stepSec)
 
-	// 3. 怪物与 Boss AI
+	// 3. 怪物与 Boss AI，及矿石受击计时器
 	r.tickEnemies(stepSec)
+	r.tickDestructibles(stepSec)
 
 	// 4. 自动吸附资源掉落（金币 / 能量球）推进与结算
 	r.stepPickups(stepSec)
 
 	// 5. 胜负判定
 	if r.roomHadBoss && !r.hasAliveBoss() {
-		if !r.currentRoomCleared {
+		if r.gridMode && r.floor != nil {
+			if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
+				cur.Cleared = true
+				r.currentRoomCleared = true
+				r.roomsCleared++
+				r.broadcastFloorLayout()
+			}
+		} else if !r.currentRoomCleared {
 			r.currentRoomCleared = true
 			r.roomsCleared++
 		}
@@ -528,17 +584,51 @@ func (r *Room) tickActive(dt time.Duration) {
 	// 6. 清怪解锁出口
 	if !r.doorOpen && !r.roomHadBoss && r.aliveEnemyCount() == 0 {
 		r.doorOpen = true
-		if !r.currentRoomCleared {
-			r.currentRoomCleared = true
-			r.roomsCleared++
+		if r.gridMode && r.floor != nil {
+			if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
+				cur.Cleared = true
+				r.currentRoomCleared = true
+				r.roomsCleared++
+			}
+			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+			r.broadcastFloorLayout()
+		} else {
+			if !r.currentRoomCleared {
+				r.currentRoomCleared = true
+				r.roomsCleared++
+			}
+			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 		}
-		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 	}
 
-	// 7. 全员存活玩家进入出口 → 切房
-	if r.doorOpen && r.currentIdx+1 < len(r.mapIDs) && r.allAlivePlayersInExit() {
-		r.transitionToNextRoom()
-		return
+	// 7. 全员存活玩家进入出口或传送门 → 切房 / 切下一小关
+	if r.doorOpen {
+		if r.gridMode && r.floor != nil {
+			if cur := r.floor.CurrentNode(); cur != nil {
+				// 7a. 传送门房中央传送门触发 → 切下一小关
+				if cur.Role == RolePortal && r.floor.MinorStage < r.floor.TotalMinorStages && r.allAlivePlayersInRect(PortalTriggerZone) {
+					r.advanceToNextMinorStage()
+					return
+				}
+				// 7b. 四向动态门触发 → 切到对应邻接节点（支持探索与回溯）
+				for _, dir := range AllDoorDirs {
+					if cur.DoorsMask&dir == 0 {
+						continue
+					}
+					zone, ok := DoorTriggerZone(dir)
+					if !ok || !r.allAlivePlayersInRect(zone) {
+						continue
+					}
+					if nextID, exists := cur.Neighbors[dir]; exists {
+						r.transitionToGridNode(nextID, dir)
+						return
+					}
+				}
+			}
+		} else if r.currentIdx+1 < len(r.mapIDs) && r.allAlivePlayersInExit() {
+			r.transitionToNextRoom()
+			return
+		}
 	}
 
 	// 8. 15Hz 快照单播
@@ -648,10 +738,52 @@ func sanitizeMove(x, y float32) (float32, float32) {
 	return float32(fx), float32(fy)
 }
 
-// handleRoomLoaded 处理客户端加载确认（protocol.md §6.2）：
-// 仅接受当前加载阶段、当前待加载 map_id、在场玩家的首次确认。
+// handleRoomLoaded 处理客户端加载确认（兼容旧单测：transition_seq=0 时按 map_id 匹配）。
 func (r *Room) handleRoomLoaded(uid uint64, mapID uint32) {
-	if r.phase != phaseLoading || mapID != r.mapDef.ID {
+	r.handleRoomLoadedWithSeq(uid, mapID, 0)
+}
+
+// handleRoomLoadedWithSeq 处理客户端加载确认（protocol.md §6.2 + PROTO_VERSION=10）：
+// 当 transitionSeq > 0 时优先按 transition_seq 匹配，解决回溯同 map_id 时的去重与防错配。
+// 若房间已因 3s 超时进入 phaseActive 且在场玩家发来匹配当前房间的迟到 RoomLoaded，
+// 向该玩家单播补发当前 DoorState（及网格模式下的 FloorLayout），避免客户端卡红门。
+func (r *Room) handleRoomLoadedWithSeq(uid uint64, mapID uint32, transitionSeq uint32) {
+	if r.phase == phaseClosed {
+		return
+	}
+	if r.phase == phaseActive {
+		matches := (transitionSeq > 0 && transitionSeq == r.transitionSeq) ||
+			(!r.gridMode && transitionSeq == 0 && mapID == r.mapDef.ID)
+		if !matches {
+			return
+		}
+		p, ok := r.byUID[uid]
+		if !ok || p.Loaded {
+			return
+		}
+		p.Loaded = true
+		if r.gridMode && r.floor != nil {
+			r.sendReliableTo(uid, &knight.Envelope{Payload: &knight.Envelope_FloorLayout{
+				FloorLayout: r.floor.ToProto(),
+			}})
+		}
+		doorVal := knight.DoorStateValue_DOOR_LOCKED
+		if r.doorOpen {
+			doorVal = knight.DoorStateValue_DOOR_OPEN
+		}
+		r.sendReliableTo(uid, &knight.Envelope{Payload: &knight.Envelope_DoorState{
+			DoorState: &knight.DoorState{State: doorVal},
+		}})
+		return
+	}
+	if r.phase != phaseLoading {
+		return
+	}
+	if transitionSeq > 0 {
+		if transitionSeq != r.transitionSeq {
+			return
+		}
+	} else if mapID != r.mapDef.ID {
 		return
 	}
 	p, ok := r.byUID[uid]
@@ -686,15 +818,23 @@ func (r *Room) activate() {
 	r.snapshotTickCounter = 0
 
 	r.spawnRoomContents()
-	log.Printf("[world] room %d map %d (%s) active (%d players, %d enemies, %d pickups)",
-		r.id, r.mapDef.ID, r.mapDef.Name, len(r.players), len(r.enemies), len(r.pickups))
+	log.Printf("[world] room %d map %d (%s) active (%d players, %d enemies, %d pickups, %d shops, %d ores)",
+		r.id, r.mapDef.ID, r.mapDef.Name, len(r.players), len(r.enemies), len(r.pickups), len(r.shopStands), len(r.destructibles))
 	r.broadcastSnapshots()
 }
 
 func (r *Room) spawnRoomContents() {
-	r.enemies = r.enemies[:0]
 	r.projectiles = r.projectiles[:0]
+
+	if r.gridMode && r.floor != nil {
+		r.spawnGridNodeContents(r.floor.CurrentNode())
+		return
+	}
+
+	r.enemies = r.enemies[:0]
 	r.pickups = r.pickups[:0]
+	r.shopStands = r.shopStands[:0]
+	r.destructibles = r.destructibles[:0]
 	r.roomHadBoss = false
 	r.currentRoomCleared = false
 
@@ -715,6 +855,18 @@ func (r *Room) spawnRoomContents() {
 		r.pickups = append(r.pickups, pk)
 		spawned = append(spawned, pk.toProto())
 	}
+	if r.mapDef.Role == RoleShop {
+		r.shopStands = r.generateShopStands(1, 1, uint32(r.currentIdx+1))
+		for _, stand := range r.shopStands {
+			spawned = append(spawned, stand.toProto())
+		}
+	}
+	if r.mapDef.Role == RoleOre {
+		r.destructibles = r.generateOreEntities()
+		for _, ore := range r.destructibles {
+			spawned = append(spawned, ore.toProto())
+		}
+	}
 
 	if len(spawned) > 0 {
 		r.broadcastEntitySpawn(spawned)
@@ -733,11 +885,180 @@ func (r *Room) spawnRoomContents() {
 	}
 }
 
-func (r *Room) transitionToNextRoom() {
-	// 清理旧房间所有非玩家实体
+func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
+	if node == nil {
+		return
+	}
+	r.enemies = nil
+	r.pickups = nil
+	r.shopStands = nil
+	r.destructibles = nil
+	r.roomHadBoss = false
+	r.currentRoomCleared = node.Cleared
+
+	var spawned []*knight.EntityState
+	layoutChanged := false
+
+	if node.Initialized {
+		// 回溯已访问房间：原样恢复存活怪物/未拾取掉落/未售展台/剩余矿石，绝不重复刷怪
+		r.enemies = node.Enemies
+		r.pickups = node.Pickups
+		r.shopStands = node.ShopStands
+		r.destructibles = node.Destructibles
+		for _, e := range r.enemies {
+			if e.Alive {
+				if e.IsBoss {
+					r.roomHadBoss = true
+				}
+				spawned = append(spawned, e.toProto())
+			}
+		}
+		for _, pk := range r.pickups {
+			spawned = append(spawned, pk.toProto())
+		}
+		for _, stand := range r.shopStands {
+			if !stand.Sold {
+				spawned = append(spawned, stand.toProto())
+			}
+		}
+		for _, ore := range r.destructibles {
+			if ore.Alive {
+				spawned = append(spawned, ore.toProto())
+			}
+		}
+	} else {
+		node.Initialized = true
+		switch node.Role {
+		case RoleStart, RolePortal:
+			// 非战斗安全房与传送门房：0 怪，进房门即开
+			if !node.Cleared {
+				node.Cleared = true
+				r.currentRoomCleared = true
+				layoutChanged = true
+			}
+		case RoleShop:
+			r.shopStands = r.generateShopStands(r.floor.MajorStage, r.floor.MinorStage, node.NodeID)
+			for _, stand := range r.shopStands {
+				spawned = append(spawned, stand.toProto())
+			}
+			if !node.Cleared {
+				node.Cleared = true
+				r.currentRoomCleared = true
+				layoutChanged = true
+			}
+		case RoleOre:
+			r.destructibles = r.generateOreEntities()
+			for _, ore := range r.destructibles {
+				spawned = append(spawned, ore.toProto())
+			}
+			if !node.Cleared {
+				node.Cleared = true
+				r.currentRoomCleared = true
+				layoutChanged = true
+			}
+		case RoleSupply:
+			for _, spec := range r.mapDef.PickupSpawns {
+				pk := &PickupEntity{
+					EntityID: r.allocEntityID(),
+					ConfigID: spec.ConfigID,
+					Pos:      resolveCollisions(spec.Pos, 0.35, r.mapDef),
+				}
+				r.pickups = append(r.pickups, pk)
+				spawned = append(spawned, pk.toProto())
+			}
+			if !node.Cleared {
+				node.Cleared = true
+				r.currentRoomCleared = true
+				r.roomsCleared++
+				layoutChanged = true
+			}
+		default: // RoleNormal, RoleElite, RoleBoss
+			for _, spec := range r.mapDef.EnemySpawns {
+				adjusted := spec
+				cfgID := spec.ConfigID
+				if spec.IsBoss && cfgID == 0 {
+					cfgID = SelectBossConfigID(r.seed)
+				}
+				cfg := getEnemyConfig(cfgID, spec.IsBoss)
+				adjusted.Pos = safeEnemySpawnPos(spec.Pos, cfg.Radius, r.entryDir, r.mapDef)
+				e := r.spawnEnemy(adjusted)
+				if e.IsBoss {
+					r.roomHadBoss = true
+				}
+				spawned = append(spawned, e.toProto())
+			}
+			for _, spec := range r.mapDef.PickupSpawns {
+				pk := &PickupEntity{
+					EntityID: r.allocEntityID(),
+					ConfigID: spec.ConfigID,
+					Pos:      resolveCollisions(spec.Pos, 0.35, r.mapDef),
+				}
+				r.pickups = append(r.pickups, pk)
+				spawned = append(spawned, pk.toProto())
+			}
+			if len(r.enemies) == 0 && !r.roomHadBoss && !node.Cleared {
+				node.Cleared = true
+				r.currentRoomCleared = true
+				r.roomsCleared++
+				layoutChanged = true
+			}
+		}
+	}
+
+	if len(spawned) > 0 {
+		r.broadcastEntitySpawn(spawned)
+	}
+
+	if node.Cleared || (r.aliveEnemyCount() == 0 && !r.roomHadBoss) {
+		r.doorOpen = true
+		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+	} else {
+		r.doorOpen = false
+		r.broadcastDoorState(knight.DoorStateValue_DOOR_LOCKED)
+	}
+	if layoutChanged {
+		r.broadcastFloorLayout()
+	}
+}
+
+func (r *Room) saveCurrentNodeState() {
+	if !r.gridMode || r.floor == nil {
+		return
+	}
+	cur := r.floor.CurrentNode()
+	if cur == nil {
+		return
+	}
+	var aliveEnemies []*EnemyEntity
+	for _, e := range r.enemies {
+		if e.Alive {
+			aliveEnemies = append(aliveEnemies, e)
+		}
+	}
+	var unsoldStands []*ShopStandEntity
+	for _, s := range r.shopStands {
+		if !s.Sold {
+			unsoldStands = append(unsoldStands, s)
+		}
+	}
+	var aliveOres []*DestructibleEntity
+	for _, d := range r.destructibles {
+		if d.Alive {
+			aliveOres = append(aliveOres, d)
+		}
+	}
+	cur.Enemies = aliveEnemies
+	cur.Pickups = append([]*PickupEntity(nil), r.pickups...)
+	cur.ShopStands = unsoldStands
+	cur.Destructibles = aliveOres
+}
+
+func (r *Room) cleanupRoomEntities() {
 	var cleanupIDs []uint32
 	for _, e := range r.enemies {
-		cleanupIDs = append(cleanupIDs, e.EntityID)
+		if e.Alive {
+			cleanupIDs = append(cleanupIDs, e.EntityID)
+		}
 	}
 	for _, proj := range r.projectiles {
 		cleanupIDs = append(cleanupIDs, proj.EntityID)
@@ -745,12 +1066,244 @@ func (r *Room) transitionToNextRoom() {
 	for _, pk := range r.pickups {
 		cleanupIDs = append(cleanupIDs, pk.EntityID)
 	}
+	for _, stand := range r.shopStands {
+		if !stand.Sold {
+			cleanupIDs = append(cleanupIDs, stand.EntityID)
+		}
+	}
+	for _, ore := range r.destructibles {
+		if ore.Alive {
+			cleanupIDs = append(cleanupIDs, ore.EntityID)
+		}
+	}
 	if len(cleanupIDs) > 0 {
 		r.broadcastEntityDespawn(cleanupIDs, knight.DespawnReason_DESPAWN_ROOM_CLEANUP)
 	}
 	r.enemies = nil
 	r.projectiles = nil
 	r.pickups = nil
+	r.shopStands = nil
+	r.destructibles = nil
+}
+
+func (r *Room) transitionToGridNode(targetNodeID uint32, exitDir uint32) {
+	if r.floor == nil {
+		return
+	}
+	target, ok := r.floor.ByID[targetNodeID]
+	if !ok {
+		return
+	}
+	r.saveCurrentNodeState()
+	r.cleanupRoomEntities()
+
+	r.floor.CurrentNodeID = target.NodeID
+	target.Visited = true
+
+	nextMap, ok := GetMap(target.MapID)
+	if !ok {
+		nextMap = map1Def
+	}
+	r.mapDef = nextMap
+	r.entryDir = OppositeDoor(exitDir)
+	r.transitionSeq++
+	r.phase = phaseLoading
+	r.loadingTicks = 0
+	r.doorOpen = false
+	r.roomHadBoss = false
+	r.currentRoomCleared = target.Cleared
+
+	spawnPoints := EntrySpawnsForDir(r.entryDir)
+	spawns := r.resetPlayersForTransition(spawnPoints, nextMap)
+
+	log.Printf("[world] room %d stage %d-%d transitioning to node=%d map=%d (%s) entry_dir=%d seq=%d",
+		r.id, r.floor.MajorStage, r.floor.MinorStage, target.NodeID, nextMap.ID, nextMap.Name, r.entryDir, r.transitionSeq)
+	r.broadcastFloorLayout()
+	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
+		RoomTransition: r.buildRoomTransition(spawns),
+	}})
+}
+
+func (r *Room) advanceToNextMinorStage() {
+	if r.floor == nil {
+		return
+	}
+	r.cleanupRoomEntities()
+
+	nextMinor := r.floor.MinorStage + 1
+	r.floor = GenerateFloorGraph(r.seed, r.floor.MajorStage, nextMinor, r.floor.TotalMinorStages)
+	startNode := r.floor.CurrentNode()
+	nextMap, ok := GetMap(startNode.MapID)
+	if !ok {
+		nextMap = map1Def
+	}
+	r.mapIDs = r.floor.MapIDs()
+	r.mapDef = nextMap
+	r.entryDir = DoorNone
+	r.transitionSeq++
+	r.phase = phaseLoading
+	r.loadingTicks = 0
+	r.doorOpen = false
+	r.roomHadBoss = false
+	r.currentRoomCleared = false
+
+	spawns := r.resetPlayersForTransition(EntrySpawnsForDir(DoorNone), nextMap)
+
+	log.Printf("[world] room %d advancing to stage %d-%d/%d (%d nodes, seq=%d)",
+		r.id, r.floor.MajorStage, r.floor.MinorStage, r.floor.TotalMinorStages, len(r.floor.Nodes), r.transitionSeq)
+	r.broadcastFloorLayout()
+	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
+		RoomTransition: r.buildRoomTransition(spawns),
+	}})
+}
+
+func (r *Room) resetPlayersForTransition(spawnPoints []Vec2, nextMap MapDef) []*knight.SpawnAssignment {
+	spawns := make([]*knight.SpawnAssignment, 0, len(r.players))
+	for i, p := range r.players {
+		sp := resolveCollisions(spawnPoints[i%len(spawnPoints)], r.playerRadius, nextMap)
+		p.Pos = sp
+		p.Loaded = false
+		clear(p.PendingInputs)
+		p.PendingInputs = p.PendingInputs[:0]
+		p.PrevButtons = 0
+		p.BurstRemaining = 0
+		p.BurstTimer = 0
+		if p.Alive && p.InvulnTimer < 0.8 {
+			p.InvulnTimer = 0.8
+		}
+		spawns = append(spawns, &knight.SpawnAssignment{
+			Uid:  p.UID,
+			PosX: sp.X,
+			PosY: sp.Y,
+		})
+	}
+	return spawns
+}
+
+const (
+	enemyMinSafeEntryDist float64 = 5.0
+	enemyPushAwayDist     float64 = 6.0
+	enemySafeClampMinX    float32 = 2.0
+	enemySafeClampMaxX    float32 = 28.0
+	enemySafeClampMinY    float32 = 2.0
+	enemySafeClampMaxY    float32 = 18.0
+)
+
+func minDistToSpawns(pos Vec2, spawns []Vec2) float64 {
+	if len(spawns) == 0 {
+		return math.Inf(1)
+	}
+	best := math.Inf(1)
+	for _, sp := range spawns {
+		d := math.Hypot(float64(pos.X-sp.X), float64(pos.Y-sp.Y))
+		if d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+// safeEnemySpawnPos 保障四向进房时敌怪/Boss 出生点与当前入口玩家出生组保持安全距离且不卡墙：
+//   - 若原始坐标到入口出生组最小欧氏距离 < 5.0u，优先沿房间中心镜像翻转；
+//   - 若镜像后仍 < 5.0u，则沿远离入口中心方向推离至 >= 6.0u（钳制在 [2,28]×[2,18] 内）；
+//   - 最终始终经 resolveCollisions 确保绝不卡墙。
+func safeEnemySpawnPos(pos Vec2, radius float32, entryDir uint32, m MapDef) Vec2 {
+	spawns := EntrySpawnsForDir(entryDir)
+	resolved := resolveCollisions(pos, radius, m)
+	if minDistToSpawns(resolved, spawns) >= enemyMinSafeEntryDist {
+		return resolved
+	}
+
+	mirrored := Vec2{X: m.Width - pos.X, Y: m.Height - pos.Y}
+	mirroredResolved := resolveCollisions(mirrored, radius, m)
+	if minDistToSpawns(mirroredResolved, spawns) >= enemyMinSafeEntryDist {
+		return mirroredResolved
+	}
+
+	var cx, cy float64
+	for _, sp := range spawns {
+		cx += float64(sp.X)
+		cy += float64(sp.Y)
+	}
+	cx /= float64(len(spawns))
+	cy /= float64(len(spawns))
+
+	dx := float64(pos.X) - cx
+	dy := float64(pos.Y) - cy
+	dist := math.Hypot(dx, dy)
+	if dist < 1e-4 {
+		dx = float64(m.Width)/2.0 - cx
+		dy = float64(m.Height)/2.0 - cy
+		dist = math.Hypot(dx, dy)
+		if dist < 1e-4 {
+			dx, dy, dist = 1, 0, 1
+		}
+	}
+	ux, uy := dx/dist, dy/dist
+
+	pushed := Vec2{
+		X: clampF32(float32(cx+ux*enemyPushAwayDist), enemySafeClampMinX, enemySafeClampMaxX),
+		Y: clampF32(float32(cy+uy*enemyPushAwayDist), enemySafeClampMinY, enemySafeClampMaxY),
+	}
+	return resolveCollisions(pushed, radius, m)
+}
+
+func (r *Room) buildRoomTransition(spawns []*knight.SpawnAssignment) *knight.RoomTransition {
+	if r.gridMode && r.floor != nil {
+		cur := r.floor.CurrentNode()
+		var nodeID, doorsMask, roomRole uint32
+		if cur != nil {
+			nodeID = cur.NodeID
+			doorsMask = cur.DoorsMask
+			roomRole = uint32(cur.Role)
+		}
+		var roomIdx uint32
+		if nodeID > 0 {
+			roomIdx = nodeID - 1
+		}
+		return &knight.RoomTransition{
+			MapId:         r.mapDef.ID,
+			Spawns:        spawns,
+			RoomIndex:     roomIdx,
+			TotalRooms:    uint32(len(r.floor.Nodes)),
+			NodeId:        nodeID,
+			DoorsMask:     doorsMask,
+			EntryDir:      r.entryDir,
+			MajorStage:    r.floor.MajorStage,
+			MinorStage:    r.floor.MinorStage,
+			RoomRole:      roomRole,
+			TransitionSeq: r.transitionSeq,
+		}
+	}
+	doorsMask := DoorEast
+	if r.currentIdx+1 >= len(r.mapIDs) || r.mapDef.Role == RoleBoss {
+		doorsMask = DoorNone
+	}
+	return &knight.RoomTransition{
+		MapId:         r.mapDef.ID,
+		Spawns:        spawns,
+		RoomIndex:     uint32(r.currentIdx),
+		TotalRooms:    uint32(len(r.mapIDs)),
+		DoorsMask:     doorsMask,
+		EntryDir:      DoorNone,
+		MajorStage:    DefaultMajorStage,
+		MinorStage:    1,
+		RoomRole:      uint32(r.mapDef.Role),
+		TransitionSeq: r.transitionSeq,
+	}
+}
+
+func (r *Room) broadcastFloorLayout() {
+	if !r.gridMode || r.floor == nil {
+		return
+	}
+	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_FloorLayout{
+		FloorLayout: r.floor.ToProto(),
+	}})
+}
+
+func (r *Room) transitionToNextRoom() {
+	r.cleanupRoomEntities()
 
 	r.currentIdx++
 	nextID := r.mapIDs[r.currentIdx]
@@ -759,38 +1312,19 @@ func (r *Room) transitionToNextRoom() {
 		nextMap = map1Def
 	}
 	r.mapDef = nextMap
+	r.transitionSeq++
 	r.phase = phaseLoading
 	r.loadingTicks = 0
 	r.doorOpen = false
 	r.roomHadBoss = false
 	r.currentRoomCleared = false
 
-	spawns := make([]*knight.SpawnAssignment, 0, len(r.players))
-	for i, p := range r.players {
-		sp := nextMap.Spawns[i%len(nextMap.Spawns)]
-		p.Pos = sp
-		p.Loaded = false
-		clear(p.PendingInputs)
-		p.PendingInputs = p.PendingInputs[:0]
-		p.PrevButtons = 0
-		p.BurstRemaining = 0
-		p.BurstTimer = 0
-		spawns = append(spawns, &knight.SpawnAssignment{
-			Uid:  p.UID,
-			PosX: sp.X,
-			PosY: sp.Y,
-		})
-	}
+	spawns := r.resetPlayersForTransition(nextMap.Spawns, nextMap)
 
 	log.Printf("[world] room %d transitioning to idx=%d/%d map=%d (%s)",
 		r.id, r.currentIdx+1, len(r.mapIDs), nextMap.ID, nextMap.Name)
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
-		RoomTransition: &knight.RoomTransition{
-			MapId:      nextMap.ID,
-			Spawns:     spawns,
-			RoomIndex:  uint32(r.currentIdx),
-			TotalRooms: uint32(len(r.mapIDs)),
-		},
+		RoomTransition: r.buildRoomTransition(spawns),
 	}})
 }
 
@@ -824,13 +1358,17 @@ func (r *Room) alivePlayerCount() int {
 }
 
 func (r *Room) allAlivePlayersInExit() bool {
+	return r.allAlivePlayersInRect(r.mapDef.ExitZone)
+}
+
+func (r *Room) allAlivePlayersInRect(zone Rect) bool {
 	aliveCount := 0
 	for _, p := range r.players {
 		if !p.Alive {
 			continue
 		}
 		aliveCount++
-		if !pointInRect(p.Pos, r.mapDef.ExitZone) {
+		if !pointInRect(p.Pos, zone) {
 			return false
 		}
 	}
@@ -997,7 +1535,7 @@ func leftReasonProto(reason string) knight.LeftReason {
 // 已阵亡玩家（!p.Alive）在死亡时已广播 EntityDespawn，不再写入快照实体列表，
 // 避免客户端兜底重建死亡实体（阵亡玩家本身仍继续接收快照观战队友）。
 func (r *Room) broadcastSnapshots() {
-	total := len(r.players) + len(r.enemies) + len(r.projectiles) + len(r.pickups)
+	total := len(r.players) + len(r.enemies) + len(r.projectiles) + len(r.pickups) + len(r.shopStands) + len(r.destructibles)
 	entities := make([]*knight.EntityState, 0, total)
 	for _, p := range r.players {
 		if !p.Alive {
@@ -1015,6 +1553,16 @@ func (r *Room) broadcastSnapshots() {
 	}
 	for _, pk := range r.pickups {
 		entities = append(entities, pk.toProto())
+	}
+	for _, stand := range r.shopStands {
+		if !stand.Sold {
+			entities = append(entities, stand.toProto())
+		}
+	}
+	for _, ore := range r.destructibles {
+		if ore.Alive {
+			entities = append(entities, ore.toProto())
+		}
 	}
 
 	for _, p := range r.players {
@@ -1059,6 +1607,15 @@ func (r *Room) broadcastDoorState(val knight.DoorStateValue) {
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_DoorState{
 		DoorState: &knight.DoorState{State: val},
 	}})
+}
+
+func (r *Room) sendReliableTo(uid uint64, env *knight.Envelope) {
+	data, err := protocol.Encode(env)
+	if err != nil {
+		log.Printf("[world] encode event failed: %v", err)
+		return
+	}
+	r.uidSender.SendToUID(uid, data, kcp2k.ChannelReliable)
 }
 
 func (r *Room) broadcastReliable(env *knight.Envelope) {

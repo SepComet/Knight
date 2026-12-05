@@ -328,3 +328,66 @@ func TestRoomChatRateLimitAndRunningStateRejected(t *testing.T) {
 		t.Fatal("chat in ROOM_RUNNING must not broadcast")
 	}
 }
+
+func TestStartGameGridDungeonConfigPropagation(t *testing.T) {
+	const fixedSeed uint64 = 20261205
+	wantMaps := []uint32{1, 3, 4, 10, 11, 12}
+
+	bus := event.NewBus()
+	gate := newFakeGate()
+	uidSender := newFakeUIDSender()
+
+	var started event.GameStartedArgs
+	event.Subscribe(bus, event.GameStarted, func(args event.GameStartedArgs) {
+		started = args
+	})
+
+	mgr := NewManager(Config{
+		MaxPlayers:     4,
+		MinPlayers:     1,
+		MaxRooms:       8,
+		UseGridDungeon: true,
+		SeedGenerator:  func() uint64 { return fixedSeed },
+		DungeonGenerator: func(seed uint64) []uint32 {
+			if seed != fixedSeed {
+				t.Errorf("DungeonGenerator got seed=%d, want %d", seed, fixedSeed)
+			}
+			return append([]uint32(nil), wantMaps...)
+		},
+	}, gate, uidSender, bus)
+
+	mgr.Route(1, "alice", "c1", &knight.Envelope{
+		MsgId:   knight.MsgId_MSG_CREATE_ROOM_REQ,
+		Payload: &knight.Envelope_CreateRoomReq{CreateRoomReq: &knight.CreateRoomReq{}},
+	})
+	uidSender.drain(1)
+
+	mgr.Route(1, "alice", "c1", &knight.Envelope{
+		MsgId:   knight.MsgId_MSG_START_GAME,
+		Payload: &knight.Envelope_StartGame{StartGame: &knight.StartGame{}},
+	})
+
+	var gs *knight.GameStart
+	for _, env := range uidSender.drain(1) {
+		if m := env.GetGameStart(); m != nil {
+			gs = m
+		}
+	}
+	if gs == nil || gs.Seed != fixedSeed {
+		t.Fatalf("expected GameStart with seed=%d, got %+v", fixedSeed, gs)
+	}
+	if len(gs.MapIds) != len(wantMaps) {
+		t.Fatalf("GameStart.MapIds=%v, want %v", gs.MapIds, wantMaps)
+	}
+	for i := range wantMaps {
+		if gs.MapIds[i] != wantMaps[i] {
+			t.Fatalf("GameStart.MapIds[%d]=%d, want %d", i, gs.MapIds[i], wantMaps[i])
+		}
+	}
+	if !started.UseGridDungeon {
+		t.Fatal("expected GameStartedArgs.UseGridDungeon=true when configured")
+	}
+	if len(started.MapIDs) != len(wantMaps) {
+		t.Fatalf("GameStartedArgs.MapIDs=%v, want %v", started.MapIDs, wantMaps)
+	}
+}

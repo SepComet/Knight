@@ -316,39 +316,39 @@ func TestDualWeaponSlotPickupAndSwapEdgeTrigger(t *testing.T) {
 		t.Fatalf("after 1st crate: primary=%d secondary=%d, want %d/%d", p.WeaponID, p.SecondaryWeaponID, WeaponConfigShotgun, WeaponConfigRifle)
 	}
 
-	// 3. 拾取与副槽相同的步枪箱：互换主副槽
+	// 3. 拾取与副槽相同的步枪箱（P1-2）：拒收，不销毁地面箱子且不互换主副槽
 	room.pickups = []*PickupEntity{{EntityID: room.allocEntityID(), ConfigID: PickupConfigWeaponBase + WeaponConfigRifle, Pos: p.Pos}}
 	room.tryPickupInteract(p)
-	if p.WeaponID != WeaponConfigRifle || p.SecondaryWeaponID != WeaponConfigShotgun {
-		t.Fatalf("after matching secondary crate: primary=%d secondary=%d, want %d/%d", p.WeaponID, p.SecondaryWeaponID, WeaponConfigRifle, WeaponConfigShotgun)
+	if p.WeaponID != WeaponConfigShotgun || p.SecondaryWeaponID != WeaponConfigRifle || len(room.pickups) != 1 {
+		t.Fatalf("duplicate secondary crate must be rejected: primary=%d secondary=%d pickups=%d", p.WeaponID, p.SecondaryWeaponID, len(room.pickups))
 	}
 
-	// 4. 双槽已满时拾取第三把武器(脉冲连发枪)：替换主槽，保留副槽，并将原主武器(步枪)掉落脚下
+	// 4. 双槽已满时拾取第三把武器(脉冲连发枪)：替换主槽，保留副槽(步枪)，并将原主武器(霰弹枪)掉落脚下
 	room.pickups = []*PickupEntity{{EntityID: room.allocEntityID(), ConfigID: PickupConfigWeaponBase + WeaponConfigBurst, Pos: p.Pos}}
 	room.tryPickupInteract(p)
-	if p.WeaponID != WeaponConfigBurst || p.SecondaryWeaponID != WeaponConfigShotgun {
-		t.Fatalf("after 3rd crate: primary=%d secondary=%d, want %d/%d", p.WeaponID, p.SecondaryWeaponID, WeaponConfigBurst, WeaponConfigShotgun)
+	if p.WeaponID != WeaponConfigBurst || p.SecondaryWeaponID != WeaponConfigRifle {
+		t.Fatalf("after 3rd crate: primary=%d secondary=%d, want %d/%d", p.WeaponID, p.SecondaryWeaponID, WeaponConfigBurst, WeaponConfigRifle)
 	}
-	if len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponBase+WeaponConfigRifle {
-		t.Fatalf("expected old primary weapon(Rifle) dropped on ground, got %+v", room.pickups)
+	if len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponBase+WeaponConfigShotgun {
+		t.Fatalf("expected old primary weapon(Shotgun) dropped on ground, got %+v", room.pickups)
 	}
 
 	// 5. BTN_SWAP_WEAPON 上升沿切枪并清空连发状态，按住两帧仅触发一次
 	p.BurstRemaining = 2
 	p.BurstTimer = 0.05
 	room.applyInput(p, &knight.InputCmd{Seq: 3, Buttons: uint32(knight.InputButtons_BTN_SWAP_WEAPON)}, 1.0/30.0)
-	if p.WeaponID != WeaponConfigShotgun || p.SecondaryWeaponID != WeaponConfigBurst || p.BurstRemaining != 0 || p.BurstTimer != 0 {
+	if p.WeaponID != WeaponConfigRifle || p.SecondaryWeaponID != WeaponConfigBurst || p.BurstRemaining != 0 || p.BurstTimer != 0 {
 		t.Fatalf("swap rising edge failed: primary=%d secondary=%d burst=%d timer=%v", p.WeaponID, p.SecondaryWeaponID, p.BurstRemaining, p.BurstTimer)
 	}
 	// 持续按住不重复切换
 	room.applyInput(p, &knight.InputCmd{Seq: 4, Buttons: uint32(knight.InputButtons_BTN_SWAP_WEAPON)}, 1.0/30.0)
-	if p.WeaponID != WeaponConfigShotgun || p.SecondaryWeaponID != WeaponConfigBurst {
+	if p.WeaponID != WeaponConfigRifle || p.SecondaryWeaponID != WeaponConfigBurst {
 		t.Fatalf("holding BTN_SWAP_WEAPON should not re-trigger swap: primary=%d secondary=%d", p.WeaponID, p.SecondaryWeaponID)
 	}
 	// 松开后再次按下切换回脉冲连发枪
 	room.applyInput(p, &knight.InputCmd{Seq: 5, Buttons: 0}, 1.0/30.0)
 	room.applyInput(p, &knight.InputCmd{Seq: 6, Buttons: uint32(knight.InputButtons_BTN_SWAP_WEAPON)}, 1.0/30.0)
-	if p.WeaponID != WeaponConfigBurst || p.SecondaryWeaponID != WeaponConfigShotgun {
+	if p.WeaponID != WeaponConfigBurst || p.SecondaryWeaponID != WeaponConfigRifle {
 		t.Fatalf("second swap rising edge failed: primary=%d secondary=%d", p.WeaponID, p.SecondaryWeaponID)
 	}
 }

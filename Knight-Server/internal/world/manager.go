@@ -23,13 +23,15 @@ type MatchRecorder interface {
 
 // Config 战斗世界配置（零值字段回落为协议默认值）。
 type Config struct {
-	TickRate          int           // 模拟频率（默认 30Hz）
-	SnapshotRate      int           // 快照频率（默认 15Hz）
-	RoomLoadedTimeout time.Duration // RoomLoaded 超时（默认 3s）
-	MoveSpeed         float32       // 玩家移动速度（世界单位/秒，默认 3.0）
-	PlayerRadius      float32       // 玩家碰撞半径（世界单位，默认 5/32）
-	PlayerHP          int32         // 玩家初始生命值（默认 100）
-	Recorder          MatchRecorder // 可选对局持久化器
+	TickRate           int           // 模拟频率（默认 30Hz）
+	SnapshotRate       int           // 快照频率（默认 15Hz）
+	RoomLoadedTimeout  time.Duration // RoomLoaded 超时（默认 3s）
+	MoveSpeed          float32       // 玩家移动速度（世界单位/秒，默认 3.0）
+	PlayerRadius       float32       // 玩家碰撞半径（世界单位，默认 5/32）
+	PlayerHP           int32         // 玩家初始生命值（默认 100）
+	TotalMinorStages   uint32        // 每大关小关数（默认 3：1-1 ~ 1-3）
+	SharedResourceDrop *bool         // 矿石/怪物金币掉落是否全队存活玩家共享（nil 默认 true）
+	Recorder           MatchRecorder // 可选对局持久化器
 }
 
 func (c Config) withDefaults() Config {
@@ -115,9 +117,11 @@ func (m *Manager) Route(uid uint64, _ string, connID string, env *knight.Envelop
 		if room == nil {
 			return
 		}
-		mapID := env.GetRoomLoaded().GetMapId()
+		rl := env.GetRoomLoaded()
+		mapID := rl.GetMapId()
+		transitionSeq := rl.GetTransitionSeq()
 		m.runner.Post(func() {
-			room.handleRoomLoaded(uid, mapID)
+			room.handleRoomLoadedWithSeq(uid, mapID, transitionSeq)
 		})
 	case *knight.Envelope_InputBatch:
 		batch := env.GetInputBatch()
@@ -150,6 +154,9 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 		roomID:             args.RoomID,
 		seed:               args.Seed,
 		mapIDs:             args.MapIDs,
+		useGridDungeon:     args.UseGridDungeon,
+		totalMinorStages:   m.cfg.TotalMinorStages,
+		sharedResourceDrop: m.cfg.SharedResourceDrop,
 		playerUIDs:         args.PlayerUIDs,
 		playerLoadouts:     args.PlayerLoadouts,
 		loadedTimeoutTicks: m.loadedTimeoutTicks,
@@ -170,14 +177,22 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 	}
 	m.mu.Unlock()
 
+	// 网格地牢模式：先下发首小关 FloorLayout，再紧随下发首房间 RoomTransition（同一可靠通道保序）
+	if room.gridMode && room.floor != nil {
+		if layoutData, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_FloorLayout{
+			FloorLayout: room.floor.ToProto(),
+		}}); err == nil {
+			for _, uid := range args.PlayerUIDs {
+				m.uidSender.SendToUID(uid, layoutData, kcp2k.ChannelReliable)
+			}
+		} else {
+			log.Printf("[world] encode floor layout failed: %v", err)
+		}
+	}
+
 	// 紧随 GameStart 下发首房间 RoomTransition（同一可靠通道保序，protocol.md §5.3）
 	if data, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
-		RoomTransition: &knight.RoomTransition{
-			MapId:      room.mapDef.ID,
-			Spawns:     spawns,
-			RoomIndex:  0,
-			TotalRooms: uint32(len(room.mapIDs)),
-		},
+		RoomTransition: room.buildRoomTransition(spawns),
 	}}); err == nil {
 		for _, uid := range args.PlayerUIDs {
 			m.uidSender.SendToUID(uid, data, kcp2k.ChannelReliable)

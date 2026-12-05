@@ -480,6 +480,33 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					}
 				}
 			}
+			if !consumed {
+				for _, d := range r.destructibles {
+					if !d.Alive {
+						continue
+					}
+					if proj.HitEntities != nil {
+						if _, already := proj.HitEntities[d.EntityID]; already {
+							continue
+						}
+					}
+					if circlesOverlap(proj.Pos, proj.Radius, d.Pos, d.Radius) {
+						if proj.HitEntities != nil {
+							proj.HitEntities[d.EntityID] = struct{}{}
+						}
+						if proj.AOERadius > 0 {
+							r.triggerAOE(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage)
+						} else {
+							r.damageDestructible(proj.OwnerID, d, proj.Damage, proj.Pos)
+						}
+						proj.PierceLeft--
+						if proj.PierceLeft <= 0 {
+							consumed = true
+							break
+						}
+					}
+				}
+			}
 		} else {
 			for _, p := range r.players {
 				if !p.Alive || p.InvulnTimer > 0 {
@@ -528,6 +555,14 @@ func (r *Room) triggerAOE(attackerID uint32, attackerUID uint64, fromPlayer bool
 			}
 			if circlesOverlap(center, radius, e.Pos, e.Radius) {
 				r.damageEnemy(attackerID, attackerUID, e, damage, e.Pos)
+			}
+		}
+		for _, d := range r.destructibles {
+			if !d.Alive {
+				continue
+			}
+			if circlesOverlap(center, radius, d.Pos, d.Radius) {
+				r.damageDestructible(attackerID, d, damage, d.Pos)
 			}
 		}
 		return
@@ -810,11 +845,27 @@ func (r *Room) stepPickups(dtSec float32) {
 			var restoredEnergy int32
 			switch pk.ConfigID {
 			case PickupConfigSmallGold:
-				target.AddGold(PickupSmallGoldAmount)
 				goldGained = PickupSmallGoldAmount
+				if r.sharedResourceDrop {
+					for _, pl := range r.players {
+						if pl.Alive {
+							pl.AddGold(goldGained)
+						}
+					}
+				} else {
+					target.AddGold(goldGained)
+				}
 			case PickupConfigLargeGold:
-				target.AddGold(PickupLargeGoldAmount)
 				goldGained = PickupLargeGoldAmount
+				if r.sharedResourceDrop {
+					for _, pl := range r.players {
+						if pl.Alive {
+							pl.AddGold(goldGained)
+						}
+					}
+				} else {
+					target.AddGold(goldGained)
+				}
 			case PickupConfigEnergyOrb:
 				restoredEnergy = target.RestoreEnergy(PickupEnergyOrbAmount)
 			}
@@ -852,32 +903,24 @@ func (r *Room) trySwapWeapon(p *PlayerEntity) {
 }
 
 // canPlayerConsumePickup 判断玩家当前是否可以手动消费指定地面道具：
-// 跳过自动吸附资源(11/12/13)、满血时的回血药水，以及与当前主槽相同的武器箱。
+// 跳过自动吸附资源(11/12/13)、满血生命药水、满蓝能量药水，以及与当前主/副槽相同的武器箱。
 func canPlayerConsumePickup(p *PlayerEntity, pk *PickupEntity) bool {
-	if p == nil || !p.Alive || pk == nil {
+	if pk == nil {
 		return false
 	}
-	if IsAutoMagnetPickup(pk.ConfigID) {
-		return false
-	}
-	switch {
-	case pk.ConfigID == PickupConfigHealth:
-		return p.HP < p.MaxHP
-	case pk.ConfigID > PickupConfigWeaponBase:
-		newWeaponID := pk.ConfigID - PickupConfigWeaponBase
-		return IsValidWeaponID(newWeaponID) && newWeaponID != p.WeaponID
-	default:
-		return true
-	}
+	return canPlayerApplyItem(p, pk.ConfigID)
 }
 
-// tryPickupInteract 玩家触发 BTN_INTERACT 边沿时，拾取半径内最近的合法手动道具或武器箱（跳过自动吸附资源 11/12/13 与不可消费项）。
+// tryPickupInteract 玩家触发 BTN_INTERACT 边沿时，在半径 <= PickupInteractRadius 内
+// 综合查找最近的合法地面手动道具或可购买商店展台（先买先得、跳过满血/满蓝浪费与金币不足展台）。
 func (r *Room) tryPickupInteract(p *PlayerEntity) {
-	if !p.Alive || len(r.pickups) == 0 {
+	if !p.Alive || (len(r.pickups) == 0 && len(r.shopStands) == 0) {
 		return
 	}
-	bestIdx := -1
+	bestPickupIdx := -1
+	bestShopIdx := -1
 	bestDistSq := PickupInteractRadius * PickupInteractRadius
+
 	for i, pk := range r.pickups {
 		if !canPlayerConsumePickup(p, pk) {
 			continue
@@ -885,50 +928,75 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		d2 := distSq(p.Pos, pk.Pos)
 		if d2 <= bestDistSq {
 			bestDistSq = d2
-			bestIdx = i
+			bestPickupIdx = i
+			bestShopIdx = -1
 		}
 	}
-	if bestIdx < 0 {
+	for i, stand := range r.shopStands {
+		if !canPlayerBuyShopStand(p, stand) {
+			continue
+		}
+		d2 := distSq(p.Pos, stand.Pos)
+		if d2 <= bestDistSq {
+			bestDistSq = d2
+			bestShopIdx = i
+			bestPickupIdx = -1
+		}
+	}
+
+	if bestShopIdx >= 0 {
+		stand := r.shopStands[bestShopIdx]
+		if !p.SpendGold(stand.Price) {
+			return
+		}
+		stand.Sold = true
+		copy(r.shopStands[bestShopIdx:], r.shopStands[bestShopIdx+1:])
+		r.shopStands[len(r.shopStands)-1] = nil
+		r.shopStands = r.shopStands[:len(r.shopStands)-1]
+
+		healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffect(p, stand.ItemConfigID)
+		r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
+			ItemPicked: &knight.ItemPicked{
+				ItemEntityId:   stand.EntityID,
+				Uid:            p.UID,
+				HealedHp:       healed,
+				ItemConfigId:   stand.ItemConfigID,
+				NewWeaponId:    newWeaponID,
+				RestoredEnergy: restoredEnergy,
+			},
+		}})
+		r.broadcastEntityDespawn([]uint32{stand.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)
+
+		if droppedWeaponID != 0 && IsValidWeaponID(droppedWeaponID) {
+			dropped := &PickupEntity{
+				EntityID: r.allocEntityID(),
+				ConfigID: PickupConfigWeaponBase + droppedWeaponID,
+				Pos:      resolveCollisions(p.Pos, 0.35, r.mapDef),
+			}
+			r.pickups = append(r.pickups, dropped)
+			r.broadcastEntitySpawn([]*knight.EntityState{dropped.toProto()})
+		}
 		return
 	}
-	pk := r.pickups[bestIdx]
-	copy(r.pickups[bestIdx:], r.pickups[bestIdx+1:])
+
+	if bestPickupIdx < 0 {
+		return
+	}
+	pk := r.pickups[bestPickupIdx]
+	copy(r.pickups[bestPickupIdx:], r.pickups[bestPickupIdx+1:])
 	r.pickups[len(r.pickups)-1] = nil
 	r.pickups = r.pickups[:len(r.pickups)-1]
 
-	var healed int32
-	var newWeaponID uint32
-	var droppedWeaponID uint32
-	switch {
-	case pk.ConfigID == PickupConfigHealth:
-		healed = p.RestoreHP(PickupHealthAmount)
-	case pk.ConfigID == PickupConfigAtkBuff:
-		p.AtkBuffTimer = PickupAtkBuffSec
-	case pk.ConfigID == PickupConfigShield:
-		p.RestoreShield(p.MaxShield)
-		p.ShieldTimer = PickupShieldSec
-	case pk.ConfigID > PickupConfigWeaponBase && IsValidWeaponID(pk.ConfigID-PickupConfigWeaponBase):
-		newWeaponID = pk.ConfigID - PickupConfigWeaponBase
-		if p.SecondaryWeaponID == 0 && newWeaponID != p.WeaponID {
-			p.SecondaryWeaponID = p.WeaponID
-			p.WeaponID = newWeaponID
-		} else if newWeaponID == p.SecondaryWeaponID {
-			p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
-		} else if newWeaponID != p.WeaponID {
-			droppedWeaponID = p.WeaponID
-			p.WeaponID = newWeaponID
-		}
-		p.BurstRemaining = 0
-		p.BurstTimer = 0
-	}
+	healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffect(p, pk.ConfigID)
 
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 		ItemPicked: &knight.ItemPicked{
-			ItemEntityId: pk.EntityID,
-			Uid:          p.UID,
-			HealedHp:     healed,
-			ItemConfigId: pk.ConfigID,
-			NewWeaponId:  newWeaponID,
+			ItemEntityId:   pk.EntityID,
+			Uid:            p.UID,
+			HealedHp:       healed,
+			ItemConfigId:   pk.ConfigID,
+			NewWeaponId:    newWeaponID,
+			RestoredEnergy: restoredEnergy,
 		},
 	}})
 	r.broadcastEntityDespawn([]uint32{pk.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)

@@ -101,6 +101,7 @@ type GameStartedArgs struct {
 	Seed           uint64
 	PlayerUIDs     []uint64
 	PlayerLoadouts []PlayerLoadout
+	UseGridDungeon bool // true 时启用 3.1~3.4 大关-小关 2D 网格地牢模式
 }
 
 // ---- 游戏域（world.Manager 发布）----

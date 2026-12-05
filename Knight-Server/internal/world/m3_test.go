@@ -57,8 +57,8 @@ func (f *fakeMatchRecorder) first() recordedMatch {
 
 func TestDungeonGeneratorAndPrefabPool(t *testing.T) {
 	ids := AllMapIDs()
-	if len(ids) != 9 {
-		t.Fatalf("expected 9 prefab rooms, got %d", len(ids))
+	if len(ids) != 12 {
+		t.Fatalf("expected 12 prefab rooms, got %d", len(ids))
 	}
 	for _, id := range ids {
 		m, ok := GetMap(id)

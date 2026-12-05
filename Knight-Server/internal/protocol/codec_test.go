@@ -119,6 +119,21 @@ func TestEncodeDecodeM4Messages(t *testing.T) {
 		{Payload: &knight.Envelope_SetLoadout{SetLoadout: &knight.SetLoadout{CharacterId: 2, WeaponId: 5}}},
 		{Payload: &knight.Envelope_RoomChatReq{RoomChatReq: &knight.RoomChatReq{Content: "hello"}}},
 		{Payload: &knight.Envelope_RoomChatPush{RoomChatPush: &knight.RoomChatPush{SenderUid: 1, SenderName: "a", Content: "hi", TimestampMs: 123}}},
+		{Payload: &knight.Envelope_FloorLayout{FloorLayout: &knight.FloorLayout{
+			MajorStage:       1,
+			MinorStage:       2,
+			TotalMinorStages: 3,
+			CurrentNodeId:    1,
+			Nodes: []*knight.FloorNodeMeta{
+				{NodeId: 1, GridX: 2, GridY: 2, MapId: 1, Role: 0, DoorsMask: 5, Cleared: true, Visited: true},
+				{NodeId: 2, GridX: 3, GridY: 2, MapId: 2, Role: 1, DoorsMask: 8, Cleared: false, Visited: false},
+			},
+		}}},
+		{Payload: &knight.Envelope_RoomTransition{RoomTransition: &knight.RoomTransition{
+			MapId: 10, RoomIndex: 1, TotalRooms: 6, NodeId: 3, DoorsMask: 8, EntryDir: 8,
+			MajorStage: 1, MinorStage: 3, RoomRole: 5, TransitionSeq: 4,
+		}}},
+		{Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 10, TransitionSeq: 4}}},
 	}
 	for _, c := range cases {
 		data, err := Encode(c)

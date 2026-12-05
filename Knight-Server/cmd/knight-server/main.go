@@ -128,10 +128,13 @@ func main() {
 
 	// ---- 大厅（房间消息域 32~63）----
 	lobbyMgr := lobby.NewManager(lobby.Config{
-		MaxPlayers:       cfg.MaxPlayers,
-		MinPlayers:       cfg.MinPlayers,
-		MaxRooms:         cfg.MaxRooms,
-		DungeonGenerator: world.GenerateDungeon,
+		MaxPlayers:     cfg.MaxPlayers,
+		MinPlayers:     cfg.MinPlayers,
+		MaxRooms:       cfg.MaxRooms,
+		UseGridDungeon: true,
+		DungeonGenerator: func(seed uint64) []uint32 {
+			return world.GenerateFloorGraph(seed, world.DefaultMajorStage, 1, world.DefaultTotalMinorStages).MapIDs()
+		},
 		CharacterChecker: accounts,
 	}, gate, mgr, bus)
 

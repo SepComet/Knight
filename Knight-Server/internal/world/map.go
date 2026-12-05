@@ -22,16 +22,95 @@ type Rect struct {
 	MaxY float32
 }
 
-// RoomRole 预制房间模板角色分类（程序化地牢池模式）。
+// RoomRole 预制房间模板角色分类（双端严格对齐 0..7）。
 type RoomRole uint8
 
 const (
-	RoleStart  RoomRole = iota // 出生/前厅房
-	RoleNormal                 // 普通战斗房
-	RoleSupply                 // 补给宝箱房（0 怪，进房门即开）
-	RoleElite                  // 精英战斗房
-	RoleBoss                   // Boss 房
+	RoleStart  RoomRole = iota // 0: 出生/前厅房
+	RoleNormal                 // 1: 普通战斗房
+	RoleSupply                 // 2: 补给宝箱房（0 怪，进房门即开）
+	RoleElite                  // 3: 精英战斗房
+	RoleBoss                   // 4: Boss 房
+	RoleShop                   // 5: 地牢商店房（0 怪，3 商品展台）
+	RoleOre                    // 6: 矿石资源房（0 怪，金币矿+能量矿）
+	RolePortal                 // 7: 传送门终点房（0 怪，中央传送门切下一小关）
 )
+
+// 四向门掩码（+X=东 E，+Y=北 N，双端严格一致）。
+const (
+	DoorNone  uint32 = 0
+	DoorNorth uint32 = 1 << 0 // 1: 北 (x, y+1)
+	DoorSouth uint32 = 1 << 1 // 2: 南 (x, y-1)
+	DoorEast  uint32 = 1 << 2 // 4: 东 (x+1, y)
+	DoorWest  uint32 = 1 << 3 // 8: 西 (x-1, y)
+)
+
+// AllDoorDirs 固定遍历顺序的四向门常量，确保确定性行为。
+var AllDoorDirs = []uint32{DoorNorth, DoorSouth, DoorEast, DoorWest}
+
+// OppositeDoor 返回方向门的对侧方向（进入目标房时的入口方向）。
+func OppositeDoor(dir uint32) uint32 {
+	switch dir {
+	case DoorNorth:
+		return DoorSouth
+	case DoorSouth:
+		return DoorNorth
+	case DoorEast:
+		return DoorWest
+	case DoorWest:
+		return DoorEast
+	default:
+		return DoorNone
+	}
+}
+
+// DoorDelta 返回方向门在 2D 网格中的坐标增量（+X 东，+Y 北）。
+func DoorDelta(dir uint32) (dx, dy int32) {
+	switch dir {
+	case DoorNorth:
+		return 0, 1
+	case DoorSouth:
+		return 0, -1
+	case DoorEast:
+		return 1, 0
+	case DoorWest:
+		return -1, 0
+	default:
+		return 0, 0
+	}
+}
+
+// DoorTriggerZone 返回指定方向的门触发区 AABB（位于 [1,29]×[1,19] 可行走区域内侧）。
+func DoorTriggerZone(dir uint32) (Rect, bool) {
+	switch dir {
+	case DoorNorth:
+		return northDoorTriggerZone, true
+	case DoorSouth:
+		return southDoorTriggerZone, true
+	case DoorEast:
+		return eastDoorTriggerZone, true
+	case DoorWest:
+		return westDoorTriggerZone, true
+	default:
+		return Rect{}, false
+	}
+}
+
+// EntrySpawnsForDir 返回按入口方向进入目标房时的 4 个不重叠玩家出生点（均位于对应门触发区外侧，防止回弹）。
+func EntrySpawnsForDir(entryDir uint32) []Vec2 {
+	switch entryDir {
+	case DoorNorth:
+		return northEntrySpawns
+	case DoorSouth:
+		return southEntrySpawns
+	case DoorEast:
+		return eastEntrySpawns
+	case DoorWest:
+		return westEntrySpawns
+	default:
+		return startEntrySpawns
+	}
+}
 
 // EnemySpawnSpec 房间内怪物/Boss 出生配置。
 type EnemySpawnSpec struct {
@@ -61,10 +140,13 @@ type MapDef struct {
 	PickupSpawns []PickupSpawnSpec
 }
 
-// Map1ID 首张战斗房间的 map_id；BossMapID Boss 房 map_id。
+// 内置关键预制房模板 ID。
 const (
-	Map1ID    uint32 = 1
-	BossMapID uint32 = 9
+	Map1ID      uint32 = 1
+	BossMapID   uint32 = 9
+	ShopMapID   uint32 = 10
+	OreMapID    uint32 = 11
+	PortalMapID uint32 = 12
 )
 
 var (
@@ -76,8 +158,49 @@ var (
 		{MinX: 29, MinY: 0, MaxX: 30, MaxY: 20}, // 右墙
 	}
 
-	// 统一出口区域（右侧中央门，所有 9 张预制房保持同构）。
-	defaultExitZone = Rect{MinX: 26.5, MinY: 8.5, MaxX: 29.0, MaxY: 11.5}
+	// 四向门触发区（与客户端 BattleMapCatalog 100% 同构）。
+	northDoorTriggerZone = Rect{MinX: 13.5, MinY: 16.5, MaxX: 16.5, MaxY: 19.0}
+	southDoorTriggerZone = Rect{MinX: 13.5, MinY: 1.0, MaxX: 16.5, MaxY: 3.5}
+	eastDoorTriggerZone  = Rect{MinX: 26.5, MinY: 8.5, MaxX: 29.0, MaxY: 11.5}
+	westDoorTriggerZone  = Rect{MinX: 1.0, MinY: 8.5, MaxX: 3.5, MaxY: 11.5}
+
+	// RolePortal 中央传送门触发区（3×3，中心 (15, 10)）。
+	PortalTriggerZone = Rect{MinX: 13.5, MinY: 8.5, MaxX: 16.5, MaxY: 11.5}
+
+	// 兼容旧线性模式的右侧默认出口区域。
+	defaultExitZone = eastDoorTriggerZone
+
+	// 各入口方向 4 人出生点（均严格位于对应方向门触发区外侧，防切房回弹）。
+	startEntrySpawns = []Vec2{
+		{X: 4.0, Y: 12.0},
+		{X: 4.0, Y: 8.0},
+		{X: 6.0, Y: 12.0},
+		{X: 6.0, Y: 8.0},
+	}
+	northEntrySpawns = []Vec2{
+		{X: 14.2, Y: 15.6},
+		{X: 15.8, Y: 15.6},
+		{X: 14.2, Y: 14.8},
+		{X: 15.8, Y: 14.8},
+	}
+	southEntrySpawns = []Vec2{
+		{X: 14.2, Y: 4.4},
+		{X: 15.8, Y: 4.4},
+		{X: 14.2, Y: 5.2},
+		{X: 15.8, Y: 5.2},
+	}
+	eastEntrySpawns = []Vec2{
+		{X: 25.5, Y: 10.8},
+		{X: 25.5, Y: 9.2},
+		{X: 24.5, Y: 10.8},
+		{X: 24.5, Y: 9.2},
+	}
+	westEntrySpawns = []Vec2{
+		{X: 4.5, Y: 10.8},
+		{X: 4.5, Y: 9.2},
+		{X: 5.5, Y: 10.8},
+		{X: 5.5, Y: 9.2},
+	}
 
 	// 通用左侧安全出生点。
 	defaultSpawns = []Vec2{
@@ -149,8 +272,8 @@ var builtinMaps = map[uint32]MapDef{
 		Width:    30,
 		Height:   20,
 		Walls: withOuterWalls(
-			Rect{MinX: 14, MinY: 12, MaxX: 16, MaxY: 17},
-			Rect{MinX: 14, MinY: 3, MaxX: 16, MaxY: 8},
+			Rect{MinX: 14, MinY: 11, MaxX: 16, MaxY: 13.5},
+			Rect{MinX: 14, MinY: 6.5, MaxX: 16, MaxY: 9},
 			Rect{MinX: 9, MinY: 9, MaxX: 13, MaxY: 11},
 			Rect{MinX: 17, MinY: 9, MaxX: 21, MaxY: 11},
 		),
@@ -227,8 +350,10 @@ var builtinMaps = map[uint32]MapDef{
 		Width:    30,
 		Height:   20,
 		Walls: withOuterWalls(
-			Rect{MinX: 9, MinY: 14, MaxX: 21, MaxY: 15},
-			Rect{MinX: 9, MinY: 5, MaxX: 21, MaxY: 6},
+			Rect{MinX: 9, MinY: 14, MaxX: 12, MaxY: 15},
+			Rect{MinX: 18, MinY: 14, MaxX: 21, MaxY: 15},
+			Rect{MinX: 9, MinY: 5, MaxX: 12, MaxY: 6},
+			Rect{MinX: 18, MinY: 5, MaxX: 21, MaxY: 6},
 		),
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
@@ -279,6 +404,51 @@ var builtinMaps = map[uint32]MapDef{
 			{Pos: Vec2{X: 22, Y: 10}, ConfigID: 0, IsBoss: true},
 		},
 	},
+	10: {
+		ID:     10,
+		Name:   "Dungeon Shop",
+		Role:   RoleShop,
+		Width:  30,
+		Height: 20,
+		Walls: withOuterWalls(
+			Rect{MinX: 7, MinY: 14, MaxX: 9, MaxY: 16},
+			Rect{MinX: 21, MinY: 14, MaxX: 23, MaxY: 16},
+			Rect{MinX: 7, MinY: 4, MaxX: 9, MaxY: 6},
+			Rect{MinX: 21, MinY: 4, MaxX: 23, MaxY: 6},
+		),
+		Spawns:   defaultSpawns,
+		ExitZone: defaultExitZone,
+	},
+	11: {
+		ID:     11,
+		Name:   "Crystal Mine",
+		Role:   RoleOre,
+		Width:  30,
+		Height: 20,
+		Walls: withOuterWalls(
+			Rect{MinX: 8, MinY: 13, MaxX: 10, MaxY: 15},
+			Rect{MinX: 20, MinY: 13, MaxX: 22, MaxY: 15},
+			Rect{MinX: 8, MinY: 5, MaxX: 10, MaxY: 7},
+			Rect{MinX: 20, MinY: 5, MaxX: 22, MaxY: 7},
+		),
+		Spawns:   defaultSpawns,
+		ExitZone: defaultExitZone,
+	},
+	12: {
+		ID:     12,
+		Name:   "Dimensional Portal",
+		Role:   RolePortal,
+		Width:  30,
+		Height: 20,
+		Walls: withOuterWalls(
+			Rect{MinX: 9, MinY: 13, MaxX: 11, MaxY: 15},
+			Rect{MinX: 19, MinY: 13, MaxX: 21, MaxY: 15},
+			Rect{MinX: 9, MinY: 5, MaxX: 11, MaxY: 7},
+			Rect{MinX: 19, MinY: 5, MaxX: 21, MaxY: 7},
+		),
+		Spawns:   defaultSpawns,
+		ExitZone: defaultExitZone,
+	},
 }
 
 // GetMap 按 map_id 查找内置地图定义；未命中时返回 false。
@@ -289,7 +459,7 @@ func GetMap(id uint32) (MapDef, bool) {
 
 // AllMapIDs 返回内置全部预制房间模板 ID（升序）。
 func AllMapIDs() []uint32 {
-	return []uint32{1, 2, 3, 4, 5, 6, 7, 8, 9}
+	return []uint32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
 }
 
 // GenerateDungeon 基于随机种子从 9 张预制房间模板池中生成 4 房地牢序列：

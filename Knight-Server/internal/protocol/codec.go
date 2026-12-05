@@ -168,6 +168,8 @@ func expectedMsgID(env *knight.Envelope) (knight.MsgId, bool) {
 		return knight.MsgId_MSG_GAME_RESULT, true
 	case *knight.Envelope_SkillEvent:
 		return knight.MsgId_MSG_SKILL_EVENT, true
+	case *knight.Envelope_FloorLayout:
+		return knight.MsgId_MSG_FLOOR_LAYOUT, true
 	// 96~127 高频通道
 	case *knight.Envelope_Snapshot:
 		return knight.MsgId_MSG_SNAPSHOT, true

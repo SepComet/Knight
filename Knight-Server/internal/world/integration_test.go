@@ -3,6 +3,7 @@ package world_test
 import (
 	"context"
 	"math"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -604,4 +605,142 @@ func TestConcurrentGateAndRunnerGracefulShutdown(t *testing.T) {
 
 	close(cliStop)
 	cliWG.Wait()
+}
+
+// TestGridDungeonGameStartMapIDsMatchFloorLayout 回归验证 P1-4：
+// 按 cmd/knight-server/main.go 生产接线配置 lobby.Config{UseGridDungeon: true, DungeonGenerator: GenerateFloorGraph(...).MapIDs()}，
+// 断言 GameStart.MapIds 与 world.GenerateFloorGraph(seed, 1, 1, 3).MapIDs() 及首包 FloorLayout.Nodes 逐元素一致。
+func TestGridDungeonGameStartMapIDsMatchFloorLayout(t *testing.T) {
+	const fixedSeed uint64 = 20260417
+
+	var mgr *session.Manager
+	gate, err := kcp2k.Listen("127.0.0.1:0", kcp2k.DefaultConfig(), kcp2k.ServerCallbacks{
+		OnConnect:    func(id string) { mgr.OnKcpConnect(id) },
+		OnData:       func(id string, data []byte, _ kcp2k.Channel) { mgr.OnKcpData(id, data, kcp2k.ChannelReliable) },
+		OnDisconnect: func(id string) { mgr.OnKcpDisconnect(id) },
+	})
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(gate.Stop)
+
+	bus := event.NewBus()
+	runner, err := tick.NewRunner(tick.Config{Rate: 30})
+	if err != nil {
+		t.Fatalf("tick runner: %v", err)
+	}
+	t.Cleanup(runner.Stop)
+
+	mgr = session.NewManager(
+		session.Config{ProtoVersion: 10, SessionLimit: 64, HeartbeatTimeout: 10 * time.Second, DisconnectDelay: 5 * time.Millisecond},
+		mapValidator{"tok-a": 1},
+		gate,
+		bus,
+	)
+	lby := lobby.NewManager(lobby.Config{
+		MaxPlayers:     4,
+		MinPlayers:     1,
+		MaxRooms:       8,
+		UseGridDungeon: true,
+		SeedGenerator:  func() uint64 { return fixedSeed },
+		DungeonGenerator: func(seed uint64) []uint32 {
+			return world.GenerateFloorGraph(seed, world.DefaultMajorStage, 1, world.DefaultTotalMinorStages).MapIDs()
+		},
+	}, gate, mgr, bus)
+	wld := world.NewManager(world.Config{TickRate: 30}, runner, mgr, mgr, bus)
+	mgr.SetRouter(session.NewDomainRouter(gate,
+		session.DomainRoute{Min: 32, Max: 63, Router: lby},
+		session.DomainRoute{Min: 64, Max: 127, Router: wld},
+	))
+
+	var inbox []*knight.Envelope
+	cli, err := kcp2k.Dial(kcp2k.DefaultConfig(), gate.LocalAddr().String(), kcp2k.ClientCallbacks{
+		OnData: func(message []byte, _ kcp2k.Channel) {
+			env, derr := protocol.Decode(message)
+			if derr != nil {
+				t.Fatalf("decode: %v", derr)
+			}
+			inbox = append(inbox, env)
+		},
+	})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(cli.Disconnect)
+
+	var now uint32
+	pumpUntil := func(cond func() bool, desc string) {
+		t.Helper()
+		for i := 0; i < 2000; i++ {
+			if cond() {
+				return
+			}
+			now += 10
+			cli.TickIncoming(now)
+			cli.TickOutgoing(now)
+			gate.Step(now)
+			time.Sleep(200 * time.Microsecond)
+		}
+		t.Fatalf("timeout waiting for %s", desc)
+	}
+	send := func(env *knight.Envelope) {
+		data, serr := protocol.Encode(env)
+		if serr != nil {
+			t.Fatal(serr)
+		}
+		cli.Send(data, kcp2k.ChannelReliable)
+	}
+
+	pumpUntil(func() bool { return cli.State() == kcp2k.PeerAuthenticated }, "kcp auth")
+	send(&knight.Envelope{Payload: &knight.Envelope_HandshakeReq{
+		HandshakeReq: &knight.HandshakeReq{ProtoVersion: 10, Token: "tok-a"},
+	}})
+	pumpUntil(func() bool { return len(inbox) > 0 && inbox[0].GetHandshakeAck() != nil }, "handshake ack")
+	inbox = nil
+
+	send(&knight.Envelope{Payload: &knight.Envelope_CreateRoomReq{CreateRoomReq: &knight.CreateRoomReq{}}})
+	pumpUntil(func() bool { return len(inbox) > 0 && inbox[0].GetRoomStatePush() != nil }, "room created")
+	inbox = nil
+
+	send(&knight.Envelope{Payload: &knight.Envelope_StartGame{StartGame: &knight.StartGame{}}})
+	pumpUntil(func() bool {
+		var hasGS, hasFL, hasRT bool
+		for _, env := range inbox {
+			if env.GetGameStart() != nil {
+				hasGS = true
+			}
+			if env.GetFloorLayout() != nil {
+				hasFL = true
+			}
+			if env.GetRoomTransition() != nil {
+				hasRT = true
+			}
+		}
+		return hasGS && hasFL && hasRT
+	}, "GameStart + FloorLayout + RoomTransition")
+
+	var gs *knight.GameStart
+	var fl *knight.FloorLayout
+	for _, env := range inbox {
+		if m := env.GetGameStart(); m != nil {
+			gs = m
+		}
+		if m := env.GetFloorLayout(); m != nil {
+			fl = m
+		}
+	}
+	wantMapIDs := world.GenerateFloorGraph(fixedSeed, 1, 1, 3).MapIDs()
+	if gs.Seed != fixedSeed {
+		t.Fatalf("GameStart.Seed = %d, want %d", gs.Seed, fixedSeed)
+	}
+	if !slices.Equal(gs.MapIds, wantMapIDs) {
+		t.Fatalf("GameStart.MapIds = %v, want %v", gs.MapIds, wantMapIDs)
+	}
+	layoutMapIDs := make([]uint32, 0, len(fl.Nodes))
+	for _, n := range fl.Nodes {
+		layoutMapIDs = append(layoutMapIDs, n.MapId)
+	}
+	if !slices.Equal(layoutMapIDs, wantMapIDs) {
+		t.Fatalf("FloorLayout node MapIds = %v, want %v", layoutMapIDs, wantMapIDs)
+	}
 }
