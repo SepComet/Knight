@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"time"
+
+	"knight-server/internal/world"
 )
 
 // SpeedrunLeaderboardRow 最快通关榜条目（outcome = 1，按 duration_sec 升序）。
@@ -26,10 +28,10 @@ type KillsLeaderboardRow struct {
 // GetSpeedrunLeaderboard 查询最快通关榜（仅统计 Victory，按耗时升序、完成时间升序）。
 func (s *Store) GetSpeedrunLeaderboard(ctx context.Context, limit int) ([]SpeedrunLeaderboardRow, error) {
 	if limit <= 0 {
-		limit = 20
+		limit = world.Global().LeaderboardDefaultLimit
 	}
-	if limit > 100 {
-		limit = 100
+	if limit > world.Global().LeaderboardMaxLimit {
+		limit = world.Global().LeaderboardMaxLimit
 	}
 	rows, err := s.db.QueryContext(ctx, `
 SELECT match_id, duration_sec, seed, finished_at
@@ -94,10 +96,10 @@ ORDER BY mp.match_id ASC, mp.uid ASC`, matchIDs...)
 // GetKillsLeaderboard 查询总击杀榜（聚合 match_players.kills，按总击杀降序）。
 func (s *Store) GetKillsLeaderboard(ctx context.Context, limit int) ([]KillsLeaderboardRow, error) {
 	if limit <= 0 {
-		limit = 20
+		limit = world.Global().LeaderboardDefaultLimit
 	}
-	if limit > 100 {
-		limit = 100
+	if limit > world.Global().LeaderboardMaxLimit {
+		limit = world.Global().LeaderboardMaxLimit
 	}
 	rows, err := s.db.QueryContext(ctx, `
 SELECT u.uid, u.name, CAST(SUM(mp.kills) AS UNSIGNED) AS total_kills, COUNT(mp.match_id) AS matches

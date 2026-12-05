@@ -1,0 +1,112 @@
+[
+  {
+    "id": 1,
+    "codeName": "SmallHealth",
+    "displayName": "回血药水",
+    "effectType": 1,
+    "effectValue": 35,
+    "durationSec": 0,
+    "autoMagnet": false,
+    "shopPrice": 15
+  },
+  {
+    "id": 2,
+    "codeName": "AtkBuff",
+    "displayName": "攻击增益",
+    "effectType": 3,
+    "effectValue": 50,
+    "durationSec": 15,
+    "autoMagnet": false,
+    "shopPrice": 30
+  },
+  {
+    "id": 3,
+    "codeName": "ShieldBuff",
+    "displayName": "护盾核心",
+    "effectType": 4,
+    "effectValue": 50,
+    "durationSec": 5,
+    "autoMagnet": false,
+    "shopPrice": 30
+  },
+  {
+    "id": 4,
+    "codeName": "SmallEnergy",
+    "displayName": "小能量药水",
+    "effectType": 2,
+    "effectValue": 60,
+    "durationSec": 0,
+    "autoMagnet": false,
+    "shopPrice": 15
+  },
+  {
+    "id": 5,
+    "codeName": "LargeHealth",
+    "displayName": "大生命药水",
+    "effectType": 1,
+    "effectValue": 70,
+    "durationSec": 0,
+    "autoMagnet": false,
+    "shopPrice": 35
+  },
+  {
+    "id": 6,
+    "codeName": "LargeEnergy",
+    "displayName": "大能量药水",
+    "effectType": 2,
+    "effectValue": 150,
+    "durationSec": 0,
+    "autoMagnet": false,
+    "shopPrice": 35
+  },
+  {
+    "id": 11,
+    "codeName": "SmallGold",
+    "displayName": "小金币",
+    "effectType": 5,
+    "effectValue": 5,
+    "durationSec": 0,
+    "autoMagnet": true,
+    "shopPrice": 0
+  },
+  {
+    "id": 12,
+    "codeName": "LargeGold",
+    "displayName": "大金币",
+    "effectType": 5,
+    "effectValue": 15,
+    "durationSec": 0,
+    "autoMagnet": true,
+    "shopPrice": 0
+  },
+  {
+    "id": 13,
+    "codeName": "EnergyOrb",
+    "displayName": "能量球",
+    "effectType": 2,
+    "effectValue": 12,
+    "durationSec": 0,
+    "autoMagnet": true,
+    "shopPrice": 0
+  },
+  {
+    "id": 21,
+    "codeName": "ShopAtkBuffCore",
+    "displayName": "攻击增益核心",
+    "effectType": 3,
+    "effectValue": 50,
+    "durationSec": 15,
+    "autoMagnet": false,
+    "shopPrice": 30
+  },
+  {
+    "id": 22,
+    "codeName": "ShopShieldBuffCore",
+    "displayName": "护盾强化核心",
+    "effectType": 4,
+    "effectValue": 50,
+    "durationSec": 5,
+    "autoMagnet": false,
+    "shopPrice": 30
+  }
+]

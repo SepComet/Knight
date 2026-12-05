@@ -12,14 +12,14 @@ public sealed class PredictionConfig
     public float PlayerRadius { get; init; } = BattleCollision.DefaultPlayerRadius;
     public float StepSeconds { get; init; } = InputBatchTracker.InputIntervalSeconds;
 
-    /// <summary>触发回滚重放的位置误差阈值（世界单位/tile，0.02 tile ≈ 0.64 px）。</summary>
-    public float ReconcileThreshold { get; init; } = 0.02f;
+    /// <summary>触发回滚重放的位置误差阈值（世界单位/tile，由 Luban TbGlobalConfig 驱动）。</summary>
+    public float ReconcileThreshold { get; init; } = GameCatalog.Global.ReconcileThresholdTiles;
 
-    /// <summary>触发硬校正（直接瞬移、不平滑）的位置误差阈值（世界单位/tile，1.5 tile = 48 px）。</summary>
-    public float SnapThreshold { get; init; } = 1.5f;
+    /// <summary>触发硬校正（直接瞬移、不平滑）的位置误差阈值（世界单位/tile，由 Luban TbGlobalConfig 驱动）。</summary>
+    public float SnapThreshold { get; init; } = GameCatalog.Global.SnapThresholdTiles;
 
-    /// <summary>视觉平滑纠偏的指数衰减速率（1/s）。</summary>
-    public float VisualErrorDecayRate { get; init; } = 15.0f;
+    /// <summary>视觉平滑纠偏的指数衰减速率（1/s，由 Luban TbGlobalConfig 驱动）。</summary>
+    public float VisualErrorDecayRate { get; init; } = GameCatalog.Global.VisualErrorDecayRate;
 }
 
 /// <summary>单次权威快照对账结果。</summary>

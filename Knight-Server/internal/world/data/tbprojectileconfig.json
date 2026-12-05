@@ -1,0 +1,52 @@
+[
+  {
+    "id": 1,
+    "codeName": "Rifle",
+    "colliderRadius": 0.25
+  },
+  {
+    "id": 2,
+    "codeName": "Shotgun",
+    "colliderRadius": 0.22
+  },
+  {
+    "id": 3,
+    "codeName": "Burst",
+    "colliderRadius": 0.22
+  },
+  {
+    "id": 4,
+    "codeName": "Grenade",
+    "colliderRadius": 0.3
+  },
+  {
+    "id": 5,
+    "codeName": "Sniper",
+    "colliderRadius": 0.2
+  },
+  {
+    "id": 6,
+    "codeName": "SMG",
+    "colliderRadius": 0.2
+  },
+  {
+    "id": 7,
+    "codeName": "Plasma",
+    "colliderRadius": 0.26
+  },
+  {
+    "id": 11,
+    "codeName": "EnemyFireball",
+    "colliderRadius": 0.25
+  },
+  {
+    "id": 12,
+    "codeName": "BossShadowOrb",
+    "colliderRadius": 0.3
+  },
+  {
+    "id": 13,
+    "codeName": "EnemySniperBolt",
+    "colliderRadius": 0.2
+  }
+]

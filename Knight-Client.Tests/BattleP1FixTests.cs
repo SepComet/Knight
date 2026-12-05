@@ -222,7 +222,7 @@ public class BattleP1FixTests
     [Fact]
     public void BattleCollision_ResolveCircleAabb_ExternalEdgeAndCornerOverlap_PushesOutCleanly()
     {
-        const float r = BattleCollision.DefaultPlayerRadius; // 0.15625
+        var r = BattleCollision.DefaultPlayerRadius; // 0.15625
         var wall = new BattleWallAabb(10f, 9f, 11f, 15f);
 
         // Edge overlap on left face
@@ -243,7 +243,7 @@ public class BattleP1FixTests
     [Fact]
     public void BattleCollision_ResolveCircleAabb_CenterInsideAabb_PushesOutShallowestEdge()
     {
-        const float r = BattleCollision.DefaultPlayerRadius;
+        var r = BattleCollision.DefaultPlayerRadius;
         var wall = new BattleWallAabb(10f, 9f, 11f, 15f);
 
         // Closest to left edge
@@ -274,7 +274,7 @@ public class BattleP1FixTests
     [Fact]
     public void BattleCollision_ResolveCollisions_CornerSlidingAndMap1Bounds()
     {
-        const float r = BattleCollision.DefaultPlayerRadius;
+        var r = BattleCollision.DefaultPlayerRadius;
         var map = BattleMapCatalog.Map1;
 
         // Corner squeeze against bottom + left perimeter walls [0,0,30,1] & [0,0,1,20]

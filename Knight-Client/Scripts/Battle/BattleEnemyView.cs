@@ -35,19 +35,23 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     private Vector2 _squashScale = Vector2.One;
     private Color _baseColor = new("e05a47");
     private Color _tintColor = Colors.White;
+    private Color _hpBarColor = new("e84545");
+    private Color _phase2AuraColor = new("ff3b5c");
 
     public void Configure(bool isBoss, uint configId, int hp, int maxHp)
     {
         IsBoss = isBoss;
         ConfigId = configId;
-        MaxHp = Math.Max(1, maxHp > 0 ? maxHp : Math.Max(1, hp));
+        var spec = GameCatalog.GetEnemy(configId, isBoss);
+        MaxHp = Math.Max(1, maxHp > 0 ? maxHp : Math.Max(1, hp > 0 ? hp : spec.MaxHp));
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         Alive = CurrentHp > 0;
 
-        var spec = GameCatalog.GetEnemy(configId, isBoss);
         _radiusPixels = spec.RadiusPixels;
         _baseColor = new Color(spec.FallbackColorHex);
         _tintColor = new Color(spec.TintHex);
+        _hpBarColor = new Color(spec.HpBarColorHex);
+        _phase2AuraColor = new Color(spec.Phase2AuraColorHex);
 
         if (_sprite == null)
         {
@@ -178,7 +182,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             _sprite.Scale = new Vector2(_baseSpriteScale * _squashScale.X, _baseSpriteScale * _squashScale.Y);
 
             if (IsPhase2)
-                _sprite.Modulate = ConfigId == 102u ? new Color(0.95f, 0.55f, 1.35f, 1f) : new Color(1.15f, 0.52f, 0.62f, 1f);
+                _sprite.Modulate = _phase2AuraColor.Lightened(0.2f);
             else if (IsElite)
                 _sprite.Modulate = new Color(1.25f, 1.05f, 0.55f, 1f);
             else
@@ -207,18 +211,18 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             DrawArc(Vector2.Zero, _radiusPixels * 1.28f * pulse, 0f, Mathf.Tau, 24, new Color("facc15", 0.9f), 2.2f);
         }
 
-        // Boss 二阶段脉冲光环（102 虚空大法师用紫罗兰色，101 地牢领主用绯红色）
+        // Boss 二阶段脉冲光环（颜色由 TbEnemyConfig.phase2AuraColorHex 驱动）
         if (IsPhase2)
         {
             var pulse = 1.0f + 0.14f * MathF.Sin(_phasePulseTime);
-            var ringColor = ConfigId == 102u ? new Color("a855f7", 0.9f) : new Color("ff3b5c", 0.85f);
+            var ringColor = new Color(_phase2AuraColor.R, _phase2AuraColor.G, _phase2AuraColor.B, 0.88f);
             DrawArc(Vector2.Zero, _radiusPixels * 1.35f * pulse, 0f, Mathf.Tau, 28, ringColor, 2.5f);
         }
 
         // 无贴图兜底绘制
         if (_sprite == null || !_sprite.Visible)
         {
-            var bodyColor = _hitFlashTimer > 0f ? Colors.White : (IsPhase2 ? new Color("ff3b5c") : _baseColor);
+            var bodyColor = _hitFlashTimer > 0f ? Colors.White : (IsPhase2 ? _phase2AuraColor : _baseColor);
             DrawCircle(Vector2.Zero, _radiusPixels, bodyColor);
             DrawArc(Vector2.Zero, _radiusPixels, 0f, Mathf.Tau, 20, new Color("1b1b22"), 1.5f);
         }
@@ -230,8 +234,8 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         var bgRect = new Rect2(-barWidth * 0.5f, barTop, barWidth, barHeight);
         var ratio = Math.Clamp((float)CurrentHp / Math.Max(1, MaxHp), 0f, 1f);
         var fillColor = IsBoss
-            ? (IsPhase2 ? (ConfigId == 102u ? new Color("a855f7") : new Color("ff2e63")) : (ConfigId == 102u ? new Color("8b5cf6") : new Color("e84545")))
-            : (IsElite || ConfigId == 3 ? new Color("facc15") : new Color("e74c3c"));
+            ? (IsPhase2 ? _phase2AuraColor : _hpBarColor)
+            : (IsElite ? new Color("facc15") : _hpBarColor);
 
         DrawRect(bgRect, new Color(0.08f, 0.09f, 0.12f, 0.85f));
         DrawRect(new Rect2(bgRect.Position, new Vector2(barWidth * ratio, barHeight)), fillColor);

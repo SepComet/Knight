@@ -17,10 +17,6 @@ public partial class Tables
     public TbGlobalConfig TbGlobalConfig {get; }
     public TbFormatText TbFormatText {get; }
     /// <summary>
-    /// 玩家角色
-    /// </summary>
-    public TbCharacterConfig TbCharacterConfig {get; }
-    /// <summary>
     /// 敌人属性与行为
     /// </summary>
     public TbEnemyConfig TbEnemyConfig {get; }
@@ -64,12 +60,23 @@ public partial class Tables
     /// 角色三围战斗属性与护盾回复配置
     /// </summary>
     public TbCharacterStatsConfig TbCharacterStatsConfig {get; }
+    /// <summary>
+    /// 弹道碰撞与表现配置
+    /// </summary>
+    public TbProjectileConfig TbProjectileConfig {get; }
+    /// <summary>
+    /// 角色主动技能配置
+    /// </summary>
+    public TbSkillConfig TbSkillConfig {get; }
+    /// <summary>
+    /// 可破坏物与矿石配置
+    /// </summary>
+    public TbDestructibleConfig TbDestructibleConfig {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
         TbGlobalConfig = new TbGlobalConfig(loader("tbglobalconfig"));
         TbFormatText = new TbFormatText(loader("tbformattext"));
-        TbCharacterConfig = new TbCharacterConfig(loader("tbcharacterconfig"));
         TbEnemyConfig = new TbEnemyConfig(loader("tbenemyconfig"));
         TbItemConfig = new TbItemConfig(loader("tbitemconfig"));
         TbEntityConfig = new TbEntityConfig(loader("tbentityconfig"));
@@ -81,6 +88,9 @@ public partial class Tables
         TbSpriteConfig = new TbSpriteConfig(loader("tbspriteconfig"));
         TbWeaponConfig = new TbWeaponConfig(loader("tbweaponconfig"));
         TbCharacterStatsConfig = new TbCharacterStatsConfig(loader("tbcharacterstatsconfig"));
+        TbProjectileConfig = new TbProjectileConfig(loader("tbprojectileconfig"));
+        TbSkillConfig = new TbSkillConfig(loader("tbskillconfig"));
+        TbDestructibleConfig = new TbDestructibleConfig(loader("tbdestructibleconfig"));
         ResolveRef();
     }
     
@@ -88,7 +98,6 @@ public partial class Tables
     {
         TbGlobalConfig.ResolveRef(this);
         TbFormatText.ResolveRef(this);
-        TbCharacterConfig.ResolveRef(this);
         TbEnemyConfig.ResolveRef(this);
         TbItemConfig.ResolveRef(this);
         TbEntityConfig.ResolveRef(this);
@@ -100,6 +109,9 @@ public partial class Tables
         TbSpriteConfig.ResolveRef(this);
         TbWeaponConfig.ResolveRef(this);
         TbCharacterStatsConfig.ResolveRef(this);
+        TbProjectileConfig.ResolveRef(this);
+        TbSkillConfig.ResolveRef(this);
+        TbDestructibleConfig.ResolveRef(this);
     }
 }
 

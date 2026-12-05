@@ -12,8 +12,8 @@ public sealed record WaitingPlayer(
     string Name,
     string Role = "",
     bool IsReady = false,
-    uint CharacterId = GameCatalog.DefaultCharacterId,
-    uint WeaponId = GameCatalog.DefaultWeaponId,
+    uint CharacterId = 0,
+    uint WeaponId = 0,
     int CharacterLevel = 1);
 
 public sealed record RoomChatMessage(
@@ -25,7 +25,7 @@ public sealed record RoomChatMessage(
 /// <summary>UI-only waiting-room snapshot. It does not represent server authority.</summary>
 public sealed class WaitingRoomModel
 {
-    public const int MaxChatMessages = 50;
+    public static int MaxChatMessages => GameCatalog.Global.MaxChatHistoryMessages;
 
     private readonly List<RoomChatMessage> _chatMessages = new();
     private readonly Dictionary<uint, int> _ownedCharacters = new() { [GameCatalog.DefaultCharacterId] = 1 };
@@ -46,9 +46,10 @@ public sealed class WaitingRoomModel
 
     public void SetPlayers(string roomCode, string localPlayerId, bool isHost, IEnumerable<WaitingPlayer> players)
     {
-        var snapshot = players.Take(5).ToArray();
-        if (snapshot.Length > 4 || snapshot.Select(p => p.Id).Distinct().Count() != snapshot.Length)
-            throw new ArgumentException("Waiting-room players must be unique and no more than four.", nameof(players));
+        var maxParty = GameCatalog.Global.MaxPlayerPartySize;
+        var snapshot = players.Take(maxParty + 1).ToArray();
+        if (snapshot.Length > maxParty || snapshot.Select(p => p.Id).Distinct().Count() != snapshot.Length)
+            throw new ArgumentException($"Waiting-room players must be unique and no more than {maxParty}.", nameof(players));
         RoomCode = roomCode;
         LocalPlayerId = localPlayerId;
         IsHost = isHost;

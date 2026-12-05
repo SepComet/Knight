@@ -29,9 +29,281 @@ public partial class TbGlobalConfig
 
 
     /// <summary>
-    /// 世界漂浮文本实体
+    /// 默认角色ID
     /// </summary>
-     public string WorldFloatTextEntity => _data.WorldFloatTextEntity;
+     public int DefaultCharacterId => _data.DefaultCharacterId;
+    /// <summary>
+    /// 默认武器ID
+    /// </summary>
+     public int DefaultWeaponId => _data.DefaultWeaponId;
+    /// <summary>
+    /// 默认技能ID
+    /// </summary>
+     public int DefaultSkillId => _data.DefaultSkillId;
+    /// <summary>
+    /// 默认移动速度（世界单位/秒）
+    /// </summary>
+     public float DefaultPlayerMoveSpeed => _data.DefaultPlayerMoveSpeed;
+    /// <summary>
+    /// 默认玩家碰撞半径（世界单位）
+    /// </summary>
+     public float DefaultPlayerColliderRadius => _data.DefaultPlayerColliderRadius;
+    /// <summary>
+    /// 默认玩家最大生命值
+    /// </summary>
+     public int DefaultPlayerMaxHp => _data.DefaultPlayerMaxHp;
+    /// <summary>
+    /// 角色最高等级
+    /// </summary>
+     public int MaxCharacterLevel => _data.MaxCharacterLevel;
+    /// <summary>
+    /// 每级增加基础生命值
+    /// </summary>
+     public int HpPerCharacterLevel => _data.HpPerCharacterLevel;
+    /// <summary>
+    /// 每级增加伤害倍率
+    /// </summary>
+     public float DamageBonusPerLevel => _data.DamageBonusPerLevel;
+    /// <summary>
+    /// 升级蓝币基数（当前等级*基数）
+    /// </summary>
+     public int UpgradeCostPerLevel => _data.UpgradeCostPerLevel;
+    /// <summary>
+    /// 角色移速校验下限
+    /// </summary>
+     public float MinCharacterSpeed => _data.MinCharacterSpeed;
+    /// <summary>
+    /// 护盾回复间隔校验下限（秒）
+    /// </summary>
+     public float MinShieldRegenInterval => _data.MinShieldRegenInterval;
+    /// <summary>
+    /// 新账号初始蓝币
+    /// </summary>
+     public int InitialAccountCoins => _data.InitialAccountCoins;
+    /// <summary>
+    /// 单格像素尺寸
+    /// </summary>
+     public float TileSizePixels => _data.TileSizePixels;
+    /// <summary>
+    /// 权威逻辑帧率（Hz）
+    /// </summary>
+     public int TickRateHz => _data.TickRateHz;
+    /// <summary>
+    /// 状态快照广播频率（Hz）
+    /// </summary>
+     public int SnapshotRateHz => _data.SnapshotRateHz;
+    /// <summary>
+    /// 单次输入批最大条数
+    /// </summary>
+     public int MaxInputBatchSize => _data.MaxInputBatchSize;
+    /// <summary>
+    /// 单Tick最大消费输入数（防加速）
+    /// </summary>
+     public int MaxInputsPerTick => _data.MaxInputsPerTick;
+    /// <summary>
+    /// 碰撞分离迭代次数
+    /// </summary>
+     public int CollisionMaxIterations => _data.CollisionMaxIterations;
+    /// <summary>
+    /// 拾取物与商店交互半径（世界单位）
+    /// </summary>
+     public float PickupInteractRadius => _data.PickupInteractRadius;
+    /// <summary>
+    /// 金币/能量球磁吸半径（世界单位）
+    /// </summary>
+     public float ResourceMagnetRadius => _data.ResourceMagnetRadius;
+    /// <summary>
+    /// 金币/能量球磁吸速度（世界单位/秒）
+    /// </summary>
+     public float ResourceMagnetSpeed => _data.ResourceMagnetSpeed;
+    /// <summary>
+    /// 金币/能量球收集半径（世界单位）
+    /// </summary>
+     public float ResourceCollectRadius => _data.ResourceCollectRadius;
+    /// <summary>
+    /// 掉落物生成防穿墙半径（世界单位）
+    /// </summary>
+     public float PickupPlacementRadius => _data.PickupPlacementRadius;
+    /// <summary>
+    /// 自动瞄准最大距离（世界单位）
+    /// </summary>
+     public float AutoAimMaxRange => _data.AutoAimMaxRange;
+    /// <summary>
+    /// 移动摇杆死区平方
+    /// </summary>
+     public float MoveInputDeadzoneSq => _data.MoveInputDeadzoneSq;
+    /// <summary>
+    /// 攻击增益伤害倍率
+    /// </summary>
+     public float AtkBuffDamageMultiplier => _data.AtkBuffDamageMultiplier;
+    /// <summary>
+    /// 护盾减伤比例
+    /// </summary>
+     public float ShieldDamageReduction => _data.ShieldDamageReduction;
+    /// <summary>
+    /// 切房短暂无敌时长（秒）
+    /// </summary>
+     public float RoomTransitionInvulnSec => _data.RoomTransitionInvulnSec;
+    /// <summary>
+    /// 玩家受击闪烁时长（秒）
+    /// </summary>
+     public float PlayerHitFlashSec => _data.PlayerHitFlashSec;
+    /// <summary>
+    /// 敌人/矿石受击闪烁时长（秒）
+    /// </summary>
+     public float EnemyHitFlashSec => _data.EnemyHitFlashSec;
+    /// <summary>
+    /// 武器槽位数量
+    /// </summary>
+     public int WeaponSlotCount => _data.WeaponSlotCount;
+    /// <summary>
+    /// 客户端非暴击高伤展示阈值
+    /// </summary>
+     public int CritDisplayDamageThreshold => _data.CritDisplayDamageThreshold;
+    /// <summary>
+    /// 客户端重击震屏伤害阈值
+    /// </summary>
+     public int HeavyHitTraumaDamageThreshold => _data.HeavyHitTraumaDamageThreshold;
+    /// <summary>
+    /// 武器掉落箱配置ID基址
+    /// </summary>
+     public int PickupWeaponConfigBase => _data.PickupWeaponConfigBase;
+    /// <summary>
+    /// 单房间最大存活敌人上限
+    /// </summary>
+     public int MaxRoomEnemiesCap => _data.MaxRoomEnemiesCap;
+    /// <summary>
+    /// 精英词缀生命倍率
+    /// </summary>
+     public float EliteHpMultiplier => _data.EliteHpMultiplier;
+    /// <summary>
+    /// 精英词缀伤害倍率
+    /// </summary>
+     public float EliteDamageMultiplier => _data.EliteDamageMultiplier;
+    /// <summary>
+    /// 刷怪后首次攻击保护延迟（秒）
+    /// </summary>
+     public float EnemySpawnGraceSec => _data.EnemySpawnGraceSec;
+    /// <summary>
+    /// 普通敌人补给掉落概率
+    /// </summary>
+     public float NormalEnemyDropRate => _data.NormalEnemyDropRate;
+    /// <summary>
+    /// 精英敌人补给掉落概率
+    /// </summary>
+     public float EliteEnemyDropRate => _data.EliteEnemyDropRate;
+    /// <summary>
+    /// 精英掉落转为武器箱概率
+    /// </summary>
+     public float EliteWeaponDropChance => _data.EliteWeaponDropChance;
+    /// <summary>
+    /// 普通掉落血瓶权重
+    /// </summary>
+     public int PickupWeightHealth => _data.PickupWeightHealth;
+    /// <summary>
+    /// 普通掉落护盾核心权重
+    /// </summary>
+     public int PickupWeightShield => _data.PickupWeightShield;
+    /// <summary>
+    /// 普通掉落攻击增益权重
+    /// </summary>
+     public int PickupWeightAtkBuff => _data.PickupWeightAtkBuff;
+    /// <summary>
+    /// 普通敌人掉落能量球数
+    /// </summary>
+     public int NormalEnemyEnergyOrbCount => _data.NormalEnemyEnergyOrbCount;
+    /// <summary>
+    /// 精英敌人掉落能量球数
+    /// </summary>
+     public int EliteEnemyEnergyOrbCount => _data.EliteEnemyEnergyOrbCount;
+    /// <summary>
+    /// 普通敌人资源散布半径
+    /// </summary>
+     public float EnemyDropScatterNormal => _data.EnemyDropScatterNormal;
+    /// <summary>
+    /// 精英敌人资源散布半径
+    /// </summary>
+     public float EnemyDropScatterElite => _data.EnemyDropScatterElite;
+    /// <summary>
+    /// 局内金币默认全队共享
+    /// </summary>
+     public bool SharedGoldDropDefault => _data.SharedGoldDropDefault;
+    /// <summary>
+    /// 地牢领主冲锋速度倍率
+    /// </summary>
+     public float BossChargeSpeedMult => _data.BossChargeSpeedMult;
+    /// <summary>
+    /// 地牢领主冲锋持续时间（秒）
+    /// </summary>
+     public float BossChargeDurationSec => _data.BossChargeDurationSec;
+    /// <summary>
+    /// 地牢领主二阶段环射弹数
+    /// </summary>
+     public int BossLordRingShotCount => _data.BossLordRingShotCount;
+    /// <summary>
+    /// 虚空大法师螺旋角步进（度）
+    /// </summary>
+     public float BossArchmageSpiralStepDeg => _data.BossArchmageSpiralStepDeg;
+    /// <summary>
+    /// 虚空大法师一阶段螺旋弹数
+    /// </summary>
+     public int BossArchmageSpiralP1Count => _data.BossArchmageSpiralP1Count;
+    /// <summary>
+    /// 虚空大法师二阶段螺旋弹数
+    /// </summary>
+     public int BossArchmageSpiralP2Count => _data.BossArchmageSpiralP2Count;
+    /// <summary>
+    /// 每通关房间蓝币奖励
+    /// </summary>
+     public int CoinsPerRoomCleared => _data.CoinsPerRoomCleared;
+    /// <summary>
+    /// 胜利通关额外蓝币奖励
+    /// </summary>
+     public int CoinsVictoryBonus => _data.CoinsVictoryBonus;
+    /// <summary>
+    /// 击杀普通怪蓝币奖励
+    /// </summary>
+     public int CoinsPerNormalKill => _data.CoinsPerNormalKill;
+    /// <summary>
+    /// 击杀精英怪蓝币奖励
+    /// </summary>
+     public int CoinsPerEliteKill => _data.CoinsPerEliteKill;
+    /// <summary>
+    /// 击杀Boss蓝币奖励
+    /// </summary>
+     public int CoinsPerBossKill => _data.CoinsPerBossKill;
+    /// <summary>
+    /// 局内剩余金币折算蓝币除数
+    /// </summary>
+     public int CoinsGoldConvertDivisor => _data.CoinsGoldConvertDivisor;
+    /// <summary>
+    /// 胜利且存活奖励蓝币
+    /// </summary>
+     public int CoinsVictoryAliveBonus => _data.CoinsVictoryAliveBonus;
+    /// <summary>
+    /// 速通奖励时间阈值（秒）
+    /// </summary>
+     public int CoinsSpeedrunThresholdSec => _data.CoinsSpeedrunThresholdSec;
+    /// <summary>
+    /// 速通奖励蓝币
+    /// </summary>
+     public int CoinsSpeedrunBonus => _data.CoinsSpeedrunBonus;
+    /// <summary>
+    /// 旧版胜利基础蓝币
+    /// </summary>
+     public int LegacyVictoryBaseCoins => _data.LegacyVictoryBaseCoins;
+    /// <summary>
+    /// 旧版胜利单杀蓝币
+    /// </summary>
+     public int LegacyVictoryPerKillCoins => _data.LegacyVictoryPerKillCoins;
+    /// <summary>
+    /// 旧版失败基础蓝币
+    /// </summary>
+     public int LegacyDefeatBaseCoins => _data.LegacyDefeatBaseCoins;
+    /// <summary>
+    /// 旧版失败单杀蓝币
+    /// </summary>
+     public int LegacyDefeatPerKillCoins => _data.LegacyDefeatPerKillCoins;
     /// <summary>
     /// 最少出战人数
     /// </summary>
@@ -41,17 +313,49 @@ public partial class TbGlobalConfig
     /// </summary>
      public int MaxPlayerPartySize => _data.MaxPlayerPartySize;
     /// <summary>
-    /// 长按拖拽开始阈值
+    /// 房间密码最大字节数
     /// </summary>
-     public int DragHoldThresholdMs => _data.DragHoldThresholdMs;
+     public int MaxRoomPasswordBytes => _data.MaxRoomPasswordBytes;
     /// <summary>
-    /// 新存档直接拥有的角色
+    /// 房间聊天最大字符数
     /// </summary>
-     public int NewGameCharacterId => _data.NewGameCharacterId;
+     public int MaxRoomChatRunes => _data.MaxRoomChatRunes;
     /// <summary>
-    /// 新账号初始硬币
+    /// 客户端聊天记录最大保留条数
     /// </summary>
-     public int InitialCoins => _data.InitialCoins;
+     public int MaxChatHistoryMessages => _data.MaxChatHistoryMessages;
+    /// <summary>
+    /// 排行榜默认返回条数
+    /// </summary>
+     public int LeaderboardDefaultLimit => _data.LeaderboardDefaultLimit;
+    /// <summary>
+    /// 排行榜最大返回条数
+    /// </summary>
+     public int LeaderboardMaxLimit => _data.LeaderboardMaxLimit;
+    /// <summary>
+    /// 切房客户端加载等待超时（秒）
+    /// </summary>
+     public float RoomLoadedTimeoutSec => _data.RoomLoadedTimeoutSec;
+    /// <summary>
+    /// 客户端预测纠偏阈值（世界单位）
+    /// </summary>
+     public float ReconcileThresholdTiles => _data.ReconcileThresholdTiles;
+    /// <summary>
+    /// 客户端预测瞬移拉回阈值（世界单位）
+    /// </summary>
+     public float SnapThresholdTiles => _data.SnapThresholdTiles;
+    /// <summary>
+    /// 客户端预测视觉平滑衰减率
+    /// </summary>
+     public float VisualErrorDecayRate => _data.VisualErrorDecayRate;
+    /// <summary>
+    /// 远端实体插值缓冲延迟（秒）
+    /// </summary>
+     public float RemoteInterpDelaySec => _data.RemoteInterpDelaySec;
+    /// <summary>
+    /// 远端实体插值最大缓存帧数
+    /// </summary>
+     public int RemoteInterpMaxBuffer => _data.RemoteInterpMaxBuffer;
     
     public void ResolveRef(Tables tables)
     {

@@ -1,7 +1,6 @@
 package world
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -10,16 +9,8 @@ import (
 	knight "knight-server/protogen"
 )
 
-//go:embed data/tbcharacterstatsconfig.json
-var characterStatsTableJSON []byte
-
-// M4 角色养成与经济常量（与 HTTP /api/v1/catalog 及客户端 GameCatalog 对齐）。
+// 角色与武器逻辑识别 ID（对应 Luban 表主键；数值全部来自 Luban JSON，不在此硬编码）。
 const (
-	MaxCharacterLevel   uint32  = 10
-	HPPerCharacterLevel int32   = 10
-	DamageBonusPerLevel float64 = 0.05
-	UpgradeCostPerLevel uint64  = 50
-
 	CharacterConfigKnight uint32 = 1 // 骑士
 	CharacterConfigRanger uint32 = 2 // 游侠
 	CharacterConfigMage   uint32 = 3 // 法师
@@ -33,9 +24,6 @@ const (
 	WeaponConfigSniper  uint32 = 5 // 穿透狙击枪
 	WeaponConfigSMG     uint32 = 6 // 高速冲锋枪
 	WeaponConfigPlasma  uint32 = 7 // 等离子激光炮
-
-	// 局内武器掉落箱 config_id 基址：100 + weapon_id（101..107）。
-	PickupConfigWeaponBase uint32 = 100
 )
 
 // CharacterConfig 权威角色基础配置（由 Luban 数据表 tbcharacterstatsconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
@@ -43,10 +31,13 @@ type CharacterConfig struct {
 	ID                       uint32  `json:"id"`
 	Name                     string  `json:"name"`
 	DisplayName              string  `json:"display_name"`
+	InitiallyOwned           bool    `json:"initially_owned"`
+	DefaultWeaponID          uint32  `json:"default_weapon_id"`
 	BaseHP                   int32   `json:"base_hp"`
 	BaseShield               int32   `json:"base_shield"`
 	BaseEnergy               int32   `json:"base_energy"`
 	Speed                    float32 `json:"speed"`
+	ColliderRadius           float32 `json:"collider_radius"`
 	SkillID                  uint32  `json:"skill_id"`
 	SkillName                string  `json:"skill_name"`
 	UnlockCost               uint64  `json:"unlock_cost"`
@@ -61,10 +52,13 @@ type lubanCharacterStatsRow struct {
 	ID                       uint32  `json:"id"`
 	CodeName                 string  `json:"codeName"`
 	DisplayName              string  `json:"displayName"`
+	InitiallyOwned           bool    `json:"initiallyOwned"`
+	DefaultWeaponID          uint32  `json:"defaultWeaponId"`
 	BaseHP                   int32   `json:"baseHp"`
 	BaseShield               int32   `json:"baseShield"`
 	BaseEnergy               int32   `json:"baseEnergy"`
 	Speed                    float32 `json:"speed"`
+	ColliderRadius           float32 `json:"colliderRadius"`
 	SkillID                  uint32  `json:"skillId"`
 	SkillName                string  `json:"skillName"`
 	UnlockCost               uint64  `json:"unlockCost"`
@@ -80,17 +74,6 @@ var (
 	builtinCharacters map[uint32]CharacterConfig
 )
 
-func init() {
-	chars, order, err := parseCharacterStatsTable(characterStatsTableJSON)
-	if err != nil {
-		panic(fmt.Sprintf("world: failed to load embedded tbcharacterstatsconfig.json: %v", err))
-	}
-	builtinCharacters = chars
-	characterOrder = order
-}
-
-const minShieldRegenInterval float32 = 0.05
-
 func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32, error) {
 	var rows []lubanCharacterStatsRow
 	if err := json.Unmarshal(raw, &rows); err != nil {
@@ -98,6 +81,10 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 	}
 	if len(rows) == 0 {
 		return nil, nil, fmt.Errorf("character stats table is empty")
+	}
+	minInterval := globalCfg.MinShieldRegenInterval
+	if minInterval <= 0 {
+		minInterval = 0.05
 	}
 	chars := make(map[uint32]CharacterConfig, len(rows))
 	order := make([]uint32, 0, len(rows))
@@ -120,23 +107,29 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 		if row.Speed <= 0 || math.IsNaN(float64(row.Speed)) || math.IsInf(float64(row.Speed), 0) {
 			return nil, nil, fmt.Errorf("character id=%d: invalid speed=%v (must be > 0)", row.ID, row.Speed)
 		}
+		if row.ColliderRadius <= 0 || math.IsNaN(float64(row.ColliderRadius)) || math.IsInf(float64(row.ColliderRadius), 0) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid colliderRadius=%v (must be > 0)", row.ID, row.ColliderRadius)
+		}
 		if row.ShieldRegenDelay < 0 || math.IsNaN(float64(row.ShieldRegenDelay)) || math.IsInf(float64(row.ShieldRegenDelay), 0) {
 			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenDelay=%v (must be >= 0)", row.ID, row.ShieldRegenDelay)
 		}
 		if row.ShieldRegenAmount < 0 {
 			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenAmount=%d (must be >= 0)", row.ID, row.ShieldRegenAmount)
 		}
-		if row.ShieldRegenAmount > 0 && (row.ShieldRegenInterval < minShieldRegenInterval || math.IsNaN(float64(row.ShieldRegenInterval)) || math.IsInf(float64(row.ShieldRegenInterval), 0)) {
-			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenInterval=%v (must be >= %.2f when shieldRegenAmount > 0)", row.ID, row.ShieldRegenInterval, minShieldRegenInterval)
+		if row.ShieldRegenAmount > 0 && (row.ShieldRegenInterval < minInterval || math.IsNaN(float64(row.ShieldRegenInterval)) || math.IsInf(float64(row.ShieldRegenInterval), 0)) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenInterval=%v (must be >= %.2f when shieldRegenAmount > 0)", row.ID, row.ShieldRegenInterval, minInterval)
 		}
 		chars[row.ID] = CharacterConfig{
 			ID:                       row.ID,
 			Name:                     row.CodeName,
 			DisplayName:              row.DisplayName,
+			InitiallyOwned:           row.InitiallyOwned,
+			DefaultWeaponID:          row.DefaultWeaponID,
 			BaseHP:                   row.BaseHP,
 			BaseShield:               row.BaseShield,
 			BaseEnergy:               row.BaseEnergy,
 			Speed:                    row.Speed,
+			ColliderRadius:           row.ColliderRadius,
 			SkillID:                  row.SkillID,
 			SkillName:                row.SkillName,
 			UnlockCost:               row.UnlockCost,
@@ -178,30 +171,30 @@ func ClampCharacterLevel(level uint32) uint32 {
 	if level < 1 {
 		return 1
 	}
-	if level > MaxCharacterLevel {
-		return MaxCharacterLevel
+	if level > globalCfg.MaxCharacterLevel {
+		return globalCfg.MaxCharacterLevel
 	}
 	return level
 }
 
-// CharacterMaxHP 计算指定角色在 level 级时的最大生命值：BaseHP + 10*(level-1)。
+// CharacterMaxHP 计算指定角色在 level 级时的最大生命值：BaseHP + HPPerCharacterLevel*(level-1)。
 func CharacterMaxHP(cfg CharacterConfig, level uint32) int32 {
 	lv := ClampCharacterLevel(level)
-	return cfg.BaseHP + int32(lv-1)*HPPerCharacterLevel
+	return cfg.BaseHP + int32(lv-1)*globalCfg.HPPerCharacterLevel
 }
 
-// CharacterDamageScale 计算指定等级的伤害倍率：1.0 + 0.05*(level-1)。
+// CharacterDamageScale 计算指定等级的伤害倍率：1.0 + DamageBonusPerLevel*(level-1)。
 func CharacterDamageScale(level uint32) float64 {
 	lv := ClampCharacterLevel(level)
-	return 1.0 + DamageBonusPerLevel*float64(lv-1)
+	return 1.0 + globalCfg.DamageBonusPerLevel*float64(lv-1)
 }
 
-// CharacterUpgradeCost 计算从 currentLevel 升到下一级所需的蓝币：currentLevel * 50。
+// CharacterUpgradeCost 计算从 currentLevel 升到下一级所需的蓝币：currentLevel * UpgradeCostPerLevel。
 func CharacterUpgradeCost(currentLevel uint32) uint64 {
 	if currentLevel < 1 {
 		currentLevel = 1
 	}
-	return uint64(currentLevel) * UpgradeCostPerLevel
+	return uint64(currentLevel) * globalCfg.UpgradeCostPerLevel
 }
 
 // ScaleDamage 按伤害倍率缩放基础伤害（四舍五入，至少为 1）。
@@ -219,7 +212,7 @@ func ScaleDamage(base int32, scale float64) int32 {
 	return scaled
 }
 
-// MatchCoinsBreakdown 单局蓝币（Gems）分项结算明细（对齐 玩法内容扩充设计文档 §7.1）。
+// MatchCoinsBreakdown 单局蓝币（Gems）分项结算明细（数值全部由 TbGlobalConfig 驱动）。
 type MatchCoinsBreakdown struct {
 	Progress    uint32
 	Kills       uint32
@@ -228,12 +221,7 @@ type MatchCoinsBreakdown struct {
 	Total       uint32
 }
 
-// CalcMatchCoinsBreakdown 按多维结算公式计算本局蓝币分项与总计：
-//   - Progress    = roomsCleared * 20 + (Victory ? 60 : 0)
-//   - Kills       = normalKills * 3 + eliteKills * 10 + bossKills * 40
-//   - GoldConvert = goldRemaining / 2
-//   - Bonus       = (Victory && alive ? 20 : 0) + (Victory && durationSec < 300 ? 30 : 0)
-//   - Total       = Progress + Kills + GoldConvert + Bonus
+// CalcMatchCoinsBreakdown 按 TbGlobalConfig 多维结算公式计算本局蓝币分项与总计。
 func CalcMatchCoinsBreakdown(
 	outcome knight.GameOutcome,
 	roomsCleared uint32,
@@ -244,20 +232,21 @@ func CalcMatchCoinsBreakdown(
 	alive bool,
 	durationSec uint32,
 ) MatchCoinsBreakdown {
+	g := globalCfg
 	victory := outcome == knight.GameOutcome_OUTCOME_VICTORY
-	progress := roomsCleared * 20
+	progress := roomsCleared * g.CoinsPerRoomCleared
 	if victory {
-		progress += 60
+		progress += g.CoinsVictoryBonus
 	}
-	kills := normalKills*3 + eliteKills*10 + bossKills*40
-	goldConvert := goldRemaining / 2
+	kills := normalKills*g.CoinsPerNormalKill + eliteKills*g.CoinsPerEliteKill + bossKills*g.CoinsPerBossKill
+	goldConvert := goldRemaining / g.CoinsGoldConvertDivisor
 	var bonus uint32
 	if victory {
 		if alive {
-			bonus += 20
+			bonus += g.CoinsVictoryAliveBonus
 		}
-		if durationSec < 300 {
-			bonus += 30
+		if durationSec < g.CoinsSpeedrunThresholdSec {
+			bonus += g.CoinsSpeedrunBonus
 		}
 	}
 	return MatchCoinsBreakdown{
@@ -269,11 +258,11 @@ func CalcMatchCoinsBreakdown(
 	}
 }
 
-// CalcMatchCoins 按局末胜负与击杀数计算蓝币奖励（兼容旧调用方）：
-// Victory: 80 + kills*5；Defeat: 20 + kills*3。
+// CalcMatchCoins 按局末胜负与击杀数计算蓝币奖励（兼容旧调用方，数值源自 TbGlobalConfig）。
 func CalcMatchCoins(outcome knight.GameOutcome, kills uint32) uint32 {
+	g := globalCfg
 	if outcome == knight.GameOutcome_OUTCOME_VICTORY {
-		return 80 + kills*5
+		return g.LegacyVictoryBaseCoins + kills*g.LegacyVictoryPerKillCoins
 	}
-	return 20 + kills*3
+	return g.LegacyDefeatBaseCoins + kills*g.LegacyDefeatPerKillCoins
 }

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.Battle;
 using SepCore.Runtime.UI;
 
 namespace SepCore.UI.Battle;
@@ -143,9 +144,13 @@ public partial class GameHudView : UIForm
         {
             var flags = model.StatusFlags;
             var buffText = "";
-            if ((flags & 1u) != 0) buffText += "[无敌] ";
-            if ((flags & 2u) != 0) buffText += "[护盾] ";
-            if ((flags & 4u) != 0) buffText += "[攻击+50%] ";
+            if ((flags & GameCatalog.StatusFlagInvulnerable) != 0) buffText += "[无敌] ";
+            if ((flags & GameCatalog.StatusFlagShield) != 0) buffText += "[护盾] ";
+            if ((flags & GameCatalog.StatusFlagDamageBuff) != 0)
+            {
+                var atkPct = (int)MathF.Round((GameCatalog.Global.AtkBuffDamageMultiplier - 1f) * 100f);
+                buffText += $"[攻击+{atkPct}%] ";
+            }
             _buffStatusLabel.Text = buffText.Trim();
             _buffStatusLabel.Visible = !string.IsNullOrEmpty(buffText);
         }

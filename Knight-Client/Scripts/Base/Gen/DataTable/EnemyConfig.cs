@@ -16,13 +16,41 @@ public sealed partial class EnemyConfig : BeanBase
     public EnemyConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Name = _buf.ReadString();
+        CodeName = _buf.ReadString();
+        DisplayName = _buf.ReadString();
+        IsBoss = _buf.ReadBool();
         MaxHp = _buf.ReadInt();
-        Atk = _buf.ReadInt();
-        Speed = _buf.ReadInt();
-        {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);ActionIds = new System.Collections.Generic.List<int>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { int _e0;  _e0 = _buf.ReadInt(); ActionIds.Add(_e0);}}
-        Icon = _buf.ReadString();
-        Icon_Ref = null;
+        ColliderRadius = _buf.ReadFloat();
+        Speed = _buf.ReadFloat();
+        Damage = _buf.ReadInt();
+        AttackCooldownSec = _buf.ReadFloat();
+        AttackRange = _buf.ReadFloat();
+        ProjectileSpeed = _buf.ReadFloat();
+        ProjectileRange = _buf.ReadFloat();
+        ProjectileConfigId = _buf.ReadInt();
+        PreferredMinDist = _buf.ReadFloat();
+        PreferredMaxDist = _buf.ReadFloat();
+        KiteSpeedMult = _buf.ReadFloat();
+        BurstCount = _buf.ReadInt();
+        BurstSpreadDeg = _buf.ReadFloat();
+        EliteBurstCount = _buf.ReadInt();
+        EliteBurstSpreadDeg = _buf.ReadFloat();
+        SpecialRadius = _buf.ReadFloat();
+        SpecialValue = _buf.ReadInt();
+        SummonMaxCount = _buf.ReadInt();
+        Phase2HpRatio = _buf.ReadFloat();
+        Phase2SpeedMult = _buf.ReadFloat();
+        Phase2CooldownScale = _buf.ReadFloat();
+        Phase2ShieldDurationSec = _buf.ReadFloat();
+        RadiusPixels = _buf.ReadFloat();
+        FallbackColorHex = _buf.ReadString();
+        TexturePath = _buf.ReadString();
+        HFrames = _buf.ReadInt();
+        VFrames = _buf.ReadInt();
+        SpriteScale = _buf.ReadFloat();
+        TintHex = _buf.ReadString();
+        HpBarColorHex = _buf.ReadString();
+        Phase2AuraColorHex = _buf.ReadString();
     }
 
     public static EnemyConfig DeserializeEnemyConfig(ByteBuf _buf)
@@ -31,34 +59,149 @@ public sealed partial class EnemyConfig : BeanBase
     }
 
     /// <summary>
-    /// 敌人ID
+    /// 敌人/Boss ID
     /// </summary>
     public readonly int Id;
     /// <summary>
-    /// 原型名
+    /// 英文代号
     /// </summary>
-    public readonly string Name;
+    public readonly string CodeName;
     /// <summary>
-    /// HP上限
+    /// 中文名称
+    /// </summary>
+    public readonly string DisplayName;
+    /// <summary>
+    /// 是否为Boss
+    /// </summary>
+    public readonly bool IsBoss;
+    /// <summary>
+    /// 基础生命上限
     /// </summary>
     public readonly int MaxHp;
     /// <summary>
-    /// 攻击力
+    /// 服务端碰撞半径（世界单位）
     /// </summary>
-    public readonly int Atk;
+    public readonly float ColliderRadius;
     /// <summary>
-    /// 速度
+    /// 移动速度（世界单位/秒）
     /// </summary>
-    public readonly int Speed;
+    public readonly float Speed;
     /// <summary>
-    /// 可随机选择的行动ID
+    /// 基础攻击伤害
     /// </summary>
-    public readonly System.Collections.Generic.List<int> ActionIds;
+    public readonly int Damage;
     /// <summary>
-    /// 图标资源配置
+    /// 攻击冷却（秒）
     /// </summary>
-    public readonly string Icon;
-    public SpriteConfig Icon_Ref;
+    public readonly float AttackCooldownSec;
+    /// <summary>
+    /// 攻击射程（世界单位）
+    /// </summary>
+    public readonly float AttackRange;
+    /// <summary>
+    /// 弹丸速度（0=近战）
+    /// </summary>
+    public readonly float ProjectileSpeed;
+    /// <summary>
+    /// 弹丸射程
+    /// </summary>
+    public readonly float ProjectileRange;
+    /// <summary>
+    /// 弹道配置ID
+    /// </summary>
+    public readonly int ProjectileConfigId;
+    /// <summary>
+    /// AI保持最小距离
+    /// </summary>
+    public readonly float PreferredMinDist;
+    /// <summary>
+    /// AI保持最大距离
+    /// </summary>
+    public readonly float PreferredMaxDist;
+    /// <summary>
+    /// 后退风筝移速倍率
+    /// </summary>
+    public readonly float KiteSpeedMult;
+    /// <summary>
+    /// 普通散射/射线弹数
+    /// </summary>
+    public readonly int BurstCount;
+    /// <summary>
+    /// 普通散射总角（度）
+    /// </summary>
+    public readonly float BurstSpreadDeg;
+    /// <summary>
+    /// 精英/P2散射弹数
+    /// </summary>
+    public readonly int EliteBurstCount;
+    /// <summary>
+    /// 精英/P2散射总角（度）
+    /// </summary>
+    public readonly float EliteBurstSpreadDeg;
+    /// <summary>
+    /// 特殊半径（自爆/治疗）
+    /// </summary>
+    public readonly float SpecialRadius;
+    /// <summary>
+    /// 特殊数值（祭司治疗量）
+    /// </summary>
+    public readonly int SpecialValue;
+    /// <summary>
+    /// 召唤小怪上限
+    /// </summary>
+    public readonly int SummonMaxCount;
+    /// <summary>
+    /// Boss二阶段血线比例
+    /// </summary>
+    public readonly float Phase2HpRatio;
+    /// <summary>
+    /// Boss二阶段移速倍率
+    /// </summary>
+    public readonly float Phase2SpeedMult;
+    /// <summary>
+    /// Boss二阶段冷却倍率
+    /// </summary>
+    public readonly float Phase2CooldownScale;
+    /// <summary>
+    /// Boss二阶段护盾时长（秒）
+    /// </summary>
+    public readonly float Phase2ShieldDurationSec;
+    /// <summary>
+    /// 客户端渲染半径（像素）
+    /// </summary>
+    public readonly float RadiusPixels;
+    /// <summary>
+    /// 客户端兜底颜色HEX
+    /// </summary>
+    public readonly string FallbackColorHex;
+    /// <summary>
+    /// 客户端贴图路径
+    /// </summary>
+    public readonly string TexturePath;
+    /// <summary>
+    /// 精灵表横帧数
+    /// </summary>
+    public readonly int HFrames;
+    /// <summary>
+    /// 精灵表纵帧数
+    /// </summary>
+    public readonly int VFrames;
+    /// <summary>
+    /// 精灵缩放
+    /// </summary>
+    public readonly float SpriteScale;
+    /// <summary>
+    /// 精灵染色HEX
+    /// </summary>
+    public readonly string TintHex;
+    /// <summary>
+    /// 血条颜色HEX
+    /// </summary>
+    public readonly string HpBarColorHex;
+    /// <summary>
+    /// Boss二阶段光环色HEX
+    /// </summary>
+    public readonly string Phase2AuraColorHex;
    
     public const int __ID__ = 1284055242;
     public override int GetTypeId() => __ID__;
@@ -71,19 +214,77 @@ public sealed partial class EnemyConfig : BeanBase
         
         
         
-        Icon_Ref = tables.TbSpriteConfig.GetOrDefault(Icon);
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "name:" + Name + ","
+        + "codeName:" + CodeName + ","
+        + "displayName:" + DisplayName + ","
+        + "isBoss:" + IsBoss + ","
         + "maxHp:" + MaxHp + ","
-        + "atk:" + Atk + ","
+        + "colliderRadius:" + ColliderRadius + ","
         + "speed:" + Speed + ","
-        + "actionIds:" + StringUtil.CollectionToString(ActionIds) + ","
-        + "icon:" + Icon + ","
+        + "damage:" + Damage + ","
+        + "attackCooldownSec:" + AttackCooldownSec + ","
+        + "attackRange:" + AttackRange + ","
+        + "projectileSpeed:" + ProjectileSpeed + ","
+        + "projectileRange:" + ProjectileRange + ","
+        + "projectileConfigId:" + ProjectileConfigId + ","
+        + "preferredMinDist:" + PreferredMinDist + ","
+        + "preferredMaxDist:" + PreferredMaxDist + ","
+        + "kiteSpeedMult:" + KiteSpeedMult + ","
+        + "burstCount:" + BurstCount + ","
+        + "burstSpreadDeg:" + BurstSpreadDeg + ","
+        + "eliteBurstCount:" + EliteBurstCount + ","
+        + "eliteBurstSpreadDeg:" + EliteBurstSpreadDeg + ","
+        + "specialRadius:" + SpecialRadius + ","
+        + "specialValue:" + SpecialValue + ","
+        + "summonMaxCount:" + SummonMaxCount + ","
+        + "phase2HpRatio:" + Phase2HpRatio + ","
+        + "phase2SpeedMult:" + Phase2SpeedMult + ","
+        + "phase2CooldownScale:" + Phase2CooldownScale + ","
+        + "phase2ShieldDurationSec:" + Phase2ShieldDurationSec + ","
+        + "radiusPixels:" + RadiusPixels + ","
+        + "fallbackColorHex:" + FallbackColorHex + ","
+        + "texturePath:" + TexturePath + ","
+        + "hFrames:" + HFrames + ","
+        + "vFrames:" + VFrames + ","
+        + "spriteScale:" + SpriteScale + ","
+        + "tintHex:" + TintHex + ","
+        + "hpBarColorHex:" + HpBarColorHex + ","
+        + "phase2AuraColorHex:" + Phase2AuraColorHex + ","
         + "}";
     }
 }

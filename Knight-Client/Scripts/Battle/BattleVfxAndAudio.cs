@@ -71,20 +71,13 @@ public static class PickupPopupResolver
 
     public static bool TryResolveBuffPopup(uint itemConfigId, out PickupPopupEntry entry)
     {
-        switch (itemConfigId)
+        if (GameCatalog.TryGetItem(itemConfigId, out var item) && !string.IsNullOrWhiteSpace(item.PopupText))
         {
-            case GameCatalog.PickupConfigAtkBuff:
-            case 21u:
-                entry = new PickupPopupEntry(PickupPopupKind.Buff, "攻击 +50%", "fbbf24", 1.05f);
-                return true;
-            case GameCatalog.PickupConfigShield:
-            case 22u:
-                entry = new PickupPopupEntry(PickupPopupKind.Buff, "护盾激活", "38bdf8", 1.05f);
-                return true;
-            default:
-                entry = default;
-                return false;
+            entry = new PickupPopupEntry(PickupPopupKind.Buff, item.PopupText, item.AccentColorHex, 1.05f);
+            return true;
         }
+        entry = default;
+        return false;
     }
 }
 
@@ -145,7 +138,7 @@ public partial class BattleVfxAndAudio : Node2D
             return;
         }
 
-        var effectiveCrit = isCrit || (!isLocalTarget && damage >= 25);
+        var effectiveCrit = isCrit || (!isLocalTarget && damage >= GameCatalog.Global.CritDisplayDamageThreshold);
         var color = isLocalTarget ? new Color("ff6b6b") : (effectiveCrit ? new Color("fbbf24") : new Color("ffe066"));
         SpawnFloatingText(godotPos + new Vector2(0, -14), effectiveCrit ? $"-{damage}!" : $"-{Math.Max(0, damage)}", color, effectiveCrit ? 1.25f : 1.0f);
         if (shieldAbsorbed > 0)
@@ -245,32 +238,34 @@ public partial class BattleVfxAndAudio : Node2D
 
     public void SpawnSkillEffect(Vector2 godotPos, float facingRadians, uint skillId = 1)
     {
-        switch (skillId)
+        var skill = GameCatalog.GetSkill(skillId);
+        var color = new Color(skill.VfxColorHex);
+        switch (skill.Id)
         {
             case 2:
-                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 15f, 1.85f, 0f, new Color("4ade80"));
-                SpawnRingEffect(godotPos, 46f, new Color("4ade80"), 0.35f);
-                SpawnFloatingText(godotPos + new Vector2(0, -24), "圣盾守护!", new Color("4ade80"), 1.1f);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 15f, 1.85f, 0f, color);
+                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
             case 3:
-                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 2.2f, 0f, new Color("c084fc"));
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 2.2f, 0f, color);
                 SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 1.45f, 0f, new Color("e879f9"));
-                SpawnRingEffect(godotPos, 68f, new Color("c084fc"), 0.35f);
-                SpawnFloatingText(godotPos + new Vector2(0, -24), "奥术新星!", new Color("c084fc"), 1.15f);
+                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.15f);
                 break;
             case 4:
-                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 2.0f, 0f, new Color("fde047"));
-                SpawnRingEffect(godotPos, 64f, new Color("fde047"), 0.35f);
-                SpawnFloatingText(godotPos + new Vector2(0, -24), "群体治疗!", new Color("fde047"), 1.1f);
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 2.0f, 0f, color);
+                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
             default:
                 var slashOffset = Vector2.FromAngle(facingRadians) * 18f;
-                SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, 1.65f, facingRadians, new Color("7dd3fc"));
+                SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, 1.65f, facingRadians, color);
                 SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, 1.35f, facingRadians, new Color("bae6fd"));
-                SpawnFloatingText(godotPos + new Vector2(0, -24), "冲刺斩!", new Color("7dd3fc"), 1.1f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
         }
-        PlaySfx(skillId == 4 ? SfxHeal : SfxSkill);
+        PlaySfx(skill.HealHp > 0 || skill.HealShield > 0 ? SfxHeal : SfxSkill);
     }
 
     public void PlayShootSfx() => PlaySfx(SfxShoot);

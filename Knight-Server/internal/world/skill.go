@@ -6,9 +6,9 @@ import (
 	knight "knight-server/protogen"
 )
 
-// 主动技能 ID 常量（与 SkillEvent.skill_id 对应）。
+// 主动技能逻辑识别 ID（与 SkillEvent.skill_id 及 TbSkillConfig.id 对应；数值全部源自 Luban 表）。
 const (
-	SkillConfigDashSlash uint32 = 1 // 冲刺闪避斩（默认角色技能）
+	SkillConfigDashSlash uint32 = 1 // 冲刺闪避斩
 	SkillConfigShield    uint32 = 2 // 圣盾守护
 	SkillConfigNovaBurst uint32 = 3 // 范围爆发冲击波
 	SkillConfigHealAura  uint32 = 4 // 群体治疗光环
@@ -28,20 +28,34 @@ var builtinSkills = map[uint32]SkillStrategy{
 	SkillConfigHealAura:  skillHealAura{},
 }
 
-// GetSkillStrategy 按 skill_id 查找技能策略，未命中时回退默认技能 1。
+func mustSkillConfig(id uint32) SkillConfig {
+	if cfg, ok := skillConfigs[id]; ok {
+		return cfg
+	}
+	return skillConfigs[globalCfg.DefaultSkillID]
+}
+
+// GetSkillStrategy 按 skill_id 查找技能策略，未命中时回退默认技能。
 func GetSkillStrategy(id uint32) SkillStrategy {
 	if s, ok := builtinSkills[id]; ok {
 		return s
 	}
-	return builtinSkills[SkillConfigDashSlash]
+	return builtinSkills[globalCfg.DefaultSkillID]
 }
 
-// triggerPlayerSkill 校验冷却并执行玩家主动技能，广播 SkillEvent。
+// triggerPlayerSkill 校验冷却与能量并执行玩家主动技能，广播 SkillEvent。
 func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
 	if !p.Alive || p.SkillCD > 0 {
 		return
 	}
 	strat := GetSkillStrategy(p.SkillID)
+	cfg := mustSkillConfig(strat.ID())
+	if cfg.EnergyCost > 0 {
+		if p.Energy < cfg.EnergyCost {
+			return
+		}
+		p.Energy -= cfg.EnergyCost
+	}
 	cd := strat.Cooldown()
 	p.SkillCD = cd
 	p.SkillCDTotal = cd
@@ -60,13 +74,14 @@ func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
 	}})
 }
 
-// skillDashSlash 技能 1：朝移动/瞄准方向冲刺 3.5u + 0.5s 无敌帧 + 落点 2.2u 范围斩击（25 伤）。
+// skillDashSlash 技能 1：冲刺位移 + 无敌帧 + 落点范围斩击（数值源自 TbSkillConfig）。
 type skillDashSlash struct{}
 
 func (skillDashSlash) ID() uint32        { return SkillConfigDashSlash }
-func (skillDashSlash) Cooldown() float32 { return 5.0 }
+func (skillDashSlash) Cooldown() float32 { return mustSkillConfig(SkillConfigDashSlash).CooldownSec }
 
 func (skillDashSlash) Execute(r *Room, p *PlayerEntity, cmd *knight.InputCmd) (float32, float32, float32) {
+	cfg := mustSkillConfig(SkillConfigDashSlash)
 	mx, my := sanitizeMove(cmd.MoveX, cmd.MoveY)
 	var dir Vec2
 	dirAngle := p.Facing
@@ -78,63 +93,65 @@ func (skillDashSlash) Execute(r *Room, p *PlayerEntity, cmd *knight.InputCmd) (f
 		dir = degToDir(p.Facing)
 	}
 
-	// 分步推进碰撞检测，防止高速冲刺穿透薄墙
-	const totalDist float32 = 3.5
-	const steps = 7
-	stepDist := totalDist / steps
+	steps := cfg.DashSteps
+	if steps < 1 {
+		steps = 1
+	}
+	stepDist := cfg.DashDistance / float32(steps)
 	for i := 0; i < steps; i++ {
 		next := Vec2{X: p.Pos.X + dir.X*stepDist, Y: p.Pos.Y + dir.Y*stepDist}
 		p.Pos = resolveCollisions(next, r.playerRadius, r.mapDef)
 	}
 
-	p.InvulnTimer = 0.5
-	dmg := r.calcPlayerDamage(p, 25)
-	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, 2.2, dmg)
+	p.InvulnTimer = cfg.InvulnSec
+	dmg := r.calcPlayerDamage(p, cfg.BaseDamage)
+	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, cfg.AOERadius, dmg)
 	return p.Pos.X, p.Pos.Y, dirAngle
 }
 
-// skillShield 技能 2：圣盾守护（4.0s 50% 减伤）。
+// skillShield 技能 2：圣盾守护（持续时间与减伤源自 TbSkillConfig / TbGlobalConfig）。
 type skillShield struct{}
 
 func (skillShield) ID() uint32        { return SkillConfigShield }
-func (skillShield) Cooldown() float32 { return 8.0 }
+func (skillShield) Cooldown() float32 { return mustSkillConfig(SkillConfigShield).CooldownSec }
 
 func (skillShield) Execute(_ *Room, p *PlayerEntity, _ *knight.InputCmd) (float32, float32, float32) {
-	if p.ShieldTimer < 4.0 {
-		p.ShieldTimer = 4.0
+	cfg := mustSkillConfig(SkillConfigShield)
+	if p.ShieldTimer < cfg.DurationSec {
+		p.ShieldTimer = cfg.DurationSec
 	}
 	return p.Pos.X, p.Pos.Y, p.Facing
 }
 
-// skillNovaBurst 技能 3：以自身为中心 4.0u 范围爆发（40 伤害）。
+// skillNovaBurst 技能 3：以自身为中心范围爆发（数值源自 TbSkillConfig）。
 type skillNovaBurst struct{}
 
 func (skillNovaBurst) ID() uint32        { return SkillConfigNovaBurst }
-func (skillNovaBurst) Cooldown() float32 { return 7.0 }
+func (skillNovaBurst) Cooldown() float32 { return mustSkillConfig(SkillConfigNovaBurst).CooldownSec }
 
 func (skillNovaBurst) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) (float32, float32, float32) {
-	dmg := r.calcPlayerDamage(p, 40)
-	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, 4.0, dmg)
+	cfg := mustSkillConfig(SkillConfigNovaBurst)
+	dmg := r.calcPlayerDamage(p, cfg.BaseDamage)
+	r.triggerAOE(p.EntityID, p.UID, true, p.Pos, cfg.AOERadius, dmg)
 	return p.Pos.X, p.Pos.Y, p.Facing
 }
 
-// skillHealAura 技能 4：6.0u 范围内所有存活队友恢复 35 HP 与 30 Shield。
+// skillHealAura 技能 4：范围内所有存活队友恢复 HP 与 Shield（数值源自 TbSkillConfig）。
 type skillHealAura struct{}
 
 func (skillHealAura) ID() uint32        { return SkillConfigHealAura }
-func (skillHealAura) Cooldown() float32 { return 10.0 }
+func (skillHealAura) Cooldown() float32 { return mustSkillConfig(SkillConfigHealAura).CooldownSec }
 
 func (skillHealAura) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) (float32, float32, float32) {
-	const healRadius float32 = 6.0
-	const healHP int32 = 35
-	const healShield int32 = 30
+	cfg := mustSkillConfig(SkillConfigHealAura)
+	radiusSq := cfg.AOERadius * cfg.AOERadius
 	for _, ally := range r.players {
 		if !ally.Alive {
 			continue
 		}
-		if distSq(p.Pos, ally.Pos) <= healRadius*healRadius {
-			ally.RestoreHP(healHP)
-			ally.RestoreShield(healShield)
+		if distSq(p.Pos, ally.Pos) <= radiusSq {
+			ally.RestoreHP(cfg.HealHP)
+			ally.RestoreShield(cfg.HealShield)
 		}
 	}
 	return p.Pos.X, p.Pos.Y, p.Facing

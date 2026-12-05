@@ -46,47 +46,25 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         string texturePath;
         float spriteScale = 1.4f;
 
-        if (IsAutoMagnetResource)
-        {
-            (title, color, texturePath, spriteScale) = configId switch
-            {
-                GameCatalog.PickupConfigSmallGold => (
-                    "",
-                    new Color("fbbf24"),
-                    "res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/GoldCoin.png",
-                    1.05f),
-                GameCatalog.PickupConfigLargeGold => (
-                    "",
-                    new Color("f59e0b"),
-                    "res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/GoldCoin.png",
-                    1.45f),
-                GameCatalog.PickupConfigEnergyOrb => (
-                    "",
-                    new Color("38bdf8"),
-                    "",
-                    1.0f),
-                _ => ("", new Color("fbbf24"), "", 1.0f),
-            };
-        }
-        else if (IsWeaponBox)
+        if (IsWeaponBox)
         {
             var weapon = GameCatalog.GetWeapon(weaponId);
             title = $"武器箱:{weapon.DisplayName}";
             color = new Color(weapon.GlowColorHex);
             texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/BigTreasureChest.png";
         }
+        else if (GameCatalog.TryGetItem(configId, out var item))
+        {
+            title = IsAutoMagnetResource ? "" : item.DisplayName;
+            color = new Color(item.AccentColorHex);
+            texturePath = item.TexturePath;
+            spriteScale = item.SpriteScale;
+        }
         else
         {
-            (title, color, texturePath, spriteScale) = configId switch
-            {
-                GameCatalog.PickupConfigHealth => ("回血药水", new Color("2ecc71"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png", 1.35f),
-                GameCatalog.PickupConfigAtkBuff => ("攻击增益", new Color("f39c12"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png", 1.4f),
-                GameCatalog.PickupConfigShield => ("护盾核心", new Color("38bdf8"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.4f),
-                GameCatalog.PickupConfigSmallEnergy => ("小能量药水", new Color("38bdf8"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.35f),
-                GameCatalog.PickupConfigLargeHealth => ("大生命药水", new Color("22c55e"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Medipack.png", 1.55f),
-                GameCatalog.PickupConfigLargeEnergy => ("大能量药水", new Color("0ea5e9"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.6f),
-                _ => ("道具", new Color("a3e635"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png", 1.4f),
-            };
+            title = IsAutoMagnetResource ? "" : "道具";
+            color = new Color("a3e635");
+            texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
         }
 
         ApplyVisual(title, color, texturePath, spriteScale);
@@ -123,16 +101,16 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         {
             var (itemTitle, _, _) = GroundPromptFormatter.DescribeItem(shopItemConfigId, isShop: true);
             title = $"{itemTitle} · {shopPrice}G";
-            (texturePath, spriteScale) = shopItemConfigId switch
+            if (GameCatalog.TryGetItem(shopItemConfigId, out var shopItem))
             {
-                GameCatalog.PickupConfigHealth => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png", 1.35f),
-                GameCatalog.PickupConfigAtkBuff => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png", 1.45f),
-                GameCatalog.PickupConfigShield => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.45f),
-                GameCatalog.PickupConfigSmallEnergy => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.35f),
-                GameCatalog.PickupConfigLargeHealth => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Medipack.png", 1.6f),
-                GameCatalog.PickupConfigLargeEnergy => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.65f),
-                _ => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png", 1.45f),
-            };
+                texturePath = shopItem.TexturePath;
+                spriteScale = shopItem.SpriteScale;
+            }
+            else
+            {
+                texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
+                spriteScale = 1.45f;
+            }
         }
 
         ApplyVisual(title, color, texturePath, spriteScale);

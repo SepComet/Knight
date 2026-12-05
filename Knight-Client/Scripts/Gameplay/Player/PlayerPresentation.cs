@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.Battle;
 
 namespace SepCore.Gameplay.Player;
 
@@ -290,7 +291,8 @@ public partial class PlayerPresentation : Node2D
         public Vector2 GetMuzzleGlobalPosition(float aimRadians)
         {
             var rx = 7.5f;
-            var muzzleX = _weaponId == 5 ? rx + _barrelLength + 10.5f : rx + _barrelLength + 4.5f;
+            var muzzleExtra = GameCatalog.GetWeapon(_weaponId).VisualMuzzleOffsetPx;
+            var muzzleX = rx + _barrelLength + muzzleExtra;
             var flipY = Vector2.FromAngle(aimRadians).X < -0.05f ? -1f : 1f;
             var localMuzzle = new Vector2(muzzleX, -0.5f * flipY);
             return GlobalPosition + localMuzzle.Rotated(aimRadians);
@@ -391,7 +393,8 @@ public partial class PlayerPresentation : Node2D
             if (_muzzleFlashTimer > 0f)
             {
                 var t = _muzzleFlashTimer / 0.075f;
-                var muzzleX = _weaponId == 5 ? rx + _barrelLength + 10.5f : rx + _barrelLength + 4.5f;
+                var muzzleExtra = GameCatalog.GetWeapon(_weaponId).VisualMuzzleOffsetPx;
+                var muzzleX = rx + _barrelLength + muzzleExtra;
                 var muzzle = new Vector2(muzzleX, -0.5f);
                 DrawCircle(muzzle, 7.2f * t, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.58f * t));
                 DrawCircle(muzzle, 4.2f * t, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.92f * t));

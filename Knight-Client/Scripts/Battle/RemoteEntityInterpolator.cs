@@ -28,9 +28,9 @@ public readonly record struct InterpolatedEntityState(
 /// </summary>
 public sealed class RemoteEntityInterpolator
 {
-    public const double DefaultInterpolationDelaySeconds = 0.10;
+    public static double DefaultInterpolationDelaySeconds => GameCatalog.Global.RemoteInterpDelaySec;
     public const double DefaultMaxExtrapolationSeconds = 0.0;
-    public const int DefaultMaxBufferSize = 32;
+    public static int DefaultMaxBufferSize => GameCatalog.Global.RemoteInterpMaxBuffer;
 
     private readonly List<EntitySnapshotSample> _buffer = new();
 
@@ -41,17 +41,18 @@ public sealed class RemoteEntityInterpolator
     public int BufferedCount => _buffer.Count;
 
     public RemoteEntityInterpolator(
-        double interpolationDelaySeconds = DefaultInterpolationDelaySeconds,
+        double? interpolationDelaySeconds = null,
         double maxExtrapolationSeconds = DefaultMaxExtrapolationSeconds,
-        int maxBufferSize = DefaultMaxBufferSize)
+        int? maxBufferSize = null)
     {
-        InterpolationDelaySeconds = double.IsFinite(interpolationDelaySeconds) && interpolationDelaySeconds >= 0.0
-            ? interpolationDelaySeconds
+        var delay = interpolationDelaySeconds ?? DefaultInterpolationDelaySeconds;
+        InterpolationDelaySeconds = double.IsFinite(delay) && delay >= 0.0
+            ? delay
             : DefaultInterpolationDelaySeconds;
         MaxExtrapolationSeconds = double.IsFinite(maxExtrapolationSeconds) && maxExtrapolationSeconds >= 0.0
             ? maxExtrapolationSeconds
             : DefaultMaxExtrapolationSeconds;
-        MaxBufferSize = Math.Max(2, maxBufferSize);
+        MaxBufferSize = Math.Max(2, maxBufferSize ?? DefaultMaxBufferSize);
     }
 
     /// <summary>压入一条远端权威快照样本；乱序旧样本被忽略，同时间戳样本覆盖尾部。</summary>

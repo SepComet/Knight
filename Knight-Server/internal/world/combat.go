@@ -15,47 +15,31 @@ const (
 	StatusFlagElite      uint32 = 1 << 4 // 精英词条强化（16）
 )
 
-// 实体 config_id 常量（按 EntityType 分域，非 0）。
+// 实体逻辑识别 config_id 常量（按 EntityType 分域，仅作查表主键，数值全部来自 Luban 表）。
 const (
-	ProjConfigRifle   uint32 = 1
-	ProjConfigShotgun uint32 = 2
-	ProjConfigBurst   uint32 = 3
-	ProjConfigGrenade uint32 = 4
-	ProjConfigSniper  uint32 = 5
-	ProjConfigSMG     uint32 = 6
-	ProjConfigPlasma  uint32 = 7
+	ProjConfigRifle       uint32 = 1
+	ProjConfigShotgun     uint32 = 2
+	ProjConfigBurst       uint32 = 3
+	ProjConfigGrenade     uint32 = 4
+	ProjConfigSniper      uint32 = 5
+	ProjConfigSMG         uint32 = 6
+	ProjConfigPlasma      uint32 = 7
 	ProjConfigEnemy       uint32 = 11
 	ProjConfigBoss        uint32 = 12
 	ProjConfigEnemySniper uint32 = 13
 
-	PickupConfigHealth    uint32 = 1  // 回血药水 +35 HP
-	PickupConfigAtkBuff   uint32 = 2  // 攻击增益 +50% / 15s
-	PickupConfigShield    uint32 = 3  // 护盾核心 50%减伤 / 5s
-	PickupConfigSmallGold uint32 = 11 // 小金币 +5 Gold（自动吸附）
-	PickupConfigLargeGold uint32 = 12 // 大金币 +15 Gold（自动吸附）
-	PickupConfigEnergyOrb uint32 = 13 // 能量球 +12 Energy（自动吸附）
-
-	PickupInteractRadius  float32 = 2.2
-	PickupHealthAmount    int32   = 35
-	PickupAtkBuffSec      float32 = 15.0
-	PickupShieldSec       float32 = 5.0
-	PickupSmallGoldAmount uint32  = 5
-	PickupLargeGoldAmount uint32  = 15
-	PickupEnergyOrbAmount int32   = 12
-
-	ResourceMagnetRadius  float32 = 3.5
-	ResourceMagnetSpeed   float32 = 12.0
-	ResourceCollectRadius float32 = 0.6
+	PickupConfigHealth    uint32 = 1  // 回血药水
+	PickupConfigAtkBuff   uint32 = 2  // 攻击增益
+	PickupConfigShield    uint32 = 3  // 护盾核心
+	PickupConfigSmallGold uint32 = 11 // 小金币（自动吸附）
+	PickupConfigLargeGold uint32 = 12 // 大金币（自动吸附）
+	PickupConfigEnergyOrb uint32 = 13 // 能量球（自动吸附）
 )
 
-// IsAutoMagnetPickup 判断 config_id 是否为自动吸附资源掉落（小金币 11 / 大金币 12 / 能量球 13）。
+// IsAutoMagnetPickup 依据 TbItemConfig.autoMagnet 判断是否为自动吸附资源掉落。
 func IsAutoMagnetPickup(configID uint32) bool {
-	switch configID {
-	case PickupConfigSmallGold, PickupConfigLargeGold, PickupConfigEnergyOrb:
-		return true
-	default:
-		return false
-	}
+	item, ok := itemConfigs[configID]
+	return ok && item.AutoMagnet
 }
 
 // FireMode 武器弹道模式。
@@ -68,166 +52,37 @@ const (
 	FireAOE
 )
 
-// WeaponConfig 权威武器数值配置（兼作 /api/v1/catalog JSON 契约）。
+// WeaponConfig 权威武器数值配置（由 Luban tbweaponconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
 type WeaponConfig struct {
-	ID            uint32   `json:"id"`
-	Name          string   `json:"name"`
-	DisplayName   string   `json:"display_name"`
-	Description   string   `json:"description"`
-	Mode          FireMode `json:"-"`
-	CooldownSec   float32  `json:"cooldown_sec"`
-	Damage        int32    `json:"damage"`
-	ProjSpeed     float32  `json:"projectile_speed"`
-	Range         float32  `json:"range"`
-	ProjRadius    float32  `json:"-"`
-	ProjConfigID  uint32   `json:"-"`
-	PelletCount   int      `json:"pellets"`       // 散射/连发弹丸数
-	SpreadDeg     float32  `json:"spread_deg"`    // 散射总夹角（度）
-	BurstCount    int      `json:"-"`             // 连发弹数
-	BurstInterval float32  `json:"-"`             // 连发间隔（秒）
-	PierceCount   int      `json:"pierce_count"`  // 可穿透目标数（默认 1）
-	SplashRadius  float32  `json:"splash_radius"` // 爆炸/溅射半径（>0 时命中/终点触发范围伤害）
-	EnergyCost    int32    `json:"energy_cost"`   // 单次开火消耗能量（0 表示无耗蓝）
+	ID                uint32   `json:"id"`
+	Name              string   `json:"name"`
+	DisplayName       string   `json:"display_name"`
+	Description       string   `json:"description"`
+	Mode              FireMode `json:"-"`
+	Rarity            int32    `json:"rarity"`
+	ShopPrice         uint32   `json:"shop_price"`
+	CooldownSec       float32  `json:"cooldown_sec"`
+	Damage            int32    `json:"damage"`
+	ProjSpeed         float32  `json:"projectile_speed"`
+	Range             float32  `json:"range"`
+	ProjRadius        float32  `json:"-"`
+	ProjConfigID      uint32   `json:"-"`
+	PelletCount       int      `json:"pellets"`       // 散射/连发弹丸数
+	SpreadDeg         float32  `json:"spread_deg"`    // 散射总夹角（度）
+	BurstCount        int      `json:"-"`             // 连发弹数
+	BurstInterval     float32  `json:"-"`             // 连发间隔（秒）
+	PierceCount       int      `json:"pierce_count"`  // 可穿透目标数（默认 1）
+	SplashRadius      float32  `json:"splash_radius"` // 爆炸/溅射半径（>0 时命中/终点触发范围伤害）
+	EnergyCost        int32    `json:"energy_cost"`   // 单次开火消耗能量（0 表示无耗蓝）
+	MuzzleOffsetTiles float32  `json:"-"`             // 枪口额外生成偏移（世界单位）
 }
 
-var weaponOrder = []uint32{
-	WeaponConfigRifle,
-	WeaponConfigShotgun,
-	WeaponConfigBurst,
-	WeaponConfigGrenade,
-	WeaponConfigSniper,
-	WeaponConfigSMG,
-	WeaponConfigPlasma,
-}
-
-var builtinWeapons = map[uint32]WeaponConfig{
-	WeaponConfigRifle: {
-		ID:           WeaponConfigRifle,
-		Name:         "Rifle",
-		DisplayName:  "突击步枪",
-		Description:  "全能制式步枪，射速与伤害均衡。",
-		Mode:         FireSingle,
-		CooldownSec:  0.25,
-		Damage:       20,
-		ProjSpeed:    18.0,
-		Range:        16.0,
-		ProjRadius:   0.25,
-		ProjConfigID: ProjConfigRifle,
-		PelletCount:  1,
-		PierceCount:  1,
-		EnergyCost:   0,
-	},
-	WeaponConfigShotgun: {
-		ID:           WeaponConfigShotgun,
-		Name:         "Shotgun",
-		DisplayName:  "战术霰弹枪",
-		Description:  "近距离扇形 5 发弹丸齐射，爆发力强。",
-		Mode:         FireSpread,
-		CooldownSec:  0.60,
-		Damage:       12,
-		ProjSpeed:    15.0,
-		Range:        10.0,
-		ProjRadius:   0.22,
-		ProjConfigID: ProjConfigShotgun,
-		PelletCount:  5,
-		SpreadDeg:    30.0,
-		PierceCount:  1,
-		EnergyCost:   3,
-	},
-	WeaponConfigBurst: {
-		ID:            WeaponConfigBurst,
-		Name:          "Burst",
-		DisplayName:   "脉冲连发枪",
-		Description:   "单次扣动扳机高速点射 3 发脉冲弹。",
-		Mode:          FireBurst,
-		CooldownSec:   0.40,
-		Damage:        14,
-		ProjSpeed:     20.0,
-		Range:         16.0,
-		ProjRadius:    0.22,
-		ProjConfigID:  ProjConfigBurst,
-		PelletCount:   3,
-		SpreadDeg:     6.0,
-		BurstCount:    3,
-		BurstInterval: 0.07,
-		PierceCount:   1,
-		EnergyCost:    2,
-	},
-	WeaponConfigGrenade: {
-		ID:           WeaponConfigGrenade,
-		Name:         "Grenade",
-		DisplayName:  "榴弹发射器",
-		Description:  "发射高爆榴弹，撞击或到达终点产生大范围爆炸。",
-		Mode:         FireAOE,
-		CooldownSec:  0.80,
-		Damage:       35,
-		ProjSpeed:    12.0,
-		Range:        14.0,
-		ProjRadius:   0.30,
-		ProjConfigID: ProjConfigGrenade,
-		PelletCount:  1,
-		PierceCount:  1,
-		SplashRadius: 2.5,
-		EnergyCost:   4,
-	},
-	WeaponConfigSniper: {
-		ID:           WeaponConfigSniper,
-		Name:         "Sniper",
-		DisplayName:  "穿透狙击枪",
-		Description:  "超高速长射程狙击弹，可连续穿透 3 名敌人。",
-		Mode:         FireSingle,
-		CooldownSec:  0.85,
-		Damage:       45,
-		ProjSpeed:    30.0,
-		Range:        24.0,
-		ProjRadius:   0.20,
-		ProjConfigID: ProjConfigSniper,
-		PelletCount:  1,
-		PierceCount:  3,
-		EnergyCost:   4,
-	},
-	WeaponConfigSMG: {
-		ID:           WeaponConfigSMG,
-		Name:         "SMG",
-		DisplayName:  "高速冲锋枪",
-		Description:  "极高射速近中程压制武器，略带散射。",
-		Mode:         FireSingle,
-		CooldownSec:  0.11,
-		Damage:       11,
-		ProjSpeed:    19.0,
-		Range:        13.0,
-		ProjRadius:   0.20,
-		ProjConfigID: ProjConfigSMG,
-		PelletCount:  1,
-		SpreadDeg:    8.0,
-		PierceCount:  1,
-		EnergyCost:   1,
-	},
-	WeaponConfigPlasma: {
-		ID:           WeaponConfigPlasma,
-		Name:         "Plasma",
-		DisplayName:  "等离子激光炮",
-		Description:  "高能等离子束，可穿透 2 名敌人并附带小范围溅射伤害。",
-		Mode:         FireSingle,
-		CooldownSec:  0.55,
-		Damage:       28,
-		ProjSpeed:    24.0,
-		Range:        18.0,
-		ProjRadius:   0.26,
-		ProjConfigID: ProjConfigPlasma,
-		PelletCount:  1,
-		PierceCount:  2,
-		SplashRadius: 1.5,
-		EnergyCost:   3,
-	},
-}
-
-// GetWeaponConfig 按 weapon_id 查找武器配置，未知时回退默认步枪。
+// GetWeaponConfig 按 weapon_id 查找武器配置，未知时回退全局默认武器。
 func GetWeaponConfig(id uint32) WeaponConfig {
 	if w, ok := builtinWeapons[id]; ok {
 		return w
 	}
-	return builtinWeapons[WeaponConfigRifle]
+	return builtinWeapons[globalCfg.DefaultWeaponID]
 }
 
 // IsValidWeaponID 判断武器 ID 是否在 1..7 有效范围内。
@@ -301,7 +156,7 @@ func (pk *PickupEntity) toProto() *knight.EntityState {
 func (r *Room) calcPlayerDamage(p *PlayerEntity, base int32) int32 {
 	dmg := ScaleDamage(base, p.DamageScale)
 	if p.AtkBuffTimer > 0 {
-		dmg = dmg * 3 / 2
+		dmg = int32(float64(dmg) * float64(globalCfg.AtkBuffDamageMultiplier))
 	}
 	return dmg
 }
@@ -400,9 +255,13 @@ func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromP
 		pierce = 1
 	}
 	dir := degToDir(angle)
+	muzzleExtra := builtinWeapons[globalCfg.DefaultWeaponID].MuzzleOffsetTiles
+	if w, ok := builtinWeapons[cfgID]; ok && w.MuzzleOffsetTiles > 0 {
+		muzzleExtra = w.MuzzleOffsetTiles
+	}
 	spawnPos := Vec2{
-		X: origin.X + dir.X*(radius+0.25),
-		Y: origin.Y + dir.Y*(radius+0.25),
+		X: origin.X + dir.X*(radius+muzzleExtra),
+		Y: origin.Y + dir.Y*(radius+muzzleExtra),
 	}
 	var hitSet map[uint32]struct{}
 	if pierce > 1 {
@@ -577,20 +436,32 @@ func (r *Room) triggerAOE(attackerID uint32, attackerUID uint64, fromPlayer bool
 	}
 }
 
+func applyShieldReduction(rawDamage int32) int32 {
+	remain := 1.0 - float64(globalCfg.ShieldDamageReduction)
+	if remain < 0 {
+		remain = 0
+	}
+	dmg := int32(math.Ceil(float64(rawDamage) * remain))
+	if dmg < 1 && rawDamage > 0 {
+		dmg = 1
+	}
+	return dmg
+}
+
 func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2) {
 	if !e.Alive || rawDamage <= 0 {
 		return
 	}
 	dmg := rawDamage
 	if e.ShieldTimer > 0 {
-		dmg = (dmg + 1) / 2 // Boss 二阶段狂暴护盾 50% 减伤
+		dmg = applyShieldReduction(dmg)
 	}
 	actual := dmg
 	if actual > e.HP {
 		actual = e.HP
 	}
 	e.HP -= actual
-	e.DamagedTimer = 0.15
+	e.DamagedTimer = globalCfg.EnemyHitFlashSec
 
 	if attackerUID != 0 {
 		if p, ok := r.byUID[attackerUID]; ok {
@@ -609,10 +480,13 @@ func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity
 		},
 	}})
 
-	if e.IsBoss && !e.Phase2 && e.HP > 0 && e.HP*2 <= e.MaxHP {
-		e.Phase2 = true
-		if e.ConfigID == BossConfigVoidArchmage {
-			e.ShieldTimer = 3.0 // 虚空大法师半血触发二阶段狂暴护盾
+	if e.IsBoss && !e.Phase2 && e.HP > 0 {
+		cfg := getEnemyConfig(e.ConfigID, true)
+		if cfg.Phase2HPRatio > 0 && float32(e.HP) <= float32(e.MaxHP)*cfg.Phase2HPRatio {
+			e.Phase2 = true
+			if cfg.Phase2ShieldDurationSec > 0 {
+				e.ShieldTimer = cfg.Phase2ShieldDurationSec
+			}
 		}
 	}
 
@@ -654,7 +528,7 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 	}
 	dmg := rawDamage
 	if p.ShieldTimer > 0 {
-		dmg = (dmg + 1) / 2 // 50% 减伤（向上取整，至少 1）
+		dmg = applyShieldReduction(dmg)
 	}
 
 	// 任何有效受击重置脱战回盾计时器
@@ -685,7 +559,7 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 	}
 	p.HP -= actualHP
 	p.DamageTaken += shieldAbsorbed + actualHP
-	p.DamagedTimer = 0.2
+	p.DamagedTimer = globalCfg.PlayerHitFlashSec
 
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_DamageEvent{
 		DamageEvent: &knight.DamageEvent{
@@ -713,31 +587,36 @@ func (r *Room) maybeDropPickup(pos Vec2, fromElite bool) {
 	if r.rng == nil {
 		return
 	}
-	dropChance := 0.40
+	g := globalCfg
+	dropChance := g.NormalEnemyDropRate
 	if r.mapDef.Role == RoleElite || fromElite {
-		dropChance = 0.75
+		dropChance = g.EliteEnemyDropRate
 	}
 	if r.rng.Float64() > dropChance {
 		return
 	}
 	var cfgID uint32
-	if (r.mapDef.Role == RoleElite || fromElite) && r.rng.IntN(10) < 4 {
-		// 精英怪/精英房 40% 概率掉落武器箱（101..107）
+	if (r.mapDef.Role == RoleElite || fromElite) && r.rng.Float64() < g.EliteWeaponDropChance {
 		weaponID := weaponOrder[r.rng.IntN(len(weaponOrder))]
 		cfgID = PickupConfigWeaponBase + weaponID
 	} else {
+		totalWeight := g.PickupWeightHealth + g.PickupWeightShield + g.PickupWeightAtkBuff
 		cfgID = PickupConfigHealth
-		roll := r.rng.IntN(10)
-		if roll >= 8 {
-			cfgID = PickupConfigAtkBuff
-		} else if roll >= 6 {
-			cfgID = PickupConfigShield
+		if totalWeight > 0 {
+			roll := r.rng.IntN(totalWeight)
+			if roll < g.PickupWeightHealth {
+				cfgID = PickupConfigHealth
+			} else if roll < g.PickupWeightHealth+g.PickupWeightShield {
+				cfgID = PickupConfigShield
+			} else {
+				cfgID = PickupConfigAtkBuff
+			}
 		}
 	}
 	pk := &PickupEntity{
 		EntityID: r.allocEntityID(),
 		ConfigID: cfgID,
-		Pos:      resolveCollisions(pos, 0.35, r.mapDef),
+		Pos:      resolveCollisions(pos, g.PickupPlacementRadius, r.mapDef),
 	}
 	r.pickups = append(r.pickups, pk)
 	r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
@@ -747,19 +626,19 @@ func (r *Room) dropResourcesForEnemy(e *EnemyEntity) {
 	if e == nil || e.IsBoss {
 		return
 	}
+	g := globalCfg
 	var cfgIDs []uint32
-	scatterRadius := float32(0.55)
-	switch {
-	case e.IsElite || e.ConfigID == EnemyConfigElite:
-		cfgIDs = []uint32{
-			PickupConfigLargeGold,
-			PickupConfigEnergyOrb, PickupConfigEnergyOrb,
+	scatterRadius := g.EnemyDropScatterNormal
+	if e.IsElite || e.ConfigID == EnemyConfigElite {
+		cfgIDs = append(cfgIDs, PickupConfigLargeGold)
+		for i := 0; i < g.EliteEnemyEnergyOrbCount; i++ {
+			cfgIDs = append(cfgIDs, PickupConfigEnergyOrb)
 		}
-		scatterRadius = 0.65
-	default:
-		cfgIDs = []uint32{
-			PickupConfigSmallGold,
-			PickupConfigEnergyOrb,
+		scatterRadius = g.EnemyDropScatterElite
+	} else {
+		cfgIDs = append(cfgIDs, PickupConfigSmallGold)
+		for i := 0; i < g.NormalEnemyEnergyOrbCount; i++ {
+			cfgIDs = append(cfgIDs, PickupConfigEnergyOrb)
 		}
 	}
 
@@ -782,7 +661,7 @@ func (r *Room) dropResourcesForEnemy(e *EnemyEntity) {
 		pk := &PickupEntity{
 			EntityID: r.allocEntityID(),
 			ConfigID: cfgID,
-			Pos:      resolveCollisions(pos, 0.35, r.mapDef),
+			Pos:      resolveCollisions(pos, g.PickupPlacementRadius, r.mapDef),
 		}
 		r.pickups = append(r.pickups, pk)
 		spawned = append(spawned, pk.toProto())
@@ -843,31 +722,22 @@ func (r *Room) stepPickups(dtSec float32) {
 		if d <= ResourceCollectRadius {
 			var goldGained uint32
 			var restoredEnergy int32
-			switch pk.ConfigID {
-			case PickupConfigSmallGold:
-				goldGained = PickupSmallGoldAmount
-				if r.sharedResourceDrop {
-					for _, pl := range r.players {
-						if pl.Alive {
-							pl.AddGold(goldGained)
+			if item, ok := itemConfigs[pk.ConfigID]; ok {
+				switch item.EffectType {
+				case ItemEffectGold:
+					goldGained = uint32(item.EffectValue)
+					if r.sharedResourceDrop {
+						for _, pl := range r.players {
+							if pl.Alive {
+								pl.AddGold(goldGained)
+							}
 						}
+					} else {
+						target.AddGold(goldGained)
 					}
-				} else {
-					target.AddGold(goldGained)
+				case ItemEffectEnergy:
+					restoredEnergy = target.RestoreEnergy(item.EffectValue)
 				}
-			case PickupConfigLargeGold:
-				goldGained = PickupLargeGoldAmount
-				if r.sharedResourceDrop {
-					for _, pl := range r.players {
-						if pl.Alive {
-							pl.AddGold(goldGained)
-						}
-					}
-				} else {
-					target.AddGold(goldGained)
-				}
-			case PickupConfigEnergyOrb:
-				restoredEnergy = target.RestoreEnergy(PickupEnergyOrbAmount)
 			}
 			r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 				ItemPicked: &knight.ItemPicked{
@@ -971,7 +841,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 			dropped := &PickupEntity{
 				EntityID: r.allocEntityID(),
 				ConfigID: PickupConfigWeaponBase + droppedWeaponID,
-				Pos:      resolveCollisions(p.Pos, 0.35, r.mapDef),
+				Pos:      resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
 			}
 			r.pickups = append(r.pickups, dropped)
 			r.broadcastEntitySpawn([]*knight.EntityState{dropped.toProto()})
@@ -1005,7 +875,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		dropped := &PickupEntity{
 			EntityID: r.allocEntityID(),
 			ConfigID: PickupConfigWeaponBase + droppedWeaponID,
-			Pos:      resolveCollisions(p.Pos, 0.35, r.mapDef),
+			Pos:      resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
 		}
 		r.pickups = append(r.pickups, dropped)
 		r.broadcastEntitySpawn([]*knight.EntityState{dropped.toProto()})

@@ -117,18 +117,15 @@ public static class GroundPromptFormatter
             return (title, weapon.StatsSummary, weapon.GlowColorHex);
         }
 
-        return itemConfigId switch
+        if (GameCatalog.TryGetItem(itemConfigId, out var item))
         {
-            GameCatalog.PickupConfigHealth => (isShop ? "小生命药水" : "回血药水", "恢复 +35 HP", "4ade80"),
-            GameCatalog.PickupConfigAtkBuff => (isShop ? "攻击增益核心" : "攻击增益", "15s 伤害 +50%", "fbbf24"),
-            GameCatalog.PickupConfigShield => (isShop ? "护盾强化核心" : "护盾核心", "回满护盾 · 5s 减伤 50%", "38bdf8"),
-            GameCatalog.PickupConfigSmallEnergy => ("小能量药水", "恢复 +60 能量", "38bdf8"),
-            GameCatalog.PickupConfigLargeHealth => ("大生命药水", "恢复 +70 HP", "22c55e"),
-            GameCatalog.PickupConfigLargeEnergy => ("大能量药水", "恢复 +150 能量", "0ea5e9"),
-            21u => ("攻击增益核心", "15s 伤害 +50%", "fbbf24"),
-            22u => ("护盾强化核心", "回满护盾 · 5s 减伤 50%", "38bdf8"),
-            _ => ("补给道具", "点击交互使用", "a3e635"),
-        };
+            var title = isShop && !string.IsNullOrWhiteSpace(item.ShopDisplayName)
+                ? item.ShopDisplayName
+                : item.DisplayName;
+            return (title, item.Description, item.AccentColorHex);
+        }
+
+        return ("补给道具", "点击交互使用", "a3e635");
     }
 }
 

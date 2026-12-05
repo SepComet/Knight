@@ -36,29 +36,13 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView
     public void Configure(uint configId)
     {
         ConfigId = configId;
-        if (configId >= 1 && configId <= GameCatalog.Weapons.Count)
-        {
-            var wp = GameCatalog.GetWeapon(configId);
-            _radius = wp.ProjectileRadius;
-            _coreColor = new Color(wp.CoreColorHex);
-            var glow = new Color(wp.GlowColorHex);
-            _glowColor = new Color(glow.R, glow.G, glow.B, 0.55f);
-            _elongated = wp.Elongated;
-            _lengthScale = wp.LengthScale;
-        }
-        else
-        {
-            (_radius, _coreColor, _glowColor, _elongated, _lengthScale) = configId switch
-            {
-                // 11 = 远程怪火球
-                11 => (5.5f, new Color("ff595e"), new Color("ff924c", 0.55f), false, 1.0f),
-                // 12 = Boss 暗影弹
-                12 => (7.5f, new Color("d66bff"), new Color("7b2cbf", 0.6f), false, 1.0f),
-                // 13 = 狙击怪高速弹
-                13 => (4.0f, new Color("fca5a5"), new Color("ef4444", 0.55f), true, 4.6f),
-                _ => (4.5f, new Color("ffffff"), new Color("74b9ff", 0.45f), false, 1.0f),
-            };
-        }
+        var proj = GameCatalog.GetProjectile(configId);
+        _radius = proj.VisualRadiusPx;
+        _coreColor = new Color(proj.CoreColorHex);
+        var glow = new Color(proj.GlowColorHex);
+        _glowColor = new Color(glow.R, glow.G, glow.B, proj.IsExplosiveVfx ? 0.6f : 0.55f);
+        _elongated = proj.Elongated;
+        _lengthScale = proj.LengthScale;
 
         _trailPoints.Clear();
         _hasPosition = false;

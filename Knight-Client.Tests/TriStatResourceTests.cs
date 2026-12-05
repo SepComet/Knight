@@ -23,14 +23,17 @@ public sealed class TriStatResourceTests
         var buf = new ByteBuf();
         buf.WriteSize(2);
 
-        // Row 1: Knight (modified values to verify ApplyCharacterStatsTable overrides defaults)
+        // Row 1: Knight (modified values to verify ApplyCharacterStatsTable overrides loaded data)
         buf.WriteInt(1);
         buf.WriteString("Knight");
         buf.WriteString("骑士");
+        buf.WriteBool(true);
+        buf.WriteInt(1);
         buf.WriteInt(135);
         buf.WriteInt(75);
         buf.WriteInt(200);
         buf.WriteFloat(5.2f);
+        buf.WriteFloat(0.15625f);
         buf.WriteInt(1);
         buf.WriteString("冲刺闪避斩");
         buf.WriteInt(0);
@@ -39,16 +42,20 @@ public sealed class TriStatResourceTests
         buf.WriteInt(12);
         buf.WriteBool(true);
         buf.WriteString("60a5fa");
+        buf.WriteString("ffffff");
         buf.WriteString("测试骑士配置");
 
         // Row 3: Mage
         buf.WriteInt(3);
         buf.WriteString("Mage");
         buf.WriteString("法师");
+        buf.WriteBool(false);
+        buf.WriteInt(1);
         buf.WriteInt(90);
         buf.WriteInt(50);
         buf.WriteInt(260);
         buf.WriteFloat(4.8f);
+        buf.WriteFloat(0.15625f);
         buf.WriteInt(3);
         buf.WriteString("奥术新星");
         buf.WriteInt(150);
@@ -57,6 +64,7 @@ public sealed class TriStatResourceTests
         buf.WriteInt(10);
         buf.WriteBool(false);
         buf.WriteString("c084fc");
+        buf.WriteString("e9d5ff");
         buf.WriteString("测试法师配置");
 
         return buf;
@@ -168,14 +176,14 @@ public sealed class TriStatResourceTests
         }
         finally
         {
-            GameCatalog.ResetCharacterStatsToDefaults();
+            LubanTestBootstrap.ReloadFromExportedTres();
         }
     }
 
     [Fact]
     public void ExportedTresBin_MatchesGameCatalogDefaultFourCharacters()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
 
         var tresPath = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory,
@@ -203,14 +211,14 @@ public sealed class TriStatResourceTests
         }
         finally
         {
-            GameCatalog.ResetCharacterStatsToDefaults();
+            LubanTestBootstrap.ReloadFromExportedTres();
         }
     }
 
     [Fact]
     public void DefaultCharactersAndWeapons_AlignWithServerTriStatContract()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
 
         Assert.Equal(4, GameCatalog.Characters.Count);
         AssertCharacterTriStats(1, "Knight", "骑士", 120, 60, 180, 5.0f, 1, 0);
@@ -261,7 +269,7 @@ public sealed class TriStatResourceTests
     [Fact]
     public void GameHudModel_MapsRealTriStatsAndInsufficientEnergyHintFromEntityState()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
 
         var entity = new EntityState
         {
@@ -391,14 +399,14 @@ public sealed class TriStatResourceTests
         }
         finally
         {
-            GameCatalog.ResetCharacterStatsToDefaults();
+            LubanTestBootstrap.ReloadFromExportedTres();
         }
     }
 
     [Fact]
     public void ApplyCharacterStatsTable_EmptyOrAllInvalidRows_FallsBackToDefaults()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
         try
         {
             var emptyBuf = new ByteBuf();
@@ -423,7 +431,7 @@ public sealed class TriStatResourceTests
         }
         finally
         {
-            GameCatalog.ResetCharacterStatsToDefaults();
+            LubanTestBootstrap.ReloadFromExportedTres();
         }
     }
 
@@ -469,14 +477,14 @@ public sealed class TriStatResourceTests
         }
         finally
         {
-            GameCatalog.ResetCharacterStatsToDefaults();
+            LubanTestBootstrap.ReloadFromExportedTres();
         }
     }
 
     [Fact]
     public void RoomTransition_PreservesExistingTriStatsAndOnlyInitializesOnFirstRoomWhenEmpty()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
         var knight = GameCatalog.GetCharacter(1);
 
         // Room 0 with uninitialized (Empty) resources -> initializes from character defaults.
@@ -521,10 +529,13 @@ public sealed class TriStatResourceTests
         buf.WriteInt(id);
         buf.WriteString(codeName);
         buf.WriteString(displayName);
+        buf.WriteBool(id == 1);
+        buf.WriteInt(1);
         buf.WriteInt(baseHp);
         buf.WriteInt(baseShield);
         buf.WriteInt(baseEnergy);
         buf.WriteFloat(speed);
+        buf.WriteFloat(0.15625f);
         buf.WriteInt(skillId);
         buf.WriteString(skillName);
         buf.WriteInt(unlockCost);
@@ -533,6 +544,7 @@ public sealed class TriStatResourceTests
         buf.WriteInt(regenAmount);
         buf.WriteBool(overflowProtection);
         buf.WriteString("60a5fa");
+        buf.WriteString("ffffff");
         buf.WriteString("test");
     }
 

@@ -12,7 +12,7 @@ public partial class BattleDestructibleView : Node2D, IBattleEntityView
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
     public int CurrentHp { get; private set; }
-    public int MaxHp { get; private set; } = 80;
+    public int MaxHp { get; private set; }
     public bool IsEnergyOre => ConfigId == GameCatalog.DestructibleConfigEnergyOre;
     public Vector2 ShakeOffset => _shakeOffset;
 
@@ -28,19 +28,11 @@ public partial class BattleDestructibleView : Node2D, IBattleEntityView
     public void Configure(uint configId, int hp, int maxHp)
     {
         ConfigId = configId;
-        MaxHp = Math.Max(1, maxHp > 0 ? maxHp : 80);
+        var cfg = GameCatalog.GetDestructible(configId);
+        MaxHp = Math.Max(1, maxHp > 0 ? maxHp : cfg.MaxHp);
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
-
-        if (configId == GameCatalog.DestructibleConfigEnergyOre)
-        {
-            _baseColor = new Color("0ea5e9");
-            _accentColor = new Color("bae6fd");
-        }
-        else
-        {
-            _baseColor = new Color("d97706");
-            _accentColor = new Color("fde047");
-        }
+        _baseColor = new Color(cfg.PrimaryColorHex);
+        _accentColor = new Color(cfg.HighlightColorHex);
         QueueRedraw();
     }
 

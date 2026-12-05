@@ -16,14 +16,19 @@ public sealed partial class ItemConfig : BeanBase
     public ItemConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Name = _buf.ReadString();
-        Rarity = (Rarity)_buf.ReadInt();
-        AtkBonus = _buf.ReadInt();
-        MatBonus = _buf.ReadInt();
-        SpeedBonus = _buf.ReadInt();
-        Icon = _buf.ReadString();
-        Icon_Ref = null;
-        SellPrice = _buf.ReadInt();
+        CodeName = _buf.ReadString();
+        DisplayName = _buf.ReadString();
+        ShopDisplayName = _buf.ReadString();
+        Description = _buf.ReadString();
+        PopupText = _buf.ReadString();
+        EffectType = _buf.ReadInt();
+        EffectValue = _buf.ReadInt();
+        DurationSec = _buf.ReadFloat();
+        AutoMagnet = _buf.ReadBool();
+        ShopPrice = _buf.ReadInt();
+        AccentColorHex = _buf.ReadString();
+        TexturePath = _buf.ReadString();
+        SpriteScale = _buf.ReadFloat();
     }
 
     public static ItemConfig DeserializeItemConfig(ByteBuf _buf)
@@ -32,38 +37,61 @@ public sealed partial class ItemConfig : BeanBase
     }
 
     /// <summary>
-    /// 道具ID
+    /// 物品/拾取物ID
     /// </summary>
     public readonly int Id;
     /// <summary>
-    /// 原型名
+    /// 英文代号
     /// </summary>
-    public readonly string Name;
+    public readonly string CodeName;
     /// <summary>
-    /// 稀有度
+    /// 地面展示名
     /// </summary>
-    public readonly Rarity Rarity;
+    public readonly string DisplayName;
     /// <summary>
-    /// HP修正
+    /// 商店展示名
     /// </summary>
-    public readonly int AtkBonus;
+    public readonly string ShopDisplayName;
     /// <summary>
-    /// Mana修正
+    /// 效果说明文案
     /// </summary>
-    public readonly int MatBonus;
+    public readonly string Description;
     /// <summary>
-    /// SPD修正
+    /// 拾取飘字文案
     /// </summary>
-    public readonly int SpeedBonus;
+    public readonly string PopupText;
     /// <summary>
-    /// 图标资源配置
+    /// 效果类型（1生命/2能量/3攻击增益/4护盾增益/5金币）
     /// </summary>
-    public readonly string Icon;
-    public SpriteConfig Icon_Ref;
+    public readonly int EffectType;
     /// <summary>
-    /// 基础出售价
+    /// 效果数值（回血/回蓝/金币/增益百分比）
     /// </summary>
-    public readonly int SellPrice;
+    public readonly int EffectValue;
+    /// <summary>
+    /// 持续时间（秒，0=瞬时）
+    /// </summary>
+    public readonly float DurationSec;
+    /// <summary>
+    /// 是否自动磁吸拾取
+    /// </summary>
+    public readonly bool AutoMagnet;
+    /// <summary>
+    /// 地牢商店金币售价
+    /// </summary>
+    public readonly int ShopPrice;
+    /// <summary>
+    /// 提示色/底环色HEX
+    /// </summary>
+    public readonly string AccentColorHex;
+    /// <summary>
+    /// 贴图路径
+    /// </summary>
+    public readonly string TexturePath;
+    /// <summary>
+    /// 精灵缩放
+    /// </summary>
+    public readonly float SpriteScale;
    
     public const int __ID__ = -764023723;
     public override int GetTypeId() => __ID__;
@@ -76,7 +104,13 @@ public sealed partial class ItemConfig : BeanBase
         
         
         
-        Icon_Ref = tables.TbSpriteConfig.GetOrDefault(Icon);
+        
+        
+        
+        
+        
+        
+        
         
     }
 
@@ -84,13 +118,19 @@ public sealed partial class ItemConfig : BeanBase
     {
         return "{ "
         + "id:" + Id + ","
-        + "name:" + Name + ","
-        + "rarity:" + Rarity + ","
-        + "atkBonus:" + AtkBonus + ","
-        + "matBonus:" + MatBonus + ","
-        + "speedBonus:" + SpeedBonus + ","
-        + "icon:" + Icon + ","
-        + "sellPrice:" + SellPrice + ","
+        + "codeName:" + CodeName + ","
+        + "displayName:" + DisplayName + ","
+        + "shopDisplayName:" + ShopDisplayName + ","
+        + "description:" + Description + ","
+        + "popupText:" + PopupText + ","
+        + "effectType:" + EffectType + ","
+        + "effectValue:" + EffectValue + ","
+        + "durationSec:" + DurationSec + ","
+        + "autoMagnet:" + AutoMagnet + ","
+        + "shopPrice:" + ShopPrice + ","
+        + "accentColorHex:" + AccentColorHex + ","
+        + "texturePath:" + TexturePath + ","
+        + "spriteScale:" + SpriteScale + ","
         + "}";
     }
 }

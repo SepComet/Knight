@@ -116,11 +116,11 @@ public sealed class BattleMapDefinition
 /// <summary>内置战斗地图几何表（12 张预制房间模板 + 四向门动态装配，与服务端 internal/world 100% 同构）。</summary>
 public static class BattleMapCatalog
 {
-    public const float DefaultTileSizePixels = 32f;
+    public static float DefaultTileSizePixels => GameCatalog.Global.TileSizePixels;
     public const float DefaultRoomWidthTiles = 30f;
     public const float DefaultRoomHeightTiles = 20f;
-    public const float DefaultPlayerMoveSpeedTiles = 5.0f;
-    public const int DefaultPlayerMaxHp = 120;
+    public static float DefaultPlayerMoveSpeedTiles => GameCatalog.Global.DefaultPlayerMoveSpeed;
+    public static int DefaultPlayerMaxHp => GameCatalog.Global.DefaultPlayerMaxHp;
 
     public const uint DoorNorth = 1u;
     public const uint DoorSouth = 2u;

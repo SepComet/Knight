@@ -279,7 +279,7 @@ public sealed class DualCurrencyAndMobileTests
     [Fact]
     public void GameHudModel_SyncsGoldAndSkillCooldownRatio()
     {
-        GameCatalog.ResetCharacterStatsToDefaults();
+        LubanTestBootstrap.ReloadFromExportedTres();
         var playerEntity = new EntityState
         {
             EntityId = 1,

@@ -104,14 +104,14 @@ public sealed record GameHudModel(
 
     public static GameHudModel FromEntityState(
         EntityState entity,
-        uint fallbackCharacterId = GameCatalog.DefaultCharacterId,
-        uint fallbackWeaponId = GameCatalog.DefaultWeaponId,
+        uint? fallbackCharacterId = null,
+        uint? fallbackWeaponId = null,
         int majorStage = 1,
         int minorStage = 1,
         bool insufficientEnergyHint = false)
     {
-        var charId = entity.ConfigId > 0 ? entity.ConfigId : fallbackCharacterId;
-        var weaponId = entity.WeaponId > 0 ? entity.WeaponId : fallbackWeaponId;
+        var charId = entity.ConfigId > 0 ? entity.ConfigId : (fallbackCharacterId ?? GameCatalog.DefaultCharacterId);
+        var weaponId = entity.WeaponId > 0 ? entity.WeaponId : (fallbackWeaponId ?? GameCatalog.DefaultWeaponId);
         var character = GameCatalog.GetCharacter(charId);
         var resources = BattleResourceState.FromEntityState(entity, character);
         var loadoutText = $"{character.DisplayName} · {GameCatalog.GetWeaponName(weaponId)}";
@@ -134,7 +134,14 @@ public readonly record struct SkillHudModel(
     float CooldownTotal,
     uint StatusFlags)
 {
-    public static SkillHudModel Default { get; } = new("冲刺斩 [Space]", 0f, 5f, 0u);
+    public static SkillHudModel Default
+    {
+        get
+        {
+            var skill = GameCatalog.GetSkill(GameCatalog.DefaultSkillId);
+            return new($"{skill.HudShortName} [Space]", 0f, skill.CooldownSec, 0u);
+        }
+    }
     public bool IsReady => !float.IsFinite(CooldownRemaining) || CooldownRemaining <= 0.05f;
     public float CooldownRatio
     {
@@ -165,7 +172,7 @@ public readonly record struct BossHudModel(
     int MaxHp,
     bool IsPhase2)
 {
-    public static BossHudModel Hidden { get; } = new(false, "地牢领主", 0, 1, false);
+    public static BossHudModel Hidden => new(false, GameCatalog.GetBossName(0u), 0, 1, false);
     public string DisplayTitle => IsPhase2 ? $"【狂暴二阶段】{BossName}" : BossName;
 }
 

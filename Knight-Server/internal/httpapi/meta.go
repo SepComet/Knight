@@ -251,15 +251,15 @@ func (s *Server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	if lbType == "" {
 		lbType = "speedrun"
 	}
-	limit := 20
+	limit := world.Global().LeaderboardDefaultLimit
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n <= 0 {
 			writeError(w, http.StatusBadRequest, "invalid limit")
 			return
 		}
-		if n > 100 {
-			n = 100
+		if n > world.Global().LeaderboardMaxLimit {
+			n = world.Global().LeaderboardMaxLimit
 		}
 		limit = n
 	}

@@ -15,13 +15,88 @@ public sealed partial class GlobalConfig : BeanBase
 {
     public GlobalConfig(ByteBuf _buf) 
     {
-        WorldFloatTextEntity = _buf.ReadString();
-        WorldFloatTextEntity_Ref = null;
+        DefaultCharacterId = _buf.ReadInt();
+        DefaultWeaponId = _buf.ReadInt();
+        DefaultSkillId = _buf.ReadInt();
+        DefaultPlayerMoveSpeed = _buf.ReadFloat();
+        DefaultPlayerColliderRadius = _buf.ReadFloat();
+        DefaultPlayerMaxHp = _buf.ReadInt();
+        MaxCharacterLevel = _buf.ReadInt();
+        HpPerCharacterLevel = _buf.ReadInt();
+        DamageBonusPerLevel = _buf.ReadFloat();
+        UpgradeCostPerLevel = _buf.ReadInt();
+        MinCharacterSpeed = _buf.ReadFloat();
+        MinShieldRegenInterval = _buf.ReadFloat();
+        InitialAccountCoins = _buf.ReadInt();
+        TileSizePixels = _buf.ReadFloat();
+        TickRateHz = _buf.ReadInt();
+        SnapshotRateHz = _buf.ReadInt();
+        MaxInputBatchSize = _buf.ReadInt();
+        MaxInputsPerTick = _buf.ReadInt();
+        CollisionMaxIterations = _buf.ReadInt();
+        PickupInteractRadius = _buf.ReadFloat();
+        ResourceMagnetRadius = _buf.ReadFloat();
+        ResourceMagnetSpeed = _buf.ReadFloat();
+        ResourceCollectRadius = _buf.ReadFloat();
+        PickupPlacementRadius = _buf.ReadFloat();
+        AutoAimMaxRange = _buf.ReadFloat();
+        MoveInputDeadzoneSq = _buf.ReadFloat();
+        AtkBuffDamageMultiplier = _buf.ReadFloat();
+        ShieldDamageReduction = _buf.ReadFloat();
+        RoomTransitionInvulnSec = _buf.ReadFloat();
+        PlayerHitFlashSec = _buf.ReadFloat();
+        EnemyHitFlashSec = _buf.ReadFloat();
+        WeaponSlotCount = _buf.ReadInt();
+        CritDisplayDamageThreshold = _buf.ReadInt();
+        HeavyHitTraumaDamageThreshold = _buf.ReadInt();
+        PickupWeaponConfigBase = _buf.ReadInt();
+        MaxRoomEnemiesCap = _buf.ReadInt();
+        EliteHpMultiplier = _buf.ReadFloat();
+        EliteDamageMultiplier = _buf.ReadFloat();
+        EnemySpawnGraceSec = _buf.ReadFloat();
+        NormalEnemyDropRate = _buf.ReadFloat();
+        EliteEnemyDropRate = _buf.ReadFloat();
+        EliteWeaponDropChance = _buf.ReadFloat();
+        PickupWeightHealth = _buf.ReadInt();
+        PickupWeightShield = _buf.ReadInt();
+        PickupWeightAtkBuff = _buf.ReadInt();
+        NormalEnemyEnergyOrbCount = _buf.ReadInt();
+        EliteEnemyEnergyOrbCount = _buf.ReadInt();
+        EnemyDropScatterNormal = _buf.ReadFloat();
+        EnemyDropScatterElite = _buf.ReadFloat();
+        SharedGoldDropDefault = _buf.ReadBool();
+        BossChargeSpeedMult = _buf.ReadFloat();
+        BossChargeDurationSec = _buf.ReadFloat();
+        BossLordRingShotCount = _buf.ReadInt();
+        BossArchmageSpiralStepDeg = _buf.ReadFloat();
+        BossArchmageSpiralP1Count = _buf.ReadInt();
+        BossArchmageSpiralP2Count = _buf.ReadInt();
+        CoinsPerRoomCleared = _buf.ReadInt();
+        CoinsVictoryBonus = _buf.ReadInt();
+        CoinsPerNormalKill = _buf.ReadInt();
+        CoinsPerEliteKill = _buf.ReadInt();
+        CoinsPerBossKill = _buf.ReadInt();
+        CoinsGoldConvertDivisor = _buf.ReadInt();
+        CoinsVictoryAliveBonus = _buf.ReadInt();
+        CoinsSpeedrunThresholdSec = _buf.ReadInt();
+        CoinsSpeedrunBonus = _buf.ReadInt();
+        LegacyVictoryBaseCoins = _buf.ReadInt();
+        LegacyVictoryPerKillCoins = _buf.ReadInt();
+        LegacyDefeatBaseCoins = _buf.ReadInt();
+        LegacyDefeatPerKillCoins = _buf.ReadInt();
         MinPlayerPartySize = _buf.ReadInt();
         MaxPlayerPartySize = _buf.ReadInt();
-        DragHoldThresholdMs = _buf.ReadInt();
-        NewGameCharacterId = _buf.ReadInt();
-        InitialCoins = _buf.ReadInt();
+        MaxRoomPasswordBytes = _buf.ReadInt();
+        MaxRoomChatRunes = _buf.ReadInt();
+        MaxChatHistoryMessages = _buf.ReadInt();
+        LeaderboardDefaultLimit = _buf.ReadInt();
+        LeaderboardMaxLimit = _buf.ReadInt();
+        RoomLoadedTimeoutSec = _buf.ReadFloat();
+        ReconcileThresholdTiles = _buf.ReadFloat();
+        SnapThresholdTiles = _buf.ReadFloat();
+        VisualErrorDecayRate = _buf.ReadFloat();
+        RemoteInterpDelaySec = _buf.ReadFloat();
+        RemoteInterpMaxBuffer = _buf.ReadInt();
     }
 
     public static GlobalConfig DeserializeGlobalConfig(ByteBuf _buf)
@@ -30,10 +105,281 @@ public sealed partial class GlobalConfig : BeanBase
     }
 
     /// <summary>
-    /// 世界漂浮文本实体
+    /// 默认角色ID
     /// </summary>
-    public readonly string WorldFloatTextEntity;
-    public EntityConfig WorldFloatTextEntity_Ref;
+    public readonly int DefaultCharacterId;
+    /// <summary>
+    /// 默认武器ID
+    /// </summary>
+    public readonly int DefaultWeaponId;
+    /// <summary>
+    /// 默认技能ID
+    /// </summary>
+    public readonly int DefaultSkillId;
+    /// <summary>
+    /// 默认移动速度（世界单位/秒）
+    /// </summary>
+    public readonly float DefaultPlayerMoveSpeed;
+    /// <summary>
+    /// 默认玩家碰撞半径（世界单位）
+    /// </summary>
+    public readonly float DefaultPlayerColliderRadius;
+    /// <summary>
+    /// 默认玩家最大生命值
+    /// </summary>
+    public readonly int DefaultPlayerMaxHp;
+    /// <summary>
+    /// 角色最高等级
+    /// </summary>
+    public readonly int MaxCharacterLevel;
+    /// <summary>
+    /// 每级增加基础生命值
+    /// </summary>
+    public readonly int HpPerCharacterLevel;
+    /// <summary>
+    /// 每级增加伤害倍率
+    /// </summary>
+    public readonly float DamageBonusPerLevel;
+    /// <summary>
+    /// 升级蓝币基数（当前等级*基数）
+    /// </summary>
+    public readonly int UpgradeCostPerLevel;
+    /// <summary>
+    /// 角色移速校验下限
+    /// </summary>
+    public readonly float MinCharacterSpeed;
+    /// <summary>
+    /// 护盾回复间隔校验下限（秒）
+    /// </summary>
+    public readonly float MinShieldRegenInterval;
+    /// <summary>
+    /// 新账号初始蓝币
+    /// </summary>
+    public readonly int InitialAccountCoins;
+    /// <summary>
+    /// 单格像素尺寸
+    /// </summary>
+    public readonly float TileSizePixels;
+    /// <summary>
+    /// 权威逻辑帧率（Hz）
+    /// </summary>
+    public readonly int TickRateHz;
+    /// <summary>
+    /// 状态快照广播频率（Hz）
+    /// </summary>
+    public readonly int SnapshotRateHz;
+    /// <summary>
+    /// 单次输入批最大条数
+    /// </summary>
+    public readonly int MaxInputBatchSize;
+    /// <summary>
+    /// 单Tick最大消费输入数（防加速）
+    /// </summary>
+    public readonly int MaxInputsPerTick;
+    /// <summary>
+    /// 碰撞分离迭代次数
+    /// </summary>
+    public readonly int CollisionMaxIterations;
+    /// <summary>
+    /// 拾取物与商店交互半径（世界单位）
+    /// </summary>
+    public readonly float PickupInteractRadius;
+    /// <summary>
+    /// 金币/能量球磁吸半径（世界单位）
+    /// </summary>
+    public readonly float ResourceMagnetRadius;
+    /// <summary>
+    /// 金币/能量球磁吸速度（世界单位/秒）
+    /// </summary>
+    public readonly float ResourceMagnetSpeed;
+    /// <summary>
+    /// 金币/能量球收集半径（世界单位）
+    /// </summary>
+    public readonly float ResourceCollectRadius;
+    /// <summary>
+    /// 掉落物生成防穿墙半径（世界单位）
+    /// </summary>
+    public readonly float PickupPlacementRadius;
+    /// <summary>
+    /// 自动瞄准最大距离（世界单位）
+    /// </summary>
+    public readonly float AutoAimMaxRange;
+    /// <summary>
+    /// 移动摇杆死区平方
+    /// </summary>
+    public readonly float MoveInputDeadzoneSq;
+    /// <summary>
+    /// 攻击增益伤害倍率
+    /// </summary>
+    public readonly float AtkBuffDamageMultiplier;
+    /// <summary>
+    /// 护盾减伤比例
+    /// </summary>
+    public readonly float ShieldDamageReduction;
+    /// <summary>
+    /// 切房短暂无敌时长（秒）
+    /// </summary>
+    public readonly float RoomTransitionInvulnSec;
+    /// <summary>
+    /// 玩家受击闪烁时长（秒）
+    /// </summary>
+    public readonly float PlayerHitFlashSec;
+    /// <summary>
+    /// 敌人/矿石受击闪烁时长（秒）
+    /// </summary>
+    public readonly float EnemyHitFlashSec;
+    /// <summary>
+    /// 武器槽位数量
+    /// </summary>
+    public readonly int WeaponSlotCount;
+    /// <summary>
+    /// 客户端非暴击高伤展示阈值
+    /// </summary>
+    public readonly int CritDisplayDamageThreshold;
+    /// <summary>
+    /// 客户端重击震屏伤害阈值
+    /// </summary>
+    public readonly int HeavyHitTraumaDamageThreshold;
+    /// <summary>
+    /// 武器掉落箱配置ID基址
+    /// </summary>
+    public readonly int PickupWeaponConfigBase;
+    /// <summary>
+    /// 单房间最大存活敌人上限
+    /// </summary>
+    public readonly int MaxRoomEnemiesCap;
+    /// <summary>
+    /// 精英词缀生命倍率
+    /// </summary>
+    public readonly float EliteHpMultiplier;
+    /// <summary>
+    /// 精英词缀伤害倍率
+    /// </summary>
+    public readonly float EliteDamageMultiplier;
+    /// <summary>
+    /// 刷怪后首次攻击保护延迟（秒）
+    /// </summary>
+    public readonly float EnemySpawnGraceSec;
+    /// <summary>
+    /// 普通敌人补给掉落概率
+    /// </summary>
+    public readonly float NormalEnemyDropRate;
+    /// <summary>
+    /// 精英敌人补给掉落概率
+    /// </summary>
+    public readonly float EliteEnemyDropRate;
+    /// <summary>
+    /// 精英掉落转为武器箱概率
+    /// </summary>
+    public readonly float EliteWeaponDropChance;
+    /// <summary>
+    /// 普通掉落血瓶权重
+    /// </summary>
+    public readonly int PickupWeightHealth;
+    /// <summary>
+    /// 普通掉落护盾核心权重
+    /// </summary>
+    public readonly int PickupWeightShield;
+    /// <summary>
+    /// 普通掉落攻击增益权重
+    /// </summary>
+    public readonly int PickupWeightAtkBuff;
+    /// <summary>
+    /// 普通敌人掉落能量球数
+    /// </summary>
+    public readonly int NormalEnemyEnergyOrbCount;
+    /// <summary>
+    /// 精英敌人掉落能量球数
+    /// </summary>
+    public readonly int EliteEnemyEnergyOrbCount;
+    /// <summary>
+    /// 普通敌人资源散布半径
+    /// </summary>
+    public readonly float EnemyDropScatterNormal;
+    /// <summary>
+    /// 精英敌人资源散布半径
+    /// </summary>
+    public readonly float EnemyDropScatterElite;
+    /// <summary>
+    /// 局内金币默认全队共享
+    /// </summary>
+    public readonly bool SharedGoldDropDefault;
+    /// <summary>
+    /// 地牢领主冲锋速度倍率
+    /// </summary>
+    public readonly float BossChargeSpeedMult;
+    /// <summary>
+    /// 地牢领主冲锋持续时间（秒）
+    /// </summary>
+    public readonly float BossChargeDurationSec;
+    /// <summary>
+    /// 地牢领主二阶段环射弹数
+    /// </summary>
+    public readonly int BossLordRingShotCount;
+    /// <summary>
+    /// 虚空大法师螺旋角步进（度）
+    /// </summary>
+    public readonly float BossArchmageSpiralStepDeg;
+    /// <summary>
+    /// 虚空大法师一阶段螺旋弹数
+    /// </summary>
+    public readonly int BossArchmageSpiralP1Count;
+    /// <summary>
+    /// 虚空大法师二阶段螺旋弹数
+    /// </summary>
+    public readonly int BossArchmageSpiralP2Count;
+    /// <summary>
+    /// 每通关房间蓝币奖励
+    /// </summary>
+    public readonly int CoinsPerRoomCleared;
+    /// <summary>
+    /// 胜利通关额外蓝币奖励
+    /// </summary>
+    public readonly int CoinsVictoryBonus;
+    /// <summary>
+    /// 击杀普通怪蓝币奖励
+    /// </summary>
+    public readonly int CoinsPerNormalKill;
+    /// <summary>
+    /// 击杀精英怪蓝币奖励
+    /// </summary>
+    public readonly int CoinsPerEliteKill;
+    /// <summary>
+    /// 击杀Boss蓝币奖励
+    /// </summary>
+    public readonly int CoinsPerBossKill;
+    /// <summary>
+    /// 局内剩余金币折算蓝币除数
+    /// </summary>
+    public readonly int CoinsGoldConvertDivisor;
+    /// <summary>
+    /// 胜利且存活奖励蓝币
+    /// </summary>
+    public readonly int CoinsVictoryAliveBonus;
+    /// <summary>
+    /// 速通奖励时间阈值（秒）
+    /// </summary>
+    public readonly int CoinsSpeedrunThresholdSec;
+    /// <summary>
+    /// 速通奖励蓝币
+    /// </summary>
+    public readonly int CoinsSpeedrunBonus;
+    /// <summary>
+    /// 旧版胜利基础蓝币
+    /// </summary>
+    public readonly int LegacyVictoryBaseCoins;
+    /// <summary>
+    /// 旧版胜利单杀蓝币
+    /// </summary>
+    public readonly int LegacyVictoryPerKillCoins;
+    /// <summary>
+    /// 旧版失败基础蓝币
+    /// </summary>
+    public readonly int LegacyDefeatBaseCoins;
+    /// <summary>
+    /// 旧版失败单杀蓝币
+    /// </summary>
+    public readonly int LegacyDefeatPerKillCoins;
     /// <summary>
     /// 最少出战人数
     /// </summary>
@@ -43,24 +389,132 @@ public sealed partial class GlobalConfig : BeanBase
     /// </summary>
     public readonly int MaxPlayerPartySize;
     /// <summary>
-    /// 长按拖拽开始阈值
+    /// 房间密码最大字节数
     /// </summary>
-    public readonly int DragHoldThresholdMs;
+    public readonly int MaxRoomPasswordBytes;
     /// <summary>
-    /// 新存档直接拥有的角色
+    /// 房间聊天最大字符数
     /// </summary>
-    public readonly int NewGameCharacterId;
+    public readonly int MaxRoomChatRunes;
     /// <summary>
-    /// 新账号初始硬币
+    /// 客户端聊天记录最大保留条数
     /// </summary>
-    public readonly int InitialCoins;
+    public readonly int MaxChatHistoryMessages;
+    /// <summary>
+    /// 排行榜默认返回条数
+    /// </summary>
+    public readonly int LeaderboardDefaultLimit;
+    /// <summary>
+    /// 排行榜最大返回条数
+    /// </summary>
+    public readonly int LeaderboardMaxLimit;
+    /// <summary>
+    /// 切房客户端加载等待超时（秒）
+    /// </summary>
+    public readonly float RoomLoadedTimeoutSec;
+    /// <summary>
+    /// 客户端预测纠偏阈值（世界单位）
+    /// </summary>
+    public readonly float ReconcileThresholdTiles;
+    /// <summary>
+    /// 客户端预测瞬移拉回阈值（世界单位）
+    /// </summary>
+    public readonly float SnapThresholdTiles;
+    /// <summary>
+    /// 客户端预测视觉平滑衰减率
+    /// </summary>
+    public readonly float VisualErrorDecayRate;
+    /// <summary>
+    /// 远端实体插值缓冲延迟（秒）
+    /// </summary>
+    public readonly float RemoteInterpDelaySec;
+    /// <summary>
+    /// 远端实体插值最大缓存帧数
+    /// </summary>
+    public readonly int RemoteInterpMaxBuffer;
    
     public const int __ID__ = -958250779;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
-        WorldFloatTextEntity_Ref = tables.TbEntityConfig.GetOrDefault(WorldFloatTextEntity);
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         
         
         
@@ -71,12 +525,88 @@ public sealed partial class GlobalConfig : BeanBase
     public override string ToString()
     {
         return "{ "
-        + "worldFloatTextEntity:" + WorldFloatTextEntity + ","
+        + "defaultCharacterId:" + DefaultCharacterId + ","
+        + "defaultWeaponId:" + DefaultWeaponId + ","
+        + "defaultSkillId:" + DefaultSkillId + ","
+        + "defaultPlayerMoveSpeed:" + DefaultPlayerMoveSpeed + ","
+        + "defaultPlayerColliderRadius:" + DefaultPlayerColliderRadius + ","
+        + "defaultPlayerMaxHp:" + DefaultPlayerMaxHp + ","
+        + "maxCharacterLevel:" + MaxCharacterLevel + ","
+        + "hpPerCharacterLevel:" + HpPerCharacterLevel + ","
+        + "damageBonusPerLevel:" + DamageBonusPerLevel + ","
+        + "upgradeCostPerLevel:" + UpgradeCostPerLevel + ","
+        + "minCharacterSpeed:" + MinCharacterSpeed + ","
+        + "minShieldRegenInterval:" + MinShieldRegenInterval + ","
+        + "initialAccountCoins:" + InitialAccountCoins + ","
+        + "tileSizePixels:" + TileSizePixels + ","
+        + "tickRateHz:" + TickRateHz + ","
+        + "snapshotRateHz:" + SnapshotRateHz + ","
+        + "maxInputBatchSize:" + MaxInputBatchSize + ","
+        + "maxInputsPerTick:" + MaxInputsPerTick + ","
+        + "collisionMaxIterations:" + CollisionMaxIterations + ","
+        + "pickupInteractRadius:" + PickupInteractRadius + ","
+        + "resourceMagnetRadius:" + ResourceMagnetRadius + ","
+        + "resourceMagnetSpeed:" + ResourceMagnetSpeed + ","
+        + "resourceCollectRadius:" + ResourceCollectRadius + ","
+        + "pickupPlacementRadius:" + PickupPlacementRadius + ","
+        + "autoAimMaxRange:" + AutoAimMaxRange + ","
+        + "moveInputDeadzoneSq:" + MoveInputDeadzoneSq + ","
+        + "atkBuffDamageMultiplier:" + AtkBuffDamageMultiplier + ","
+        + "shieldDamageReduction:" + ShieldDamageReduction + ","
+        + "roomTransitionInvulnSec:" + RoomTransitionInvulnSec + ","
+        + "playerHitFlashSec:" + PlayerHitFlashSec + ","
+        + "enemyHitFlashSec:" + EnemyHitFlashSec + ","
+        + "weaponSlotCount:" + WeaponSlotCount + ","
+        + "critDisplayDamageThreshold:" + CritDisplayDamageThreshold + ","
+        + "heavyHitTraumaDamageThreshold:" + HeavyHitTraumaDamageThreshold + ","
+        + "pickupWeaponConfigBase:" + PickupWeaponConfigBase + ","
+        + "maxRoomEnemiesCap:" + MaxRoomEnemiesCap + ","
+        + "eliteHpMultiplier:" + EliteHpMultiplier + ","
+        + "eliteDamageMultiplier:" + EliteDamageMultiplier + ","
+        + "enemySpawnGraceSec:" + EnemySpawnGraceSec + ","
+        + "normalEnemyDropRate:" + NormalEnemyDropRate + ","
+        + "eliteEnemyDropRate:" + EliteEnemyDropRate + ","
+        + "eliteWeaponDropChance:" + EliteWeaponDropChance + ","
+        + "pickupWeightHealth:" + PickupWeightHealth + ","
+        + "pickupWeightShield:" + PickupWeightShield + ","
+        + "pickupWeightAtkBuff:" + PickupWeightAtkBuff + ","
+        + "normalEnemyEnergyOrbCount:" + NormalEnemyEnergyOrbCount + ","
+        + "eliteEnemyEnergyOrbCount:" + EliteEnemyEnergyOrbCount + ","
+        + "enemyDropScatterNormal:" + EnemyDropScatterNormal + ","
+        + "enemyDropScatterElite:" + EnemyDropScatterElite + ","
+        + "sharedGoldDropDefault:" + SharedGoldDropDefault + ","
+        + "bossChargeSpeedMult:" + BossChargeSpeedMult + ","
+        + "bossChargeDurationSec:" + BossChargeDurationSec + ","
+        + "bossLordRingShotCount:" + BossLordRingShotCount + ","
+        + "bossArchmageSpiralStepDeg:" + BossArchmageSpiralStepDeg + ","
+        + "bossArchmageSpiralP1Count:" + BossArchmageSpiralP1Count + ","
+        + "bossArchmageSpiralP2Count:" + BossArchmageSpiralP2Count + ","
+        + "coinsPerRoomCleared:" + CoinsPerRoomCleared + ","
+        + "coinsVictoryBonus:" + CoinsVictoryBonus + ","
+        + "coinsPerNormalKill:" + CoinsPerNormalKill + ","
+        + "coinsPerEliteKill:" + CoinsPerEliteKill + ","
+        + "coinsPerBossKill:" + CoinsPerBossKill + ","
+        + "coinsGoldConvertDivisor:" + CoinsGoldConvertDivisor + ","
+        + "coinsVictoryAliveBonus:" + CoinsVictoryAliveBonus + ","
+        + "coinsSpeedrunThresholdSec:" + CoinsSpeedrunThresholdSec + ","
+        + "coinsSpeedrunBonus:" + CoinsSpeedrunBonus + ","
+        + "legacyVictoryBaseCoins:" + LegacyVictoryBaseCoins + ","
+        + "legacyVictoryPerKillCoins:" + LegacyVictoryPerKillCoins + ","
+        + "legacyDefeatBaseCoins:" + LegacyDefeatBaseCoins + ","
+        + "legacyDefeatPerKillCoins:" + LegacyDefeatPerKillCoins + ","
         + "minPlayerPartySize:" + MinPlayerPartySize + ","
         + "maxPlayerPartySize:" + MaxPlayerPartySize + ","
-        + "dragHoldThresholdMs:" + DragHoldThresholdMs + ","
-        + "newGameCharacterId:" + NewGameCharacterId + ","
-        + "initialCoins:" + InitialCoins + ","
+        + "maxRoomPasswordBytes:" + MaxRoomPasswordBytes + ","
+        + "maxRoomChatRunes:" + MaxRoomChatRunes + ","
+        + "maxChatHistoryMessages:" + MaxChatHistoryMessages + ","
+        + "leaderboardDefaultLimit:" + LeaderboardDefaultLimit + ","
+        + "leaderboardMaxLimit:" + LeaderboardMaxLimit + ","
+        + "roomLoadedTimeoutSec:" + RoomLoadedTimeoutSec + ","
+        + "reconcileThresholdTiles:" + ReconcileThresholdTiles + ","
+        + "snapThresholdTiles:" + SnapThresholdTiles + ","
+        + "visualErrorDecayRate:" + VisualErrorDecayRate + ","
+        + "remoteInterpDelaySec:" + RemoteInterpDelaySec + ","
+        + "remoteInterpMaxBuffer:" + RemoteInterpMaxBuffer + ","
         + "}";
     }
 }

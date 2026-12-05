@@ -728,11 +728,11 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 
 	// 固定槽位商品以便精确验证防误扣与购买效果
 	s0.ItemConfigID = PickupConfigHealthLarge
-	s0.Price = ShopPriceLargePotion // 35 Gold
+	s0.Price = ShopPriceForItem(PickupConfigHealthLarge)
 	s1.ItemConfigID = PickupConfigEnergyLarge
-	s1.Price = ShopPriceLargePotion // 35 Gold
+	s1.Price = ShopPriceForItem(PickupConfigEnergyLarge)
 	s2.ItemConfigID = PickupConfigWeaponBase + WeaponConfigPlasma
-	s2.Price = ShopPriceWeaponPurple // 80 Gold
+	s2.Price = ShopPriceForItem(PickupConfigWeaponBase + WeaponConfigPlasma)
 
 	p1 := room.byUID[101]
 	p2 := room.byUID[102]
@@ -1057,11 +1057,11 @@ func TestShopSecondaryDuplicateRejectedFullSlotsSwapAndSameTickRace(t *testing.T
 	// 1. 副武器槽已持有 Plasma：商店展台售卖 Plasma 必须拒收（不扣金币、不销毁展台）
 	s0, s1, s2 := room.shopStands[0], room.shopStands[1], room.shopStands[2]
 	s0.ItemConfigID = PickupConfigHealthLarge
-	s0.Price = ShopPriceLargePotion
+	s0.Price = ShopPriceForItem(PickupConfigHealthLarge)
 	s1.ItemConfigID = PickupConfigWeaponBase + WeaponConfigSniper
-	s1.Price = ShopPriceWeaponPurple
+	s1.Price = ShopPriceForItem(PickupConfigWeaponBase + WeaponConfigSniper)
 	s2.ItemConfigID = PickupConfigWeaponBase + WeaponConfigPlasma
-	s2.Price = ShopPriceWeaponPurple
+	s2.Price = ShopPriceForItem(PickupConfigWeaponBase + WeaponConfigPlasma)
 
 	sender.drain(101)
 	p1.Pos = s2.Pos

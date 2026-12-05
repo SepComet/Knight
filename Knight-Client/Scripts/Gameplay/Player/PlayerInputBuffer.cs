@@ -1,4 +1,5 @@
 using Godot;
+using SepCore.Battle;
 
 namespace SepCore.Gameplay.Player;
 
@@ -17,7 +18,7 @@ public sealed class PlayerInputBuffer
 
     public PlayerCommand Consume(float aimRadians, bool canAttack = true)
     {
-        var movement = Movement.LengthSquared() > 0.04f ? Movement.Normalized() : Vector2.Zero;
+        var movement = Movement.LengthSquared() > GameCatalog.Global.MoveInputDeadzoneSq ? Movement.Normalized() : Vector2.Zero;
         var command = new PlayerCommand(movement, aimRadians, AttackHeld && canAttack, _interact, _skill, _switchWeapon);
         _interact = false;
         _skill = false;

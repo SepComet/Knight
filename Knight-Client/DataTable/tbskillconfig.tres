@@ -1,0 +1,10 @@
+[gd_resource type="Resource" format=3]
+
+[resource]
+metadata/data = [
+{ "aoeRadius": 2.2, "baseDamage": 25, "codeName": "DashSlash", "cooldownSec": 5, "damageReduction": 0, "dashDistance": 3.5, "dashSteps": 7, "dashTrailDurationSec": 0.22, "displayName": "冲刺闪避斩", "durationSec": 0, "energyCost": 0, "healHp": 0, "healShield": 0, "hudShortName": "冲刺斩", "id": 1, "invulnSec": 0.5, "popupText": "冲刺斩!", "vfxColorHex": "7dd3fc", "vfxRingRadiusPx": 46 },
+{ "aoeRadius": 0, "baseDamage": 0, "codeName": "Shield", "cooldownSec": 8, "damageReduction": 0.5, "dashDistance": 0, "dashSteps": 0, "dashTrailDurationSec": 0, "displayName": "圣盾守护", "durationSec": 4, "energyCost": 0, "healHp": 0, "healShield": 0, "hudShortName": "圣盾", "id": 2, "invulnSec": 0, "popupText": "圣盾守护!", "vfxColorHex": "60a5fa", "vfxRingRadiusPx": 46 },
+{ "aoeRadius": 4, "baseDamage": 40, "codeName": "NovaBurst", "cooldownSec": 7, "damageReduction": 0, "dashDistance": 0, "dashSteps": 0, "dashTrailDurationSec": 0, "displayName": "奥术新星", "durationSec": 0, "energyCost": 0, "healHp": 0, "healShield": 0, "hudShortName": "新星", "id": 3, "invulnSec": 0, "popupText": "奥术新星!", "vfxColorHex": "c084fc", "vfxRingRadiusPx": 68 },
+{ "aoeRadius": 6, "baseDamage": 0, "codeName": "HealAura", "cooldownSec": 10, "damageReduction": 0, "dashDistance": 0, "dashSteps": 0, "dashTrailDurationSec": 0, "displayName": "群体治疗光环", "durationSec": 0, "energyCost": 0, "healHp": 35, "healShield": 30, "hudShortName": "治疗", "id": 4, "invulnSec": 0, "popupText": "群体治疗!", "vfxColorHex": "4ade80", "vfxRingRadiusPx": 64 }
+]
+metadata/bin = "BAEJRGFzaFNsYXNoD+WGsuWIuumXqumBv+aWqQnlhrLliLrmlqkK5Yay5Yi65papIQAAoEAAAAAAAAAAAD8AAGBAB83MDEAZAAAAAAAArkdhPgAAOEIGN2RkM2ZjAgZTaGllbGQM5Zyj55u+5a6I5oqkBuWco+ebvg3lnKPnm77lrojmiqQhAAAAQQAAAIBAAAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAA4QgY2MGE1ZmEDCU5vdmFCdXJzdAzlpaXmnK/mlrDmmJ8G5paw5pifDeWlpeacr+aWsOaYnyEAAOBAAAAAAAAAAAAAAAAAAAAAAIBAKAAAAAAAAAAAAAAAAIhCBmMwODRmYwQISGVhbEF1cmES576k5L2T5rK755aX5YWJ546vBuayu+eWlw3nvqTkvZPmsrvnlpchAAAgQQAAAAAAAAAAAAAAAAAAAADAQAAjHgAAAAAAAAAAAACAQgY0YWRlODA="

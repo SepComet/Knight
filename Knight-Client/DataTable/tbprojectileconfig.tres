@@ -1,0 +1,16 @@
+[gd_resource type="Resource" format=3]
+
+[resource]
+metadata/data = [
+{ "codeName": "Rifle", "colliderRadius": 0.25, "coreColorHex": "fff2a6", "elongated": true, "glowColorHex": "f7b731", "id": 1, "isExplosiveVfx": false, "lengthScale": 3.2, "visualRadiusPx": 4.2 },
+{ "codeName": "Shotgun", "colliderRadius": 0.22, "coreColorHex": "ffd166", "elongated": false, "glowColorHex": "ff7f50", "id": 2, "isExplosiveVfx": false, "lengthScale": 1, "visualRadiusPx": 3.5 },
+{ "codeName": "Burst", "colliderRadius": 0.22, "coreColorHex": "74f9ff", "elongated": true, "glowColorHex": "00b4d8", "id": 3, "isExplosiveVfx": false, "lengthScale": 3.2, "visualRadiusPx": 4 },
+{ "codeName": "Grenade", "colliderRadius": 0.3, "coreColorHex": "ff6b35", "elongated": false, "glowColorHex": "ffbe0b", "id": 4, "isExplosiveVfx": true, "lengthScale": 1, "visualRadiusPx": 6.5 },
+{ "codeName": "Sniper", "colliderRadius": 0.2, "coreColorHex": "e0f2fe", "elongated": true, "glowColorHex": "38bdf8", "id": 5, "isExplosiveVfx": false, "lengthScale": 6.2, "visualRadiusPx": 3.2 },
+{ "codeName": "SMG", "colliderRadius": 0.2, "coreColorHex": "fef08a", "elongated": true, "glowColorHex": "facc15", "id": 6, "isExplosiveVfx": false, "lengthScale": 2.4, "visualRadiusPx": 3 },
+{ "codeName": "Plasma", "colliderRadius": 0.26, "coreColorHex": "f0abfc", "elongated": true, "glowColorHex": "a855f7", "id": 7, "isExplosiveVfx": false, "lengthScale": 4.8, "visualRadiusPx": 5 },
+{ "codeName": "EnemyFireball", "colliderRadius": 0.25, "coreColorHex": "ff595e", "elongated": false, "glowColorHex": "ff924c", "id": 11, "isExplosiveVfx": false, "lengthScale": 1, "visualRadiusPx": 5.5 },
+{ "codeName": "BossShadowOrb", "colliderRadius": 0.3, "coreColorHex": "d66bff", "elongated": false, "glowColorHex": "7b2cbf", "id": 12, "isExplosiveVfx": true, "lengthScale": 1, "visualRadiusPx": 7.5 },
+{ "codeName": "EnemySniperBolt", "colliderRadius": 0.2, "coreColorHex": "fca5a5", "elongated": true, "glowColorHex": "ef4444", "id": 13, "isExplosiveVfx": false, "lengthScale": 4.6, "visualRadiusPx": 4 }
+]
+metadata/bin = "CgEFUmlmbGUAAIA+ZmaGQAZmZmYyYTYGZjdiNzMxAc3MTEAAAgdTaG90Z3VurkdhPgAAYEAGZmZkMTY2BmZmN2Y1MAAAAIA/AAMFQnVyc3SuR2E+AACAQAY3NGY5ZmYGMDBiNGQ4Ac3MTEAABAdHcmVuYWRlmpmZPgAA0EAGZmY2YjM1BmZmYmUwYgAAAIA/AQUGU25pcGVyzcxMPs3MTEAGZTBmMmZlBjM4YmRmOAFmZsZAAAYDU01HzcxMPgAAQEAGZmVmMDhhBmZhY2MxNQGamRlAAAcGUGxhc21huB6FPgAAoEAGZjBhYmZjBmE4NTVmNwGamZlAAAsNRW5lbXlGaXJlYmFsbAAAgD4AALBABmZmNTk1ZQZmZjkyNGMAAACAPwAMDUJvc3NTaGFkb3dPcmKamZk+AADwQAZkNjZiZmYGN2IyY2JmAAAAgD8BDQ9FbmVteVNuaXBlckJvbHTNzEw+AACAQAZmY2E1YTUGZWY0NDQ0ATMzk0AA"

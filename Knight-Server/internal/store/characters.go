@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"knight-server/internal/world"
 )
 
 // CharacterRow 玩家持有角色（行存在 = 已持有；未解锁不建行）。
@@ -160,9 +162,9 @@ func (s *Store) UpgradeCharacter(ctx context.Context, uid uint64, characterID ui
 		`SELECT level FROM characters WHERE uid = ? AND character_id = ? FOR UPDATE`,
 		uid, characterID).Scan(&level)
 	if errors.Is(err, sql.ErrNoRows) {
-		if characterID == 1 {
+		if cfg, ok := world.GetCharacterConfig(characterID); ok && cfg.InitiallyOwned {
 			if _, insErr := tx.ExecContext(ctx,
-				`INSERT IGNORE INTO characters (uid, character_id, level, exp) VALUES (?, 1, 1, 0)`, uid); insErr != nil {
+				`INSERT IGNORE INTO characters (uid, character_id, level, exp) VALUES (?, ?, 1, 0)`, uid, characterID); insErr != nil {
 				return 0, 0, insErr
 			}
 			level = 1

@@ -81,7 +81,7 @@ public partial class BattleWorld : Node2D
 {
     private const string PlayerPrefabPath = "res://Prefabs/Entity/Player.tscn";
     private const float NetDebugRefreshIntervalSeconds = 0.1f;
-    private const float PickupInteractRadiusTiles = 2.2f;
+    private static float PickupInteractRadiusTiles => GameCatalog.Global.PickupInteractRadius;
 
     private Node2D _wallsRoot = null!;
     private Node2D _entitiesRoot = null!;
@@ -622,7 +622,7 @@ public partial class BattleWorld : Node2D
             {
                 var wp = GameCatalog.GetWeapon(wpId);
                 pm.GetNodeOrNull<PlayerPresentation>("Presentation")
-                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, wpId);
+                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.VisualBarrelLengthPx, wpId);
             }
         }
         if (isLocal)
@@ -818,7 +818,7 @@ public partial class BattleWorld : Node2D
             {
                 var wp = GameCatalog.GetWeapon(entity.WeaponId);
                 weaponPm.GetNodeOrNull<PlayerPresentation>("Presentation")
-                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, entity.WeaponId);
+                    ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.VisualBarrelLengthPx, entity.WeaponId);
             }
         }
 
@@ -914,7 +914,10 @@ public partial class BattleWorld : Node2D
 
         if (ShouldSpawnProjectileImpactVfx(_clearingEntities, reason)
             && view is BattleProjectileView projView && IsInstanceValid(projView))
-            _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, projView.ConfigId is 4u or 12u);
+        {
+            var isExplosive = GameCatalog.TryGetProjectile(projView.ConfigId, out var projCfg) && projCfg.IsExplosiveVfx;
+            _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, isExplosive);
+        }
         else if (ShouldSpawnShopPurchaseVfx(_clearingEntities, reason)
             && view is BattlePickupView shopView && shopView.IsShopStand && IsInstanceValid(shopView))
             _vfx.SpawnShopPurchaseEffect(shopView.GlobalPosition, shopView.ShopPrice);
@@ -947,7 +950,7 @@ public partial class BattleWorld : Node2D
 
         if (isLocalTarget && totalHit > 0)
         {
-            _camera.AddTrauma(totalHit >= 20 ? 0.65f : 0.42f);
+            _camera.AddTrauma(totalHit >= GameCatalog.Global.HeavyHitTraumaDamageThreshold ? 0.65f : 0.42f);
         }
 
         if (isLocalTarget && damage.NewHp <= 0 && damage.Damage > 0)
@@ -1031,7 +1034,7 @@ public partial class BattleWorld : Node2D
                         && _entityViews.TryGetValue(ent.EntityId, out var pv) && pv is PlayerMotor pm)
                     {
                         pm.GetNodeOrNull<PlayerPresentation>("Presentation")
-                            ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.Elongated ? 15f : 12f, picked.NewWeaponId);
+                            ?.SetWeaponStyle(new Color(wp.CoreColorHex), new Color(wp.GlowColorHex), wp.VisualBarrelLengthPx, picked.NewWeaponId);
                     }
                 }
             }
@@ -1049,8 +1052,9 @@ public partial class BattleWorld : Node2D
         {
             var pres = casterMotor.GetNodeOrNull<PlayerPresentation>("Presentation");
             pres?.TriggerSquash(new Vector2(0.75f, 1.32f));
-            if (skill.SkillId == 1)
-                pres?.TriggerDashTrail(0.22f);
+            var skillCfg = GameCatalog.GetSkill(skill.SkillId);
+            if (skillCfg.DashTrailDurationSec > 0f)
+                pres?.TriggerDashTrail(skillCfg.DashTrailDurationSec);
         }
     }
 
@@ -1264,13 +1268,7 @@ public partial class BattleWorld : Node2D
 
     private static Color GetCharacterTint(uint characterId, bool isLocal)
     {
-        var baseColor = characterId switch
-        {
-            2 => new Color("bbf7d0"), // 游侠
-            3 => new Color("e9d5ff"), // 法师
-            4 => new Color("fef08a"), // 牧师
-            _ => Colors.White,        // 骑士
-        };
+        var baseColor = new Color(GameCatalog.GetCharacter(characterId).SpriteTintHex);
         return isLocal ? baseColor : baseColor.Lerp(new Color("b8e3ff"), 0.35f);
     }
 
@@ -1315,8 +1313,9 @@ public partial class BattleWorld : Node2D
 
     private void UpdateSkillHud(EntityState localPlayer)
     {
-        var total = localPlayer.SkillCdTotal > 0f ? localPlayer.SkillCdTotal : 5f;
         var charInfo = GameCatalog.GetCharacter(localPlayer.ConfigId > 0 ? localPlayer.ConfigId : _localCharacterId);
+        var defaultCd = GameCatalog.GetSkill(charInfo.SkillId).CooldownSec;
+        var total = localPlayer.SkillCdTotal > 0f ? localPlayer.SkillCdTotal : defaultCd;
         var skillModel = new SkillHudModel(
             SkillName: $"{charInfo.SkillName} [Space]",
             CooldownRemaining: localPlayer.SkillCdRemaining,

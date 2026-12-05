@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"knight-server/internal/world"
+
 	"github.com/go-sql-driver/mysql"
 )
 
@@ -35,15 +37,17 @@ func (s *Store) CreateUser(ctx context.Context, uid uint64, name, passwordHash s
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO users (uid, name, password_hash) VALUES (?, ?, ?)`, uid, name, passwordHash); err != nil {
+		`INSERT INTO users (uid, name, password_hash, coins) VALUES (?, ?, ?, ?)`, uid, name, passwordHash, world.Global().InitialAccountCoins); err != nil {
 		if isDuplicateEntry(err) {
 			return ErrNameTaken
 		}
 		return err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT IGNORE INTO characters (uid, character_id, level, exp) VALUES (?, 1, 1, 0)`, uid); err != nil {
-		return err
+	for _, charID := range world.InitiallyOwnedCharacterIDs() {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT IGNORE INTO characters (uid, character_id, level, exp) VALUES (?, ?, 1, 0)`, uid, charID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

@@ -16,14 +16,29 @@ public sealed partial class WeaponConfig : BeanBase
     public WeaponConfig(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        Name = _buf.ReadString();
-        WeaponType = (WeaponType)_buf.ReadInt();
-        WeaponAttackType = (WeaponAttackType)_buf.ReadInt();
-        Rarity = (Rarity)_buf.ReadInt();
-        AtkBonus = _buf.ReadInt();
-        ManaCost = _buf.ReadInt();
-        Icon = _buf.ReadString();
-        Icon_Ref = null;
+        CodeName = _buf.ReadString();
+        DisplayName = _buf.ReadString();
+        ShortName = _buf.ReadString();
+        FireMode = _buf.ReadInt();
+        Rarity = _buf.ReadInt();
+        ShopPrice = _buf.ReadInt();
+        CooldownSec = _buf.ReadFloat();
+        Damage = _buf.ReadInt();
+        ProjectileSpeed = _buf.ReadFloat();
+        Range = _buf.ReadFloat();
+        ProjectileRadius = _buf.ReadFloat();
+        ProjectileConfigId = _buf.ReadInt();
+        PelletCount = _buf.ReadInt();
+        SpreadDeg = _buf.ReadFloat();
+        BurstCount = _buf.ReadInt();
+        BurstIntervalSec = _buf.ReadFloat();
+        PierceCount = _buf.ReadInt();
+        SplashRadius = _buf.ReadFloat();
+        EnergyCost = _buf.ReadInt();
+        MuzzleOffsetTiles = _buf.ReadFloat();
+        VisualBarrelLengthPx = _buf.ReadFloat();
+        VisualMuzzleOffsetPx = _buf.ReadFloat();
+        Description = _buf.ReadString();
     }
 
     public static WeaponConfig DeserializeWeaponConfig(ByteBuf _buf)
@@ -32,38 +47,101 @@ public sealed partial class WeaponConfig : BeanBase
     }
 
     /// <summary>
-    /// 物品ID
+    /// 武器ID
     /// </summary>
     public readonly int Id;
     /// <summary>
-    /// 原型名
+    /// 英文代号
     /// </summary>
-    public readonly string Name;
+    public readonly string CodeName;
     /// <summary>
-    /// 武器类型
+    /// 中文名称
     /// </summary>
-    public readonly WeaponType WeaponType;
+    public readonly string DisplayName;
     /// <summary>
-    /// 武器攻击类型
+    /// HUD简称
     /// </summary>
-    public readonly WeaponAttackType WeaponAttackType;
+    public readonly string ShortName;
     /// <summary>
-    /// 稀有度
+    /// 开火模式（0单发/1散射/2连发/3范围爆炸）
     /// </summary>
-    public readonly Rarity Rarity;
+    public readonly int FireMode;
     /// <summary>
-    /// 攻击力
+    /// 稀有度（1白/2绿/3蓝/4紫/5金）
     /// </summary>
-    public readonly int AtkBonus;
+    public readonly int Rarity;
     /// <summary>
-    /// 消耗魔力
+    /// 地牢商店金币售价
     /// </summary>
-    public readonly int ManaCost;
+    public readonly int ShopPrice;
     /// <summary>
-    /// 图标资源配置
+    /// 射击冷却（秒）
     /// </summary>
-    public readonly string Icon;
-    public SpriteConfig Icon_Ref;
+    public readonly float CooldownSec;
+    /// <summary>
+    /// 单发基础伤害
+    /// </summary>
+    public readonly int Damage;
+    /// <summary>
+    /// 弹丸速度（世界单位/秒）
+    /// </summary>
+    public readonly float ProjectileSpeed;
+    /// <summary>
+    /// 最大射程（世界单位）
+    /// </summary>
+    public readonly float Range;
+    /// <summary>
+    /// 弹丸碰撞半径（世界单位）
+    /// </summary>
+    public readonly float ProjectileRadius;
+    /// <summary>
+    /// 弹道配置ID
+    /// </summary>
+    public readonly int ProjectileConfigId;
+    /// <summary>
+    /// 散射/连发弹丸数
+    /// </summary>
+    public readonly int PelletCount;
+    /// <summary>
+    /// 散射总夹角（度）
+    /// </summary>
+    public readonly float SpreadDeg;
+    /// <summary>
+    /// 连发次数
+    /// </summary>
+    public readonly int BurstCount;
+    /// <summary>
+    /// 连发间隔（秒）
+    /// </summary>
+    public readonly float BurstIntervalSec;
+    /// <summary>
+    /// 可穿透目标数
+    /// </summary>
+    public readonly int PierceCount;
+    /// <summary>
+    /// 爆炸溅射半径（世界单位）
+    /// </summary>
+    public readonly float SplashRadius;
+    /// <summary>
+    /// 单次开火能量消耗
+    /// </summary>
+    public readonly int EnergyCost;
+    /// <summary>
+    /// 服务端枪口生成额外偏移（世界单位）
+    /// </summary>
+    public readonly float MuzzleOffsetTiles;
+    /// <summary>
+    /// 客户端枪管长度（像素）
+    /// </summary>
+    public readonly float VisualBarrelLengthPx;
+    /// <summary>
+    /// 客户端枪口火花额外偏移（像素）
+    /// </summary>
+    public readonly float VisualMuzzleOffsetPx;
+    /// <summary>
+    /// 武器简介
+    /// </summary>
+    public readonly string Description;
    
     public const int __ID__ = 127041694;
     public override int GetTypeId() => __ID__;
@@ -77,20 +155,52 @@ public sealed partial class WeaponConfig : BeanBase
         
         
         
-        Icon_Ref = tables.TbSpriteConfig.GetOrDefault(Icon);
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "name:" + Name + ","
-        + "weaponType:" + WeaponType + ","
-        + "weaponAttackType:" + WeaponAttackType + ","
+        + "codeName:" + CodeName + ","
+        + "displayName:" + DisplayName + ","
+        + "shortName:" + ShortName + ","
+        + "fireMode:" + FireMode + ","
         + "rarity:" + Rarity + ","
-        + "atkBonus:" + AtkBonus + ","
-        + "manaCost:" + ManaCost + ","
-        + "icon:" + Icon + ","
+        + "shopPrice:" + ShopPrice + ","
+        + "cooldownSec:" + CooldownSec + ","
+        + "damage:" + Damage + ","
+        + "projectileSpeed:" + ProjectileSpeed + ","
+        + "range:" + Range + ","
+        + "projectileRadius:" + ProjectileRadius + ","
+        + "projectileConfigId:" + ProjectileConfigId + ","
+        + "pelletCount:" + PelletCount + ","
+        + "spreadDeg:" + SpreadDeg + ","
+        + "burstCount:" + BurstCount + ","
+        + "burstIntervalSec:" + BurstIntervalSec + ","
+        + "pierceCount:" + PierceCount + ","
+        + "splashRadius:" + SplashRadius + ","
+        + "energyCost:" + EnergyCost + ","
+        + "muzzleOffsetTiles:" + MuzzleOffsetTiles + ","
+        + "visualBarrelLengthPx:" + VisualBarrelLengthPx + ","
+        + "visualMuzzleOffsetPx:" + VisualMuzzleOffsetPx + ","
+        + "description:" + Description + ","
         + "}";
     }
 }

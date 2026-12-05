@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text;
+using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Runtime.Network;
 using ProtocolError = SepCore.Definition.Error;
@@ -44,7 +45,8 @@ public sealed class RoomSessionClient : IDisposable
         if (IsBusy || IsListing) return;
         if (_network.State != NetworkState.Connected) { Failed?.Invoke("尚未连接服务器，请先完成登录和连接"); return; }
         if (Room != null) { Failed?.Invoke("请先离开当前房间"); return; }
-        if (Encoding.UTF8.GetByteCount(intent.Password) > 32) { Failed?.Invoke("密码超过服务端 32 字节限制"); return; }
+        var maxPwdBytes = GameCatalog.Global.MaxRoomPasswordBytes;
+        if (Encoding.UTF8.GetByteCount(intent.Password) > maxPwdBytes) { Failed?.Invoke($"密码超过服务端 {maxPwdBytes} 字节限制"); return; }
         uint target = 0;
         if (intent.Mode == RoomPasswordMode.Join && (!uint.TryParse(intent.RoomId, out target) || target == 0))
         { Failed?.Invoke("房间号无效"); return; }
@@ -84,7 +86,7 @@ public sealed class RoomSessionClient : IDisposable
         var rooms = response.Rooms.Where(room => room.RoomId > 0 && room.State != RoomSessionState.RoomClosed)
             .GroupBy(room => room.RoomId).Select(group => group.Last()).OrderBy(room => room.RoomId)
             .Select(room => new RoomSummary(room.RoomId.ToString(), room.RoomId.ToString(),
-                (int)Math.Min(room.PlayerCount, int.MaxValue), 4, room.State switch
+                (int)Math.Min(room.PlayerCount, int.MaxValue), GameCatalog.Global.MaxPlayerPartySize, room.State switch
                 {
                     RoomSessionState.RoomWaiting => "等待中",
                     RoomSessionState.RoomPreparing => "准备中",
@@ -143,8 +145,9 @@ public sealed class RoomSessionClient : IDisposable
         if (IsBusy || Room == null || _network.State != NetworkState.Connected) return;
         var trimmed = (content ?? "").Trim();
         if (string.IsNullOrEmpty(trimmed)) return;
-        if (trimmed.Length > 200)
-            trimmed = trimmed[..200];
+        var maxChatRunes = GameCatalog.Global.MaxRoomChatRunes;
+        if (trimmed.Length > maxChatRunes)
+            trimmed = trimmed[..maxChatRunes];
         try { _network.Send(new RoomChatReq { Content = trimmed }); }
         catch (InvalidOperationException) { Failed?.Invoke("连接状态已变化，请重试"); }
     }

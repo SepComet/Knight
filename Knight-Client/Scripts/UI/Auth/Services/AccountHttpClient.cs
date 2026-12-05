@@ -143,11 +143,12 @@ public sealed class AccountHttpClient
 
     public async Task<LeaderboardData> GetLeaderboardAsync(
         string type,
-        int limit = 20,
+        int? limit = null,
         CancellationToken cancellationToken = default)
     {
         var boardType = string.Equals(type, "kills", StringComparison.OrdinalIgnoreCase) ? "kills" : "speedrun";
-        var safeLimit = Math.Clamp(limit, 1, 100);
+        var global = SepCore.Battle.GameCatalog.Global;
+        var safeLimit = Math.Clamp(limit ?? global.LeaderboardDefaultLimit, 1, global.LeaderboardMaxLimit);
         var endpoint = new Uri(_baseUri, $"/api/v1/leaderboard?type={boardType}&limit={safeLimit}");
         using var doc = await SendJsonAsync(HttpMethod.Get, endpoint, token: null, bodyJson: null, cancellationToken);
         return ParseLeaderboard(doc.RootElement, boardType);

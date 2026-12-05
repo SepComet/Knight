@@ -11,8 +11,8 @@ namespace SepCore.Battle;
 /// </summary>
 public sealed class InputBatchTracker
 {
-    public const float InputIntervalSeconds = 1f / 30f;
-    public const int MaxBatchSize = 120;
+    public static float InputIntervalSeconds => 1f / Math.Max(1, GameCatalog.Global.TickRateHz);
+    public static int MaxBatchSize => Math.Max(1, GameCatalog.Global.MaxInputBatchSize);
 
     private readonly List<InputCmd> _unacked = new();
     private readonly IReadOnlyList<InputCmd> _pendingView;

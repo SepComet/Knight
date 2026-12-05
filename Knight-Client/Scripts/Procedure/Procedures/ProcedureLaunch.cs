@@ -21,9 +21,9 @@ public sealed class ProcedureLaunch : ProcedureBase
         if (!luban.IsLoaded)
             luban.LoadTables(); // 失败直接抛:数据装配属严重问题,不允许静默
 
-        var loadedCount = GameCatalog.ApplyCharacterStatsTable(luban.Tables?.TbCharacterStatsConfig);
-        if (loadedCount == 0)
-            GD.PushWarning("[Launch] TbCharacterStatsConfig 未加载到有效记录，使用内置默认配置");
+        var tables = luban.Tables
+            ?? throw new InvalidOperationException("LubanComponent.Tables 未就绪,无法装配业务数据目录");
+        GameCatalog.ApplyTables(tables);
     }
 
     public override void OnUpdate(Fsm<ProcedureComponent> fsm, float delta)

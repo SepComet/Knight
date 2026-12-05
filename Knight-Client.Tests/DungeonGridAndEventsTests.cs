@@ -281,7 +281,7 @@ public sealed class DungeonGridAndEventsTests
         Assert.Equal(12, allVisual.Count);
 
         // Collision still keeps solid outer boundary walls so predictor stays inside [1+r, 29-r] x [1+r, 19-r]
-        const float r = BattleCollision.DefaultPlayerRadius;
+        var r = BattleCollision.DefaultPlayerRadius;
         var pushedNorth = BattleCollision.ResolveCollisions(new BattleVec2(15f, 19.5f), r, BattleMapCatalog.Map10);
         Assert.Equal(19f - r, pushedNorth.Y, precision: 4);
     }

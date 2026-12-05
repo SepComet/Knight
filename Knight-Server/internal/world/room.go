@@ -15,23 +15,7 @@ import (
 	knight "knight-server/protogen"
 )
 
-// 权威模拟与协议常量（对齐 Docs/protocol.md §5.5 / §8 / §9）。
-const (
-	MaxInputBatchSize        = 120
-	DefaultTickRate          = 30
-	DefaultSnapshotRate      = 15
-	DefaultRoomLoadedTimeout = 3 * time.Second
-
-	DefaultMoveSpeed      float32 = 5.0        // 世界单位/秒（对齐骑士默认速度）
-	DefaultPlayerRadius   float32 = 5.0 / 32.0 // 0.15625 世界单位（匹配 Player.tscn CircleShape2D radius=5）
-	DefaultPlayerHP       int32   = 120        // 对齐骑士 Lv1 基础生命
-	DefaultPlayerConfigID uint32  = CharacterConfigKnight
-	DefaultPlayerWeaponID uint32  = WeaponConfigRifle
-	DefaultPlayerSkillID  uint32  = SkillConfigDashSlash
-
-	maxInputsPerTick = 4                // 允许吸收短暂网络抖动突发，同时防止单 tick 加速作弊
-	maxInputBudget   = maxInputsPerTick // 令牌桶上限：每 tick 补 1，最多攒 4 个额度吸收抖动
-)
+// 权威模拟与协议常量已全部迁移至 Luban TbGlobalConfig（见 luban_tables.go）。
 
 // UIDSender 按 uid 定向发送（session.Manager 满足）。
 type UIDSender interface {
@@ -331,7 +315,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		seed = uint64(time.Now().UnixNano())
 	}
 
-	sharedDrop := true
+	sharedDrop := globalCfg.SharedGoldDropDefault
 	if cfg.sharedResourceDrop != nil {
 		sharedDrop = *cfg.sharedResourceDrop
 	}
@@ -850,7 +834,7 @@ func (r *Room) spawnRoomContents() {
 		pk := &PickupEntity{
 			EntityID: r.allocEntityID(),
 			ConfigID: spec.ConfigID,
-			Pos:      resolveCollisions(spec.Pos, 0.35, r.mapDef),
+			Pos:      resolveCollisions(spec.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
 		}
 		r.pickups = append(r.pickups, pk)
 		spawned = append(spawned, pk.toProto())
@@ -1168,8 +1152,8 @@ func (r *Room) resetPlayersForTransition(spawnPoints []Vec2, nextMap MapDef) []*
 		p.PrevButtons = 0
 		p.BurstRemaining = 0
 		p.BurstTimer = 0
-		if p.Alive && p.InvulnTimer < 0.8 {
-			p.InvulnTimer = 0.8
+		if p.Alive && p.InvulnTimer < globalCfg.RoomTransitionInvulnSec {
+			p.InvulnTimer = globalCfg.RoomTransitionInvulnSec
 		}
 		spawns = append(spawns, &knight.SpawnAssignment{
 			Uid:  p.UID,

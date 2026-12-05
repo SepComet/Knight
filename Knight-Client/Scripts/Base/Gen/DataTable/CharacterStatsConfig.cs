@@ -18,10 +18,13 @@ public sealed partial class CharacterStatsConfig : BeanBase
         Id = _buf.ReadInt();
         CodeName = _buf.ReadString();
         DisplayName = _buf.ReadString();
+        InitiallyOwned = _buf.ReadBool();
+        DefaultWeaponId = _buf.ReadInt();
         BaseHp = _buf.ReadInt();
         BaseShield = _buf.ReadInt();
         BaseEnergy = _buf.ReadInt();
         Speed = _buf.ReadFloat();
+        ColliderRadius = _buf.ReadFloat();
         SkillId = _buf.ReadInt();
         SkillName = _buf.ReadString();
         UnlockCost = _buf.ReadInt();
@@ -30,6 +33,7 @@ public sealed partial class CharacterStatsConfig : BeanBase
         ShieldRegenAmount = _buf.ReadInt();
         ShieldOverflowProtection = _buf.ReadBool();
         AccentColorHex = _buf.ReadString();
+        SpriteTintHex = _buf.ReadString();
         Description = _buf.ReadString();
     }
 
@@ -51,6 +55,14 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// </summary>
     public readonly string DisplayName;
     /// <summary>
+    /// 新账号是否初始拥有
+    /// </summary>
+    public readonly bool InitiallyOwned;
+    /// <summary>
+    /// 默认初始武器ID
+    /// </summary>
+    public readonly int DefaultWeaponId;
+    /// <summary>
     /// Lv1基础生命上限
     /// </summary>
     public readonly int BaseHp;
@@ -66,6 +78,10 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// 基础移动速度（世界单位/秒）
     /// </summary>
     public readonly float Speed;
+    /// <summary>
+    /// 碰撞半径（世界单位）
+    /// </summary>
+    public readonly float ColliderRadius;
     /// <summary>
     /// 专属主动技能ID
     /// </summary>
@@ -95,9 +111,13 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// </summary>
     public readonly bool ShieldOverflowProtection;
     /// <summary>
-    /// 客户端主题色HEX
+    /// 客户端UI主题色HEX
     /// </summary>
     public readonly string AccentColorHex;
+    /// <summary>
+    /// 客户端战斗精灵染色HEX
+    /// </summary>
+    public readonly string SpriteTintHex;
     /// <summary>
     /// 角色简介
     /// </summary>
@@ -124,6 +144,10 @@ public sealed partial class CharacterStatsConfig : BeanBase
         
         
         
+        
+        
+        
+        
     }
 
     public override string ToString()
@@ -132,10 +156,13 @@ public sealed partial class CharacterStatsConfig : BeanBase
         + "id:" + Id + ","
         + "codeName:" + CodeName + ","
         + "displayName:" + DisplayName + ","
+        + "initiallyOwned:" + InitiallyOwned + ","
+        + "defaultWeaponId:" + DefaultWeaponId + ","
         + "baseHp:" + BaseHp + ","
         + "baseShield:" + BaseShield + ","
         + "baseEnergy:" + BaseEnergy + ","
         + "speed:" + Speed + ","
+        + "colliderRadius:" + ColliderRadius + ","
         + "skillId:" + SkillId + ","
         + "skillName:" + SkillName + ","
         + "unlockCost:" + UnlockCost + ","
@@ -144,6 +171,7 @@ public sealed partial class CharacterStatsConfig : BeanBase
         + "shieldRegenAmount:" + ShieldRegenAmount + ","
         + "shieldOverflowProtection:" + ShieldOverflowProtection + ","
         + "accentColorHex:" + AccentColorHex + ","
+        + "spriteTintHex:" + SpriteTintHex + ","
         + "description:" + Description + ","
         + "}";
     }

@@ -13,10 +13,10 @@ public readonly record struct BattleVec2(float X, float Y);
 /// </summary>
 public static class BattleCollision
 {
-    /// <summary>玩家碰撞半径（世界单位，匹配服务端 DefaultPlayerRadius = 5 / 32 = 0.15625）。</summary>
-    public const float DefaultPlayerRadius = 5.0f / 32.0f;
+    /// <summary>玩家碰撞半径（世界单位，由 Luban TbGlobalConfig 驱动）。</summary>
+    public static float DefaultPlayerRadius => GameCatalog.Global.DefaultPlayerColliderRadius;
 
-    private const int MaxIterations = 3;
+    private static int MaxIterations => Math.Max(1, GameCatalog.Global.CollisionMaxIterations);
 
     /// <summary>
     /// 将圆心为 <paramref name="pos"/>、半径为 <paramref name="radius"/> 的圆形约束在房间范围内且不穿透任何墙体 AABB。

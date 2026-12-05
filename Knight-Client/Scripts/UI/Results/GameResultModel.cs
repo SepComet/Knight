@@ -101,9 +101,10 @@ public sealed class GameResultModel
 
     public void SetResults(IEnumerable<PlayerResult> players)
     {
-        var snapshot = players.Take(5).ToArray();
-        if (snapshot.Length > 4 || snapshot.Select(p => p.Id).Distinct().Count() != snapshot.Length)
-            throw new ArgumentException("Results must contain unique players and no more than four.", nameof(players));
+        var maxParty = SepCore.Battle.GameCatalog.Global.MaxPlayerPartySize;
+        var snapshot = players.Take(maxParty + 1).ToArray();
+        if (snapshot.Length > maxParty || snapshot.Select(p => p.Id).Distinct().Count() != snapshot.Length)
+            throw new ArgumentException($"Results must contain unique players and no more than {maxParty}.", nameof(players));
         Players = Array.AsReadOnly(snapshot);
     }
 

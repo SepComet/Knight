@@ -139,12 +139,10 @@ func (s *Service) Profile(ctx context.Context, uid uint64) (httpapi.UserProfile,
 	if err != nil {
 		return httpapi.UserProfile{}, err
 	}
-	hasDefault := false
+	ownedSet := make(map[uint32]bool, len(rows))
 	chars := make([]httpapi.OwnedCharacter, 0, len(rows)+1)
 	for _, r := range rows {
-		if r.CharacterID == world.CharacterConfigKnight {
-			hasDefault = true
-		}
+		ownedSet[r.CharacterID] = true
 		chars = append(chars, httpapi.OwnedCharacter{
 			CharacterID: r.CharacterID,
 			Level:       r.Level,
@@ -152,15 +150,16 @@ func (s *Service) Profile(ctx context.Context, uid uint64) (httpapi.UserProfile,
 			AcquiredAt:  r.AcquiredAt,
 		})
 	}
-	if !hasDefault {
-		// 兼容旧库未自动赠送默认角色 1 的账号
-		_, _ = s.store.GrantCharacter(ctx, uid, world.CharacterConfigKnight)
-		chars = append([]httpapi.OwnedCharacter{{
-			CharacterID: world.CharacterConfigKnight,
-			Level:       1,
-			Exp:         0,
-			AcquiredAt:  u.CreatedAt,
-		}}, chars...)
+	for _, initID := range world.InitiallyOwnedCharacterIDs() {
+		if !ownedSet[initID] {
+			_, _ = s.store.GrantCharacter(ctx, uid, initID)
+			chars = append([]httpapi.OwnedCharacter{{
+				CharacterID: initID,
+				Level:       1,
+				Exp:         0,
+				AcquiredAt:  u.CreatedAt,
+			}}, chars...)
+		}
 	}
 	return httpapi.UserProfile{
 		UID:        u.UID,
@@ -292,7 +291,7 @@ func (s *Service) GetCharacterLevel(ctx context.Context, uid uint64, characterID
 		if !errors.Is(err, store.ErrNotFound) {
 			return 0, false, err
 		}
-		if characterID == world.CharacterConfigKnight {
+		if cfg, ok := world.GetCharacterConfig(characterID); ok && cfg.InitiallyOwned {
 			level, owned = 1, true
 		}
 	} else {

@@ -1,0 +1,36 @@
+[
+  {
+    "id": 201,
+    "codeName": "GoldOre",
+    "displayName": "金币矿簇",
+    "maxHp": 80,
+    "colliderRadius": 0.65,
+    "dropItemId": 11,
+    "hitDropThresholds": 3,
+    "hitDropMin": 1,
+    "hitDropMax": 2,
+    "shatterDropMin": 3,
+    "shatterDropMax": 5,
+    "totalDropMin": 6,
+    "totalDropMax": 10,
+    "hitScatterRadius": 0.85,
+    "shatterScatterRadius": 1.15
+  },
+  {
+    "id": 202,
+    "codeName": "EnergyOre",
+    "displayName": "能量矿簇",
+    "maxHp": 80,
+    "colliderRadius": 0.65,
+    "dropItemId": 13,
+    "hitDropThresholds": 3,
+    "hitDropMin": 1,
+    "hitDropMax": 2,
+    "shatterDropMin": 3,
+    "shatterDropMax": 5,
+    "totalDropMin": 6,
+    "totalDropMax": 10,
+    "hitScatterRadius": 0.85,
+    "shatterScatterRadius": 1.15
+  }
+]

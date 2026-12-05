@@ -32,8 +32,8 @@ public partial class LocalPlayerInput : Node
     /// <summary>可选外部自动瞄准候选集提供器（由 BattleWorld 注入，避免场景树组扫描）。</summary>
     public Func<IReadOnlyList<AutoAimCandidate>>? AutoAimCandidatesProvider { get; set; }
 
-    /// <summary>移动端自动瞄准最大锁敌半径（Godot 像素单位，默认 16 tiles × 32px = 512px）。</summary>
-    public float AutoAimMaxRange { get; set; } = AutoAimSelector.DefaultMaxRangeWorldTiles * 32f;
+    /// <summary>移动端自动瞄准最大锁敌半径（Godot 像素单位，由 Luban TbGlobalConfig 驱动）。</summary>
+    public float AutoAimMaxRange { get; set; } = AutoAimSelector.DefaultMaxRangeWorldTiles * SepCore.Battle.BattleMapCatalog.DefaultTileSizePixels;
 
     /// <summary>最近一次触屏自动瞄准决策结果（用于绘制准星指示环与 DevAgent 查询）。</summary>
     public AutoAimResult LastAutoAimResult { get; private set; }

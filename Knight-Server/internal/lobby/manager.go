@@ -25,6 +25,7 @@ import (
 	"knight-server/internal/event"
 	"knight-server/internal/kcp2k"
 	"knight-server/internal/protocol"
+	"knight-server/internal/world"
 
 	knight "knight-server/protogen"
 )
@@ -57,14 +58,8 @@ type Config struct {
 	Now func() time.Time
 }
 
-// 协议校验上限常量。
+// 限流默认间隔（角色/武器范围、密码与聊天上限全部由 Luban TbGlobalConfig / TbCharacterStatsConfig / TbWeaponConfig 驱动）。
 const (
-	maxRoomPasswordLen     = 32
-	minCharacterID         = 1
-	maxCharacterID         = 4
-	minWeaponID            = 1
-	maxWeaponID            = 7
-	maxRoomChatRunes       = 200
 	defaultLoadoutInterval = 200 * time.Millisecond
 	defaultChatInterval    = time.Second
 )
@@ -119,14 +114,16 @@ func (r *Room) full(max int) bool { return len(r.members) >= max }
 // pushRoomState 组 RoomStatePush 消息（全量快照式）。
 func pushRoomState(r *Room) *knight.Envelope {
 	members := make([]*knight.RoomMember, 0, len(r.members))
+	defaultCharID := world.Global().DefaultCharacterID
+	defaultWeaponID := world.Global().DefaultWeaponID
 	for _, m := range r.members {
 		charID := m.CharacterID
 		if charID == 0 {
-			charID = 1
+			charID = defaultCharID
 		}
 		weaponID := m.WeaponID
 		if weaponID == 0 {
-			weaponID = 1
+			weaponID = defaultWeaponID
 		}
 		charLv := m.CharacterLevel
 		if charLv == 0 {
@@ -224,14 +221,14 @@ func (m *Manager) Route(uid uint64, name string, connID string, env *knight.Enve
 	var loadoutOwned = true
 	switch env.Payload.(type) {
 	case *knight.Envelope_CreateRoomReq, *knight.Envelope_JoinRoomReq:
-		defaultCharLv, _ = m.queryCharacter(uid, 1)
+		defaultCharLv, _ = m.queryCharacter(uid, world.Global().DefaultCharacterID)
 	case *knight.Envelope_SetLoadout:
 		if errMsg := m.checkAndMarkLoadoutRate(uid); errMsg != "" {
 			m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, errMsg)
 			return
 		}
 		req := env.GetSetLoadout()
-		if req.GetCharacterId() >= minCharacterID && req.GetCharacterId() <= maxCharacterID {
+		if world.IsValidCharacterID(req.GetCharacterId()) {
 			loadoutLv, loadoutOwned = m.queryCharacter(uid, req.GetCharacterId())
 		}
 	}
@@ -361,7 +358,7 @@ func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.Crea
 		return nil
 	}
 	// 密码可选：空 = 公开房间；非空最长 32 字符
-	if len(req.GetPassword()) > maxRoomPasswordLen {
+	if len(req.GetPassword()) > world.Global().MaxRoomPasswordBytes {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "password too long")
 		return nil
 	}
@@ -371,8 +368,8 @@ func (m *Manager) handleCreate(uid uint64, name, connID string, req *knight.Crea
 	room.members = append(room.members, &Member{
 		UID:            uid,
 		Name:           name,
-		CharacterID:    1,
-		WeaponID:       1,
+		CharacterID:    world.Global().DefaultCharacterID,
+		WeaponID:       world.Global().DefaultWeaponID,
 		CharacterLevel: defaultCharLv,
 	})
 	m.rooms[room.ID] = room
@@ -413,8 +410,8 @@ func (m *Manager) handleJoin(uid uint64, name, connID string, req *knight.JoinRo
 	room.members = append(room.members, &Member{
 		UID:            uid,
 		Name:           name,
-		CharacterID:    1,
-		WeaponID:       1,
+		CharacterID:    world.Global().DefaultCharacterID,
+		WeaponID:       world.Global().DefaultWeaponID,
 		CharacterLevel: defaultCharLv,
 	})
 	m.roomOf[uid] = room.ID
@@ -502,11 +499,11 @@ func (m *Manager) handleSetLoadout(uid uint64, connID string, req *knight.SetLoa
 	}
 	charID := req.GetCharacterId()
 	weaponID := req.GetWeaponId()
-	if charID < minCharacterID || charID > maxCharacterID {
+	if !world.IsValidCharacterID(charID) {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid character_id")
 		return nil
 	}
-	if weaponID < minWeaponID || weaponID > maxWeaponID {
+	if !world.IsValidWeaponID(weaponID) {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid weapon_id")
 		return nil
 	}
@@ -552,7 +549,7 @@ func (m *Manager) handleRoomChat(uid uint64, connID string, req *knight.RoomChat
 	}
 	content := strings.TrimSpace(req.GetContent())
 	n := utf8.RuneCountInString(content)
-	if n == 0 || n > maxRoomChatRunes {
+	if n == 0 || n > world.Global().MaxRoomChatRunes {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "invalid chat content length")
 		return nil
 	}
@@ -618,15 +615,17 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 
 	playerUIDs := make([]uint64, 0, len(room.members))
 	playerLoadouts := make([]event.PlayerLoadout, 0, len(room.members))
+	defaultCharID := world.Global().DefaultCharacterID
+	defaultWeaponID := world.Global().DefaultWeaponID
 	for _, mem := range room.members {
 		playerUIDs = append(playerUIDs, mem.UID)
 		charID := mem.CharacterID
 		if charID == 0 {
-			charID = 1
+			charID = defaultCharID
 		}
 		weaponID := mem.WeaponID
 		if weaponID == 0 {
-			weaponID = 1
+			weaponID = defaultWeaponID
 		}
 		charLv := mem.CharacterLevel
 		if charLv == 0 {

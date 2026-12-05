@@ -206,7 +206,7 @@ func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 
 	// 验证精英词条与新普通怪（狙击手 4、炮台 5、自爆怪 6、祭司 7）
 	elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 18, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
-	if elite.statusFlags()&StatusFlagElite == 0 || elite.MaxHP <= builtinEnemies[EnemyConfigRanged].MaxHP {
+	if elite.statusFlags()&StatusFlagElite == 0 || elite.MaxHP <= enemyConfigs[EnemyConfigRanged].MaxHP {
 		t.Fatalf("elite modifier not applied: %+v", elite)
 	}
 

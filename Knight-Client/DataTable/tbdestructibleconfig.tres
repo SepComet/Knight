@@ -1,0 +1,8 @@
+[gd_resource type="Resource" format=3]
+
+[resource]
+metadata/data = [
+{ "codeName": "GoldOre", "colliderRadius": 0.65, "displayName": "金币矿簇", "dropItemId": 11, "highlightColorHex": "fde047", "hitDropMax": 2, "hitDropMin": 1, "hitDropThresholds": 3, "hitScatterRadius": 0.85, "id": 201, "maxHp": 80, "primaryColorHex": "d97706", "shatterDropMax": 5, "shatterDropMin": 3, "shatterScatterRadius": 1.15, "totalDropMax": 10, "totalDropMin": 6 },
+{ "codeName": "EnergyOre", "colliderRadius": 0.65, "displayName": "能量矿簇", "dropItemId": 13, "highlightColorHex": "bae6fd", "hitDropMax": 2, "hitDropMin": 1, "hitDropThresholds": 3, "hitScatterRadius": 0.85, "id": 202, "maxHp": 80, "primaryColorHex": "0ea5e9", "shatterDropMax": 5, "shatterDropMin": 3, "shatterScatterRadius": 1.15, "totalDropMax": 10, "totalDropMin": 6 }
+]
+metadata/bin = "AoDJB0dvbGRPcmUM6YeR5biB55+/57CHUGZmJj8LAwECAwUGCpqZWT8zM5M/BmQ5NzcwNgZmZGUwNDeAyglFbmVyZ3lPcmUM6IO96YeP55+/57CHUGZmJj8NAwECAwUGCpqZWT8zM5M/BjBlYTVlOQZiYWU2ZmQ="

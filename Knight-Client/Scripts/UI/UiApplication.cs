@@ -454,7 +454,7 @@ public partial class UiApplication : Node
 
         try
         {
-            var data = await _accountHttp.GetLeaderboardAsync(boardType, 20, token);
+            var data = await _accountHttp.GetLeaderboardAsync(boardType, GameCatalog.Global.LeaderboardDefaultLimit, token);
             if (GodotObject.IsInstanceValid(this) && !token.IsCancellationRequested && _lobbyActive)
                 MainMenu.SetLeaderboard(true, data.Type, false, "", data.Entries);
         }

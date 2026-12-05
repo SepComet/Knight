@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SepCore.Battle;
 
 namespace SepCore.Gameplay.Player;
 
@@ -45,8 +46,8 @@ public readonly record struct AutoAimResult(
 /// </summary>
 public static class AutoAimSelector
 {
-    public const float DefaultMaxRangeWorldTiles = 16.0f;
-    private const float MoveDeadzoneSq = 0.04f;
+    public static float DefaultMaxRangeWorldTiles => GameCatalog.Global.AutoAimMaxRange;
+    private static float MoveDeadzoneSq => GameCatalog.Global.MoveInputDeadzoneSq;
     private const float CoincidentEpsilonSq = 1e-8f;
 
     public static AutoAimResult Select(
@@ -54,10 +55,11 @@ public static class AutoAimSelector
         IReadOnlyList<AutoAimCandidate>? candidates,
         Vector2 movement,
         float currentFacingRadians,
-        float maxRange = DefaultMaxRangeWorldTiles)
+        float? maxRange = null)
     {
         var safeFacing = float.IsFinite(currentFacingRadians) ? currentFacingRadians : 0f;
-        var safeRange = float.IsFinite(maxRange) && maxRange > 0f ? maxRange : 0f;
+        var effectiveMaxRange = maxRange ?? DefaultMaxRangeWorldTiles;
+        var safeRange = float.IsFinite(effectiveMaxRange) && effectiveMaxRange > 0f ? effectiveMaxRange : 0f;
         var maxRangeSq = safeRange * safeRange;
 
         if (candidates != null && candidates.Count > 0 && maxRangeSq > 0f)

@@ -6,7 +6,10 @@ import "math"
 // 迭代解算多墙拐角接触，沿最短穿透法线推出，天然支持贴墙滑动。
 func resolveCollisions(pos Vec2, radius float32, m MapDef) Vec2 {
 	pos = clampToRoomBounds(pos, radius, m)
-	const iterations = 3
+	iterations := globalCfg.CollisionMaxIterations
+	if iterations < 1 {
+		iterations = 1
+	}
 	for i := 0; i < iterations; i++ {
 		moved := false
 		for _, wall := range m.Walls {
