@@ -16,9 +16,9 @@ namespace SepCore.Tests;
 public sealed class DualCurrencyAndMobileTests
 {
     [Fact]
-    public void ProtoVersion9_DualCurrencyAndMobileFields_RoundTrip()
+    public void ProtoVersion10_DualCurrencyAndMobileFields_RoundTrip()
     {
-        Assert.Equal(9u, NetworkClient.ProtoVersion);
+        Assert.Equal(10u, NetworkClient.ProtoVersion);
         Assert.Equal(6, (int)EntityType.EntityDestructible);
         Assert.Equal(7, (int)EntityType.EntityShopStand);
         Assert.Equal(8, (int)InputButtons.BtnSwapWeapon);

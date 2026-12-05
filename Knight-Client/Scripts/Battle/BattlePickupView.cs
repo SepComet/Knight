@@ -77,12 +77,15 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         }
         else
         {
-            (title, color, texturePath) = configId switch
+            (title, color, texturePath, spriteScale) = configId switch
             {
-                GameCatalog.PickupConfigHealth => ("回血药水", new Color("2ecc71"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png"),
-                GameCatalog.PickupConfigAtkBuff => ("攻击增益", new Color("f39c12"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png"),
-                GameCatalog.PickupConfigShield => ("护盾核心", new Color("38bdf8"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png"),
-                _ => ("道具", new Color("a3e635"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png"),
+                GameCatalog.PickupConfigHealth => ("回血药水", new Color("2ecc71"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png", 1.35f),
+                GameCatalog.PickupConfigAtkBuff => ("攻击增益", new Color("f39c12"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png", 1.4f),
+                GameCatalog.PickupConfigShield => ("护盾核心", new Color("38bdf8"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.4f),
+                GameCatalog.PickupConfigSmallEnergy => ("小能量药水", new Color("38bdf8"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.35f),
+                GameCatalog.PickupConfigLargeHealth => ("大生命药水", new Color("22c55e"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Medipack.png", 1.55f),
+                GameCatalog.PickupConfigLargeEnergy => ("大能量药水", new Color("0ea5e9"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.6f),
+                _ => ("道具", new Color("a3e635"), "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png", 1.4f),
             };
         }
 
@@ -102,6 +105,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         string title;
         Color color = new("fbbf24");
         string texturePath;
+        float spriteScale = 1.45f;
 
         if (shopItemConfigId == 0)
         {
@@ -119,16 +123,19 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         {
             var (itemTitle, _, _) = GroundPromptFormatter.DescribeItem(shopItemConfigId, isShop: true);
             title = $"{itemTitle} · {shopPrice}G";
-            texturePath = shopItemConfigId switch
+            (texturePath, spriteScale) = shopItemConfigId switch
             {
-                GameCatalog.PickupConfigHealth => "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png",
-                GameCatalog.PickupConfigAtkBuff => "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png",
-                GameCatalog.PickupConfigShield => "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png",
-                _ => "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png",
+                GameCatalog.PickupConfigHealth => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/LifePot.png", 1.35f),
+                GameCatalog.PickupConfigAtkBuff => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/MilkPot.png", 1.45f),
+                GameCatalog.PickupConfigShield => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.45f),
+                GameCatalog.PickupConfigSmallEnergy => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.35f),
+                GameCatalog.PickupConfigLargeHealth => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Medipack.png", 1.6f),
+                GameCatalog.PickupConfigLargeEnergy => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/WaterPot.png", 1.65f),
+                _ => ("res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png", 1.45f),
             };
         }
 
-        ApplyVisual(title, color, texturePath, 1.45f);
+        ApplyVisual(title, color, texturePath, spriteScale);
     }
 
     /// <summary>靠近手动可交互物时弹出大字号地面信息气泡，远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>

@@ -102,8 +102,12 @@ public static class GameCatalog
     public const uint DefaultCharacterId = 1u;
     public const uint DefaultWeaponId = 1u;
     public const uint PickupConfigHealth = 1u;
+    public const uint PickupConfigSmallHealth = 1u;
     public const uint PickupConfigAtkBuff = 2u;
     public const uint PickupConfigShield = 3u;
+    public const uint PickupConfigSmallEnergy = 4u;
+    public const uint PickupConfigLargeHealth = 5u;
+    public const uint PickupConfigLargeEnergy = 6u;
     public const uint PickupConfigSmallGold = 11u;
     public const uint PickupConfigLargeGold = 12u;
     public const uint PickupConfigEnergyOrb = 13u;

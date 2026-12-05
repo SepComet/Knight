@@ -376,6 +376,8 @@ public partial class DevAgentComponent : GlobalComponent
         if (currentScene is BattleWorld world && world.ActiveSession is { } session)
         {
             var entities = new List<BattleEntityDto>(session.Entities.Count);
+            var shopStands = new List<BattleShopStandDto>();
+            var destructibles = new List<BattleDestructibleDto>();
             var enemyCount = 0;
             var bossCount = 0;
             var pickupCount = 0;
@@ -396,6 +398,25 @@ public partial class DevAgentComponent : GlobalComponent
                 if (entity.Type == EntityType.EntityEnemy && entity.Hp > 0) enemyCount++;
                 else if (entity.Type == EntityType.EntityBoss && entity.Hp > 0) bossCount++;
                 else if (entity.Type == EntityType.EntityPickup) pickupCount++;
+                else if (entity.Type == EntityType.EntityShopStand)
+                {
+                    shopStands.Add(new BattleShopStandDto(
+                        entity.EntityId,
+                        entity.PosX,
+                        entity.PosY,
+                        entity.ShopItemConfigId,
+                        entity.ShopPrice));
+                }
+                else if (entity.Type == EntityType.EntityDestructible)
+                {
+                    destructibles.Add(new BattleDestructibleDto(
+                        entity.EntityId,
+                        entity.PosX,
+                        entity.PosY,
+                        entity.ConfigId,
+                        entity.Hp,
+                        entity.MaxHp));
+                }
 
                 if (entity.EntityId == world.LocalPlayerEntityId)
                 {
@@ -461,12 +482,36 @@ public partial class DevAgentComponent : GlobalComponent
                 matchResultDto = new MatchResultDto(gr.MatchId, gr.Outcome.ToString(), gr.DurationSec, pResults);
             }
 
+            var floorNodes = new List<FloorNodeDto>();
+            if (session.CurrentFloorLayout is { } floorLayout)
+            {
+                foreach (var node in floorLayout.Nodes)
+                {
+                    floorNodes.Add(new FloorNodeDto(
+                        node.NodeId,
+                        node.GridX,
+                        node.GridY,
+                        node.MapId,
+                        node.Role,
+                        node.DoorsMask,
+                        node.Visited,
+                        node.Cleared));
+                }
+            }
+
             var resultShown = UIComponent.Instance?.FindView(UIFormType.RoundSettlementForm) != null;
 
             battleState = new BattleStateDto(
                 session.CurrentMapId,
                 session.CurrentRoomIndex,
                 session.TotalRooms,
+                session.MajorStage,
+                session.MinorStage,
+                session.TotalMinorStages,
+                session.CurrentNodeId,
+                session.CurrentDoorsMask,
+                session.CurrentRoomRole,
+                session.CurrentTransitionSeq,
                 session.DungeonSeed,
                 session.MapSequence.ToList(),
                 session.DoorOpen,
@@ -493,6 +538,9 @@ public partial class DevAgentComponent : GlobalComponent
                 session.LastSnapshotTick,
                 session.LastAckedInputSeq,
                 world.LocalPlayerEntityId,
+                floorNodes,
+                shopStands,
+                destructibles,
                 entities,
                 netSyncDto);
         }
@@ -1204,10 +1252,42 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("duration_sec")] uint DurationSec,
         [property: JsonPropertyName("results")] List<MatchPlayerResultDto> Results);
 
+    private sealed record FloorNodeDto(
+        [property: JsonPropertyName("node_id")] uint NodeId,
+        [property: JsonPropertyName("grid_x")] int GridX,
+        [property: JsonPropertyName("grid_y")] int GridY,
+        [property: JsonPropertyName("map_id")] uint MapId,
+        [property: JsonPropertyName("role")] uint Role,
+        [property: JsonPropertyName("doors_mask")] uint DoorsMask,
+        [property: JsonPropertyName("visited")] bool Visited,
+        [property: JsonPropertyName("cleared")] bool Cleared);
+
+    private sealed record BattleShopStandDto(
+        [property: JsonPropertyName("entity_id")] uint EntityId,
+        [property: JsonPropertyName("world_x")] float WorldX,
+        [property: JsonPropertyName("world_y")] float WorldY,
+        [property: JsonPropertyName("config_id")] uint ConfigId,
+        [property: JsonPropertyName("price")] uint Price);
+
+    private sealed record BattleDestructibleDto(
+        [property: JsonPropertyName("entity_id")] uint EntityId,
+        [property: JsonPropertyName("world_x")] float WorldX,
+        [property: JsonPropertyName("world_y")] float WorldY,
+        [property: JsonPropertyName("config_id")] uint ConfigId,
+        [property: JsonPropertyName("hp")] int Hp,
+        [property: JsonPropertyName("max_hp")] int MaxHp);
+
     private sealed record BattleStateDto(
         [property: JsonPropertyName("map_id")] uint MapId,
         [property: JsonPropertyName("room_index")] uint RoomIndex,
         [property: JsonPropertyName("total_rooms")] uint TotalRooms,
+        [property: JsonPropertyName("major_stage")] uint MajorStage,
+        [property: JsonPropertyName("minor_stage")] uint MinorStage,
+        [property: JsonPropertyName("total_minor_stages")] uint TotalMinorStages,
+        [property: JsonPropertyName("current_node_id")] uint CurrentNodeId,
+        [property: JsonPropertyName("doors_mask")] uint DoorsMask,
+        [property: JsonPropertyName("room_role")] uint RoomRole,
+        [property: JsonPropertyName("transition_seq")] uint TransitionSeq,
         [property: JsonPropertyName("dungeon_seed")] ulong DungeonSeed,
         [property: JsonPropertyName("map_sequence")] List<uint> MapSequence,
         [property: JsonPropertyName("door_open")] bool DoorOpen,
@@ -1234,6 +1314,9 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("last_tick")] uint LastTick,
         [property: JsonPropertyName("last_input_seq")] uint LastInputSeq,
         [property: JsonPropertyName("local_entity_id")] uint LocalEntityId,
+        [property: JsonPropertyName("floor_nodes")] List<FloorNodeDto> FloorNodes,
+        [property: JsonPropertyName("shop_stands")] List<BattleShopStandDto> ShopStands,
+        [property: JsonPropertyName("destructibles")] List<BattleDestructibleDto> Destructibles,
         [property: JsonPropertyName("entities")] List<BattleEntityDto> Entities,
         [property: JsonPropertyName("net_sync")] NetSyncStateDto NetSync);
 

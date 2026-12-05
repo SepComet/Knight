@@ -11,27 +11,50 @@ namespace SepCore.Battle;
 
 /// <summary>
 /// 战斗房间地图加载状态机（纯 C#，可脱离 Godot 单元测试）：
-/// 跳过相同 mapId 的重复重建，并在切换地图时按顺序清理旧墙体与重建新墙体。
+/// 按 (mapId, doorsMask, transitionSeq) 判断是否重建墙体，支持回溯同 mapId 或多节点复用同模板，
+/// 并同步生成四向动态门视觉墙体与服务端 100% 同构的碰撞墙体。
 /// </summary>
 public sealed class BattleMapLoader
 {
     private readonly List<Rect2> _wallRects = new();
+    private readonly List<Rect2> _visualWallRects = new();
 
     public uint CurrentMapId { get; private set; }
+    public uint CurrentDoorsMask { get; private set; }
+    public uint CurrentTransitionSeq { get; private set; }
     public BattleMapDefinition CurrentMap { get; private set; } = BattleMapCatalog.Map1;
     public IReadOnlyList<Rect2> WallRects => _wallRects;
+    public IReadOnlyList<Rect2> VisualWallRects => _visualWallRects.Count > 0 ? _visualWallRects : _wallRects;
 
     public bool TryLoad(uint mapId, Action clearWallNodes, Action<Rect2> addWallNode)
+        => TryLoad(mapId, BattleMapCatalog.DoorEast, 0u, clearWallNodes, addWallNode);
+
+    public bool TryLoad(
+        uint mapId,
+        uint doorsMask,
+        uint transitionSeq,
+        Action clearWallNodes,
+        Action<Rect2> addWallNode)
     {
         ArgumentNullException.ThrowIfNull(clearWallNodes);
         ArgumentNullException.ThrowIfNull(addWallNode);
 
-        if (mapId == 0 || CurrentMapId == mapId)
+        if (mapId == 0)
+            return false;
+
+        var effectiveMask = BattleMapCatalog.ResolveEffectiveDoorsMask(doorsMask);
+        if (CurrentMapId == mapId
+            && CurrentDoorsMask == effectiveMask
+            && CurrentTransitionSeq == transitionSeq)
             return false;
 
         CurrentMapId = mapId;
+        CurrentDoorsMask = effectiveMask;
+        CurrentTransitionSeq = transitionSeq;
         CurrentMap = BattleMapCatalog.Get(mapId);
+
         _wallRects.Clear();
+        _visualWallRects.Clear();
         clearWallNodes();
 
         foreach (var wall in CurrentMap.Walls)
@@ -40,6 +63,9 @@ public sealed class BattleMapLoader
             _wallRects.Add(rect);
             addWallNode(rect);
         }
+
+        foreach (var visualWall in BattleMapCatalog.BuildVisualWalls(CurrentMap, effectiveMask))
+            _visualWallRects.Add(CurrentMap.WallToGodotRect(visualWall));
 
         return true;
     }
@@ -95,8 +121,13 @@ public partial class BattleWorld : Node2D
     private double _syncClockSeconds;
     private float _netDebugRefreshAccumulator;
     private float _doorPulseTime;
+    private bool _clearingEntities;
 
     private const float InsufficientEnergyHintDurationSeconds = 0.8f;
+
+    private BattleRoomKind EffectiveRoomRole => _session != null && (_session.CurrentFloorLayout != null || _session.CurrentNodeId > 0)
+        ? (BattleRoomKind)_session.CurrentRoomRole
+        : CurrentMap.Kind;
 
     public BattleSessionClient? ActiveSession => _session;
     public uint LocalPlayerEntityId => _localPlayerEntityId;
@@ -172,7 +203,7 @@ public partial class BattleWorld : Node2D
         if (clampedDelta > 0.0)
             _syncClockSeconds += clampedDelta;
 
-        if (DoorOpen)
+        if (DoorOpen || EffectiveRoomRole == BattleRoomKind.Portal)
         {
             _doorPulseTime += (float)clampedDelta * 3.5f;
             QueueRedraw();
@@ -225,7 +256,7 @@ public partial class BattleWorld : Node2D
                 if (_insufficientEnergyHintTimer <= 0f && _insufficientEnergyHint)
                 {
                     _insufficientEnergyHint = false;
-                    UpdateHud(_localResources, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+                    UpdateHud(_localResources);
                 }
             }
 
@@ -251,6 +282,7 @@ public partial class BattleWorld : Node2D
         _touch = touch;
 
         _session.RoomTransitionReceived += OnRoomTransition;
+        _session.FloorLayoutUpdated += OnFloorLayoutUpdated;
         _session.EntitySpawned += OnEntitySpawned;
         _session.EntityUpdated += OnEntityUpdated;
         _session.EntityDespawned += OnEntityDespawned;
@@ -282,6 +314,7 @@ public partial class BattleWorld : Node2D
         if (_session != null)
         {
             _session.RoomTransitionReceived -= OnRoomTransition;
+            _session.FloorLayoutUpdated -= OnFloorLayoutUpdated;
             _session.EntitySpawned -= OnEntitySpawned;
             _session.EntityUpdated -= OnEntityUpdated;
             _session.EntityDespawned -= OnEntityDespawned;
@@ -500,9 +533,9 @@ public partial class BattleWorld : Node2D
     private void OnHudPredictionToggled(bool enabled) => SetPredictionEnabled(enabled);
     private void OnHudInterpolationToggled(bool enabled) => SetInterpolationEnabled(enabled);
 
-    private void LoadMap(uint mapId)
+    private void LoadMap(uint mapId, uint doorsMask, uint transitionSeq)
     {
-        if (!_mapLoader.TryLoad(mapId, ClearWallNodes, AddWallNode))
+        if (!_mapLoader.TryLoad(mapId, doorsMask, transitionSeq, ClearWallNodes, AddWallNode))
             return;
 
         _camera.SetRoomBounds(CurrentMap.RoomBoundsGodot);
@@ -529,7 +562,7 @@ public partial class BattleWorld : Node2D
     {
         ClearEntities();
         _syncMetrics.Reset();
-        LoadMap(transition.MapId);
+        LoadMap(transition.MapId, transition.DoorsMask, transition.TransitionSeq);
         QueueRedraw();
 
         // 镜头先对准本地玩家出生点，避免首帧快照到达前视野停在原点
@@ -541,15 +574,21 @@ public partial class BattleWorld : Node2D
             GameCatalog.GetCharacter(_localCharacterId));
         _insufficientEnergyHint = false;
         _insufficientEnergyHintTimer = 0f;
-        UpdateHud(transitionResources, (int)transition.RoomIndex + 1);
+        UpdateHud(transitionResources);
         _hud?.SetBossModel(BossHudModel.Hidden);
         PushDungeonProgressToHud();
 
         if (_session != null)
         {
-            _session.ConfirmRoomLoaded(transition.MapId);
-            GD.Print($"[BattleWorld] 房间 {transition.MapId} (idx={transition.RoomIndex}/{transition.TotalRooms}) 加载完成，已发送 RoomLoaded");
+            _session.ConfirmRoomLoaded(transition.MapId, transition.TransitionSeq);
+            GD.Print($"[BattleWorld] 房间 map={transition.MapId} node={transition.NodeId} seq={transition.TransitionSeq} ({_session.MajorStage}-{_session.MinorStage}) doors=0x{transition.DoorsMask:X} 加载完成，已发送 RoomLoaded");
         }
+    }
+
+    private void OnFloorLayoutUpdated(FloorLayout layout)
+    {
+        UpdateHud(_localResources);
+        PushDungeonProgressToHud();
     }
 
     private void OnEntitySpawned(EntityState entity)
@@ -592,7 +631,7 @@ public partial class BattleWorld : Node2D
             _localWeaponId = entity.WeaponId > 0 ? entity.WeaponId : GameCatalog.DefaultWeaponId;
             _localSecondaryWeaponId = entity.SecondaryWeaponId;
             _localGold = entity.Gold;
-            UpdateHudFromEntity(entity, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            UpdateHudFromEntity(entity);
             UpdateSkillHud(entity);
         }
         else if (entity.Type == EntityType.EntityBoss)
@@ -825,7 +864,7 @@ public partial class BattleWorld : Node2D
                     : ((entity.StatusFlags & GameCatalog.StatusFlagDamageBuff) != 0 ? new Color("fde047") : baseTint);
             }
 
-            UpdateHudFromEntity(entity, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            UpdateHudFromEntity(entity);
             UpdateSkillHud(entity);
             return;
         }
@@ -847,7 +886,13 @@ public partial class BattleWorld : Node2D
             ApplyStateToView(view, entity);
     }
 
-    private void OnEntityDespawned(uint entityId, ulong playerUid)
+    public static bool ShouldSpawnProjectileImpactVfx(bool clearingEntities, DespawnReason reason)
+        => !clearingEntities && reason != DespawnReason.DespawnRoomCleanup;
+
+    public static bool ShouldSpawnShopPurchaseVfx(bool clearingEntities, DespawnReason reason)
+        => !clearingEntities && reason == DespawnReason.DespawnConsumed;
+
+    private void OnEntityDespawned(uint entityId, ulong playerUid, DespawnReason reason)
     {
         _remoteInterpolators.Remove(entityId);
         if (entityId == _activeBossEntityId)
@@ -867,8 +912,12 @@ public partial class BattleWorld : Node2D
         if (!_entityViews.Remove(entityId, out var view))
             return;
 
-        if (view is BattleProjectileView projView && IsInstanceValid(projView))
+        if (ShouldSpawnProjectileImpactVfx(_clearingEntities, reason)
+            && view is BattleProjectileView projView && IsInstanceValid(projView))
             _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, projView.ConfigId is 4u or 12u);
+        else if (ShouldSpawnShopPurchaseVfx(_clearingEntities, reason)
+            && view is BattlePickupView shopView && shopView.IsShopStand && IsInstanceValid(shopView))
+            _vfx.SpawnShopPurchaseEffect(shopView.GlobalPosition, shopView.ShopPrice);
 
         if (entityId == _localPlayerEntityId)
         {
@@ -904,7 +953,7 @@ public partial class BattleWorld : Node2D
         if (isLocalTarget && damage.NewHp <= 0 && damage.Damage > 0)
         {
             var deadResources = _localResources with { Hp = 0, Shield = 0 };
-            UpdateHud(deadResources, (int)(_session?.CurrentRoomIndex ?? 0u) + 1);
+            UpdateHud(deadResources);
             ClearLocalInteractionHint();
             _localInput?.SetEnabled(false);
         }
@@ -919,7 +968,8 @@ public partial class BattleWorld : Node2D
             else if (targetView is BattleDestructibleView oreView)
             {
                 oreView.TriggerHitFlash();
-                _camera.AddTrauma(0.10f);
+                _vfx.SpawnOreDebrisEffect(godotPos, oreView.IsEnergyOre, damage.NewHp <= 0);
+                _camera.AddTrauma(damage.NewHp <= 0 ? 0.24f : 0.10f);
             }
             else if (targetView is PlayerMotor playerMotor)
             {
@@ -965,11 +1015,11 @@ public partial class BattleWorld : Node2D
                 }
                 if (_session.Entities.TryGetValue(_localPlayerEntityId, out var localEnt))
                 {
-                    UpdateHudFromEntity(localEnt, (int)_session.CurrentRoomIndex + 1);
+                    UpdateHudFromEntity(localEnt);
                 }
                 else
                 {
-                    UpdateHud(_localResources, (int)_session.CurrentRoomIndex + 1);
+                    UpdateHud(_localResources);
                 }
             }
             if (_session != null)
@@ -1026,7 +1076,7 @@ public partial class BattleWorld : Node2D
                 _insufficientEnergyHint = true;
                 _insufficientEnergyHintTimer = InsufficientEnergyHintDurationSeconds;
                 if (changed)
-                    UpdateHud(_localResources, (int)_session.CurrentRoomIndex + 1);
+                    UpdateHud(_localResources);
             }
         }
         if (command.InteractPressed)
@@ -1224,7 +1274,7 @@ public partial class BattleWorld : Node2D
         return isLocal ? baseColor : baseColor.Lerp(new Color("b8e3ff"), 0.35f);
     }
 
-    private void UpdateHudFromEntity(EntityState entity, int minorStage)
+    private void UpdateHudFromEntity(EntityState entity)
     {
         var character = GameCatalog.GetCharacter(_localCharacterId);
         var resources = BattleResourceState.FromEntityState(entity, character);
@@ -1235,27 +1285,32 @@ public partial class BattleWorld : Node2D
             _insufficientEnergyHint = false;
             _insufficientEnergyHintTimer = 0f;
         }
-        UpdateHud(resources, minorStage);
+        UpdateHud(resources);
         if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
             _touch.SetWeaponInfo(_localWeaponId, _localSecondaryWeaponId);
     }
 
-    private void UpdateHud(BattleResourceState resources, int minorStage)
+    private void UpdateHud(BattleResourceState resources)
     {
         _localResources = resources;
         if (_hud == null)
             return;
 
+        var majorStage = (int)(_session?.MajorStage ?? 1u);
+        var minorStage = _session != null && (_session.CurrentFloorLayout != null || _session.MinorStage > 0)
+            ? (int)_session.MinorStage
+            : (int)(_session?.CurrentRoomIndex ?? 0u) + 1;
         var loadoutText = $"{GameCatalog.GetCharacterName(_localCharacterId)} · {GameCatalog.GetWeaponName(_localWeaponId)}";
         _hud.SetModel(new GameHudModel(
             Health: resources.HealthResource,
             Mana: resources.EnergyResource,
             Shield: resources.ShieldResource,
-            MajorStage: 1,
+            MajorStage: majorStage,
             MinorStage: Math.Clamp(minorStage, 1, 5),
             LoadoutText: loadoutText,
             InsufficientEnergyHint: _insufficientEnergyHint,
-            Gold: _localGold));
+            Gold: _localGold,
+            StageRoomName: CurrentMap.Name));
     }
 
     private void UpdateSkillHud(EntityState localPlayer)
@@ -1293,47 +1348,69 @@ public partial class BattleWorld : Node2D
         if (_hud == null || _session == null)
             return;
 
+        var minimap = DungeonMinimapModel.FromFloorLayout(_session.CurrentFloorLayout);
         _hud.SetDungeonProgress(new DungeonProgressModel(
             RoomIndex: (int)_session.CurrentRoomIndex,
             TotalRooms: (int)_session.TotalRooms,
             CurrentMapId: _session.CurrentMapId,
             RoomName: CurrentMap.Name,
             DoorOpen: _session.DoorOpen,
-            MapSequence: _session.MapSequence));
+            MapSequence: _session.MapSequence,
+            Minimap: minimap.HasLayout ? minimap : null,
+            RoomRole: (DungeonRoomRole)EffectiveRoomRole,
+            DoorsMask: _session.CurrentDoorsMask));
     }
 
     private void ClearEntities()
     {
-        ClearLocalInteractionHint();
-        if (_localInput != null)
+        _clearingEntities = true;
+        try
         {
-            _localInput.CommandSampled -= OnLocalCommandSampled;
-            _localInput.AutoAimCandidatesProvider = null;
-            _localInput = null;
+            ClearLocalInteractionHint();
+            if (_localInput != null)
+            {
+                _localInput.CommandSampled -= OnLocalCommandSampled;
+                _localInput.AutoAimCandidatesProvider = null;
+                _localInput = null;
+            }
+            _localPlayerEntityId = 0;
+            _activeBossEntityId = 0;
+            _insufficientEnergyHint = false;
+            _insufficientEnergyHintTimer = 0f;
+            _reticleOverlay?.ClearTarget();
+            _localPredictor.Clear();
+            _remoteInterpolators.Clear();
+
+            if (IsInstanceValid(_camera))
+                _camera.Target = null;
+
+            foreach (var view in _entityViews.Values)
+            {
+                if (IsInstanceValid(view.Node))
+                    view.Node.QueueFree();
+            }
+            _entityViews.Clear();
+
+            if (_vfx != null && IsInstanceValid(_vfx))
+                _vfx.ClearTransientEffects();
         }
-        _localPlayerEntityId = 0;
-        _activeBossEntityId = 0;
-        _insufficientEnergyHint = false;
-        _insufficientEnergyHintTimer = 0f;
-        _reticleOverlay?.ClearTarget();
-        _localPredictor.Clear();
-        _remoteInterpolators.Clear();
-
-        if (IsInstanceValid(_camera))
-            _camera.Target = null;
-
-        foreach (var view in _entityViews.Values)
+        finally
         {
-            if (IsInstanceValid(view.Node))
-                view.Node.QueueFree();
+            _clearingEntities = false;
         }
-        _entityViews.Clear();
     }
 
     public override void _Draw()
     {
         TextureFilter = TextureFilterEnum.Nearest;
-        _roomRenderer.DrawRoom(this, CurrentMap, _mapLoader.WallRects, DoorOpen, _doorPulseTime);
+        _roomRenderer.DrawRoom(
+            this,
+            CurrentMap,
+            _mapLoader.VisualWallRects,
+            DoorOpen,
+            _doorPulseTime,
+            _mapLoader.CurrentDoorsMask,
+            EffectiveRoomRole);
     }
 
     public override void _ExitTree()

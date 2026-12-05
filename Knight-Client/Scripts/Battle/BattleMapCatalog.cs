@@ -12,14 +12,17 @@ public readonly record struct BattleWallAabb(float MinX, float MinY, float MaxX,
         => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY;
 }
 
-/// <summary>房间风格类型（用于小地图标识与视觉配色）。</summary>
+/// <summary>房间风格类型（与服务端 RoomRole 0..7 严格对齐，用于小地图标识与视觉配色）。</summary>
 public enum BattleRoomKind
 {
-    Start,
-    Normal,
-    Supply,
-    Elite,
-    Boss,
+    Start = 0,
+    Normal = 1,
+    Supply = 2,
+    Elite = 3,
+    Boss = 4,
+    Shop = 5,
+    Ore = 6,
+    Portal = 7,
 }
 
 /// <summary>房间视觉配色主题（用于区分不同预制房间模板的视觉风格）。</summary>
@@ -110,7 +113,7 @@ public sealed class BattleMapDefinition
         => float.IsFinite(worldDegrees) ? -worldDegrees * (MathF.PI / 180f) : 0f;
 }
 
-/// <summary>内置战斗地图几何表（9 张预制房间模板，与服务端 internal/world 100% 同构）。</summary>
+/// <summary>内置战斗地图几何表（12 张预制房间模板 + 四向门动态装配，与服务端 internal/world 100% 同构）。</summary>
 public static class BattleMapCatalog
 {
     public const float DefaultTileSizePixels = 32f;
@@ -119,8 +122,101 @@ public static class BattleMapCatalog
     public const float DefaultPlayerMoveSpeedTiles = 5.0f;
     public const int DefaultPlayerMaxHp = 120;
 
-    /// <summary>统一出口区域（右侧中央门，与服务端 ExitZone 一致）。</summary>
-    public static BattleWallAabb DefaultExitZone { get; } = new(26.5f, 8.5f, 29.0f, 11.5f);
+    public const uint DoorNorth = 1u;
+    public const uint DoorSouth = 2u;
+    public const uint DoorEast = 4u;
+    public const uint DoorWest = 8u;
+
+    /// <summary>四向门触发区 AABB（均在 [1,29]×[1,19] 可行走区以内，与服务端 100% 同构）。</summary>
+    public static BattleWallAabb NorthDoorZone { get; } = new(13.5f, 16.5f, 16.5f, 19.0f);
+    public static BattleWallAabb SouthDoorZone { get; } = new(13.5f, 1.0f, 16.5f, 3.5f);
+    public static BattleWallAabb EastDoorZone { get; } = new(26.5f, 8.5f, 29.0f, 11.5f);
+    public static BattleWallAabb WestDoorZone { get; } = new(1.0f, 8.5f, 3.5f, 11.5f);
+
+    /// <summary>传送门房（RolePortal）中央传送门触发区 AABB（中心 (15, 10)）。</summary>
+    public static BattleWallAabb PortalZone { get; } = new(13.5f, 8.5f, 16.5f, 11.5f);
+
+    /// <summary>统一出口区域（兼容旧模式右侧中央门，与 EastDoorZone 一致）。</summary>
+    public static BattleWallAabb DefaultExitZone => EastDoorZone;
+
+    /// <summary>解析有效门掩码（0 兼容旧线性模式仅东门）。</summary>
+    public static uint ResolveEffectiveDoorsMask(uint doorsMask)
+    {
+        var masked = doorsMask & (DoorNorth | DoorSouth | DoorEast | DoorWest);
+        return masked != 0 ? masked : DoorEast;
+    }
+
+    public static IReadOnlyList<(uint DirBit, BattleWallAabb Zone)> GetActiveDoorZones(uint doorsMask)
+    {
+        var mask = ResolveEffectiveDoorsMask(doorsMask);
+        var list = new List<(uint, BattleWallAabb)>(4);
+        if ((mask & DoorNorth) != 0) list.Add((DoorNorth, NorthDoorZone));
+        if ((mask & DoorSouth) != 0) list.Add((DoorSouth, SouthDoorZone));
+        if ((mask & DoorEast) != 0) list.Add((DoorEast, EastDoorZone));
+        if ((mask & DoorWest) != 0) list.Add((DoorWest, WestDoorZone));
+        return list;
+    }
+
+    /// <summary>
+    /// 按四向门掩码构造渲染用墙体列表：有门方向在外墙中点留出 3-tile 门洞，无门方向保持连续外墙；
+    /// 碰撞解算仍严格使用 <see cref="BattleMapDefinition.Walls"/>（4 整段外墙 + 内部障碍），保证与服务端 100% 同构。
+    /// </summary>
+    public static IReadOnlyList<BattleWallAabb> BuildVisualWalls(BattleMapDefinition map, uint doorsMask)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var mask = ResolveEffectiveDoorsMask(doorsMask);
+        var result = new List<BattleWallAabb>(map.Walls.Count + 4);
+
+        // 南侧底墙 (y: 0..1)
+        if ((mask & DoorSouth) != 0)
+        {
+            result.Add(new BattleWallAabb(0f, 0f, 13.5f, 1f));
+            result.Add(new BattleWallAabb(16.5f, 0f, 30f, 1f));
+        }
+        else
+        {
+            result.Add(OuterBoundaryWalls[0]);
+        }
+
+        // 北侧顶墙 (y: 19..20)
+        if ((mask & DoorNorth) != 0)
+        {
+            result.Add(new BattleWallAabb(0f, 19f, 13.5f, 20f));
+            result.Add(new BattleWallAabb(16.5f, 19f, 30f, 20f));
+        }
+        else
+        {
+            result.Add(OuterBoundaryWalls[1]);
+        }
+
+        // 西侧左墙 (x: 0..1)
+        if ((mask & DoorWest) != 0)
+        {
+            result.Add(new BattleWallAabb(0f, 0f, 1f, 8.5f));
+            result.Add(new BattleWallAabb(0f, 11.5f, 1f, 20f));
+        }
+        else
+        {
+            result.Add(OuterBoundaryWalls[2]);
+        }
+
+        // 东侧右墙 (x: 29..30)
+        if ((mask & DoorEast) != 0)
+        {
+            result.Add(new BattleWallAabb(29f, 0f, 30f, 8.5f));
+            result.Add(new BattleWallAabb(29f, 11.5f, 30f, 20f));
+        }
+        else
+        {
+            result.Add(OuterBoundaryWalls[3]);
+        }
+
+        // 追加内部障碍墙（跳过前 4 段外墙）
+        for (var i = OuterBoundaryWalls.Length; i < map.Walls.Count; i++)
+            result.Add(map.Walls[i]);
+
+        return result;
+    }
 
     public static BattleRoomPalette DefaultPalette { get; } = new(
         FloorHex: "203440",
@@ -174,15 +270,15 @@ public static class BattleMapCatalog
         kind: BattleRoomKind.Normal,
         palette: new BattleRoomPalette("23303d", "2c3c4c", "5b6b7d", "9cb0c4", "141c26"));
 
-    /// <summary>Map 3：十字走廊（普通战斗房）。</summary>
+    /// <summary>Map 3：十字走廊（普通战斗房，腾空南北门道）。</summary>
     public static BattleMapDefinition Map3 { get; } = new(
         mapId: 3,
         widthTiles: DefaultRoomWidthTiles,
         heightTiles: DefaultRoomHeightTiles,
         tileSizePixels: DefaultTileSizePixels,
         walls: BuildWalls(
-            new BattleWallAabb(14f, 12f, 16f, 17f),
-            new BattleWallAabb(14f, 3f, 16f, 8f),
+            new BattleWallAabb(14f, 11f, 16f, 13.5f),
+            new BattleWallAabb(14f, 6.5f, 16f, 9f),
             new BattleWallAabb(9f, 9f, 13f, 11f),
             new BattleWallAabb(17f, 9f, 21f, 11f)),
         name: "十字走廊",
@@ -232,15 +328,17 @@ public static class BattleMapCatalog
         kind: BattleRoomKind.Supply,
         palette: new BattleRoomPalette("1c383b", "24474a", "427d7a", "7cc4bf", "112527"));
 
-    /// <summary>Map 7：军械库房（补给宝箱房）。</summary>
+    /// <summary>Map 7：军械库房（补给宝箱房，腾空南北门道）。</summary>
     public static BattleMapDefinition Map7 { get; } = new(
         mapId: 7,
         widthTiles: DefaultRoomWidthTiles,
         heightTiles: DefaultRoomHeightTiles,
         tileSizePixels: DefaultTileSizePixels,
         walls: BuildWalls(
-            new BattleWallAabb(9f, 14f, 21f, 15f),
-            new BattleWallAabb(9f, 5f, 21f, 6f)),
+            new BattleWallAabb(9f, 14f, 12f, 15f),
+            new BattleWallAabb(18f, 14f, 21f, 15f),
+            new BattleWallAabb(9f, 5f, 12f, 6f),
+            new BattleWallAabb(18f, 5f, 21f, 6f)),
         name: "军械库房",
         kind: BattleRoomKind.Supply,
         palette: new BattleRoomPalette("2b3228", "374033", "6c7559", "a8b391", "1b2119"));
@@ -276,9 +374,54 @@ public static class BattleMapCatalog
         kind: BattleRoomKind.Boss,
         palette: new BattleRoomPalette("361e22", "4a282e", "8c423b", "d47566", "211114"));
 
+    /// <summary>Map 10：地牢商店（RoleShop）。</summary>
+    public static BattleMapDefinition Map10 { get; } = new(
+        mapId: 10,
+        widthTiles: DefaultRoomWidthTiles,
+        heightTiles: DefaultRoomHeightTiles,
+        tileSizePixels: DefaultTileSizePixels,
+        walls: BuildWalls(
+            new BattleWallAabb(7f, 14f, 9f, 16f),
+            new BattleWallAabb(21f, 14f, 23f, 16f),
+            new BattleWallAabb(7f, 4f, 9f, 6f),
+            new BattleWallAabb(21f, 4f, 23f, 6f)),
+        name: "地牢商店",
+        kind: BattleRoomKind.Shop,
+        palette: new BattleRoomPalette("332920", "45372a", "826646", "c4a478", "1f1812"));
+
+    /// <summary>Map 11：晶簇矿洞（RoleOre）。</summary>
+    public static BattleMapDefinition Map11 { get; } = new(
+        mapId: 11,
+        widthTiles: DefaultRoomWidthTiles,
+        heightTiles: DefaultRoomHeightTiles,
+        tileSizePixels: DefaultTileSizePixels,
+        walls: BuildWalls(
+            new BattleWallAabb(8f, 13f, 10f, 15f),
+            new BattleWallAabb(20f, 13f, 22f, 15f),
+            new BattleWallAabb(8f, 5f, 10f, 7f),
+            new BattleWallAabb(20f, 5f, 22f, 7f)),
+        name: "晶簇矿洞",
+        kind: BattleRoomKind.Ore,
+        palette: new BattleRoomPalette("1c2936", "263747", "4d6578", "85a4bd", "101921"));
+
+    /// <summary>Map 12：传送门大厅（RolePortal）。</summary>
+    public static BattleMapDefinition Map12 { get; } = new(
+        mapId: 12,
+        widthTiles: DefaultRoomWidthTiles,
+        heightTiles: DefaultRoomHeightTiles,
+        tileSizePixels: DefaultTileSizePixels,
+        walls: BuildWalls(
+            new BattleWallAabb(9f, 13f, 11f, 15f),
+            new BattleWallAabb(19f, 13f, 21f, 15f),
+            new BattleWallAabb(9f, 5f, 11f, 7f),
+            new BattleWallAabb(19f, 5f, 21f, 7f)),
+        name: "传送门大厅",
+        kind: BattleRoomKind.Portal,
+        palette: new BattleRoomPalette("231d36", "31284a", "5d4c85", "9c86cf", "141021"));
+
     public static IReadOnlyList<BattleMapDefinition> AllMaps { get; } = Array.AsReadOnly(new[]
     {
-        Map1, Map2, Map3, Map4, Map5, Map6, Map7, Map8, Map9,
+        Map1, Map2, Map3, Map4, Map5, Map6, Map7, Map8, Map9, Map10, Map11, Map12,
     });
 
     public static BattleMapDefinition Get(uint mapId) => mapId switch
@@ -292,6 +435,9 @@ public static class BattleMapCatalog
         7 => Map7,
         8 => Map8,
         9 => Map9,
+        10 => Map10,
+        11 => Map11,
+        12 => Map12,
         _ => Map1,
     };
 }

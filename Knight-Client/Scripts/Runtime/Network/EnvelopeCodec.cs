@@ -56,6 +56,7 @@ public static class EnvelopeCodec
             case MsgId.MsgPlayerLeft: envelope.PlayerLeft = As<PlayerLeft>(message); break;
             case MsgId.MsgGameResult: envelope.GameResult = As<GameResult>(message); break;
             case MsgId.MsgSkillEvent: envelope.SkillEvent = As<SkillEvent>(message); break;
+            case MsgId.MsgFloorLayout: envelope.FloorLayout = As<FloorLayout>(message); break;
             // 96~127 高频通道
             case MsgId.MsgSnapshot: envelope.Snapshot = As<Snapshot>(message); break;
             case MsgId.MsgInputBatch: envelope.InputBatch = As<InputBatch>(message); break;
@@ -129,6 +130,7 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.PlayerLeft => envelope.PlayerLeft,
             Envelope.PayloadOneofCase.GameResult => envelope.GameResult,
             Envelope.PayloadOneofCase.SkillEvent => envelope.SkillEvent,
+            Envelope.PayloadOneofCase.FloorLayout => envelope.FloorLayout,
             Envelope.PayloadOneofCase.Snapshot => envelope.Snapshot,
             Envelope.PayloadOneofCase.InputBatch => envelope.InputBatch,
             _ => null,
@@ -166,6 +168,7 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.PlayerLeft => MsgId.MsgPlayerLeft,
             Envelope.PayloadOneofCase.GameResult => MsgId.MsgGameResult,
             Envelope.PayloadOneofCase.SkillEvent => MsgId.MsgSkillEvent,
+            Envelope.PayloadOneofCase.FloorLayout => MsgId.MsgFloorLayout,
             Envelope.PayloadOneofCase.Snapshot => MsgId.MsgSnapshot,
             Envelope.PayloadOneofCase.InputBatch => MsgId.MsgInputBatch,
             _ => MsgId.MsgNone,
@@ -211,6 +214,7 @@ public static class EnvelopeCodec
             var t when t == typeof(PlayerLeft) => MsgId.MsgPlayerLeft,
             var t when t == typeof(GameResult) => MsgId.MsgGameResult,
             var t when t == typeof(SkillEvent) => MsgId.MsgSkillEvent,
+            var t when t == typeof(FloorLayout) => MsgId.MsgFloorLayout,
             // 96~127 高频通道
             var t when t == typeof(Snapshot) => MsgId.MsgSnapshot,
             var t when t == typeof(InputBatch) => MsgId.MsgInputBatch,

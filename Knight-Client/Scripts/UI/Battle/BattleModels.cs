@@ -92,10 +92,14 @@ public sealed record GameHudModel(
     int MinorStage = 1,
     string LoadoutText = "",
     bool InsufficientEnergyHint = false,
-    uint Gold = 0)
+    uint Gold = 0,
+    string StageRoomName = "")
 {
     public static GameHudModel Empty { get; } = new(new(0, 0), new(0, 0), new(0, 0));
     public string StageText => $"{Math.Clamp(MajorStage, 1, 3)}-{Math.Clamp(MinorStage, 1, 5)}";
+    public string StageDisplayText => string.IsNullOrWhiteSpace(StageRoomName)
+        ? StageText
+        : $"{StageText} · {StageRoomName}";
     public string GoldText => $"金币 {Gold} G";
 
     public static GameHudModel FromEntityState(
@@ -165,22 +169,43 @@ public readonly record struct BossHudModel(
     public string DisplayTitle => IsPhase2 ? $"【狂暴二阶段】{BossName}" : BossName;
 }
 
-/// <summary>地牢房间进度、出口门状态与简易小地图模型。</summary>
+/// <summary>地牢房间进度、出口门状态与 2D 网格小地图模型。</summary>
 public sealed record DungeonProgressModel(
     int RoomIndex,
     int TotalRooms,
     uint CurrentMapId,
     string RoomName,
     bool DoorOpen,
-    IReadOnlyList<uint> MapSequence)
+    IReadOnlyList<uint> MapSequence,
+    DungeonMinimapModel? Minimap = null,
+    DungeonRoomRole RoomRole = DungeonRoomRole.Normal,
+    uint DoorsMask = 0u)
 {
     public static DungeonProgressModel Empty { get; } = new(0, 0, 0, "", false, Array.Empty<uint>());
 
-    public string ProgressText => TotalRooms > 0
-        ? $"房间 {Math.Clamp(RoomIndex + 1, 1, TotalRooms)}/{TotalRooms} · {RoomName}"
-        : RoomName;
+    public bool HasGridMinimap => Minimap is { HasLayout: true };
 
-    public string DoorText => DoorOpen ? "出口已开启 →" : "出口锁定（清怪解锁）";
+    public string ProgressText
+    {
+        get
+        {
+            if (Minimap is { HasLayout: true })
+                return $"已探索 {Minimap.VisitedNodeCount}/{Minimap.TotalNodeCount} · {RoomName}";
+            return TotalRooms > 0
+                ? $"房间 {Math.Clamp(RoomIndex + 1, 1, TotalRooms)}/{TotalRooms} · {RoomName}"
+                : RoomName;
+        }
+    }
+
+    public string DoorText
+    {
+        get
+        {
+            if (RoomRole == DungeonRoomRole.Portal && DoorOpen)
+                return "传送门已激活（进入下一小关）";
+            return DoorOpen ? "出口已开启 →" : "出口锁定（清怪解锁）";
+        }
+    }
 
     public string MinimapText
     {

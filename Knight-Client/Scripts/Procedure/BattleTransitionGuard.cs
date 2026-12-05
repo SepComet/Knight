@@ -9,14 +9,16 @@ namespace SepCore.Procedure;
 /// 切场景过渡期守卫（纯 C#，可脱离 Godot 单元测试）：
 /// 在 <see cref="ProcedureLobby"/> 发起 <see cref="ProcedureChangeScene"/> 到
 /// <see cref="ProcedureBattle.OnEnter"/> 之间的过渡帧内，缓存提前到达的
-/// <see cref="RoomTransition"/>，并捕获过渡期内发生的 <c>ROOM_CLOSED</c> 或网络断线，
-/// 防止进入空战斗场景后永久卡死。
+/// <see cref="RoomTransition"/>、<see cref="FloorLayout"/> 与 <see cref="DoorState"/>，
+/// 并捕获过渡期内发生的 <c>ROOM_CLOSED</c> 或网络断线，防止进入空战斗场景或状态失同步。
 /// </summary>
 public sealed class BattleTransitionGuard : IDisposable
 {
     private readonly INetworkMessageClient _network;
     private readonly ProcedureContext _context;
     private readonly IDisposable _transitionSub;
+    private readonly IDisposable _floorLayoutSub;
+    private readonly IDisposable _doorStateSub;
     private readonly IDisposable _roomStateSub;
     private bool _disposed;
 
@@ -28,6 +30,8 @@ public sealed class BattleTransitionGuard : IDisposable
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _transitionSub = _network.Subscribe<RoomTransition>(OnEarlyRoomTransition);
+        _floorLayoutSub = _network.Subscribe<FloorLayout>(OnEarlyFloorLayout);
+        _doorStateSub = _network.Subscribe<DoorState>(OnEarlyDoorState);
         _roomStateSub = _network.Subscribe<RoomStatePush>(OnEarlyRoomStatePush);
         _network.Disconnected += OnEarlyDisconnected;
     }
@@ -72,6 +76,21 @@ public sealed class BattleTransitionGuard : IDisposable
         if (_disposed || IsBattleActive)
             return;
         _context.PendingRoomTransition = transition.Clone();
+        _context.PendingDoorState = null;
+    }
+
+    private void OnEarlyFloorLayout(FloorLayout layout)
+    {
+        if (_disposed || IsBattleActive)
+            return;
+        _context.PendingFloorLayout = layout.Clone();
+    }
+
+    private void OnEarlyDoorState(DoorState doorState)
+    {
+        if (_disposed || IsBattleActive)
+            return;
+        _context.PendingDoorState = doorState.Clone();
     }
 
     private void OnEarlyRoomStatePush(RoomStatePush push)
@@ -96,6 +115,8 @@ public sealed class BattleTransitionGuard : IDisposable
             return;
         _disposed = true;
         _transitionSub.Dispose();
+        _floorLayoutSub.Dispose();
+        _doorStateSub.Dispose();
         _roomStateSub.Dispose();
         _network.Disconnected -= OnEarlyDisconnected;
     }

@@ -37,6 +37,7 @@ public partial class GameHudView : UIForm
     private Label? _roomProgressLabel;
     private Label? _doorStateLabel;
     private Label? _minimapLabel;
+    private DungeonMinimapControl? _minimapCanvas;
     private bool _touchControlsVisible;
 
     private ProgressBar? _healthBar;
@@ -88,7 +89,7 @@ public partial class GameHudView : UIForm
         var manaText = GetNodeOrNull<Label>("%ManaText");
         if (manaText != null)
             manaText.Modulate = model.InsufficientEnergyHint ? new Color("f87171") : Colors.White;
-        GetNode<Label>("%StageLabel").Text = model.StageText;
+        GetNode<Label>("%StageLabel").Text = model.StageDisplayText;
         var playerLabel = GetNodeOrNull<Label>("%PlayerNameLabel");
         if (playerLabel != null)
         {
@@ -188,10 +189,33 @@ public partial class GameHudView : UIForm
         if (_doorStateLabel != null)
         {
             _doorStateLabel.Text = model.DoorText;
-            _doorStateLabel.Modulate = model.DoorOpen ? new Color("4ade80") : new Color("fbbf24");
+            _doorStateLabel.Modulate = model.DoorOpen
+                ? (model.RoomRole == DungeonRoomRole.Portal ? new Color("c084fc") : new Color("4ade80"))
+                : new Color("fbbf24");
         }
-        if (_minimapLabel != null)
-            _minimapLabel.Text = model.MinimapText;
+        if (model.HasGridMinimap)
+        {
+            if (_minimapCanvas != null)
+            {
+                _minimapCanvas.Visible = true;
+                _minimapCanvas.SetModel(model.Minimap);
+            }
+            if (_minimapLabel != null)
+                _minimapLabel.Visible = false;
+        }
+        else
+        {
+            if (_minimapCanvas != null)
+            {
+                _minimapCanvas.SetModel(DungeonMinimapModel.Empty);
+                _minimapCanvas.Visible = false;
+            }
+            if (_minimapLabel != null)
+            {
+                _minimapLabel.Visible = true;
+                _minimapLabel.Text = model.MinimapText;
+            }
+        }
     }
 
     public void RenderNetDebug(NetSyncDebugModel model)
@@ -268,6 +292,7 @@ public partial class GameHudView : UIForm
         _roomProgressLabel = GetNodeOrNull<Label>("%RoomProgressLabel");
         _doorStateLabel = GetNodeOrNull<Label>("%DoorStateLabel");
         _minimapLabel = GetNodeOrNull<Label>("%MinimapLabel");
+        _minimapCanvas = GetNodeOrNull<DungeonMinimapControl>("%MinimapCanvas");
 
         if (_netDebugToggleButton != null)
             _netDebugToggleButton.Pressed += OnNetDebugTogglePressed;

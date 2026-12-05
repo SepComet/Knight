@@ -23,16 +23,31 @@ public sealed class BattleSessionClient : IDisposable
     private readonly Dictionary<ulong, SpawnAssignment> _spawns = new();
     private readonly InputBatchTracker _inputs = new();
     private bool _disposed;
+    private bool _confirmedCurrentTransition;
     private uint _confirmedMapId;
+    private uint _confirmedTransitionSeq;
 
     public ulong LocalUid => _network.Uid;
     public ulong DungeonSeed { get; private set; }
     public uint CurrentMapId { get; private set; }
     public uint CurrentRoomIndex { get; private set; }
     public uint TotalRooms { get; private set; }
+    public uint MajorStage { get; private set; } = 1;
+    public uint MinorStage { get; private set; } = 1;
+    public uint TotalMinorStages { get; private set; } = 3;
+    public uint CurrentNodeId { get; private set; }
+    public uint CurrentDoorsMask { get; private set; }
+    public uint CurrentEntryDir { get; private set; }
+    public uint CurrentRoomRole { get; private set; }
+    public uint CurrentTransitionSeq { get; private set; }
+    public FloorLayout? CurrentFloorLayout { get; private set; }
+    public bool IsTransitioningRoom { get; private set; }
     public bool DoorOpen { get; private set; }
     public IReadOnlyList<uint> MapSequence { get; private set; } = Array.Empty<uint>();
-    public bool IsRoomLoaded => _confirmedMapId != 0 && _confirmedMapId == CurrentMapId;
+    public bool IsRoomLoaded => _confirmedCurrentTransition
+        && CurrentMapId != 0
+        && _confirmedMapId == CurrentMapId
+        && _confirmedTransitionSeq == CurrentTransitionSeq;
     public uint LastSnapshotTick { get; private set; }
     public uint NextInputSeq => _inputs.NextSeq;
     public uint LastAckedInputSeq => _inputs.LastAckedSeq;
@@ -45,9 +60,10 @@ public sealed class BattleSessionClient : IDisposable
     public NetworkTransportStats GetTransportStats() => _network.GetTransportStats();
 
     public event Action<RoomTransition>? RoomTransitionReceived;
+    public event Action<FloorLayout>? FloorLayoutUpdated;
     public event Action<EntityState>? EntitySpawned;
     public event Action<EntityState>? EntityUpdated;
-    public event Action<uint, ulong>? EntityDespawned;
+    public event Action<uint, ulong, DespawnReason>? EntityDespawned;
     public event Action<DamageEvent>? DamageEventReceived;
     public event Action<DoorStateValue>? DoorStateChanged;
     public event Action<ItemPicked>? ItemPickedReceived;
@@ -61,6 +77,7 @@ public sealed class BattleSessionClient : IDisposable
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _subscriptions.Add(_network.Subscribe<RoomTransition>(OnRoomTransition));
+        _subscriptions.Add(_network.Subscribe<FloorLayout>(OnFloorLayout));
         _subscriptions.Add(_network.Subscribe<Snapshot>(OnSnapshot));
         _subscriptions.Add(_network.Subscribe<EntitySpawn>(OnEntitySpawn));
         _subscriptions.Add(_network.Subscribe<EntityDespawn>(OnEntityDespawn));
@@ -74,12 +91,31 @@ public sealed class BattleSessionClient : IDisposable
         _network.Disconnected += OnDisconnected;
     }
 
-    /// <summary>启动战斗会话，并立刻回放切场景期间缓存的 GameStart / RoomTransition。</summary>
-    public void Start(GameStart? gameStart, RoomTransition? pendingTransition)
+    /// <summary>启动战斗会话，并立刻回放切场景期间缓存的 GameStart / FloorLayout / RoomTransition / DoorState。</summary>
+    public void Start(
+        GameStart? gameStart,
+        RoomTransition? pendingTransition,
+        FloorLayout? pendingFloorLayout = null,
+        DoorState? pendingDoorState = null)
     {
         _inputs.Reset();
         LastGameResult = null;
         DoorOpen = false;
+        MajorStage = 1;
+        MinorStage = 1;
+        TotalMinorStages = 3;
+        CurrentNodeId = 0;
+        CurrentDoorsMask = 0;
+        CurrentEntryDir = 0;
+        CurrentRoomRole = 0;
+        CurrentTransitionSeq = 0;
+        CurrentFloorLayout = null;
+        MapSequence = Array.Empty<uint>();
+        TotalRooms = 0;
+        _confirmedCurrentTransition = false;
+        _confirmedMapId = 0;
+        _confirmedTransitionSeq = 0;
+
         if (gameStart != null)
         {
             DungeonSeed = gameStart.Seed;
@@ -90,20 +126,37 @@ public sealed class BattleSessionClient : IDisposable
             TotalRooms = (uint)seq.Length;
         }
 
+        if (pendingFloorLayout != null)
+            OnFloorLayout(pendingFloorLayout);
+
         if (pendingTransition != null)
             OnRoomTransition(pendingTransition);
+
+        if (pendingDoorState != null)
+            OnDoorState(pendingDoorState);
     }
 
-    /// <summary>客户端本地加载完指定 mapId 后调用，发送 RoomLoaded (69)（同一房间只确认一次）。</summary>
-    public bool ConfirmRoomLoaded(uint mapId)
+    /// <summary>
+    /// 客户端本地加载完指定 mapId（与 transitionSeq）后调用，发送 RoomLoaded (69)。
+    /// 支持回溯到同 map_id 房间或不同节点复用同模板：按 (mapId, transitionSeq) 精确去重。
+    /// </summary>
+    public bool ConfirmRoomLoaded(uint mapId, uint transitionSeq = 0)
     {
-        if (_disposed || mapId == 0 || mapId != CurrentMapId || _confirmedMapId == mapId)
+        if (_disposed || mapId == 0 || mapId != CurrentMapId)
+            return false;
+
+        var effectiveSeq = transitionSeq > 0 ? transitionSeq : CurrentTransitionSeq;
+        if (effectiveSeq != CurrentTransitionSeq)
+            return false;
+        if (_confirmedCurrentTransition && _confirmedMapId == mapId && _confirmedTransitionSeq == effectiveSeq)
             return false;
         if (_network.State != NetworkState.Connected)
             return false;
 
+        _confirmedCurrentTransition = true;
         _confirmedMapId = mapId;
-        _network.Send(new RoomLoaded { MapId = mapId });
+        _confirmedTransitionSeq = effectiveSeq;
+        _network.Send(new RoomLoaded { MapId = mapId, TransitionSeq = effectiveSeq });
         return true;
     }
 
@@ -127,12 +180,20 @@ public sealed class BattleSessionClient : IDisposable
         // 清理旧房间实体
         if (_entities.Count > 0)
         {
-            var oldIds = new List<(uint Id, ulong Uid)>(_entities.Count);
-            foreach (var kv in _entities)
-                oldIds.Add((kv.Key, kv.Value.PlayerUid));
-            _entities.Clear();
-            foreach (var (id, uid) in oldIds)
-                EntityDespawned?.Invoke(id, uid);
+            IsTransitioningRoom = true;
+            try
+            {
+                var oldIds = new List<(uint Id, ulong Uid)>(_entities.Count);
+                foreach (var kv in _entities)
+                    oldIds.Add((kv.Key, kv.Value.PlayerUid));
+                _entities.Clear();
+                foreach (var (id, uid) in oldIds)
+                    EntityDespawned?.Invoke(id, uid, DespawnReason.DespawnRoomCleanup);
+            }
+            finally
+            {
+                IsTransitioningRoom = false;
+            }
         }
 
         CurrentMapId = transition.MapId;
@@ -142,8 +203,34 @@ public sealed class BattleSessionClient : IDisposable
         else if (TotalRooms == 0 && MapSequence.Count > 0)
             TotalRooms = (uint)MapSequence.Count;
 
+        if (transition.MajorStage > 0)
+            MajorStage = transition.MajorStage;
+        if (transition.MinorStage > 0)
+            MinorStage = transition.MinorStage;
+
+        CurrentNodeId = transition.NodeId;
+        CurrentDoorsMask = transition.DoorsMask;
+        CurrentEntryDir = transition.EntryDir;
+        CurrentRoomRole = transition.RoomRole;
+        CurrentTransitionSeq = transition.TransitionSeq;
+
+        if (CurrentFloorLayout != null && transition.NodeId > 0)
+        {
+            CurrentFloorLayout.CurrentNodeId = transition.NodeId;
+            foreach (var node in CurrentFloorLayout.Nodes)
+            {
+                if (node.NodeId == transition.NodeId)
+                {
+                    node.Visited = true;
+                    break;
+                }
+            }
+        }
+
         DoorOpen = false;
+        _confirmedCurrentTransition = false;
         _confirmedMapId = 0;
+        _confirmedTransitionSeq = 0;
         LastSnapshotTick = 0;
         _inputs.ClearPending();
         _spawns.Clear();
@@ -151,6 +238,32 @@ public sealed class BattleSessionClient : IDisposable
             _spawns[spawn.Uid] = spawn.Clone();
 
         RoomTransitionReceived?.Invoke(transition.Clone());
+    }
+
+    private void OnFloorLayout(FloorLayout layout)
+    {
+        if (_disposed) return;
+
+        var clone = layout.Clone();
+        CurrentFloorLayout = clone;
+        if (clone.MajorStage > 0)
+            MajorStage = clone.MajorStage;
+        if (clone.MinorStage > 0)
+            MinorStage = clone.MinorStage;
+        if (clone.TotalMinorStages > 0)
+            TotalMinorStages = clone.TotalMinorStages;
+        if (clone.CurrentNodeId > 0)
+            CurrentNodeId = clone.CurrentNodeId;
+        if (clone.Nodes.Count > 0)
+        {
+            var seq = new uint[clone.Nodes.Count];
+            for (var i = 0; i < clone.Nodes.Count; i++)
+                seq[i] = clone.Nodes[i].MapId;
+            MapSequence = Array.AsReadOnly(seq);
+            TotalRooms = (uint)clone.Nodes.Count;
+        }
+
+        FloorLayoutUpdated?.Invoke(clone.Clone());
     }
 
     private void OnSnapshot(Snapshot snapshot)
@@ -201,7 +314,7 @@ public sealed class BattleSessionClient : IDisposable
             foreach (var (id, uid) in removed)
             {
                 _entities.Remove(id);
-                EntityDespawned?.Invoke(id, uid);
+                EntityDespawned?.Invoke(id, uid, DespawnReason.DespawnKilled);
             }
         }
 
@@ -238,7 +351,7 @@ public sealed class BattleSessionClient : IDisposable
         foreach (var id in despawn.EntityIds)
         {
             if (_entities.Remove(id, out var existing))
-                EntityDespawned?.Invoke(id, existing.PlayerUid);
+                EntityDespawned?.Invoke(id, existing.PlayerUid, despawn.Reason);
         }
     }
 
@@ -288,7 +401,7 @@ public sealed class BattleSessionClient : IDisposable
             foreach (var id in toRemove)
             {
                 _entities.Remove(id);
-                EntityDespawned?.Invoke(id, left.Uid);
+                EntityDespawned?.Invoke(id, left.Uid, DespawnReason.DespawnRoomCleanup);
             }
         }
 

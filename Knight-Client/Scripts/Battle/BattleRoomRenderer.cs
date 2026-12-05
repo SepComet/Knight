@@ -49,6 +49,7 @@ public sealed class BattleRoomRenderer
     private bool _loaded;
 
     private uint _cachedMapId = uint.MaxValue;
+    private uint _cachedDoorsMask = uint.MaxValue;
     private readonly List<(Vector2 Pos, Rect2 Src, Color Tint)> _floorProps = new();
 
     private void EnsureTextures()
@@ -70,10 +71,14 @@ public sealed class BattleRoomRenderer
         BattleMapDefinition map,
         IReadOnlyList<Rect2> wallRects,
         bool doorOpen,
-        float doorPulseTime)
+        float doorPulseTime,
+        uint doorsMask = BattleMapCatalog.DoorEast,
+        BattleRoomKind? overrideRole = null)
     {
         EnsureTextures();
 
+        var effectiveMask = BattleMapCatalog.ResolveEffectiveDoorsMask(doorsMask);
+        var effectiveRole = overrideRole ?? map.Kind;
         var bounds = map.RoomBoundsGodot;
         var tile = map.TileSizePixels;
         var palette = map.Palette;
@@ -110,29 +115,22 @@ public sealed class BattleRoomRenderer
         for (var y = 0f; y <= bounds.Size.Y; y += tile)
             canvas.DrawLine(new Vector2(0, y), new Vector2(bounds.Size.X, y), subtleGrid);
 
-        // 2. Boss / 精英房中央地面法阵纹饰
-        if (map.Kind is BattleRoomKind.Boss or BattleRoomKind.Elite)
-        {
-            var center = bounds.GetCenter();
-            var ringColor = map.Kind == BattleRoomKind.Boss
-                ? new Color("ef4444", 0.16f)
-                : new Color("facc15", 0.14f);
-            canvas.DrawArc(center, 92f, 0f, Mathf.Tau, 40, ringColor, 2.5f);
-            canvas.DrawArc(center, 66f, 0f, Mathf.Tau, 32, ringColor, 1.8f);
-        }
+        // 2. 特殊房间专属地面氛围装饰（Boss / 精英 / 商店 / 矿洞 / 传送门）
+        DrawRoomRoleAmbiance(canvas, map, bounds, effectiveRole, doorOpen, doorPulseTime);
 
         // 3. 地面细节装饰（碎石、裂纹、苔草、头骨）
-        EnsureFloorProps(map, wallRects, cols, rows, tile, floorColor);
+        EnsureFloorProps(map, wallRects, effectiveMask, cols, rows, tile, floorColor);
         if (_detailTex != null)
         {
             foreach (var (pos, src, tint) in _floorProps)
                 canvas.DrawTextureRectRegion(_detailTex, new Rect2(pos, new Vector2(24f, 24f)), src, tint);
         }
 
-        // 4. 出口传送区与宝石柱
-        DrawExitGate(canvas, map.ExitZoneGodot, doorOpen, doorPulseTime);
+        // 4. 四向动态通道门与宝石柱（仅绘制 doors_mask 对应的方向）
+        foreach (var (dirBit, zone) in BattleMapCatalog.GetActiveDoorZones(effectiveMask))
+            DrawDirectionalGate(canvas, map.WallToGodotRect(zone), dirBit, doorOpen, doorPulseTime);
 
-        // 5. 2.5D 立体墙体（地面投影 + 顶盖 + 立面）
+        // 5. 2.5D 立体墙体（地面投影 + 顶盖 + 立面；无门方向保持连续外墙）
         var shadowColor = new Color(palette.WallShadowHex);
         var wallColor = new Color(palette.WallHex);
         var topColor = new Color(palette.WallTopHex);
@@ -169,57 +167,194 @@ public sealed class BattleRoomRenderer
         }
     }
 
-    private void DrawExitGate(CanvasItem canvas, Rect2 exitRect, bool doorOpen, float doorPulseTime)
+    private void DrawRoomRoleAmbiance(
+        CanvasItem canvas,
+        BattleMapDefinition map,
+        Rect2 bounds,
+        BattleRoomKind role,
+        bool doorOpen,
+        float pulseTime)
     {
+        var center = bounds.GetCenter();
+        switch (role)
+        {
+            case BattleRoomKind.Boss:
+            case BattleRoomKind.Elite:
+            {
+                var ringColor = role == BattleRoomKind.Boss
+                    ? new Color("ef4444", 0.16f)
+                    : new Color("facc15", 0.14f);
+                canvas.DrawArc(center, 92f, 0f, Mathf.Tau, 40, ringColor, 2.5f);
+                canvas.DrawArc(center, 66f, 0f, Mathf.Tau, 32, ringColor, 1.8f);
+                break;
+            }
+            case BattleRoomKind.Shop:
+            {
+                // 商店红金迎宾地毯（覆盖三展台下方区域 9.5..20.5 × 8.2..11.8）
+                var carpet = map.WallToGodotRect(new BattleWallAabb(9.5f, 8.2f, 20.5f, 11.8f));
+                canvas.DrawRect(carpet, new Color("7f1d1d", 0.48f));
+                canvas.DrawRect(carpet.Grow(-6f), new Color("991b1b", 0.36f));
+                canvas.DrawRect(carpet, new Color("fbbf24", 0.72f), false, 2.5f);
+                canvas.DrawRect(carpet.Grow(-6f), new Color("fde047", 0.35f), false, 1.2f);
+                break;
+            }
+            case BattleRoomKind.Ore:
+            {
+                // 矿洞左右晶脉符文圈（围绕金币矿 (12,10.5) 与能量矿 (18,9.5)）
+                var goldCenter = map.WorldToGodot(12f, 10.5f);
+                var energyCenter = map.WorldToGodot(18f, 9.5f);
+                canvas.DrawCircle(goldCenter, 46f, new Color("fbbf24", 0.08f));
+                canvas.DrawArc(goldCenter, 44f, 0f, Mathf.Tau, 28, new Color("fbbf24", 0.24f), 1.8f);
+                canvas.DrawCircle(energyCenter, 46f, new Color("38bdf8", 0.08f));
+                canvas.DrawArc(energyCenter, 44f, 0f, Mathf.Tau, 28, new Color("38bdf8", 0.24f), 1.8f);
+                break;
+            }
+            case BattleRoomKind.Portal:
+            {
+                // 蓝紫旋转脉动传送门法阵（标示通往下一小关，与服务端 PortalZone 100% 重合）
+                var portalRect = map.WallToGodotRect(BattleMapCatalog.PortalZone);
+                var pCenter = portalRect.GetCenter();
+                var baseR = MathF.Min(portalRect.Size.X, portalRect.Size.Y) * 0.5f;
+                var pulse = 1.0f + 0.08f * MathF.Sin(pulseTime * 1.4f);
+                var activeAlpha = doorOpen ? 1.0f : 0.45f;
+
+                canvas.DrawCircle(pCenter, baseR * 1.15f * pulse, new Color(0.45f, 0.22f, 0.92f, 0.20f * activeAlpha));
+                canvas.DrawCircle(pCenter, baseR * 0.82f * pulse, new Color(0.32f, 0.55f, 0.98f, 0.34f * activeAlpha));
+                canvas.DrawCircle(pCenter, baseR * 0.42f, new Color(0.86f, 0.78f, 1.0f, 0.72f * activeAlpha));
+
+                // 双层反向旋转法阵弧段
+                var rotA = pulseTime * 0.65f;
+                var rotB = -pulseTime * 1.05f;
+                for (var i = 0; i < 4; i++)
+                {
+                    var a0 = rotA + i * (Mathf.Pi * 0.5f);
+                    canvas.DrawArc(pCenter, baseR * 1.02f * pulse, a0, a0 + 0.95f, 16, new Color("c084fc", 0.88f * activeAlpha), 3.0f);
+                    var b0 = rotB + i * (Mathf.Pi * 0.5f);
+                    canvas.DrawArc(pCenter, baseR * 0.68f, b0, b0 + 0.85f, 14, new Color("60a5fa", 0.90f * activeAlpha), 2.4f);
+                }
+
+                // 环绕奥术微粒
+                for (var i = 0; i < 6; i++)
+                {
+                    var angle = rotA * 1.3f + i * (Mathf.Tau / 6f);
+                    var orbitPos = pCenter + Vector2.FromAngle(angle) * (baseR * 0.92f);
+                    canvas.DrawCircle(orbitPos, 3.2f, new Color("e9d5ff", 0.85f * activeAlpha));
+                }
+                break;
+            }
+        }
+    }
+
+    private void DrawDirectionalGate(
+        CanvasItem canvas,
+        Rect2 gateRect,
+        uint dirBit,
+        bool doorOpen,
+        float doorPulseTime)
+    {
+        var isVertical = dirBit is BattleMapCatalog.DoorNorth or BattleMapCatalog.DoorSouth;
+
         if (doorOpen)
         {
-            var pulse = 0.28f + 0.14f * MathF.Sin(doorPulseTime);
-            canvas.DrawRect(exitRect, new Color(0.18f, 0.85f, 0.45f, pulse));
-            canvas.DrawRect(exitRect, new Color("4ade80"), false, 2.5f);
-            var center = exitRect.GetCenter();
-            canvas.DrawLine(center + new Vector2(-14, 0), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
-            canvas.DrawLine(center + new Vector2(4, -9), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
-            canvas.DrawLine(center + new Vector2(4, 9), center + new Vector2(14, 0), new Color("bbf7d0"), 3f);
+            var pulse = 0.26f + 0.14f * MathF.Sin(doorPulseTime);
+            canvas.DrawRect(gateRect, new Color(0.18f, 0.85f, 0.45f, pulse));
+            canvas.DrawRect(gateRect, new Color("4ade80"), false, 2.5f);
+
+            var center = gateRect.GetCenter();
+            var dirVec = dirBit switch
+            {
+                BattleMapCatalog.DoorNorth => new Vector2(0f, -1f),
+                BattleMapCatalog.DoorSouth => new Vector2(0f, 1f),
+                BattleMapCatalog.DoorWest => new Vector2(-1f, 0f),
+                _ => new Vector2(1f, 0f),
+            };
+            var perp = new Vector2(-dirVec.Y, dirVec.X);
+            var tip = center + dirVec * 14f;
+            var tail = center - dirVec * 14f;
+            var arrowColor = new Color("bbf7d0");
+            canvas.DrawLine(tail, tip, arrowColor, 3f);
+            canvas.DrawLine(tip - dirVec * 9f + perp * 9f, tip, arrowColor, 3f);
+            canvas.DrawLine(tip - dirVec * 9f - perp * 9f, tip, arrowColor, 3f);
         }
         else
         {
-            canvas.DrawRect(exitRect, new Color(0.75f, 0.22f, 0.22f, 0.20f));
-            canvas.DrawRect(exitRect, new Color("ef4444", 0.75f), false, 2f);
-            for (var barY = exitRect.Position.Y + 12f; barY < exitRect.End.Y; barY += 16f)
+            canvas.DrawRect(gateRect, new Color(0.75f, 0.22f, 0.22f, 0.20f));
+            canvas.DrawRect(gateRect, new Color("ef4444", 0.75f), false, 2f);
+            var barColor = new Color("fca5a5", 0.55f);
+            if (isVertical)
             {
-                canvas.DrawLine(
-                    new Vector2(exitRect.Position.X + 4f, barY),
-                    new Vector2(exitRect.End.X - 4f, barY),
-                    new Color("fca5a5", 0.55f),
-                    2.5f);
+                for (var barX = gateRect.Position.X + 12f; barX < gateRect.End.X; barX += 16f)
+                {
+                    canvas.DrawLine(
+                        new Vector2(barX, gateRect.Position.Y + 4f),
+                        new Vector2(barX, gateRect.End.Y - 4f),
+                        barColor,
+                        2.5f);
+                }
+            }
+            else
+            {
+                for (var barY = gateRect.Position.Y + 12f; barY < gateRect.End.Y; barY += 16f)
+                {
+                    canvas.DrawLine(
+                        new Vector2(gateRect.Position.X + 4f, barY),
+                        new Vector2(gateRect.End.X - 4f, barY),
+                        barColor,
+                        2.5f);
+                }
             }
         }
 
         if (_dungeonTex != null)
         {
             var orbSrc = doorOpen ? BlueOrbPedestal : RedOrbPedestal;
-            var topPost = new Rect2(exitRect.Position.X - 4f, exitRect.Position.Y - 26f, 28f, 28f);
-            var botPost = new Rect2(exitRect.Position.X - 4f, exitRect.End.Y - 2f, 28f, 28f);
-            canvas.DrawTextureRectRegion(_dungeonTex, topPost, orbSrc);
-            canvas.DrawTextureRectRegion(_dungeonTex, botPost, orbSrc);
+            Rect2 postA;
+            Rect2 postB;
+            switch (dirBit)
+            {
+                case BattleMapCatalog.DoorNorth:
+                    postA = new Rect2(gateRect.Position.X - 26f, gateRect.Position.Y - 4f, 28f, 28f);
+                    postB = new Rect2(gateRect.End.X - 2f, gateRect.Position.Y - 4f, 28f, 28f);
+                    break;
+                case BattleMapCatalog.DoorSouth:
+                    postA = new Rect2(gateRect.Position.X - 26f, gateRect.End.Y - 24f, 28f, 28f);
+                    postB = new Rect2(gateRect.End.X - 2f, gateRect.End.Y - 24f, 28f, 28f);
+                    break;
+                case BattleMapCatalog.DoorWest:
+                    postA = new Rect2(gateRect.Position.X - 4f, gateRect.Position.Y - 26f, 28f, 28f);
+                    postB = new Rect2(gateRect.Position.X - 4f, gateRect.End.Y - 2f, 28f, 28f);
+                    break;
+                default: // East
+                    postA = new Rect2(gateRect.End.X - 24f, gateRect.Position.Y - 26f, 28f, 28f);
+                    postB = new Rect2(gateRect.End.X - 24f, gateRect.End.Y - 2f, 28f, 28f);
+                    break;
+            }
+            canvas.DrawTextureRectRegion(_dungeonTex, postA, orbSrc);
+            canvas.DrawTextureRectRegion(_dungeonTex, postB, orbSrc);
         }
     }
 
     private void EnsureFloorProps(
         BattleMapDefinition map,
         IReadOnlyList<Rect2> wallRects,
+        uint effectiveDoorsMask,
         int cols,
         int rows,
         float tile,
         Color floorColor)
     {
-        if (_cachedMapId == map.MapId)
+        if (_cachedMapId == map.MapId && _cachedDoorsMask == effectiveDoorsMask)
             return;
 
         _cachedMapId = map.MapId;
+        _cachedDoorsMask = effectiveDoorsMask;
         _floorProps.Clear();
 
-        var exit = map.ExitZoneGodot.Grow(16f);
+        var excludedZones = new List<Rect2>(5);
+        foreach (var (_, zone) in BattleMapCatalog.GetActiveDoorZones(effectiveDoorsMask))
+            excludedZones.Add(map.WallToGodotRect(zone).Grow(16f));
+        excludedZones.Add(map.WallToGodotRect(BattleMapCatalog.PortalZone).Grow(16f));
+
         var mossTint = floorColor.Lightened(0.28f);
         mossTint.A = 0.72f;
         var detailTint = new Color(1f, 1f, 1f, 0.58f);
@@ -234,10 +369,19 @@ public sealed class BattleRoomRenderer
 
                 var pos = new Vector2(c * tile + 4f, r * tile + 4f);
                 var propRect = new Rect2(pos, new Vector2(24f, 24f));
-                if (exit.Intersects(propRect))
-                    continue;
 
                 var blocked = false;
+                foreach (var ez in excludedZones)
+                {
+                    if (ez.Intersects(propRect))
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (blocked)
+                    continue;
+
                 foreach (var w in wallRects)
                 {
                     if (w.Grow(4f).Intersects(propRect))

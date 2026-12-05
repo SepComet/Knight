@@ -113,10 +113,12 @@ public sealed class ProcedureBattle : ProcedureBase
 
             var pendingStart = ctx.PendingGameStart;
             var pendingTransition = ctx.PendingRoomTransition;
+            var pendingFloorLayout = ctx.PendingFloorLayout;
+            var pendingDoorState = ctx.PendingDoorState;
             ctx.ClearBattleTransitionState();
 
             world.BindSession(_session, _memberNames, app.Hud, touchView);
-            _session.Start(pendingStart, pendingTransition);
+            _session.Start(pendingStart, pendingTransition, pendingFloorLayout, pendingDoorState);
 
             GD.Print("[Procedure] 进入战斗流程");
         }

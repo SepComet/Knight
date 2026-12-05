@@ -24,6 +24,12 @@ public sealed class ProcedureContext
     /// <summary>提前到达的房间切换通知缓存（防止切场景期间丢失首房 RoomTransition）。</summary>
     public RoomTransition? PendingRoomTransition { get; set; }
 
+    /// <summary>提前到达的小关拓扑缓存（防止切场景期间丢失首小关 FloorLayout）。</summary>
+    public FloorLayout? PendingFloorLayout { get; set; }
+
+    /// <summary>提前到达的出口门状态缓存（防止切场景超时期间丢失首房 DoorState）。</summary>
+    public DoorState? PendingDoorState { get; set; }
+
     /// <summary>切场景过渡帧期间收到 ROOM_CLOSED 标志（防止进入空战斗场景后假死）。</summary>
     public bool PendingRoomClosed { get; set; }
 
@@ -38,6 +44,8 @@ public sealed class ProcedureContext
     {
         PendingGameStart = null;
         PendingRoomTransition = null;
+        PendingFloorLayout = null;
+        PendingDoorState = null;
         PendingRoomClosed = false;
         PendingTransitionDisconnectReason = null;
     }

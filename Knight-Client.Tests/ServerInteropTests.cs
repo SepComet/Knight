@@ -215,7 +215,7 @@ public class ServerInteropTests
         a.Pushes.Clear();
         b.Pushes.Clear();
 
-        // 6. 房主开局 → 双方收 M3 4 房随机序列（首房 1，末房 9，同局不重复且双端一致，Seed != 0）+ RoomStatePush{RUNNING}
+        // 6. 房主开局 → 双方收 1-1 网格地牢序列（5~7 房，首房 1，含 12 号传送门房，所有模板 ID 在 1..12，双端一致，Seed != 0）+ RoomStatePush{RUNNING}
         a.Client.Send(new StartGame());
         Assert.True(PumpUntil(() => a.Starts.Count > 0 && b.Starts.Count > 0,
             TimeSpan.FromSeconds(5), a.Client, b.Client),
@@ -224,12 +224,10 @@ public class ServerInteropTests
         var startB = b.Starts.Dequeue();
         Assert.NotEqual(0UL, startA.Seed);
         Assert.Equal(startA.Seed, startB.Seed);
-        Assert.Equal(4, startA.MapIds.Count);
+        Assert.InRange(startA.MapIds.Count, 5, 7);
         Assert.Equal(1U, startA.MapIds[0]);
-        Assert.InRange(startA.MapIds[1], 2U, 5U);
-        Assert.InRange(startA.MapIds[2], 6U, 8U);
-        Assert.Equal(9U, startA.MapIds[3]);
-        Assert.Equal(4, startA.MapIds.Distinct().Count());
+        Assert.Contains(12U, startA.MapIds);
+        Assert.All(startA.MapIds, id => Assert.InRange(id, 1U, 12U));
         Assert.Equal(startA.MapIds, startB.MapIds);
         Assert.True(PumpUntil(() => a.Pushes.Count > 0 && b.Pushes.Count > 0
                             && a.Pushes.Peek().State == RoomSessionState.RoomRunning,

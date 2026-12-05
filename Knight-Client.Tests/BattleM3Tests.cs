@@ -23,9 +23,9 @@ namespace SepCore.Tests;
 public sealed class BattleM3Tests
 {
     [Fact]
-    public void BattleMapCatalogHasNineIsomorphicRoomTemplates()
+    public void BattleMapCatalogHasTwelveIsomorphicRoomTemplates()
     {
-        Assert.Equal(9, BattleMapCatalog.AllMaps.Count);
+        Assert.Equal(12, BattleMapCatalog.AllMaps.Count);
         var ids = new HashSet<uint>();
         foreach (var map in BattleMapCatalog.AllMaps)
         {
@@ -44,12 +44,15 @@ public sealed class BattleM3Tests
         Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Map7.Kind);
         Assert.Equal(BattleRoomKind.Elite, BattleMapCatalog.Map8.Kind);
         Assert.Equal(BattleRoomKind.Boss, BattleMapCatalog.Map9.Kind);
+        Assert.Equal(BattleRoomKind.Shop, BattleMapCatalog.Map10.Kind);
+        Assert.Equal(BattleRoomKind.Ore, BattleMapCatalog.Map11.Kind);
+        Assert.Equal(BattleRoomKind.Portal, BattleMapCatalog.Map12.Kind);
     }
 
     [Fact]
-    public void ProtoVersionIsNineAndSkillEventRoundTrips()
+    public void ProtoVersionIsTenAndSkillEventRoundTrips()
     {
-        Assert.Equal(9u, NetworkClient.ProtoVersion);
+        Assert.Equal(10u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
 
         var original = new SkillEvent

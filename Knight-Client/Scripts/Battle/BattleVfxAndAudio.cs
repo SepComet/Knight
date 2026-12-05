@@ -74,9 +74,11 @@ public static class PickupPopupResolver
         switch (itemConfigId)
         {
             case GameCatalog.PickupConfigAtkBuff:
+            case 21u:
                 entry = new PickupPopupEntry(PickupPopupKind.Buff, "攻击 +50%", "fbbf24", 1.05f);
                 return true;
             case GameCatalog.PickupConfigShield:
+            case 22u:
                 entry = new PickupPopupEntry(PickupPopupKind.Buff, "护盾激活", "38bdf8", 1.05f);
                 return true;
             default:
@@ -157,6 +159,35 @@ public partial class BattleVfxAndAudio : Node2D
         var scale = big ? 0.9f : 0.62f;
         SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 22f, scale, (float)GD.RandRange(0.0, Math.Tau), new Color(color.R, color.G, color.B, 0.85f));
         SpawnSparkBurst(godotPos, color, big ? 8 : 5, big ? 26f : 16f);
+    }
+
+    /// <summary>矿石受击/击碎时的金色（金币矿 201）或蓝色（能量矿 202）晶簇碎屑粒子特效。</summary>
+    public void SpawnOreDebrisEffect(Vector2 godotPos, bool isEnergyOre, bool destroyed)
+    {
+        var primary = isEnergyOre ? new Color("38bdf8") : new Color("fbbf24");
+        var bright = isEnergyOre ? new Color("bae6fd") : new Color("fef08a");
+
+        SpawnSparkBurst(godotPos, primary, destroyed ? 14 : 7, destroyed ? 36f : 20f);
+        SpawnSparkBurst(godotPos, bright, destroyed ? 8 : 4, destroyed ? 28f : 14f);
+
+        if (destroyed)
+        {
+            SpawnRingEffect(godotPos, 38f, primary, 0.34f);
+            SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, 1.0f, (float)GD.RandRange(0.0, Math.Tau), new Color(primary.R, primary.G, primary.B, 0.72f));
+            PlaySfx(SfxBuff);
+        }
+    }
+
+    /// <summary>地牢商店展台购买成功时的金光环与飘字反馈。</summary>
+    public void SpawnShopPurchaseEffect(Vector2 godotPos, uint shopPrice)
+    {
+        var gold = new Color("fbbf24");
+        SpawnRingEffect(godotPos, 36f, gold, 0.38f);
+        SpawnSparkBurst(godotPos, gold, 10, 26f);
+        SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.3f, 0f, gold);
+        var label = shopPrice > 0 ? $"购买 -{shopPrice}G" : "已购买!";
+        SpawnFloatingText(godotPos + new Vector2(0, -24), label, new Color("fde047"), 1.05f);
+        PlaySfx(SfxBuff);
     }
 
     public void SpawnHealOrBuffPopup(
@@ -245,6 +276,22 @@ public partial class BattleVfxAndAudio : Node2D
     public void PlayShootSfx() => PlaySfx(SfxShoot);
     public void PlayDoorOpenSfx() => PlaySfx(SfxDoorOpen);
     public void PlayResultSfx(bool victory) => PlaySfx(victory ? SfxVictory : SfxDefeat);
+
+    /// <summary>切房或清空战场时释放全部瞬态视觉特效子节点（飘字/光环/火花/序列帧等），保留音频播放器池。</summary>
+    public void ClearTransientEffects()
+    {
+        foreach (var child in GetChildren())
+        {
+            if (child is AudioStreamPlayer or AudioStreamPlayer2D)
+                continue;
+            if (!IsInstanceValid(child))
+                continue;
+            if (child.GetParent() == this)
+                RemoveChild(child);
+            if (!child.IsQueuedForDeletion())
+                child.QueueFree();
+        }
+    }
 
     private void SpawnFloatingText(Vector2 pos, string text, Color color, float scale = 1f)
     {

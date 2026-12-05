@@ -204,7 +204,7 @@ public class BattleSessionTests
 
         session.EntitySpawned += e => spawned.Add(e);
         session.EntityUpdated += e => updated.Add(e);
-        session.EntityDespawned += (id, uid) => despawned.Add((id, uid));
+        session.EntityDespawned += (id, uid, _) => despawned.Add((id, uid));
         session.PlayerLeftReceived += (uid, _) => leftUids.Add(uid);
 
         session.Start(new GameStart { MapIds = { 1u } }, new RoomTransition { MapId = 1u });
