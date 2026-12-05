@@ -500,12 +500,14 @@ func (GameOutcome) EnumDescriptor() ([]byte, []int) {
 type EntityType int32
 
 const (
-	EntityType_ENTITY_NONE       EntityType = 0
-	EntityType_ENTITY_PLAYER     EntityType = 1
-	EntityType_ENTITY_ENEMY      EntityType = 2
-	EntityType_ENTITY_BOSS       EntityType = 3
-	EntityType_ENTITY_PROJECTILE EntityType = 4
-	EntityType_ENTITY_PICKUP     EntityType = 5
+	EntityType_ENTITY_NONE         EntityType = 0
+	EntityType_ENTITY_PLAYER       EntityType = 1
+	EntityType_ENTITY_ENEMY        EntityType = 2
+	EntityType_ENTITY_BOSS         EntityType = 3
+	EntityType_ENTITY_PROJECTILE   EntityType = 4
+	EntityType_ENTITY_PICKUP       EntityType = 5
+	EntityType_ENTITY_DESTRUCTIBLE EntityType = 6 // 可破坏场景实体（金币矿/能量矿等）
+	EntityType_ENTITY_SHOP_STAND   EntityType = 7 // 地牢商店展台
 )
 
 // Enum value maps for EntityType.
@@ -517,14 +519,18 @@ var (
 		3: "ENTITY_BOSS",
 		4: "ENTITY_PROJECTILE",
 		5: "ENTITY_PICKUP",
+		6: "ENTITY_DESTRUCTIBLE",
+		7: "ENTITY_SHOP_STAND",
 	}
 	EntityType_value = map[string]int32{
-		"ENTITY_NONE":       0,
-		"ENTITY_PLAYER":     1,
-		"ENTITY_ENEMY":      2,
-		"ENTITY_BOSS":       3,
-		"ENTITY_PROJECTILE": 4,
-		"ENTITY_PICKUP":     5,
+		"ENTITY_NONE":         0,
+		"ENTITY_PLAYER":       1,
+		"ENTITY_ENEMY":        2,
+		"ENTITY_BOSS":         3,
+		"ENTITY_PROJECTILE":   4,
+		"ENTITY_PICKUP":       5,
+		"ENTITY_DESTRUCTIBLE": 6,
+		"ENTITY_SHOP_STAND":   7,
 	}
 )
 
@@ -617,10 +623,11 @@ func (EntityAnimState) EnumDescriptor() ([]byte, []int) {
 type InputButtons int32
 
 const (
-	InputButtons_BTN_NONE     InputButtons = 0
-	InputButtons_BTN_ATTACK   InputButtons = 1 // bit0：按住持续（服务端按冷却自动连发）
-	InputButtons_BTN_INTERACT InputButtons = 2 // bit1：单帧边沿（拾取请求，服务端取半径内最近合法道具）
-	InputButtons_BTN_SKILL    InputButtons = 4 // bit2：触发主动技能（服务端按冷却校验）
+	InputButtons_BTN_NONE        InputButtons = 0
+	InputButtons_BTN_ATTACK      InputButtons = 1 // bit0：按住持续（服务端按冷却自动连发）
+	InputButtons_BTN_INTERACT    InputButtons = 2 // bit1：单帧边沿（拾取/购买请求，服务端取半径内最近合法目标）
+	InputButtons_BTN_SKILL       InputButtons = 4 // bit2：触发主动技能（服务端按冷却校验）
+	InputButtons_BTN_SWAP_WEAPON InputButtons = 8 // bit3：单帧边沿（切换主/副武器槽）
 )
 
 // Enum value maps for InputButtons.
@@ -630,12 +637,14 @@ var (
 		1: "BTN_ATTACK",
 		2: "BTN_INTERACT",
 		4: "BTN_SKILL",
+		8: "BTN_SWAP_WEAPON",
 	}
 	InputButtons_value = map[string]int32{
-		"BTN_NONE":     0,
-		"BTN_ATTACK":   1,
-		"BTN_INTERACT": 2,
-		"BTN_SKILL":    4,
+		"BTN_NONE":        0,
+		"BTN_ATTACK":      1,
+		"BTN_INTERACT":    2,
+		"BTN_SKILL":       4,
+		"BTN_SWAP_WEAPON": 8,
 	}
 )
 
@@ -666,7 +675,7 @@ func (InputButtons) EnumDescriptor() ([]byte, []int) {
 	return file_knight_proto_rawDescGZIP(), []int{9}
 }
 
-// PROTO_VERSION = 7（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 9（任何改动 +1，见文件头规则 2）
 type HandshakeReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProtoVersion  uint32                 `protobuf:"varint,1,opt,name=proto_version,json=protoVersion,proto3" json:"proto_version,omitempty"`
@@ -1699,15 +1708,17 @@ func (x *EntityDespawn) GetReason() DespawnReason {
 
 // 命中反馈（SRS §3.5 客户端特效数据源）；伤害权威结果以快照 hp 为准
 type DamageEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AttackerId    uint32                 `protobuf:"varint,1,opt,name=attacker_id,json=attackerId,proto3" json:"attacker_id,omitempty"` // 实体 ID
-	TargetId      uint32                 `protobuf:"varint,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`       // 实体 ID
-	PosX          float32                `protobuf:"fixed32,3,opt,name=pos_x,json=posX,proto3" json:"pos_x,omitempty"`                  // 命中点（特效定位）
-	PosY          float32                `protobuf:"fixed32,4,opt,name=pos_y,json=posY,proto3" json:"pos_y,omitempty"`
-	NewHp         int32                  `protobuf:"varint,5,opt,name=new_hp,json=newHp,proto3" json:"new_hp,omitempty"`
-	Damage        int32                  `protobuf:"varint,6,opt,name=damage,proto3" json:"damage,omitempty"` // 本次命中的实际扣血量（非负，含致死时按剩余 HP 截断），用于飘字
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	AttackerId     uint32                 `protobuf:"varint,1,opt,name=attacker_id,json=attackerId,proto3" json:"attacker_id,omitempty"` // 实体 ID
+	TargetId       uint32                 `protobuf:"varint,2,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`       // 实体 ID
+	PosX           float32                `protobuf:"fixed32,3,opt,name=pos_x,json=posX,proto3" json:"pos_x,omitempty"`                  // 命中点（特效定位）
+	PosY           float32                `protobuf:"fixed32,4,opt,name=pos_y,json=posY,proto3" json:"pos_y,omitempty"`
+	NewHp          int32                  `protobuf:"varint,5,opt,name=new_hp,json=newHp,proto3" json:"new_hp,omitempty"`
+	Damage         int32                  `protobuf:"varint,6,opt,name=damage,proto3" json:"damage,omitempty"`                                       // 本次命中的实际扣血量（非负，含致死时按剩余 HP 截断），用于飘字
+	IsCrit         bool                   `protobuf:"varint,7,opt,name=is_crit,json=isCrit,proto3" json:"is_crit,omitempty"`                         // 是否为暴击伤害
+	ShieldAbsorbed int32                  `protobuf:"varint,8,opt,name=shield_absorbed,json=shieldAbsorbed,proto3" json:"shield_absorbed,omitempty"` // 本次命中由护盾吸收的伤害量（非负）
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DamageEvent) Reset() {
@@ -1778,6 +1789,20 @@ func (x *DamageEvent) GetNewHp() int32 {
 func (x *DamageEvent) GetDamage() int32 {
 	if x != nil {
 		return x.Damage
+	}
+	return 0
+}
+
+func (x *DamageEvent) GetIsCrit() bool {
+	if x != nil {
+		return x.IsCrit
+	}
+	return false
+}
+
+func (x *DamageEvent) GetShieldAbsorbed() int32 {
+	if x != nil {
+		return x.ShieldAbsorbed
 	}
 	return 0
 }
@@ -2004,14 +2029,16 @@ func (x *RoomLoaded) GetMapId() uint32 {
 }
 
 type ItemPicked struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemEntityId  uint32                 `protobuf:"varint,1,opt,name=item_entity_id,json=itemEntityId,proto3" json:"item_entity_id,omitempty"`
-	Uid           uint64                 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`                                         // 拾取者
-	HealedHp      int32                  `protobuf:"varint,3,opt,name=healed_hp,json=healedHp,proto3" json:"healed_hp,omitempty"`               // 实际恢复量（可被最大生命值截断）
-	ItemConfigId  uint32                 `protobuf:"varint,4,opt,name=item_config_id,json=itemConfigId,proto3" json:"item_config_id,omitempty"` // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 101..107=武器箱 100+weapon_id）
-	NewWeaponId   uint32                 `protobuf:"varint,5,opt,name=new_weapon_id,json=newWeaponId,proto3" json:"new_weapon_id,omitempty"`    // 拾取武器箱时的新武器 ID（非武器拾取为 0）
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ItemEntityId   uint32                 `protobuf:"varint,1,opt,name=item_entity_id,json=itemEntityId,proto3" json:"item_entity_id,omitempty"`
+	Uid            uint64                 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`                                             // 拾取者
+	HealedHp       int32                  `protobuf:"varint,3,opt,name=healed_hp,json=healedHp,proto3" json:"healed_hp,omitempty"`                   // 实际恢复量（可被最大生命值截断）
+	ItemConfigId   uint32                 `protobuf:"varint,4,opt,name=item_config_id,json=itemConfigId,proto3" json:"item_config_id,omitempty"`     // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
+	NewWeaponId    uint32                 `protobuf:"varint,5,opt,name=new_weapon_id,json=newWeaponId,proto3" json:"new_weapon_id,omitempty"`        // 拾取武器箱时的新武器 ID（非武器拾取为 0）
+	RestoredEnergy int32                  `protobuf:"varint,6,opt,name=restored_energy,json=restoredEnergy,proto3" json:"restored_energy,omitempty"` // 实际恢复的能量值（可被最大能量值截断）
+	GoldGained     uint32                 `protobuf:"varint,7,opt,name=gold_gained,json=goldGained,proto3" json:"gold_gained,omitempty"`             // 本次拾取获得的局内金币数
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ItemPicked) Reset() {
@@ -2075,6 +2102,20 @@ func (x *ItemPicked) GetItemConfigId() uint32 {
 func (x *ItemPicked) GetNewWeaponId() uint32 {
 	if x != nil {
 		return x.NewWeaponId
+	}
+	return 0
+}
+
+func (x *ItemPicked) GetRestoredEnergy() int32 {
+	if x != nil {
+		return x.RestoredEnergy
+	}
+	return 0
+}
+
+func (x *ItemPicked) GetGoldGained() uint32 {
+	if x != nil {
+		return x.GoldGained
 	}
 	return 0
 }
@@ -2287,15 +2328,20 @@ func (x *GameResult) GetResults() []*PlayerResult {
 }
 
 type PlayerResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Uid           uint64                 `protobuf:"varint,1,opt,name=uid,proto3" json:"uid,omitempty"`
-	Kills         uint32                 `protobuf:"varint,2,opt,name=kills,proto3" json:"kills,omitempty"`
-	DamageDealt   int32                  `protobuf:"varint,3,opt,name=damage_dealt,json=damageDealt,proto3" json:"damage_dealt,omitempty"`
-	DamageTaken   int32                  `protobuf:"varint,4,opt,name=damage_taken,json=damageTaken,proto3" json:"damage_taken,omitempty"`
-	Alive         bool                   `protobuf:"varint,5,opt,name=alive,proto3" json:"alive,omitempty"`
-	CoinsEarned   uint32                 `protobuf:"varint,6,opt,name=coins_earned,json=coinsEarned,proto3" json:"coins_earned,omitempty"` // 本局获得的蓝币奖励
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Uid              uint64                 `protobuf:"varint,1,opt,name=uid,proto3" json:"uid,omitempty"`
+	Kills            uint32                 `protobuf:"varint,2,opt,name=kills,proto3" json:"kills,omitempty"`
+	DamageDealt      int32                  `protobuf:"varint,3,opt,name=damage_dealt,json=damageDealt,proto3" json:"damage_dealt,omitempty"`
+	DamageTaken      int32                  `protobuf:"varint,4,opt,name=damage_taken,json=damageTaken,proto3" json:"damage_taken,omitempty"`
+	Alive            bool                   `protobuf:"varint,5,opt,name=alive,proto3" json:"alive,omitempty"`
+	CoinsEarned      uint32                 `protobuf:"varint,6,opt,name=coins_earned,json=coinsEarned,proto3" json:"coins_earned,omitempty"`                  // 本局获得的蓝币总计（= progress + kills + gold_convert + bonus）
+	CoinsProgress    uint32                 `protobuf:"varint,7,opt,name=coins_progress,json=coinsProgress,proto3" json:"coins_progress,omitempty"`            // 进度基础奖
+	CoinsKills       uint32                 `protobuf:"varint,8,opt,name=coins_kills,json=coinsKills,proto3" json:"coins_kills,omitempty"`                     // 击杀奖励
+	CoinsGoldConvert uint32                 `protobuf:"varint,9,opt,name=coins_gold_convert,json=coinsGoldConvert,proto3" json:"coins_gold_convert,omitempty"` // 局内剩余金币折算蓝币
+	CoinsBonus       uint32                 `protobuf:"varint,10,opt,name=coins_bonus,json=coinsBonus,proto3" json:"coins_bonus,omitempty"`                    // 表现加成（存活/速通）
+	GoldRemaining    uint32                 `protobuf:"varint,11,opt,name=gold_remaining,json=goldRemaining,proto3" json:"gold_remaining,omitempty"`           // 结算时局内剩余金币数
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PlayerResult) Reset() {
@@ -2370,27 +2416,70 @@ func (x *PlayerResult) GetCoinsEarned() uint32 {
 	return 0
 }
 
+func (x *PlayerResult) GetCoinsProgress() uint32 {
+	if x != nil {
+		return x.CoinsProgress
+	}
+	return 0
+}
+
+func (x *PlayerResult) GetCoinsKills() uint32 {
+	if x != nil {
+		return x.CoinsKills
+	}
+	return 0
+}
+
+func (x *PlayerResult) GetCoinsGoldConvert() uint32 {
+	if x != nil {
+		return x.CoinsGoldConvert
+	}
+	return 0
+}
+
+func (x *PlayerResult) GetCoinsBonus() uint32 {
+	if x != nil {
+		return x.CoinsBonus
+	}
+	return 0
+}
+
+func (x *PlayerResult) GetGoldRemaining() uint32 {
+	if x != nil {
+		return x.GoldRemaining
+	}
+	return 0
+}
+
 // 全量快照中的单个实体状态（快照 = 当前房间全部存活实体）
 // EntityType + config_id 驱动客户端资源选择；player_uid 关联账号与运行时玩家实体。
 // 维持统一状态结构，复杂的类型专属动态状态在确有需要时再引入 oneof 扩展位。
 type EntityState struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	EntityId         uint32                 `protobuf:"varint,1,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"` // 会话内运行时实体 ID，服务端单调分配不复用
-	Type             EntityType             `protobuf:"varint,2,opt,name=type,proto3,enum=knight.EntityType" json:"type,omitempty"`
-	PosX             float32                `protobuf:"fixed32,3,opt,name=pos_x,json=posX,proto3" json:"pos_x,omitempty"` // 世界单位，1 单位 = 1 地面 tile（见 Docs/protocol.md §8）
-	PosY             float32                `protobuf:"fixed32,4,opt,name=pos_y,json=posY,proto3" json:"pos_y,omitempty"`
-	Facing           float32                `protobuf:"fixed32,5,opt,name=facing,proto3" json:"facing,omitempty"` // 度；0°=+X(右)，90°=+Y(上)，逆时针
-	State            EntityAnimState        `protobuf:"varint,6,opt,name=state,proto3,enum=knight.EntityAnimState" json:"state,omitempty"`
-	Hp               int32                  `protobuf:"varint,7,opt,name=hp,proto3" json:"hp,omitempty"`
-	PlayerUid        uint64                 `protobuf:"varint,8,opt,name=player_uid,json=playerUid,proto3" json:"player_uid,omitempty"`                          // ENTITY_PLAYER 时为账号 ID，其余类型为 0；用于识别本地玩家/队友
-	ConfigId         uint32                 `protobuf:"varint,9,opt,name=config_id,json=configId,proto3" json:"config_id,omitempty"`                             // 同 EntityType 内的内置配置/表现资源键（非 0），两端配置需一致
-	MaxHp            int32                  `protobuf:"varint,10,opt,name=max_hp,json=maxHp,proto3" json:"max_hp,omitempty"`                                     // 最大生命值
-	SkillCdRemaining float32                `protobuf:"fixed32,11,opt,name=skill_cd_remaining,json=skillCdRemaining,proto3" json:"skill_cd_remaining,omitempty"` // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
-	SkillCdTotal     float32                `protobuf:"fixed32,12,opt,name=skill_cd_total,json=skillCdTotal,proto3" json:"skill_cd_total,omitempty"`             // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
-	StatusFlags      uint32                 `protobuf:"varint,13,opt,name=status_flags,json=statusFlags,proto3" json:"status_flags,omitempty"`                   // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
-	WeaponId         uint32                 `protobuf:"varint,14,opt,name=weapon_id,json=weaponId,proto3" json:"weapon_id,omitempty"`                            // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	EntityId          uint32                 `protobuf:"varint,1,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"` // 会话内运行时实体 ID，服务端单调分配不复用
+	Type              EntityType             `protobuf:"varint,2,opt,name=type,proto3,enum=knight.EntityType" json:"type,omitempty"`
+	PosX              float32                `protobuf:"fixed32,3,opt,name=pos_x,json=posX,proto3" json:"pos_x,omitempty"` // 世界单位，1 单位 = 1 地面 tile（见 Docs/protocol.md §8）
+	PosY              float32                `protobuf:"fixed32,4,opt,name=pos_y,json=posY,proto3" json:"pos_y,omitempty"`
+	Facing            float32                `protobuf:"fixed32,5,opt,name=facing,proto3" json:"facing,omitempty"` // 度；0°=+X(右)，90°=+Y(上)，逆时针
+	State             EntityAnimState        `protobuf:"varint,6,opt,name=state,proto3,enum=knight.EntityAnimState" json:"state,omitempty"`
+	Hp                int32                  `protobuf:"varint,7,opt,name=hp,proto3" json:"hp,omitempty"`
+	PlayerUid         uint64                 `protobuf:"varint,8,opt,name=player_uid,json=playerUid,proto3" json:"player_uid,omitempty"`                            // ENTITY_PLAYER 时为账号 ID，其余类型为 0；用于识别本地玩家/队友
+	ConfigId          uint32                 `protobuf:"varint,9,opt,name=config_id,json=configId,proto3" json:"config_id,omitempty"`                               // 同 EntityType 内的内置配置/表现资源键（非 0），两端配置需一致
+	MaxHp             int32                  `protobuf:"varint,10,opt,name=max_hp,json=maxHp,proto3" json:"max_hp,omitempty"`                                       // 最大生命值
+	SkillCdRemaining  float32                `protobuf:"fixed32,11,opt,name=skill_cd_remaining,json=skillCdRemaining,proto3" json:"skill_cd_remaining,omitempty"`   // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
+	SkillCdTotal      float32                `protobuf:"fixed32,12,opt,name=skill_cd_total,json=skillCdTotal,proto3" json:"skill_cd_total,omitempty"`               // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
+	StatusFlags       uint32                 `protobuf:"varint,13,opt,name=status_flags,json=statusFlags,proto3" json:"status_flags,omitempty"`                     // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
+	WeaponId          uint32                 `protobuf:"varint,14,opt,name=weapon_id,json=weaponId,proto3" json:"weapon_id,omitempty"`                              // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
+	Shield            int32                  `protobuf:"varint,15,opt,name=shield,proto3" json:"shield,omitempty"`                                                  // 仅 ENTITY_PLAYER：当前护盾值
+	MaxShield         int32                  `protobuf:"varint,16,opt,name=max_shield,json=maxShield,proto3" json:"max_shield,omitempty"`                           // 仅 ENTITY_PLAYER：最大护盾值
+	Energy            int32                  `protobuf:"varint,17,opt,name=energy,proto3" json:"energy,omitempty"`                                                  // 仅 ENTITY_PLAYER：当前能量值
+	MaxEnergy         int32                  `protobuf:"varint,18,opt,name=max_energy,json=maxEnergy,proto3" json:"max_energy,omitempty"`                           // 仅 ENTITY_PLAYER：最大能量值
+	Gold              uint32                 `protobuf:"varint,19,opt,name=gold,proto3" json:"gold,omitempty"`                                                      // 仅 ENTITY_PLAYER：当前局内金币（仅存内存不落库）
+	SecondaryWeaponId uint32                 `protobuf:"varint,20,opt,name=secondary_weapon_id,json=secondaryWeaponId,proto3" json:"secondary_weapon_id,omitempty"` // 仅 ENTITY_PLAYER：副武器 ID（0 表示空槽）
+	ShopPrice         uint32                 `protobuf:"varint,21,opt,name=shop_price,json=shopPrice,proto3" json:"shop_price,omitempty"`                           // 仅 ENTITY_SHOP_STAND：商品售价（局内金币）
+	ShopItemConfigId  uint32                 `protobuf:"varint,22,opt,name=shop_item_config_id,json=shopItemConfigId,proto3" json:"shop_item_config_id,omitempty"`  // 仅 ENTITY_SHOP_STAND：商品对应道具/武器箱 config_id
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *EntityState) Reset() {
@@ -2517,6 +2606,62 @@ func (x *EntityState) GetStatusFlags() uint32 {
 func (x *EntityState) GetWeaponId() uint32 {
 	if x != nil {
 		return x.WeaponId
+	}
+	return 0
+}
+
+func (x *EntityState) GetShield() int32 {
+	if x != nil {
+		return x.Shield
+	}
+	return 0
+}
+
+func (x *EntityState) GetMaxShield() int32 {
+	if x != nil {
+		return x.MaxShield
+	}
+	return 0
+}
+
+func (x *EntityState) GetEnergy() int32 {
+	if x != nil {
+		return x.Energy
+	}
+	return 0
+}
+
+func (x *EntityState) GetMaxEnergy() int32 {
+	if x != nil {
+		return x.MaxEnergy
+	}
+	return 0
+}
+
+func (x *EntityState) GetGold() uint32 {
+	if x != nil {
+		return x.Gold
+	}
+	return 0
+}
+
+func (x *EntityState) GetSecondaryWeaponId() uint32 {
+	if x != nil {
+		return x.SecondaryWeaponId
+	}
+	return 0
+}
+
+func (x *EntityState) GetShopPrice() uint32 {
+	if x != nil {
+		return x.ShopPrice
+	}
+	return 0
+}
+
+func (x *EntityState) GetShopItemConfigId() uint32 {
+	if x != nil {
+		return x.ShopItemConfigId
 	}
 	return 0
 }
@@ -3299,7 +3444,7 @@ const file_knight_proto_rawDesc = "" +
 	"\rEntityDespawn\x12\x1d\n" +
 	"\n" +
 	"entity_ids\x18\x01 \x03(\rR\tentityIds\x12-\n" +
-	"\x06reason\x18\x02 \x01(\x0e2\x15.knight.DespawnReasonR\x06reason\"\xa4\x01\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x15.knight.DespawnReasonR\x06reason\"\xe6\x01\n" +
 	"\vDamageEvent\x12\x1f\n" +
 	"\vattacker_id\x18\x01 \x01(\rR\n" +
 	"attackerId\x12\x1b\n" +
@@ -3307,7 +3452,9 @@ const file_knight_proto_rawDesc = "" +
 	"\x05pos_x\x18\x03 \x01(\x02R\x04posX\x12\x13\n" +
 	"\x05pos_y\x18\x04 \x01(\x02R\x04posY\x12\x15\n" +
 	"\x06new_hp\x18\x05 \x01(\x05R\x05newHp\x12\x16\n" +
-	"\x06damage\x18\x06 \x01(\x05R\x06damage\"9\n" +
+	"\x06damage\x18\x06 \x01(\x05R\x06damage\x12\x17\n" +
+	"\ais_crit\x18\a \x01(\bR\x06isCrit\x12'\n" +
+	"\x0fshield_absorbed\x18\b \x01(\x05R\x0eshieldAbsorbed\"9\n" +
 	"\tDoorState\x12,\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x16.knight.DoorStateValueR\x05state\"\x98\x01\n" +
 	"\x0eRoomTransition\x12\x15\n" +
@@ -3323,14 +3470,17 @@ const file_knight_proto_rawDesc = "" +
 	"\x05pos_y\x18\x03 \x01(\x02R\x04posY\"#\n" +
 	"\n" +
 	"RoomLoaded\x12\x15\n" +
-	"\x06map_id\x18\x01 \x01(\rR\x05mapId\"\xab\x01\n" +
+	"\x06map_id\x18\x01 \x01(\rR\x05mapId\"\xf5\x01\n" +
 	"\n" +
 	"ItemPicked\x12$\n" +
 	"\x0eitem_entity_id\x18\x01 \x01(\rR\fitemEntityId\x12\x10\n" +
 	"\x03uid\x18\x02 \x01(\x04R\x03uid\x12\x1b\n" +
 	"\thealed_hp\x18\x03 \x01(\x05R\bhealedHp\x12$\n" +
 	"\x0eitem_config_id\x18\x04 \x01(\rR\fitemConfigId\x12\"\n" +
-	"\rnew_weapon_id\x18\x05 \x01(\rR\vnewWeaponId\"\xae\x01\n" +
+	"\rnew_weapon_id\x18\x05 \x01(\rR\vnewWeaponId\x12'\n" +
+	"\x0frestored_energy\x18\x06 \x01(\x05R\x0erestoredEnergy\x12\x1f\n" +
+	"\vgold_gained\x18\a \x01(\rR\n" +
+	"goldGained\"\xae\x01\n" +
 	"\n" +
 	"SkillEvent\x12\x1b\n" +
 	"\tcaster_id\x18\x01 \x01(\rR\bcasterId\x12\x19\n" +
@@ -3348,14 +3498,22 @@ const file_knight_proto_rawDesc = "" +
 	"\bmatch_id\x18\x01 \x01(\x04R\amatchId\x12-\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2\x13.knight.GameOutcomeR\aoutcome\x12!\n" +
 	"\fduration_sec\x18\x03 \x01(\rR\vdurationSec\x12.\n" +
-	"\aresults\x18\x04 \x03(\v2\x14.knight.PlayerResultR\aresults\"\xb5\x01\n" +
+	"\aresults\x18\x04 \x03(\v2\x14.knight.PlayerResultR\aresults\"\xf3\x02\n" +
 	"\fPlayerResult\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x04R\x03uid\x12\x14\n" +
 	"\x05kills\x18\x02 \x01(\rR\x05kills\x12!\n" +
 	"\fdamage_dealt\x18\x03 \x01(\x05R\vdamageDealt\x12!\n" +
 	"\fdamage_taken\x18\x04 \x01(\x05R\vdamageTaken\x12\x14\n" +
 	"\x05alive\x18\x05 \x01(\bR\x05alive\x12!\n" +
-	"\fcoins_earned\x18\x06 \x01(\rR\vcoinsEarned\"\xba\x03\n" +
+	"\fcoins_earned\x18\x06 \x01(\rR\vcoinsEarned\x12%\n" +
+	"\x0ecoins_progress\x18\a \x01(\rR\rcoinsProgress\x12\x1f\n" +
+	"\vcoins_kills\x18\b \x01(\rR\n" +
+	"coinsKills\x12,\n" +
+	"\x12coins_gold_convert\x18\t \x01(\rR\x10coinsGoldConvert\x12\x1f\n" +
+	"\vcoins_bonus\x18\n" +
+	" \x01(\rR\n" +
+	"coinsBonus\x12%\n" +
+	"\x0egold_remaining\x18\v \x01(\rR\rgoldRemaining\"\xba\x05\n" +
 	"\vEntityState\x12\x1b\n" +
 	"\tentity_id\x18\x01 \x01(\rR\bentityId\x12&\n" +
 	"\x04type\x18\x02 \x01(\x0e2\x12.knight.EntityTypeR\x04type\x12\x13\n" +
@@ -3372,7 +3530,18 @@ const file_knight_proto_rawDesc = "" +
 	"\x12skill_cd_remaining\x18\v \x01(\x02R\x10skillCdRemaining\x12$\n" +
 	"\x0eskill_cd_total\x18\f \x01(\x02R\fskillCdTotal\x12!\n" +
 	"\fstatus_flags\x18\r \x01(\rR\vstatusFlags\x12\x1b\n" +
-	"\tweapon_id\x18\x0e \x01(\rR\bweaponId\"\x98\x01\n" +
+	"\tweapon_id\x18\x0e \x01(\rR\bweaponId\x12\x16\n" +
+	"\x06shield\x18\x0f \x01(\x05R\x06shield\x12\x1d\n" +
+	"\n" +
+	"max_shield\x18\x10 \x01(\x05R\tmaxShield\x12\x16\n" +
+	"\x06energy\x18\x11 \x01(\x05R\x06energy\x12\x1d\n" +
+	"\n" +
+	"max_energy\x18\x12 \x01(\x05R\tmaxEnergy\x12\x12\n" +
+	"\x04gold\x18\x13 \x01(\rR\x04gold\x12.\n" +
+	"\x13secondary_weapon_id\x18\x14 \x01(\rR\x11secondaryWeaponId\x12\x1d\n" +
+	"\n" +
+	"shop_price\x18\x15 \x01(\rR\tshopPrice\x12-\n" +
+	"\x13shop_item_config_id\x18\x16 \x01(\rR\x10shopItemConfigId\"\x98\x01\n" +
 	"\bSnapshot\x12\x12\n" +
 	"\x04tick\x18\x01 \x01(\rR\x04tick\x12$\n" +
 	"\x0elast_input_seq\x18\x02 \x01(\rR\flastInputSeq\x12!\n" +
@@ -3497,7 +3666,7 @@ const file_knight_proto_rawDesc = "" +
 	"\vGameOutcome\x12\x10\n" +
 	"\fOUTCOME_NONE\x10\x00\x12\x13\n" +
 	"\x0fOUTCOME_VICTORY\x10\x01\x12\x12\n" +
-	"\x0eOUTCOME_DEFEAT\x10\x02*}\n" +
+	"\x0eOUTCOME_DEFEAT\x10\x02*\xad\x01\n" +
 	"\n" +
 	"EntityType\x12\x0f\n" +
 	"\vENTITY_NONE\x10\x00\x12\x11\n" +
@@ -3505,20 +3674,23 @@ const file_knight_proto_rawDesc = "" +
 	"\fENTITY_ENEMY\x10\x02\x12\x0f\n" +
 	"\vENTITY_BOSS\x10\x03\x12\x15\n" +
 	"\x11ENTITY_PROJECTILE\x10\x04\x12\x11\n" +
-	"\rENTITY_PICKUP\x10\x05*u\n" +
+	"\rENTITY_PICKUP\x10\x05\x12\x17\n" +
+	"\x13ENTITY_DESTRUCTIBLE\x10\x06\x12\x15\n" +
+	"\x11ENTITY_SHOP_STAND\x10\a*u\n" +
 	"\x0fEntityAnimState\x12\r\n" +
 	"\tANIM_NONE\x10\x00\x12\r\n" +
 	"\tANIM_IDLE\x10\x01\x12\x0f\n" +
 	"\vANIM_MOVING\x10\x02\x12\x12\n" +
 	"\x0eANIM_ATTACKING\x10\x03\x12\x10\n" +
 	"\fANIM_DAMAGED\x10\x04\x12\r\n" +
-	"\tANIM_DEAD\x10\x05*M\n" +
+	"\tANIM_DEAD\x10\x05*b\n" +
 	"\fInputButtons\x12\f\n" +
 	"\bBTN_NONE\x10\x00\x12\x0e\n" +
 	"\n" +
 	"BTN_ATTACK\x10\x01\x12\x10\n" +
 	"\fBTN_INTERACT\x10\x02\x12\r\n" +
-	"\tBTN_SKILL\x10\x04B-Z\x16knight-server/protogen\xaa\x02\x12SepCore.Definitionb\x06proto3"
+	"\tBTN_SKILL\x10\x04\x12\x13\n" +
+	"\x0fBTN_SWAP_WEAPON\x10\bB-Z\x16knight-server/protogen\xaa\x02\x12SepCore.Definitionb\x06proto3"
 
 var (
 	file_knight_proto_rawDescOnce sync.Once

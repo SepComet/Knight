@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.4（M4 同步；`proto_version = 7`）
+**文档版本：** V0.6（双货币闭环、双武器槽与移动端交互协议；`proto_version = 9`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -212,21 +212,22 @@ sequenceDiagram
 |---|---|---|
 | `EntitySpawn` | 子弹生成、道具生成、（兜底）房间实体补发 | 可批量 |
 | `EntityDespawn` | 死亡 / 被拾取 / 到寿 / 房间清理 | `DespawnReason` 区分 |
-| `DamageEvent` | 每次命中 | `damage` 为本次实际扣血量（非负，致死时按剩余 HP 截断），驱动命中特效与飘字；权威 HP 以快照为准 |
+| `DamageEvent` | 每次命中 | `damage` 为本次实际扣血量（非负，致死时按剩余 HP 截断），`shield_absorbed` 为护盾吸收的伤害量（护盾优先承伤，默认开启破盾防溢出保护），`is_crit` 标识是否暴击；权威 HP/Shield 以快照为准 |
 | `DoorState` | 房间内敌人清空（或 0 怪补给房激活）时 `DOOR_OPEN` | SRS §5.5 |
 | `RoomTransition` | 服务端控制切换（§6.4） | 携带全员出生点及 `room_index`（0-based）/ `total_rooms` 进度 |
-| `ItemPicked` | `BTN_INTERACT` 校验通过后 | `healed_hp` 为截断后实际恢复量，`item_config_id` 区分回血(1)/攻增(2)/护盾(3)/武器箱(`100+weapon_id`)；拾取武器箱时通过 `new_weapon_id` 同步新武器 |
+| `ItemPicked` | `BTN_INTERACT` 校验通过或资源自动吸附入账后 | `healed_hp` / `restored_energy` / `gold_gained` 为实际结算增量，`item_config_id` 区分回血(1)/攻增(2)/护盾核心(3，立即回满护盾并赋予减伤)/自动吸附资源(`11=小金币`, `12=大金币`, `13=能量球`)/武器箱(`100+weapon_id`)；拾取武器箱时通过 `new_weapon_id` 同步新武器 |
 | `SkillEvent` | `BTN_SKILL` 冷却校验通过后 | 携带 `caster_id`、`skill_id`、施法位置/朝向与冷却时长，驱动客户端技能特效与音效 |
 | `PlayerLeft` | 对局中玩家心跳超时 | 该玩家规则判定视同被击败 |
-| `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币奖励，服务端已在同一事务持久化战绩与蓝币 |
+| `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币总计及 4 项明细（`coins_progress`、`coins_kills`、`coins_gold_convert`、`coins_bonus`、`gold_remaining`），服务端已在同一事务持久化战绩与蓝币 |
 
 服务端校验规则：
 
-- **攻击**：输入带 `BTN_ATTACK` 且玩家存活且冷却结束 → 生成子弹（`EntitySpawn`）；冷却未结束则静默忽略，不回错。
+- **攻击**：输入带 `BTN_ATTACK` 且玩家存活、冷却结束且能量足够（`energy >= weapon.energy_cost`，0 耗蓝武器不受限）→ 扣减武器 `energy_cost` 并生成子弹（`EntitySpawn`）；冷却未结束或能量不足则静默忽略，不回错。
 - **技能**：输入带 `BTN_SKILL`（bit2）且玩家存活且主动技能冷却结束 → 执行权威技能策略并广播 `SkillEvent`；冷却进度通过 `EntityState.skill_cd_remaining` / `skill_cd_total` 同步。
-- **拾取**：输入带 `BTN_INTERACT`（单帧边沿）→ 取拾取半径内最近且状态合法的道具；无合法目标静默忽略。半径数值归数值配置表（P1）。
+- **拾取与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 取拾取半径内最近且状态合法的手动可交互道具（跳过 `11/12/13` 自动吸附资源）；无合法目标静默忽略。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时由服务端以 `12.0u/s` 吸附，进入 `<= 0.6u` 自动入账并广播 `ItemPicked`。
+- **切枪**：输入带 `BTN_SWAP_WEAPON`（bit3，单帧边沿）且玩家存活、副武器槽非空（`secondary_weapon_id > 0`）→ 互换主/副武器并清空连发状态。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。`EntityType` 扩展 `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏物）与 `ENTITY_SHOP_STAND = 7`（商店展台）。
 
 ### 5.5 高频通道
 
@@ -335,7 +336,7 @@ Boss 被击败 / 全员被击败
 | 生命值 / 伤害 / 恢复量 | `int32` |
 | 为什么不用定点数 | 服务端权威单点模拟，无跨端确定性需求；SRS §9.2 已排除 Rollback |
 | ID 空间 | `uid`（`uint64`）= 持久账号 ID；`entity_id`（`uint32`）= 会话内运行时实体 ID，服务端单调分配不复用；`room_id`（`uint32`）= 服务端生成的房间号；`map_id`（`uint32`）= 9 张 30×20 预制房间模板键：`1` 出生前厅、`2..5` 普通战斗房、`6..7` 补给房（0 怪自动开门）、`8` 精英房、`9` Boss 房；`GameStart` 携带 `seed` 与 4 房不重复序列 `[1, 2..5, 6..8, 9]` |
-| 按钮 | `BTN_ATTACK`（bit0）按住持续；`BTN_INTERACT`（bit1）单帧边沿；`BTN_SKILL`（bit2）主动技能触发 |
+| 按钮 | `BTN_ATTACK`（bit0）按住持续；`BTN_INTERACT`（bit1）单帧边沿；`BTN_SKILL`（bit2）主动技能触发；`BTN_SWAP_WEAPON`（bit3）单帧边沿切换主/副武器 |
 
 ---
 
@@ -354,11 +355,14 @@ Boss 被击败 / 全员被击败
 | `reconcile_snap_threshold` | 1.5 unit | 客户端 | §7.1（超大偏差硬拉回） |
 | `room_loaded_timeout` | 3 s | 服务端 | §5.3 |
 | `min_players_to_start` | 2 | 服务端 | 开发期可配 1 |
-| `pickup_radius` | 待数值表 | 服务端 | P1 数值配置 |
+| `pickup_radius` | 2.2 unit | 双端 | 手动交互拾取/商店展台与地面气泡触发半径 |
+| `resource_magnet_radius` | 3.5 unit | 服务端 | 资源掉落（金币/能量球）自动吸附触发半径 |
+| `resource_magnet_speed` | 12.0 unit/s | 服务端 | 资源掉落自动吸附飞行速度 |
+| `resource_collect_radius` | 0.6 unit | 服务端 | 资源掉落自动吸附结算半径 |
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 7 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 9 | 双端 | 随 proto 改动递增 |
 
 ---
 

@@ -68,7 +68,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 7（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 9（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -228,6 +228,8 @@ message DamageEvent {
   float pos_y = 4;
   int32 new_hp = 5;
   int32 damage = 6;  // 本次命中的实际扣血量（非负，含致死时按剩余 HP 截断），用于飘字
+  bool is_crit = 7;          // 是否为暴击伤害
+  int32 shield_absorbed = 8; // 本次命中由护盾吸收的伤害量（非负）
 }
 
 // 出口状态（当前房间）
@@ -265,8 +267,10 @@ message ItemPicked {
   uint32 item_entity_id = 1;
   uint64 uid = 2;             // 拾取者
   int32 healed_hp = 3;        // 实际恢复量（可被最大生命值截断）
-  uint32 item_config_id = 4;  // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 101..107=武器箱 100+weapon_id）
+  uint32 item_config_id = 4;  // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
   uint32 new_weapon_id = 5;   // 拾取武器箱时的新武器 ID（非武器拾取为 0）
+  int32 restored_energy = 6;  // 实际恢复的能量值（可被最大能量值截断）
+  uint32 gold_gained = 7;     // 本次拾取获得的局内金币数
 }
 
 // 主动技能触发事件（S→C，驱动客户端技能特效/音效与冷却同步）
@@ -303,7 +307,12 @@ message PlayerResult {
   int32 damage_dealt = 3;
   int32 damage_taken = 4;
   bool alive = 5;
-  uint32 coins_earned = 6;  // 本局获得的蓝币奖励
+  uint32 coins_earned = 6;        // 本局获得的蓝币总计（= progress + kills + gold_convert + bonus）
+  uint32 coins_progress = 7;      // 进度基础奖
+  uint32 coins_kills = 8;         // 击杀奖励
+  uint32 coins_gold_convert = 9;  // 局内剩余金币折算蓝币
+  uint32 coins_bonus = 10;        // 表现加成（存活/速通）
+  uint32 gold_remaining = 11;     // 结算时局内剩余金币数
 }
 
 enum GameOutcome {
@@ -323,6 +332,8 @@ enum EntityType {
   ENTITY_BOSS = 3;
   ENTITY_PROJECTILE = 4;
   ENTITY_PICKUP = 5;
+  ENTITY_DESTRUCTIBLE = 6;  // 可破坏场景实体（金币矿/能量矿等）
+  ENTITY_SHOP_STAND = 7;    // 地牢商店展台
 }
 
 // 对齐 SRS §3.4 玩家状态；怪物/Boss 复用同一动画状态集
@@ -353,6 +364,14 @@ message EntityState {
   float skill_cd_total = 12;      // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
   uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
   uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
+  int32 shield = 15;              // 仅 ENTITY_PLAYER：当前护盾值
+  int32 max_shield = 16;          // 仅 ENTITY_PLAYER：最大护盾值
+  int32 energy = 17;              // 仅 ENTITY_PLAYER：当前能量值
+  int32 max_energy = 18;          // 仅 ENTITY_PLAYER：最大能量值
+  uint32 gold = 19;               // 仅 ENTITY_PLAYER：当前局内金币（仅存内存不落库）
+  uint32 secondary_weapon_id = 20;  // 仅 ENTITY_PLAYER：副武器 ID（0 表示空槽）
+  uint32 shop_price = 21;           // 仅 ENTITY_SHOP_STAND：商品售价（局内金币）
+  uint32 shop_item_config_id = 22;  // 仅 ENTITY_SHOP_STAND：商品对应道具/武器箱 config_id
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）
@@ -365,9 +384,10 @@ message Snapshot {
 
 enum InputButtons {
   BTN_NONE = 0;
-  BTN_ATTACK = 1;    // bit0：按住持续（服务端按冷却自动连发）
-  BTN_INTERACT = 2;  // bit1：单帧边沿（拾取请求，服务端取半径内最近合法道具）
-  BTN_SKILL = 4;     // bit2：触发主动技能（服务端按冷却校验）
+  BTN_ATTACK = 1;       // bit0：按住持续（服务端按冷却自动连发）
+  BTN_INTERACT = 2;     // bit1：单帧边沿（拾取/购买请求，服务端取半径内最近合法目标）
+  BTN_SKILL = 4;        // bit2：触发主动技能（服务端按冷却校验）
+  BTN_SWAP_WEAPON = 8;  // bit3：单帧边沿（切换主/副武器槽）
 }
 
 message InputCmd {
