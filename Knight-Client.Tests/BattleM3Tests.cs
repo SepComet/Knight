@@ -19,6 +19,7 @@ using Xunit;
 
 namespace SepCore.Tests;
 
+[Collection("GameCatalog")]
 public sealed class BattleM3Tests
 {
     [Fact]
@@ -46,9 +47,9 @@ public sealed class BattleM3Tests
     }
 
     [Fact]
-    public void ProtoVersionIsSevenAndSkillEventRoundTrips()
+    public void ProtoVersionIsNineAndSkillEventRoundTrips()
     {
-        Assert.Equal(7u, NetworkClient.ProtoVersion);
+        Assert.Equal(9u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
 
         var original = new SkillEvent

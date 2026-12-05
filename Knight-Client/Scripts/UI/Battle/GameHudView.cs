@@ -27,14 +27,17 @@ public partial class GameHudView : UIForm
     private ProgressBar? _bossHealthBar;
     private Label? _bossHealthText;
 
+    private Control? _skillPanel;
     private Label? _skillNameLabel;
     private ProgressBar? _skillCooldownBar;
     private Label? _skillCooldownText;
     private Label? _buffStatusLabel;
 
+    private Label? _goldLabel;
     private Label? _roomProgressLabel;
     private Label? _doorStateLabel;
     private Label? _minimapLabel;
+    private bool _touchControlsVisible;
 
     private ProgressBar? _healthBar;
     private ProgressBar? _healthTrailBar;
@@ -82,6 +85,9 @@ public partial class GameHudView : UIForm
         RenderResource("Health", model.Health);
         RenderResource("Mana", model.Mana);
         RenderResource("Shield", model.Shield);
+        var manaText = GetNodeOrNull<Label>("%ManaText");
+        if (manaText != null)
+            manaText.Modulate = model.InsufficientEnergyHint ? new Color("f87171") : Colors.White;
         GetNode<Label>("%StageLabel").Text = model.StageText;
         var playerLabel = GetNodeOrNull<Label>("%PlayerNameLabel");
         if (playerLabel != null)
@@ -89,6 +95,21 @@ public partial class GameHudView : UIForm
             playerLabel.Text = model.LoadoutText;
             playerLabel.Visible = !string.IsNullOrWhiteSpace(model.LoadoutText);
         }
+
+        _goldLabel ??= GetNodeOrNull<Label>("%GoldLabel");
+        if (_goldLabel != null)
+        {
+            _goldLabel.Text = model.GoldText;
+            _goldLabel.Modulate = new Color("fbbf24");
+        }
+    }
+
+    public void SetTouchControlsVisible(bool visible)
+    {
+        _touchControlsVisible = visible;
+        WireControls();
+        if (_skillPanel != null)
+            _skillPanel.Visible = !visible;
     }
 
     public void RenderSkill(SkillHudModel model)
@@ -235,11 +256,15 @@ public partial class GameHudView : UIForm
             _bossTrailBar = CreateTrailBar(_bossHealthBar, new Color("fecaca"));
         EnsureLowHpVignette();
 
+        _skillPanel = GetNodeOrNull<Control>("%SkillPanel");
+        if (_skillPanel != null)
+            _skillPanel.Visible = !_touchControlsVisible;
         _skillNameLabel = GetNodeOrNull<Label>("%SkillNameLabel");
         _skillCooldownBar = GetNodeOrNull<ProgressBar>("%SkillCooldownBar");
         _skillCooldownText = GetNodeOrNull<Label>("%SkillCooldownText");
         _buffStatusLabel = GetNodeOrNull<Label>("%BuffStatusLabel");
 
+        _goldLabel = GetNodeOrNull<Label>("%GoldLabel");
         _roomProgressLabel = GetNodeOrNull<Label>("%RoomProgressLabel");
         _doorStateLabel = GetNodeOrNull<Label>("%DoorStateLabel");
         _minimapLabel = GetNodeOrNull<Label>("%MinimapLabel");

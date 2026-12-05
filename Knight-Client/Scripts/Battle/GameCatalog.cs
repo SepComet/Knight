@@ -1,10 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using SepCore.Definition;
 
 namespace SepCore.Battle;
 
-/// <summary>角色配置（与服务端 internal/world/catalog.go 100% 对齐）。</summary>
+/// <summary>角色配置（与服务端 internal/world/catalog.go 及 Luban TbCharacterStatsConfig 100% 对齐）。</summary>
 public sealed record CharacterCatalogEntry(
     uint Id,
     string CodeName,
@@ -15,7 +17,13 @@ public sealed record CharacterCatalogEntry(
     string SkillName,
     int UnlockCost,
     string AccentColorHex,
-    string Description)
+    string Description,
+    int BaseShield = 50,
+    int BaseEnergy = 180,
+    float ShieldRegenDelay = 4.0f,
+    float ShieldRegenInterval = 1.0f,
+    int ShieldRegenAmount = 10,
+    bool ShieldOverflowProtection = true)
 {
     public int MaxHpAtLevel(int level)
     {
@@ -30,7 +38,7 @@ public sealed record CharacterCatalogEntry(
     }
 }
 
-/// <summary>武器配置（与服务端 7 把差异化武器对齐，含客户端弹道表现参数）。</summary>
+/// <summary>武器配置（与服务端 7 把差异化武器对齐，含客户端弹道表现参数与耗蓝配置）。</summary>
 public sealed record WeaponCatalogEntry(
     uint Id,
     string CodeName,
@@ -42,7 +50,30 @@ public sealed record WeaponCatalogEntry(
     bool Elongated,
     float LengthScale,
     int PierceCount = 1,
-    float SplashRadius = 0f);
+    float SplashRadius = 0f,
+    int EnergyCost = 0,
+    int Damage = 20,
+    int PelletCount = 1,
+    string ShortName = "")
+{
+    public string CompactName => !string.IsNullOrWhiteSpace(ShortName) ? ShortName : DisplayName;
+
+    public string StatsSummary
+    {
+        get
+        {
+            var dmg = PelletCount > 1 ? $"伤害 {Damage}×{PelletCount}" : $"伤害 {Damage}";
+            var extra = SplashRadius > 0f && PierceCount > 1
+                ? $" · 穿透{PierceCount}"
+                : SplashRadius > 0f
+                    ? " · 范围爆炸"
+                    : PierceCount > 1
+                        ? $" · 穿透{PierceCount}"
+                        : "";
+            return $"{dmg}{extra} · 耗蓝 {EnergyCost}";
+        }
+    }
+}
 
 /// <summary>敌人与 Boss 配置（含 7 种普通怪 + 2 种 Boss 101/102 的视觉参数）。</summary>
 public sealed record EnemyCatalogEntry(
@@ -70,7 +101,15 @@ public static class GameCatalog
 
     public const uint DefaultCharacterId = 1u;
     public const uint DefaultWeaponId = 1u;
+    public const uint PickupConfigHealth = 1u;
+    public const uint PickupConfigAtkBuff = 2u;
+    public const uint PickupConfigShield = 3u;
+    public const uint PickupConfigSmallGold = 11u;
+    public const uint PickupConfigLargeGold = 12u;
+    public const uint PickupConfigEnergyOrb = 13u;
     public const uint PickupConfigWeaponBase = 100u;
+    public const uint DestructibleConfigGoldOre = 201u;
+    public const uint DestructibleConfigEnergyOre = 202u;
 
     public const uint StatusFlagInvulnerable = 1u;
     public const uint StatusFlagShield = 2u;
@@ -78,7 +117,7 @@ public static class GameCatalog
     public const uint StatusFlagBossPhase2 = 8u;
     public const uint StatusFlagElite = 16u;
 
-    public static IReadOnlyList<CharacterCatalogEntry> Characters { get; } = Array.AsReadOnly(new[]
+    private static readonly IReadOnlyList<CharacterCatalogEntry> DefaultCharacters = Array.AsReadOnly(new[]
     {
         new CharacterCatalogEntry(
             Id: 1,
@@ -90,7 +129,13 @@ public static class GameCatalog
             SkillName: "冲刺闪避斩",
             UnlockCost: 0,
             AccentColorHex: "60a5fa",
-            Description: "均衡型前排战士，冲刺斩击附带短暂无敌。"),
+            Description: "均衡的近战突击骑士，冲刺期间短暂无敌并对落点造成范围斩击。",
+            BaseShield: 60,
+            BaseEnergy: 180,
+            ShieldRegenDelay: 4.0f,
+            ShieldRegenInterval: 1.0f,
+            ShieldRegenAmount: 10,
+            ShieldOverflowProtection: true),
         new CharacterCatalogEntry(
             Id: 2,
             CodeName: "Ranger",
@@ -101,7 +146,13 @@ public static class GameCatalog
             SkillName: "圣盾守护",
             UnlockCost: 100,
             AccentColorHex: "4ade80",
-            Description: "高机动远程猎手，开启圣盾获得大幅减伤。"),
+            Description: "高机动远程游侠，开启护盾大幅减免所受伤害。",
+            BaseShield: 40,
+            BaseEnergy: 180,
+            ShieldRegenDelay: 4.0f,
+            ShieldRegenInterval: 1.0f,
+            ShieldRegenAmount: 10,
+            ShieldOverflowProtection: true),
         new CharacterCatalogEntry(
             Id: 3,
             CodeName: "Mage",
@@ -112,7 +163,13 @@ public static class GameCatalog
             SkillName: "奥术新星",
             UnlockCost: 150,
             AccentColorHex: "c084fc",
-            Description: "高爆发元素施法者，释放大范围奥术冲击波。"),
+            Description: "高爆发奥术法师，低血高蓝，释放大范围奥术新星清场。",
+            BaseShield: 50,
+            BaseEnergy: 260,
+            ShieldRegenDelay: 4.0f,
+            ShieldRegenInterval: 1.0f,
+            ShieldRegenAmount: 10,
+            ShieldOverflowProtection: true),
         new CharacterCatalogEntry(
             Id: 4,
             CodeName: "Priest",
@@ -123,8 +180,29 @@ public static class GameCatalog
             SkillName: "群体治疗光环",
             UnlockCost: 150,
             AccentColorHex: "fde047",
-            Description: "团队支援核心，为范围内全队恢复生命值。"),
+            Description: "团队辅助牧师，释放治疗光环为附近所有队友恢复生命与护盾。",
+            BaseShield: 50,
+            BaseEnergy: 220,
+            ShieldRegenDelay: 4.0f,
+            ShieldRegenInterval: 1.0f,
+            ShieldRegenAmount: 10,
+            ShieldOverflowProtection: true),
     });
+
+    private sealed record CharacterCatalogState(
+        IReadOnlyList<CharacterCatalogEntry> List,
+        Dictionary<uint, CharacterCatalogEntry> ById);
+
+    private const float MinCharacterSpeed = 0.1f;
+    private const float MinShieldRegenInterval = 0.05f;
+
+    private static readonly CharacterCatalogState DefaultCharacterState = new(
+        DefaultCharacters,
+        BuildMap(DefaultCharacters, c => c.Id));
+
+    private static CharacterCatalogState _characterState = DefaultCharacterState;
+
+    public static IReadOnlyList<CharacterCatalogEntry> Characters => Volatile.Read(ref _characterState).List;
 
     public static IReadOnlyList<WeaponCatalogEntry> Weapons { get; } = Array.AsReadOnly(new[]
     {
@@ -137,7 +215,11 @@ public static class GameCatalog
             CoreColorHex: "fff2a6",
             GlowColorHex: "f7b731",
             Elongated: true,
-            LengthScale: 3.2f),
+            LengthScale: 3.2f,
+            EnergyCost: 0,
+            Damage: 20,
+            PelletCount: 1,
+            ShortName: "步枪"),
         new WeaponCatalogEntry(
             Id: 2,
             CodeName: "Shotgun",
@@ -147,7 +229,11 @@ public static class GameCatalog
             CoreColorHex: "ffd166",
             GlowColorHex: "ff7f50",
             Elongated: false,
-            LengthScale: 1.0f),
+            LengthScale: 1.0f,
+            EnergyCost: 3,
+            Damage: 12,
+            PelletCount: 5,
+            ShortName: "霰弹"),
         new WeaponCatalogEntry(
             Id: 3,
             CodeName: "Burst",
@@ -157,7 +243,11 @@ public static class GameCatalog
             CoreColorHex: "74f9ff",
             GlowColorHex: "00b4d8",
             Elongated: true,
-            LengthScale: 3.2f),
+            LengthScale: 3.2f,
+            EnergyCost: 2,
+            Damage: 14,
+            PelletCount: 3,
+            ShortName: "连发"),
         new WeaponCatalogEntry(
             Id: 4,
             CodeName: "Grenade",
@@ -168,7 +258,11 @@ public static class GameCatalog
             GlowColorHex: "ffbe0b",
             Elongated: false,
             LengthScale: 1.0f,
-            SplashRadius: 2.5f),
+            SplashRadius: 2.5f,
+            EnergyCost: 4,
+            Damage: 35,
+            PelletCount: 1,
+            ShortName: "榴弹"),
         new WeaponCatalogEntry(
             Id: 5,
             CodeName: "Sniper",
@@ -179,7 +273,11 @@ public static class GameCatalog
             GlowColorHex: "38bdf8",
             Elongated: true,
             LengthScale: 6.2f,
-            PierceCount: 3),
+            PierceCount: 3,
+            EnergyCost: 4,
+            Damage: 45,
+            PelletCount: 1,
+            ShortName: "狙击"),
         new WeaponCatalogEntry(
             Id: 6,
             CodeName: "SMG",
@@ -189,7 +287,11 @@ public static class GameCatalog
             CoreColorHex: "fef08a",
             GlowColorHex: "facc15",
             Elongated: true,
-            LengthScale: 2.4f),
+            LengthScale: 2.4f,
+            EnergyCost: 1,
+            Damage: 11,
+            PelletCount: 1,
+            ShortName: "冲锋"),
         new WeaponCatalogEntry(
             Id: 7,
             CodeName: "Plasma",
@@ -201,7 +303,11 @@ public static class GameCatalog
             Elongated: true,
             LengthScale: 4.8f,
             PierceCount: 2,
-            SplashRadius: 1.5f),
+            SplashRadius: 1.5f,
+            EnergyCost: 3,
+            Damage: 28,
+            PelletCount: 1,
+            ShortName: "等离子"),
     });
 
     public static IReadOnlyList<EnemyCatalogEntry> Enemies { get; } = Array.AsReadOnly(new[]
@@ -253,12 +359,83 @@ public static class GameCatalog
             HFrames: 5, VFrames: 1, SpriteScale: 1.35f, TintHex: "c4b5fd"),
     });
 
-    private static readonly Dictionary<uint, CharacterCatalogEntry> CharactersById = BuildMap(Characters, c => c.Id);
     private static readonly Dictionary<uint, WeaponCatalogEntry> WeaponsById = BuildMap(Weapons, w => w.Id);
     private static readonly Dictionary<uint, EnemyCatalogEntry> EnemiesById = BuildMap(Enemies, e => e.Id);
 
+    /// <summary>
+    /// 从 Luban <see cref="TbCharacterStatsConfig"/> 装配角色属性目录（纯 C#，可单元测试）。
+    /// 自动按 Id 去重（后写入覆盖同 Id 前记录）、按 Id 升序排列并对异常数值做安全边界钳制；
+    /// 通过不可变快照原子替换，消除多线程读取中间态竞态。
+    /// 当表为 null 或无有效记录时保留当前配置并返回 0。
+    /// </summary>
+    public static int ApplyCharacterStatsTable(TbCharacterStatsConfig? table)
+    {
+        if (table == null || table.DataList.Count == 0)
+            return 0;
+
+        var byId = new Dictionary<uint, CharacterCatalogEntry>(table.DataList.Count);
+        foreach (var row in table.DataList)
+        {
+            if (row == null || row.Id <= 0)
+                continue;
+
+            var id = (uint)row.Id;
+            var baseHp = Math.Max(1, row.BaseHp);
+            var baseShield = Math.Max(0, row.BaseShield);
+            var baseEnergy = Math.Max(0, row.BaseEnergy);
+            var speed = float.IsFinite(row.Speed) && row.Speed > 0f
+                ? row.Speed
+                : MinCharacterSpeed;
+            var shieldRegenDelay = float.IsFinite(row.ShieldRegenDelay)
+                ? Math.Max(0f, row.ShieldRegenDelay)
+                : 0f;
+            var shieldRegenAmount = Math.Max(0, row.ShieldRegenAmount);
+            var shieldRegenInterval = float.IsFinite(row.ShieldRegenInterval)
+                ? Math.Max(0f, row.ShieldRegenInterval)
+                : 0f;
+            if (shieldRegenAmount > 0 && shieldRegenInterval < MinShieldRegenInterval)
+                shieldRegenInterval = MinShieldRegenInterval;
+
+            byId[id] = new CharacterCatalogEntry(
+                Id: id,
+                CodeName: row.CodeName,
+                DisplayName: row.DisplayName,
+                BaseHp: baseHp,
+                Speed: speed,
+                SkillId: (uint)Math.Max(0, row.SkillId),
+                SkillName: row.SkillName,
+                UnlockCost: Math.Max(0, row.UnlockCost),
+                AccentColorHex: row.AccentColorHex,
+                Description: row.Description,
+                BaseShield: baseShield,
+                BaseEnergy: baseEnergy,
+                ShieldRegenDelay: shieldRegenDelay,
+                ShieldRegenInterval: shieldRegenInterval,
+                ShieldRegenAmount: shieldRegenAmount,
+                ShieldOverflowProtection: row.ShieldOverflowProtection);
+        }
+
+        if (byId.Count == 0)
+            return 0;
+
+        var sorted = new List<CharacterCatalogEntry>(byId.Values);
+        sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
+        var readOnly = sorted.AsReadOnly();
+        Volatile.Write(ref _characterState, new CharacterCatalogState(readOnly, byId));
+        return readOnly.Count;
+    }
+
+    /// <summary>恢复角色目录为内置默认配置（供测试隔离使用）。</summary>
+    public static void ResetCharacterStatsToDefaults()
+    {
+        Volatile.Write(ref _characterState, DefaultCharacterState);
+    }
+
     public static CharacterCatalogEntry GetCharacter(uint id)
-        => CharactersById.TryGetValue(id, out var entry) ? entry : Characters[0];
+    {
+        var state = Volatile.Read(ref _characterState);
+        return state.ById.TryGetValue(id, out var entry) ? entry : state.List[0];
+    }
 
     public static WeaponCatalogEntry GetWeapon(uint id)
         => WeaponsById.TryGetValue(id, out var entry) ? entry : Weapons[0];
@@ -291,6 +468,9 @@ public static class GameCatalog
             return 0;
         return currentLevel * UpgradeCostPerLevel;
     }
+
+    public static bool IsAutoMagnetResourcePickup(uint pickupConfigId)
+        => pickupConfigId is PickupConfigSmallGold or PickupConfigLargeGold or PickupConfigEnergyOrb;
 
     public static bool IsWeaponPickup(uint pickupConfigId)
         => pickupConfigId > PickupConfigWeaponBase && pickupConfigId <= PickupConfigWeaponBase + (uint)Weapons.Count;

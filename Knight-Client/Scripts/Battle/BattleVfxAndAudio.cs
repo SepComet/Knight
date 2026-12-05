@@ -5,6 +5,87 @@ using Godot;
 
 namespace SepCore.Battle;
 
+/// <summary>道具拾取飘字类别。</summary>
+public enum PickupPopupKind
+{
+    Weapon,
+    Gold,
+    Heal,
+    Energy,
+    Buff,
+}
+
+/// <summary>道具拾取飘字条目（纯 C#，可直接单元测试）。</summary>
+public readonly record struct PickupPopupEntry(
+    PickupPopupKind Kind,
+    string Text,
+    string ColorHex,
+    float Scale);
+
+/// <summary>
+/// 道具拾取飘字/音效决策器（纯 C#，可脱离 Godot 单元测试）：
+/// - 武器/金币/回血/回蓝按实际正增量生成对应条目；
+/// - 当上述增量均为 0 时，仅攻击增益（2）与护盾核心（3）生成增益飘字与音效；
+/// - 回血药水（1）、小/大金币（11/12）、能量球（13）及其他 0 增量事件直接跳过，不弹出误导性“道具拾取”。
+/// </summary>
+public static class PickupPopupResolver
+{
+    public static IReadOnlyList<PickupPopupEntry> Resolve(
+        int healedHp,
+        uint itemConfigId,
+        uint newWeaponId = 0,
+        int restoredEnergy = 0,
+        uint goldGained = 0)
+    {
+        var entries = new List<PickupPopupEntry>(4);
+
+        if (newWeaponId > 0)
+        {
+            var wp = GameCatalog.GetWeapon(newWeaponId);
+            entries.Add(new PickupPopupEntry(PickupPopupKind.Weapon, $"装备: {wp.DisplayName}", wp.GlowColorHex, 1.05f));
+        }
+
+        if (goldGained > 0)
+        {
+            entries.Add(new PickupPopupEntry(PickupPopupKind.Gold, $"+{goldGained} 金币", "fbbf24", 1.08f));
+        }
+
+        if (healedHp > 0)
+        {
+            entries.Add(new PickupPopupEntry(PickupPopupKind.Heal, $"+{healedHp} HP", "4ade80", 1.1f));
+        }
+
+        if (restoredEnergy > 0)
+        {
+            entries.Add(new PickupPopupEntry(PickupPopupKind.Energy, $"+{restoredEnergy} 能量", "38bdf8", 1.1f));
+        }
+
+        if (entries.Count > 0)
+            return entries;
+
+        if (TryResolveBuffPopup(itemConfigId, out var buffEntry))
+            entries.Add(buffEntry);
+
+        return entries;
+    }
+
+    public static bool TryResolveBuffPopup(uint itemConfigId, out PickupPopupEntry entry)
+    {
+        switch (itemConfigId)
+        {
+            case GameCatalog.PickupConfigAtkBuff:
+                entry = new PickupPopupEntry(PickupPopupKind.Buff, "攻击 +50%", "fbbf24", 1.05f);
+                return true;
+            case GameCatalog.PickupConfigShield:
+                entry = new PickupPopupEntry(PickupPopupKind.Buff, "护盾激活", "38bdf8", 1.05f);
+                return true;
+            default:
+                entry = default;
+                return false;
+        }
+    }
+}
+
 /// <summary>
 /// 战斗特效与音效管理器：
 /// - 弹跳描边飘字（受击扣血 / 回血 / 增益提示）
@@ -46,12 +127,28 @@ public partial class BattleVfxAndAudio : Node2D
         }
     }
 
-    public void SpawnDamagePopup(Vector2 godotPos, int damage, bool isLocalTarget)
+    public void SpawnDamagePopup(
+        Vector2 godotPos,
+        int damage,
+        bool isLocalTarget,
+        bool isCrit = false,
+        int shieldAbsorbed = 0)
     {
-        var isCrit = !isLocalTarget && damage >= 25;
-        var color = isLocalTarget ? new Color("ff6b6b") : (isCrit ? new Color("fbbf24") : new Color("ffe066"));
-        SpawnFloatingText(godotPos + new Vector2(0, -14), isCrit ? $"-{damage}!" : $"-{Math.Max(0, damage)}", color, isCrit ? 1.25f : 1.0f);
-        SpawnImpactEffect(godotPos, color, isCrit);
+        if (damage <= 0 && shieldAbsorbed > 0)
+        {
+            var shieldColor = new Color("60a5fa");
+            SpawnFloatingText(godotPos + new Vector2(0, -14), $"-{shieldAbsorbed} 盾", shieldColor, 0.95f);
+            SpawnImpactEffect(godotPos, shieldColor, false);
+            PlaySfx(SfxHit);
+            return;
+        }
+
+        var effectiveCrit = isCrit || (!isLocalTarget && damage >= 25);
+        var color = isLocalTarget ? new Color("ff6b6b") : (effectiveCrit ? new Color("fbbf24") : new Color("ffe066"));
+        SpawnFloatingText(godotPos + new Vector2(0, -14), effectiveCrit ? $"-{damage}!" : $"-{Math.Max(0, damage)}", color, effectiveCrit ? 1.25f : 1.0f);
+        if (shieldAbsorbed > 0)
+            SpawnFloatingText(godotPos + new Vector2(0, -28), $"-{shieldAbsorbed} 盾", new Color("60a5fa"), 0.85f);
+        SpawnImpactEffect(godotPos, color, effectiveCrit);
         PlaySfx(SfxHit);
     }
 
@@ -62,37 +159,57 @@ public partial class BattleVfxAndAudio : Node2D
         SpawnSparkBurst(godotPos, color, big ? 8 : 5, big ? 26f : 16f);
     }
 
-    public void SpawnHealOrBuffPopup(Vector2 godotPos, int healedHp, uint itemConfigId, uint newWeaponId = 0)
+    public void SpawnHealOrBuffPopup(
+        Vector2 godotPos,
+        int healedHp,
+        uint itemConfigId,
+        uint newWeaponId = 0,
+        int restoredEnergy = 0,
+        uint goldGained = 0)
     {
-        if (newWeaponId > 0)
-        {
-            var wp = GameCatalog.GetWeapon(newWeaponId);
-            var wpColor = new Color(wp.GlowColorHex);
-            SpawnFloatingText(godotPos + new Vector2(0, -20), $"装备: {wp.DisplayName}", wpColor, 1.05f);
-            SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.4f, 0f, wpColor);
-            SpawnRingEffect(godotPos, 30f, wpColor, 0.36f);
-            PlaySfx(SfxBuff);
+        var entries = PickupPopupResolver.Resolve(healedHp, itemConfigId, newWeaponId, restoredEnergy, goldGained);
+        if (entries.Count == 0)
             return;
-        }
 
-        if (healedHp > 0)
+        var yOffset = -18f;
+        foreach (var entry in entries)
         {
-            var healColor = new Color("4ade80");
-            SpawnFloatingText(godotPos + new Vector2(0, -18), $"+{healedHp} HP", healColor, 1.1f);
-            SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, healColor);
-            PlaySfx(SfxHeal);
-            return;
+            var color = new Color(entry.ColorHex);
+            switch (entry.Kind)
+            {
+                case PickupPopupKind.Weapon:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset - 2f), entry.Text, color, entry.Scale);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.4f, 0f, color);
+                    SpawnRingEffect(godotPos, 30f, color, 0.36f);
+                    PlaySfx(SfxBuff);
+                    yOffset -= 16f;
+                    break;
+                case PickupPopupKind.Gold:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
+                    SpawnSparkBurst(godotPos, color, 6, 18f);
+                    PlaySfx(SfxBuff);
+                    yOffset -= 16f;
+                    break;
+                case PickupPopupKind.Heal:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    PlaySfx(SfxHeal);
+                    yOffset -= 16f;
+                    break;
+                case PickupPopupKind.Energy:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    PlaySfx(SfxHeal);
+                    yOffset -= 16f;
+                    break;
+                case PickupPopupKind.Buff:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    PlaySfx(SfxBuff);
+                    yOffset -= 16f;
+                    break;
+            }
         }
-
-        var (text, color) = itemConfigId switch
-        {
-            2 => ("攻击 +50%", new Color("fbbf24")),
-            3 => ("护盾激活", new Color("38bdf8")),
-            _ => ("道具拾取", new Color("a3e635")),
-        };
-        SpawnFloatingText(godotPos + new Vector2(0, -18), text, color, 1.05f);
-        SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
-        PlaySfx(SfxBuff);
     }
 
     public void SpawnSkillEffect(Vector2 godotPos, float facingRadians, uint skillId = 1)

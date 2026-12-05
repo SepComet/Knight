@@ -18,12 +18,13 @@ using UiPlayerResult = SepCore.UI.Results.PlayerResult;
 
 namespace SepCore.Tests;
 
+[Collection("GameCatalog")]
 public class M4ClientTests
 {
     [Fact]
-    public void ProtoVersion_Is7_AndM4FieldsRoundTrip()
+    public void ProtoVersion_Is9_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(7u, NetworkClient.ProtoVersion);
+        Assert.Equal(9u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);

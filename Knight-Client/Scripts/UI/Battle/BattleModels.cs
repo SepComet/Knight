@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Godot;
+using SepCore.Battle;
+using SepCore.Definition;
 
 namespace SepCore.UI.Battle;
 
@@ -12,11 +14,113 @@ public readonly record struct ResourceValue(double Current, double Maximum)
     public double SafeCurrent => double.IsFinite(Current) ? Math.Clamp(Current, 0, SafeMaximum) : 0;
 }
 
-public sealed record GameHudModel(ResourceValue Health, ResourceValue Mana, ResourceValue Shield,
-    int MajorStage = 1, int MinorStage = 1, string LoadoutText = "")
+/// <summary>
+/// 玩家三围战斗资源状态（HP / Shield / Energy）与纯逻辑缺蓝判定。
+/// 纯 C# 实现，不依赖 Godot 场景树，可直接单元测试。
+/// </summary>
+public readonly record struct BattleResourceState(
+    int Hp,
+    int MaxHp,
+    int Shield,
+    int MaxShield,
+    int Energy,
+    int MaxEnergy)
+{
+    public static BattleResourceState Empty { get; } = new(0, 0, 0, 0, 0, 0);
+
+    public ResourceValue HealthResource => new(Hp, MaxHp);
+    public ResourceValue ShieldResource => new(Shield, MaxShield);
+    public ResourceValue EnergyResource => new(Energy, MaxEnergy);
+
+    public static BattleResourceState FromCharacterDefaults(CharacterCatalogEntry character, int level = 1)
+    {
+        var maxHp = Math.Max(1, character.MaxHpAtLevel(level));
+        var maxShield = Math.Max(0, character.BaseShield);
+        var maxEnergy = Math.Max(0, character.BaseEnergy);
+        return new BattleResourceState(maxHp, maxHp, maxShield, maxShield, maxEnergy, maxEnergy);
+    }
+
+    public static BattleResourceState FromEntityState(EntityState entity, CharacterCatalogEntry? fallbackCharacter = null)
+    {
+        var fallback = fallbackCharacter ?? GameCatalog.GetCharacter(
+            entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId);
+
+        var maxHp = entity.MaxHp > 0 ? entity.MaxHp : Math.Max(1, fallback.BaseHp);
+        var hp = Math.Clamp(entity.Hp, 0, maxHp);
+
+        var maxShield = entity.MaxShield > 0 ? entity.MaxShield : Math.Max(0, entity.Shield);
+        var shield = Math.Clamp(entity.Shield, 0, maxShield);
+
+        var maxEnergy = entity.MaxEnergy > 0 ? entity.MaxEnergy : Math.Max(0, entity.Energy);
+        var energy = Math.Clamp(entity.Energy, 0, maxEnergy);
+
+        return new BattleResourceState(hp, maxHp, shield, maxShield, energy, maxEnergy);
+    }
+
+    /// <summary>
+    /// 切房时决定本地三围状态：仅在开局首房（roomIndex == 0）且尚未同步过真实三围（MaxHp &lt;= 0）时
+    /// 使用角色默认配置初始化；后续切房（roomIndex &gt; 0）或已同步过真实三围时保留现有状态，
+    /// 等待服务端首帧快照权威对齐，避免切房瞬间把已消耗的 HP/Shield/Energy 闪回满值。
+    /// </summary>
+    public BattleResourceState ResolveForRoomTransition(uint roomIndex, CharacterCatalogEntry fallbackCharacter, int level = 1)
+    {
+        if (roomIndex == 0 && MaxHp <= 0)
+            return FromCharacterDefaults(fallbackCharacter, level);
+        return this;
+    }
+
+    /// <summary>判定当前能量是否足以发射指定武器；0 耗蓝武器永不缺蓝。</summary>
+    public static bool CanFireWeapon(uint weaponId, int currentEnergy)
+    {
+        var weapon = GameCatalog.GetWeapon(weaponId);
+        return weapon.EnergyCost <= 0 || currentEnergy >= weapon.EnergyCost;
+    }
+
+    /// <summary>判定当前能量下使用指定武器是否缺蓝。</summary>
+    public static bool IsInsufficientEnergy(uint weaponId, int currentEnergy)
+        => !CanFireWeapon(weaponId, currentEnergy);
+
+    public bool CanFire(uint weaponId) => CanFireWeapon(weaponId, Energy);
+    public bool IsInsufficientEnergyFor(uint weaponId) => IsInsufficientEnergy(weaponId, Energy);
+}
+
+public sealed record GameHudModel(
+    ResourceValue Health,
+    ResourceValue Mana,
+    ResourceValue Shield,
+    int MajorStage = 1,
+    int MinorStage = 1,
+    string LoadoutText = "",
+    bool InsufficientEnergyHint = false,
+    uint Gold = 0)
 {
     public static GameHudModel Empty { get; } = new(new(0, 0), new(0, 0), new(0, 0));
     public string StageText => $"{Math.Clamp(MajorStage, 1, 3)}-{Math.Clamp(MinorStage, 1, 5)}";
+    public string GoldText => $"金币 {Gold} G";
+
+    public static GameHudModel FromEntityState(
+        EntityState entity,
+        uint fallbackCharacterId = GameCatalog.DefaultCharacterId,
+        uint fallbackWeaponId = GameCatalog.DefaultWeaponId,
+        int majorStage = 1,
+        int minorStage = 1,
+        bool insufficientEnergyHint = false)
+    {
+        var charId = entity.ConfigId > 0 ? entity.ConfigId : fallbackCharacterId;
+        var weaponId = entity.WeaponId > 0 ? entity.WeaponId : fallbackWeaponId;
+        var character = GameCatalog.GetCharacter(charId);
+        var resources = BattleResourceState.FromEntityState(entity, character);
+        var loadoutText = $"{character.DisplayName} · {GameCatalog.GetWeaponName(weaponId)}";
+        return new GameHudModel(
+            Health: resources.HealthResource,
+            Mana: resources.EnergyResource,
+            Shield: resources.ShieldResource,
+            MajorStage: majorStage,
+            MinorStage: Math.Clamp(minorStage, 1, 5),
+            LoadoutText: loadoutText,
+            InsufficientEnergyHint: insufficientEnergyHint,
+            Gold: entity.Gold);
+    }
 }
 
 /// <summary>主动技能冷却与增益状态显示模型。</summary>
@@ -28,6 +132,16 @@ public readonly record struct SkillHudModel(
 {
     public static SkillHudModel Default { get; } = new("冲刺斩 [Space]", 0f, 5f, 0u);
     public bool IsReady => !float.IsFinite(CooldownRemaining) || CooldownRemaining <= 0.05f;
+    public float CooldownRatio
+    {
+        get
+        {
+            if (IsReady)
+                return 0f;
+            var total = float.IsFinite(CooldownTotal) && CooldownTotal > 0f ? CooldownTotal : 1f;
+            return Math.Clamp(CooldownRemaining / total, 0f, 1f);
+        }
+    }
     public string StatusText
     {
         get

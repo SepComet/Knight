@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using Godot;
+using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Runtime.Fsm;
 using SepCore.Runtime.Luban;
@@ -18,6 +20,10 @@ public sealed class ProcedureLaunch : ProcedureBase
             ?? throw new InvalidOperationException("LubanComponent 未就绪,无法启动流程");
         if (!luban.IsLoaded)
             luban.LoadTables(); // 失败直接抛:数据装配属严重问题,不允许静默
+
+        var loadedCount = GameCatalog.ApplyCharacterStatsTable(luban.Tables?.TbCharacterStatsConfig);
+        if (loadedCount == 0)
+            GD.PushWarning("[Launch] TbCharacterStatsConfig 未加载到有效记录，使用内置默认配置");
     }
 
     public override void OnUpdate(Fsm<ProcedureComponent> fsm, float delta)

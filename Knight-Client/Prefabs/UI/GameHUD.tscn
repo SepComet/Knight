@@ -210,9 +210,9 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -312.0
-offset_top = 152.0
+offset_top = 176.0
 offset_right = -24.0
-offset_bottom = 192.0
+offset_bottom = 216.0
 grow_horizontal = 0
 theme_override_styles/panel = SubResource("NetDebugPanelStyle")
 
@@ -339,7 +339,7 @@ anchor_right = 1.0
 offset_left = -312.0
 offset_top = 60.0
 offset_right = -24.0
-offset_bottom = 144.0
+offset_bottom = 168.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("NetDebugPanelStyle")
@@ -348,6 +348,14 @@ theme_override_styles/panel = SubResource("NetDebugPanelStyle")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 3
+
+[node name="GoldLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020006]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.984, 0.749, 0.141, 1)
+theme_override_font_sizes/font_size = 15
+text = "金币 0 G"
+horizontal_alignment = 2
 
 [node name="RoomProgressLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020003]
 unique_name_in_owner = true

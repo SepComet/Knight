@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Theme" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
 
@@ -10,6 +10,22 @@
 [ext_resource type="Script" path="res://Scripts/UI/Results/GameResultView.cs" id="mvc_view"]
 
 [sub_resource type="StyleBoxEmpty" id="button_empty"]
+
+[sub_resource type="StyleBoxFlat" id="CoinsBreakdownPanelStyle"]
+content_margin_left = 20.0
+content_margin_top = 14.0
+content_margin_right = 20.0
+content_margin_bottom = 14.0
+bg_color = Color(0.07, 0.12, 0.2, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.22, 0.74, 0.97, 0.85)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="GameResult" type="Control"]
 script = ExtResource("mvc_view")
@@ -61,6 +77,72 @@ visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = ""
+
+[node name="CoinsBreakdownPanel" type="PanelContainer" parent="Margin/Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("CoinsBreakdownPanelStyle")
+
+[node name="CoinsVBox" type="VBoxContainer" parent="Margin/Layout/CoinsBreakdownPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CoinsHeader" type="HBoxContainer" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox"]
+layout_mode = 2
+
+[node name="CoinsTitle" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.75, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "蓝币结算明细"
+
+[node name="CoinsTotalAnimatedLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 24
+text = "+0 蓝币"
+horizontal_alignment = 2
+
+[node name="CoinsGrid" type="GridContainer" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 28
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="CoinsProgressLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.93, 0.98, 1)
+theme_override_font_sizes/font_size = 16
+text = "进度基础奖  +0"
+
+[node name="CoinsKillsLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.93, 0.98, 1)
+theme_override_font_sizes/font_size = 16
+text = "击杀奖励  +0"
+
+[node name="CoinsGoldConvertLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.984, 0.749, 0.141, 1)
+theme_override_font_sizes/font_size = 16
+text = "金币折算 (剩 0 G)  +0"
+
+[node name="CoinsBonusLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.525, 0.937, 0.675, 1)
+theme_override_font_sizes/font_size = 16
+text = "表现加成  +0"
 
 [node name="PlayerResults" type="VBoxContainer" parent="Margin/Layout"]
 unique_name_in_owner = true

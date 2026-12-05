@@ -13,6 +13,7 @@ public sealed class GameHudController : UIController<GameHudView>
     public BossHudModel BossModel { get; private set; } = BossHudModel.Hidden;
     public DungeonProgressModel DungeonModel { get; private set; } = DungeonProgressModel.Empty;
     public NetSyncDebugModel NetDebugModel { get; private set; } = NetSyncDebugModel.Default;
+    public bool TouchControlsVisible { get; private set; }
 
     public event Action<bool>? PredictionToggled;
     public event Action<bool>? InterpolationToggled;
@@ -29,6 +30,7 @@ public sealed class GameHudController : UIController<GameHudView>
             existing.RenderBoss(BossModel);
             existing.RenderDungeonProgress(DungeonModel);
             existing.RenderNetDebug(NetDebugModel);
+            existing.SetTouchControlsVisible(TouchControlsVisible);
             UI.BringToTop(existing);
         }
         else
@@ -41,6 +43,7 @@ public sealed class GameHudController : UIController<GameHudView>
                 created.RenderBoss(BossModel);
                 created.RenderDungeonProgress(DungeonModel);
                 created.RenderNetDebug(NetDebugModel);
+                created.SetTouchControlsVisible(TouchControlsVisible);
             }
         }
     }
@@ -52,6 +55,7 @@ public sealed class GameHudController : UIController<GameHudView>
         BossModel = BossHudModel.Hidden;
         DungeonModel = DungeonProgressModel.Empty;
         NetDebugModel = NetSyncDebugModel.Default;
+        TouchControlsVisible = false;
         base.OnCloseRequest();
     }
 
@@ -59,6 +63,12 @@ public sealed class GameHudController : UIController<GameHudView>
     {
         Model = model;
         View?.Render(Model);
+    }
+
+    public void SetTouchControlsVisible(bool visible)
+    {
+        TouchControlsVisible = visible;
+        View?.SetTouchControlsVisible(visible);
     }
 
     public void SetSkillModel(SkillHudModel model)
