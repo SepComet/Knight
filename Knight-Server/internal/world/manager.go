@@ -246,12 +246,17 @@ func (m *Manager) persistAndBroadcastResult(report MatchFinishReport) {
 	results := make([]*knight.PlayerResult, 0, len(report.Players))
 	for _, p := range report.Players {
 		results = append(results, &knight.PlayerResult{
-			Uid:         p.UID,
-			Kills:       p.Kills,
-			DamageDealt: p.DamageDealt,
-			DamageTaken: p.DamageTaken,
-			Alive:       p.Alive,
-			CoinsEarned: p.CoinsEarned,
+			Uid:              p.UID,
+			Kills:            p.Kills,
+			DamageDealt:      p.DamageDealt,
+			DamageTaken:      p.DamageTaken,
+			Alive:            p.Alive,
+			CoinsEarned:      p.CoinsEarned,
+			CoinsProgress:    p.CoinsProgress,
+			CoinsKills:       p.CoinsKills,
+			CoinsGoldConvert: p.CoinsGoldConvert,
+			CoinsBonus:       p.CoinsBonus,
+			GoldRemaining:    p.GoldRemaining,
 		})
 	}
 

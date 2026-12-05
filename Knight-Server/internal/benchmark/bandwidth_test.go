@@ -262,7 +262,7 @@ func runBandwidthScenario(
 		defer gate.Stop()
 
 		mgr = session.NewManager(session.Config{
-			ProtoVersion:     7,
+			ProtoVersion:     9,
 			SessionLimit:     10,
 			HeartbeatTimeout: 10 * time.Second,
 			Codec:            codec,
@@ -292,11 +292,18 @@ func runBandwidthScenario(
 		if err != nil {
 			t.Fatalf("kcp dial: %v", err)
 		}
-		defer cli.Disconnect()
+		var cliMu sync.Mutex
+		defer func() {
+			cliMu.Lock()
+			cli.Disconnect()
+			cliMu.Unlock()
+		}()
 
 		stopClient := make(chan struct{})
+		tickDone := make(chan struct{})
 		start := time.Now()
 		go func() {
+			defer close(tickDone)
 			tk := time.NewTicker(2 * time.Millisecond)
 			defer tk.Stop()
 			for {
@@ -305,12 +312,17 @@ func runBandwidthScenario(
 					return
 				case <-tk.C:
 					now := uint32(time.Since(start).Milliseconds())
+					cliMu.Lock()
 					cli.TickIncoming(now)
 					cli.TickOutgoing(now)
+					cliMu.Unlock()
 				}
 			}
 		}()
-		defer close(stopClient)
+		defer func() {
+			close(stopClient)
+			<-tickDone
+		}()
 
 		sessionReady := make(chan struct{})
 		var readyOnce sync.Once
@@ -321,10 +333,12 @@ func runBandwidthScenario(
 		<-handshakeDone
 		reqBytes, _ := codec.Encode(&knight.Envelope{
 			Payload: &knight.Envelope_HandshakeReq{
-				HandshakeReq: &knight.HandshakeReq{ProtoVersion: 7, Token: "bench-token"},
+				HandshakeReq: &knight.HandshakeReq{ProtoVersion: 9, Token: "bench-token"},
 			},
 		})
+		cliMu.Lock()
 		cli.Send(reqBytes, kcp2k.ChannelReliable)
+		cliMu.Unlock()
 
 		select {
 		case <-sessionReady:
@@ -333,7 +347,11 @@ func runBandwidthScenario(
 		}
 
 		runTrafficLoop(t, ticks, codec,
-			func(b []byte) { cli.Send(b, kcp2k.ChannelReliable) },
+			func(b []byte) {
+				cliMu.Lock()
+				cli.Send(b, kcp2k.ChannelReliable)
+				cliMu.Unlock()
+			},
 			func(b []byte) { mgr.SendToUID(1001, b, kcp2k.ChannelReliable) },
 		)
 
@@ -356,7 +374,7 @@ func runBandwidthScenario(
 		defer gate.Stop()
 
 		mgr = session.NewManager(session.Config{
-			ProtoVersion:     7,
+			ProtoVersion:     9,
 			SessionLimit:     10,
 			HeartbeatTimeout: 10 * time.Second,
 			Codec:            codec,
@@ -377,7 +395,7 @@ func runBandwidthScenario(
 
 		reqBytes, _ := codec.Encode(&knight.Envelope{
 			Payload: &knight.Envelope_HandshakeReq{
-				HandshakeReq: &knight.HandshakeReq{ProtoVersion: 7, Token: "bench-token"},
+				HandshakeReq: &knight.HandshakeReq{ProtoVersion: 9, Token: "bench-token"},
 			},
 		})
 		if err := tcp.WriteFrame(conn, reqBytes); err != nil {

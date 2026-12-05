@@ -45,7 +45,7 @@ func TestTCPServerWithSessionManager_ProtobufAndJSON(t *testing.T) {
 
 			bus := event.NewBus()
 			mgr = session.NewManager(session.Config{
-				ProtoVersion:     7,
+				ProtoVersion:     9,
 				SessionLimit:     10,
 				HeartbeatTimeout: 5 * time.Second,
 				Codec:            tc.codec,
@@ -64,7 +64,7 @@ func TestTCPServerWithSessionManager_ProtobufAndJSON(t *testing.T) {
 			reqBytes, err := tc.codec.Encode(&knight.Envelope{
 				Payload: &knight.Envelope_HandshakeReq{
 					HandshakeReq: &knight.HandshakeReq{
-						ProtoVersion: 7,
+						ProtoVersion: 9,
 						Token:        "valid-token",
 					},
 				},

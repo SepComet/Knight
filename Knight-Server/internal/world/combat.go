@@ -28,15 +28,35 @@ const (
 	ProjConfigBoss        uint32 = 12
 	ProjConfigEnemySniper uint32 = 13
 
-	PickupConfigHealth  uint32 = 1 // 回血药水 +35 HP
-	PickupConfigAtkBuff uint32 = 2 // 攻击增益 +50% / 15s
-	PickupConfigShield  uint32 = 3 // 护盾核心 50%减伤 / 5s
+	PickupConfigHealth    uint32 = 1  // 回血药水 +35 HP
+	PickupConfigAtkBuff   uint32 = 2  // 攻击增益 +50% / 15s
+	PickupConfigShield    uint32 = 3  // 护盾核心 50%减伤 / 5s
+	PickupConfigSmallGold uint32 = 11 // 小金币 +5 Gold（自动吸附）
+	PickupConfigLargeGold uint32 = 12 // 大金币 +15 Gold（自动吸附）
+	PickupConfigEnergyOrb uint32 = 13 // 能量球 +12 Energy（自动吸附）
 
-	PickupInteractRadius float32 = 2.2
-	PickupHealthAmount   int32   = 35
-	PickupAtkBuffSec     float32 = 15.0
-	PickupShieldSec      float32 = 5.0
+	PickupInteractRadius  float32 = 2.2
+	PickupHealthAmount    int32   = 35
+	PickupAtkBuffSec      float32 = 15.0
+	PickupShieldSec       float32 = 5.0
+	PickupSmallGoldAmount uint32  = 5
+	PickupLargeGoldAmount uint32  = 15
+	PickupEnergyOrbAmount int32   = 12
+
+	ResourceMagnetRadius  float32 = 3.5
+	ResourceMagnetSpeed   float32 = 12.0
+	ResourceCollectRadius float32 = 0.6
 )
+
+// IsAutoMagnetPickup 判断 config_id 是否为自动吸附资源掉落（小金币 11 / 大金币 12 / 能量球 13）。
+func IsAutoMagnetPickup(configID uint32) bool {
+	switch configID {
+	case PickupConfigSmallGold, PickupConfigLargeGold, PickupConfigEnergyOrb:
+		return true
+	default:
+		return false
+	}
+}
 
 // FireMode 武器弹道模式。
 type FireMode uint8
@@ -67,6 +87,7 @@ type WeaponConfig struct {
 	BurstInterval float32  `json:"-"`             // 连发间隔（秒）
 	PierceCount   int      `json:"pierce_count"`  // 可穿透目标数（默认 1）
 	SplashRadius  float32  `json:"splash_radius"` // 爆炸/溅射半径（>0 时命中/终点触发范围伤害）
+	EnergyCost    int32    `json:"energy_cost"`   // 单次开火消耗能量（0 表示无耗蓝）
 }
 
 var weaponOrder = []uint32{
@@ -94,6 +115,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		ProjConfigID: ProjConfigRifle,
 		PelletCount:  1,
 		PierceCount:  1,
+		EnergyCost:   0,
 	},
 	WeaponConfigShotgun: {
 		ID:           WeaponConfigShotgun,
@@ -110,6 +132,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		PelletCount:  5,
 		SpreadDeg:    30.0,
 		PierceCount:  1,
+		EnergyCost:   3,
 	},
 	WeaponConfigBurst: {
 		ID:            WeaponConfigBurst,
@@ -128,6 +151,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		BurstCount:    3,
 		BurstInterval: 0.07,
 		PierceCount:   1,
+		EnergyCost:    2,
 	},
 	WeaponConfigGrenade: {
 		ID:           WeaponConfigGrenade,
@@ -144,6 +168,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		PelletCount:  1,
 		PierceCount:  1,
 		SplashRadius: 2.5,
+		EnergyCost:   4,
 	},
 	WeaponConfigSniper: {
 		ID:           WeaponConfigSniper,
@@ -159,6 +184,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		ProjConfigID: ProjConfigSniper,
 		PelletCount:  1,
 		PierceCount:  3,
+		EnergyCost:   4,
 	},
 	WeaponConfigSMG: {
 		ID:           WeaponConfigSMG,
@@ -175,6 +201,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		PelletCount:  1,
 		SpreadDeg:    8.0,
 		PierceCount:  1,
+		EnergyCost:   1,
 	},
 	WeaponConfigPlasma: {
 		ID:           WeaponConfigPlasma,
@@ -191,6 +218,7 @@ var builtinWeapons = map[uint32]WeaponConfig{
 		PelletCount:  1,
 		PierceCount:  2,
 		SplashRadius: 1.5,
+		EnergyCost:   3,
 	},
 }
 
@@ -278,12 +306,18 @@ func (r *Room) calcPlayerDamage(p *PlayerEntity, base int32) int32 {
 	return dmg
 }
 
-// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却并按武器模式发射弹道。
+// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式发射弹道。
 func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	if !p.Alive || p.WeaponCD > 0 {
 		return
 	}
 	w := GetWeaponConfig(p.WeaponID)
+	if w.EnergyCost > 0 {
+		if p.Energy < w.EnergyCost {
+			return
+		}
+		p.Energy -= w.EnergyCost
+	}
 	p.WeaponCD = w.CooldownSec
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 	dmg := r.calcPlayerDamage(p, w.Damage)
@@ -550,13 +584,30 @@ func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity
 	if e.HP <= 0 {
 		e.HP = 0
 		e.Alive = false
-		if attackerUID != 0 {
+		if e.IsBoss {
+			if attackerUID != 0 {
+				if p, ok := r.byUID[attackerUID]; ok {
+					p.Kills++
+				}
+			}
+			for _, pl := range r.players {
+				if pl.Alive {
+					pl.BossKills++
+				}
+			}
+		} else if attackerUID != 0 {
 			if p, ok := r.byUID[attackerUID]; ok {
 				p.Kills++
+				if e.IsElite || e.ConfigID == EnemyConfigElite {
+					p.EliteKills++
+				} else {
+					p.NormalKills++
+				}
 			}
 		}
 		r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
 		if !e.IsBoss {
+			r.dropResourcesForEnemy(e)
 			r.maybeDropPickup(e.Pos, e.IsElite)
 		}
 	}
@@ -570,22 +621,47 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 	if p.ShieldTimer > 0 {
 		dmg = (dmg + 1) / 2 // 50% 减伤（向上取整，至少 1）
 	}
-	actual := dmg
-	if actual > p.HP {
-		actual = p.HP
+
+	// 任何有效受击重置脱战回盾计时器
+	p.ShieldRegenDelayTimer = p.ShieldRegenDelay
+	p.ShieldRegenTickTimer = 0
+
+	var shieldAbsorbed int32
+	var hpDmg int32
+	if p.Shield > 0 {
+		if dmg <= p.Shield {
+			shieldAbsorbed = dmg
+			p.Shield -= dmg
+		} else {
+			shieldAbsorbed = p.Shield
+			overflow := dmg - p.Shield
+			p.Shield = 0
+			if !p.ShieldOverflowProtection {
+				hpDmg = overflow
+			}
+		}
+	} else {
+		hpDmg = dmg
 	}
-	p.HP -= actual
-	p.DamageTaken += actual
+
+	actualHP := hpDmg
+	if actualHP > p.HP {
+		actualHP = p.HP
+	}
+	p.HP -= actualHP
+	p.DamageTaken += shieldAbsorbed + actualHP
 	p.DamagedTimer = 0.2
 
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_DamageEvent{
 		DamageEvent: &knight.DamageEvent{
-			AttackerId: attackerID,
-			TargetId:   p.EntityID,
-			PosX:       hitPos.X,
-			PosY:       hitPos.Y,
-			NewHp:      p.HP,
-			Damage:     actual,
+			AttackerId:     attackerID,
+			TargetId:       p.EntityID,
+			PosX:           hitPos.X,
+			PosY:           hitPos.Y,
+			NewHp:          p.HP,
+			Damage:         actualHP,
+			IsCrit:         false,
+			ShieldAbsorbed: shieldAbsorbed,
 		},
 	}})
 
@@ -632,7 +708,170 @@ func (r *Room) maybeDropPickup(pos Vec2, fromElite bool) {
 	r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
 }
 
-// tryPickupInteract 玩家触发 BTN_INTERACT 边沿时，拾取半径内最近的合法道具或武器箱。
+func (r *Room) dropResourcesForEnemy(e *EnemyEntity) {
+	if e == nil || e.IsBoss {
+		return
+	}
+	var cfgIDs []uint32
+	scatterRadius := float32(0.55)
+	switch {
+	case e.IsElite || e.ConfigID == EnemyConfigElite:
+		cfgIDs = []uint32{
+			PickupConfigLargeGold,
+			PickupConfigEnergyOrb, PickupConfigEnergyOrb,
+		}
+		scatterRadius = 0.65
+	default:
+		cfgIDs = []uint32{
+			PickupConfigSmallGold,
+			PickupConfigEnergyOrb,
+		}
+	}
+
+	baseAngle := 0.0
+	if r.rng != nil {
+		baseAngle = r.rng.Float64() * 2 * math.Pi
+	}
+	spawned := make([]*knight.EntityState, 0, len(cfgIDs))
+	n := len(cfgIDs)
+	for i, cfgID := range cfgIDs {
+		angle := baseAngle + 2*math.Pi*float64(i)/float64(n)
+		dist := scatterRadius
+		if r.rng != nil {
+			dist *= 0.8 + 0.4*r.rng.Float32()
+		}
+		pos := Vec2{
+			X: e.Pos.X + float32(math.Cos(angle))*dist,
+			Y: e.Pos.Y + float32(math.Sin(angle))*dist,
+		}
+		pk := &PickupEntity{
+			EntityID: r.allocEntityID(),
+			ConfigID: cfgID,
+			Pos:      resolveCollisions(pos, 0.35, r.mapDef),
+		}
+		r.pickups = append(r.pickups, pk)
+		spawned = append(spawned, pk.toProto())
+	}
+	r.broadcastEntitySpawn(spawned)
+}
+
+// stepPickups 每 Tick 驱动自动吸附资源（11=小金币 / 12=大金币 / 13=能量球）：
+// 寻找 <= ResourceMagnetRadius 内最近存活玩家并以 ResourceMagnetSpeed 飞向该玩家；
+// 距离 <= ResourceCollectRadius 时立即结算入账、广播 ItemPicked 与 EntityDespawn(DESPAWN_CONSUMED)。
+func (r *Room) stepPickups(dtSec float32) {
+	if len(r.pickups) == 0 {
+		return
+	}
+	magnetRadiusSq := ResourceMagnetRadius * ResourceMagnetRadius
+	var consumedIDs []uint32
+
+	kept := r.pickups[:0]
+	for _, pk := range r.pickups {
+		if !IsAutoMagnetPickup(pk.ConfigID) {
+			kept = append(kept, pk)
+			continue
+		}
+
+		var target *PlayerEntity
+		bestD2 := magnetRadiusSq
+		for _, p := range r.players {
+			if !p.Alive {
+				continue
+			}
+			if pk.ConfigID == PickupConfigEnergyOrb && p.Energy >= p.MaxEnergy {
+				continue
+			}
+			d2 := distSq(pk.Pos, p.Pos)
+			if d2 <= bestD2 {
+				bestD2 = d2
+				target = p
+			}
+		}
+		if target == nil {
+			kept = append(kept, pk)
+			continue
+		}
+
+		d := float32(math.Sqrt(float64(bestD2)))
+		if d > ResourceCollectRadius {
+			step := ResourceMagnetSpeed * dtSec
+			if step >= d {
+				pk.Pos = target.Pos
+				d = 0
+			} else {
+				pk.Pos.X += (target.Pos.X - pk.Pos.X) / d * step
+				pk.Pos.Y += (target.Pos.Y - pk.Pos.Y) / d * step
+				d -= step
+			}
+		}
+
+		if d <= ResourceCollectRadius {
+			var goldGained uint32
+			var restoredEnergy int32
+			switch pk.ConfigID {
+			case PickupConfigSmallGold:
+				target.AddGold(PickupSmallGoldAmount)
+				goldGained = PickupSmallGoldAmount
+			case PickupConfigLargeGold:
+				target.AddGold(PickupLargeGoldAmount)
+				goldGained = PickupLargeGoldAmount
+			case PickupConfigEnergyOrb:
+				restoredEnergy = target.RestoreEnergy(PickupEnergyOrbAmount)
+			}
+			r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
+				ItemPicked: &knight.ItemPicked{
+					ItemEntityId:   pk.EntityID,
+					Uid:            target.UID,
+					ItemConfigId:   pk.ConfigID,
+					RestoredEnergy: restoredEnergy,
+					GoldGained:     goldGained,
+				},
+			}})
+			consumedIDs = append(consumedIDs, pk.EntityID)
+			continue
+		}
+
+		kept = append(kept, pk)
+	}
+	clear(r.pickups[len(kept):])
+	r.pickups = kept
+
+	if len(consumedIDs) > 0 {
+		r.broadcastEntityDespawn(consumedIDs, knight.DespawnReason_DESPAWN_CONSUMED)
+	}
+}
+
+// trySwapWeapon 处理 BTN_SWAP_WEAPON 上升沿：副槽非空时互换主/副武器并清空连发状态。
+func (r *Room) trySwapWeapon(p *PlayerEntity) {
+	if !p.Alive || p.SecondaryWeaponID == 0 {
+		return
+	}
+	p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
+	p.BurstRemaining = 0
+	p.BurstTimer = 0
+}
+
+// canPlayerConsumePickup 判断玩家当前是否可以手动消费指定地面道具：
+// 跳过自动吸附资源(11/12/13)、满血时的回血药水，以及与当前主槽相同的武器箱。
+func canPlayerConsumePickup(p *PlayerEntity, pk *PickupEntity) bool {
+	if p == nil || !p.Alive || pk == nil {
+		return false
+	}
+	if IsAutoMagnetPickup(pk.ConfigID) {
+		return false
+	}
+	switch {
+	case pk.ConfigID == PickupConfigHealth:
+		return p.HP < p.MaxHP
+	case pk.ConfigID > PickupConfigWeaponBase:
+		newWeaponID := pk.ConfigID - PickupConfigWeaponBase
+		return IsValidWeaponID(newWeaponID) && newWeaponID != p.WeaponID
+	default:
+		return true
+	}
+}
+
+// tryPickupInteract 玩家触发 BTN_INTERACT 边沿时，拾取半径内最近的合法手动道具或武器箱（跳过自动吸附资源 11/12/13 与不可消费项）。
 func (r *Room) tryPickupInteract(p *PlayerEntity) {
 	if !p.Alive || len(r.pickups) == 0 {
 		return
@@ -640,6 +879,9 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 	bestIdx := -1
 	bestDistSq := PickupInteractRadius * PickupInteractRadius
 	for i, pk := range r.pickups {
+		if !canPlayerConsumePickup(p, pk) {
+			continue
+		}
 		d2 := distSq(p.Pos, pk.Pos)
 		if d2 <= bestDistSq {
 			bestDistSq = d2
@@ -650,25 +892,32 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		return
 	}
 	pk := r.pickups[bestIdx]
-	r.pickups = append(r.pickups[:bestIdx], r.pickups[bestIdx+1:]...)
+	copy(r.pickups[bestIdx:], r.pickups[bestIdx+1:])
+	r.pickups[len(r.pickups)-1] = nil
+	r.pickups = r.pickups[:len(r.pickups)-1]
 
 	var healed int32
 	var newWeaponID uint32
+	var droppedWeaponID uint32
 	switch {
 	case pk.ConfigID == PickupConfigHealth:
-		before := p.HP
-		p.HP += PickupHealthAmount
-		if p.HP > p.MaxHP {
-			p.HP = p.MaxHP
-		}
-		healed = p.HP - before
+		healed = p.RestoreHP(PickupHealthAmount)
 	case pk.ConfigID == PickupConfigAtkBuff:
 		p.AtkBuffTimer = PickupAtkBuffSec
 	case pk.ConfigID == PickupConfigShield:
+		p.RestoreShield(p.MaxShield)
 		p.ShieldTimer = PickupShieldSec
 	case pk.ConfigID > PickupConfigWeaponBase && IsValidWeaponID(pk.ConfigID-PickupConfigWeaponBase):
 		newWeaponID = pk.ConfigID - PickupConfigWeaponBase
-		p.WeaponID = newWeaponID
+		if p.SecondaryWeaponID == 0 && newWeaponID != p.WeaponID {
+			p.SecondaryWeaponID = p.WeaponID
+			p.WeaponID = newWeaponID
+		} else if newWeaponID == p.SecondaryWeaponID {
+			p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
+		} else if newWeaponID != p.WeaponID {
+			droppedWeaponID = p.WeaponID
+			p.WeaponID = newWeaponID
+		}
 		p.BurstRemaining = 0
 		p.BurstTimer = 0
 	}
@@ -683,6 +932,16 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		},
 	}})
 	r.broadcastEntityDespawn([]uint32{pk.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)
+
+	if droppedWeaponID != 0 && IsValidWeaponID(droppedWeaponID) {
+		dropped := &PickupEntity{
+			EntityID: r.allocEntityID(),
+			ConfigID: PickupConfigWeaponBase + droppedWeaponID,
+			Pos:      resolveCollisions(p.Pos, 0.35, r.mapDef),
+		}
+		r.pickups = append(r.pickups, dropped)
+		r.broadcastEntitySpawn([]*knight.EntityState{dropped.toProto()})
+	}
 }
 
 func hypot(x, y float32) float64 {

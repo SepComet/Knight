@@ -249,7 +249,8 @@ func TestActiveSkillsAndCooldown(t *testing.T) {
 		t.Fatal("expected SkillEvent broadcast")
 	}
 
-	// 技能 2：护盾减伤 50%
+	// 技能 2：护盾减伤 50%（先清空护盾值以直接验证 HP 减伤比例）
+	p2.Shield = 0
 	p2.SkillID = SkillConfigShield
 	room.triggerPlayerSkill(p2, &knight.InputCmd{Seq: 1})
 	room.damagePlayer(e.EntityID, p2, 20, p2.Pos)
@@ -466,6 +467,7 @@ func TestAllPlayersDeadTriggersDefeat(t *testing.T) {
 	room := mgr.roomForUID(101)
 	runner.Post(func() {
 		p := room.byUID[101]
+		p.Shield = 0
 		room.damagePlayer(999, p, p.HP, p.Pos)
 	})
 	runner.Step(2)
@@ -513,6 +515,7 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 
 	// 玩家 102 阵亡
 	p2 := room.byUID[102]
+	p2.Shield = 0
 	room.damagePlayer(999, p2, p2.HP, p2.Pos)
 	room.Tick(time.Second / 30)
 

@@ -53,14 +53,22 @@ const (
 
 // MatchPlayerStat 对局结算时单个玩家的统计与配置快照。
 type MatchPlayerStat struct {
-	UID         uint64
-	CharacterID uint32
-	WeaponID    uint32
-	Kills       uint32
-	DamageDealt int32
-	DamageTaken int32
-	Alive       bool
-	CoinsEarned uint32
+	UID              uint64
+	CharacterID      uint32
+	WeaponID         uint32
+	Kills            uint32
+	NormalKills      uint32
+	EliteKills       uint32
+	BossKills        uint32
+	DamageDealt      int32
+	DamageTaken      int32
+	Alive            bool
+	GoldRemaining    uint32
+	CoinsEarned      uint32
+	CoinsProgress    uint32
+	CoinsKills       uint32
+	CoinsGoldConvert uint32
+	CoinsBonus       uint32
 }
 
 // MatchFinishReport 对局结束报告，交给 Manager 持久化并下发 GameResult。
@@ -77,18 +85,30 @@ type MatchFinishReport struct {
 type PlayerEntity struct {
 	EntityID      uint32
 	UID           uint64
-	ConfigID      uint32
-	Level         uint32
-	WeaponID      uint32
-	SkillID       uint32
+	ConfigID          uint32
+	Level             uint32
+	WeaponID          uint32
+	SecondaryWeaponID uint32
+	SkillID           uint32
+	Gold              uint32 // 局内金币（仅存内存，绝不直接落库）
 	MoveSpeed     float32
 	DamageScale   float64
 	Pos           Vec2
 	Facing        float32
 	AnimState     knight.EntityAnimState
-	HP            int32
-	MaxHP         int32
-	Alive         bool
+	HP                       int32
+	MaxHP                    int32
+	Shield                   int32
+	MaxShield                int32
+	Energy                   int32
+	MaxEnergy                int32
+	ShieldRegenDelay         float32
+	ShieldRegenInterval      float32
+	ShieldRegenAmount        int32
+	ShieldOverflowProtection bool
+	ShieldRegenDelayTimer    float32
+	ShieldRegenTickTimer     float32
+	Alive                    bool
 	Loaded        bool
 	LastInputSeq  uint32
 	InputBudget   int
@@ -112,6 +132,9 @@ type PlayerEntity struct {
 
 	// 结算统计
 	Kills       uint32
+	NormalKills uint32
+	EliteKills  uint32
+	BossKills   uint32
 	DamageDealt int32
 	DamageTaken int32
 }
@@ -130,6 +153,75 @@ func (p *PlayerEntity) statusFlags() uint32 {
 	return flags
 }
 
+// RestoreHP 权威恢复生命值，钳制在 [0, MaxHP] 并返回实际恢复量。
+func (p *PlayerEntity) RestoreHP(amount int32) int32 {
+	if amount <= 0 || p.MaxHP <= 0 || p.HP >= p.MaxHP {
+		return 0
+	}
+	before := p.HP
+	p.HP += amount
+	if p.HP > p.MaxHP {
+		p.HP = p.MaxHP
+	}
+	if p.HP < 0 {
+		p.HP = 0
+	}
+	return p.HP - before
+}
+
+// RestoreShield 权威恢复护盾值，钳制在 [0, MaxShield] 并返回实际恢复量。
+func (p *PlayerEntity) RestoreShield(amount int32) int32 {
+	if amount <= 0 || p.MaxShield <= 0 || p.Shield >= p.MaxShield {
+		return 0
+	}
+	before := p.Shield
+	p.Shield += amount
+	if p.Shield > p.MaxShield {
+		p.Shield = p.MaxShield
+	}
+	if p.Shield < 0 {
+		p.Shield = 0
+	}
+	return p.Shield - before
+}
+
+// RestoreEnergy 权威恢复能量值，钳制在 [0, MaxEnergy] 并返回实际恢复量。
+func (p *PlayerEntity) RestoreEnergy(amount int32) int32 {
+	if amount <= 0 || p.MaxEnergy <= 0 || p.Energy >= p.MaxEnergy {
+		return 0
+	}
+	before := p.Energy
+	p.Energy += amount
+	if p.Energy > p.MaxEnergy {
+		p.Energy = p.MaxEnergy
+	}
+	if p.Energy < 0 {
+		p.Energy = 0
+	}
+	return p.Energy - before
+}
+
+// AddGold 权威增加局内金币（仅内存态，防 uint32 溢出）。
+func (p *PlayerEntity) AddGold(amount uint32) {
+	if amount == 0 {
+		return
+	}
+	if math.MaxUint32-p.Gold < amount {
+		p.Gold = math.MaxUint32
+		return
+	}
+	p.Gold += amount
+}
+
+// SpendGold 权威扣除局内金币（防下溢，余额不足返回 false 且不修改余额）。
+func (p *PlayerEntity) SpendGold(amount uint32) bool {
+	if p.Gold < amount {
+		return false
+	}
+	p.Gold -= amount
+	return true
+}
+
 func (p *PlayerEntity) toProto() *knight.EntityState {
 	state := p.AnimState
 	if !p.Alive {
@@ -142,20 +234,26 @@ func (p *PlayerEntity) toProto() *knight.EntityState {
 		cdRem = 0
 	}
 	return &knight.EntityState{
-		EntityId:         p.EntityID,
-		Type:             knight.EntityType_ENTITY_PLAYER,
-		PosX:             p.Pos.X,
-		PosY:             p.Pos.Y,
-		Facing:           p.Facing,
-		State:            state,
-		Hp:               p.HP,
-		MaxHp:            p.MaxHP,
-		PlayerUid:        p.UID,
-		ConfigId:         p.ConfigID,
-		SkillCdRemaining: cdRem,
-		SkillCdTotal:     p.SkillCDTotal,
-		StatusFlags:      p.statusFlags(),
-		WeaponId:         p.WeaponID,
+		EntityId:          p.EntityID,
+		Type:              knight.EntityType_ENTITY_PLAYER,
+		PosX:              p.Pos.X,
+		PosY:              p.Pos.Y,
+		Facing:            p.Facing,
+		State:             state,
+		Hp:                p.HP,
+		MaxHp:             p.MaxHP,
+		PlayerUid:         p.UID,
+		ConfigId:          p.ConfigID,
+		SkillCdRemaining:  cdRem,
+		SkillCdTotal:      p.SkillCDTotal,
+		StatusFlags:       p.statusFlags(),
+		WeaponId:          p.WeaponID,
+		SecondaryWeaponId: p.SecondaryWeaponID,
+		Shield:            p.Shield,
+		MaxShield:         p.MaxShield,
+		Energy:            p.Energy,
+		MaxEnergy:         p.MaxEnergy,
+		Gold:              p.Gold,
 	}
 }
 
@@ -176,6 +274,8 @@ type Room struct {
 	loadedTimeoutTicks int
 	doorOpen           bool
 	roomHadBoss        bool
+	currentRoomCleared bool
+	roomsCleared       uint32
 
 	tickNum             uint32
 	snapshotEveryTicks  int
@@ -274,6 +374,17 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 				skillID = charCfg.SkillID
 			}
 		}
+		var maxShield, maxEnergy, shieldRegenAmount int32
+		var shieldRegenDelay, shieldRegenInterval float32
+		var shieldOverflowProtection bool
+		if charCfg, ok := GetCharacterConfig(charID); ok {
+			maxShield = charCfg.BaseShield
+			maxEnergy = charCfg.BaseEnergy
+			shieldRegenDelay = charCfg.ShieldRegenDelay
+			shieldRegenInterval = charCfg.ShieldRegenInterval
+			shieldRegenAmount = charCfg.ShieldRegenAmount
+			shieldOverflowProtection = charCfg.ShieldOverflowProtection
+		}
 		if maxHP <= 0 {
 			maxHP = DefaultPlayerHP
 		}
@@ -282,21 +393,29 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		}
 		skillCD := GetSkillStrategy(skillID).Cooldown()
 		p := &PlayerEntity{
-			EntityID:     r.allocEntityID(),
-			UID:          uid,
-			ConfigID:     charID,
-			Level:        level,
-			WeaponID:     weaponID,
-			SkillID:      skillID,
-			MoveSpeed:    moveSpeed,
-			DamageScale:  CharacterDamageScale(level),
-			Pos:          spawn,
-			Facing:       0,
-			AnimState:    knight.EntityAnimState_ANIM_IDLE,
-			HP:           maxHP,
-			MaxHP:        maxHP,
-			Alive:        true,
-			SkillCDTotal: skillCD,
+			EntityID:                 r.allocEntityID(),
+			UID:                      uid,
+			ConfigID:                 charID,
+			Level:                    level,
+			WeaponID:                 weaponID,
+			SkillID:                  skillID,
+			MoveSpeed:                moveSpeed,
+			DamageScale:              CharacterDamageScale(level),
+			Pos:                      spawn,
+			Facing:                   0,
+			AnimState:                knight.EntityAnimState_ANIM_IDLE,
+			HP:                       maxHP,
+			MaxHP:                    maxHP,
+			Shield:                   maxShield,
+			MaxShield:                maxShield,
+			Energy:                   maxEnergy,
+			MaxEnergy:                maxEnergy,
+			ShieldRegenDelay:         shieldRegenDelay,
+			ShieldRegenInterval:      shieldRegenInterval,
+			ShieldRegenAmount:        shieldRegenAmount,
+			ShieldOverflowProtection: shieldOverflowProtection,
+			Alive:                    true,
+			SkillCDTotal:             skillCD,
 		}
 		r.players = append(r.players, p)
 		r.byUID[uid] = p
@@ -348,6 +467,7 @@ func (r *Room) tickActive(dt time.Duration) {
 		tickTimer(&p.ShieldTimer, stepSec)
 		tickTimer(&p.AtkBuffTimer, stepSec)
 		tickTimer(&p.DamagedTimer, stepSec)
+		r.tickPlayerShieldRegen(p, stepSec)
 
 		r.tickPlayerBurst(p, stepSec)
 
@@ -388,8 +508,15 @@ func (r *Room) tickActive(dt time.Duration) {
 	// 3. 怪物与 Boss AI
 	r.tickEnemies(stepSec)
 
-	// 4. 胜负判定
+	// 4. 自动吸附资源掉落（金币 / 能量球）推进与结算
+	r.stepPickups(stepSec)
+
+	// 5. 胜负判定
 	if r.roomHadBoss && !r.hasAliveBoss() {
+		if !r.currentRoomCleared {
+			r.currentRoomCleared = true
+			r.roomsCleared++
+		}
 		r.finishMatch(knight.GameOutcome_OUTCOME_VICTORY)
 		return
 	}
@@ -398,19 +525,23 @@ func (r *Room) tickActive(dt time.Duration) {
 		return
 	}
 
-	// 5. 清怪解锁出口
+	// 6. 清怪解锁出口
 	if !r.doorOpen && !r.roomHadBoss && r.aliveEnemyCount() == 0 {
 		r.doorOpen = true
+		if !r.currentRoomCleared {
+			r.currentRoomCleared = true
+			r.roomsCleared++
+		}
 		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 	}
 
-	// 6. 全员存活玩家进入出口 → 切房
+	// 7. 全员存活玩家进入出口 → 切房
 	if r.doorOpen && r.currentIdx+1 < len(r.mapIDs) && r.allAlivePlayersInExit() {
 		r.transitionToNextRoom()
 		return
 	}
 
-	// 7. 15Hz 快照单播
+	// 8. 15Hz 快照单播
 	r.snapshotTickCounter++
 	if r.snapshotTickCounter >= r.snapshotEveryTicks {
 		r.snapshotTickCounter = 0
@@ -424,6 +555,36 @@ func tickTimer(t *float32, dt float32) {
 		if *t < 0 {
 			*t = 0
 		}
+	}
+}
+
+// tickPlayerShieldRegen 脱战自动回盾：脱离受击 ShieldRegenDelay 后，每 ShieldRegenInterval 回复 ShieldRegenAmount。
+func (r *Room) tickPlayerShieldRegen(p *PlayerEntity, dtSec float32) {
+	if !p.Alive || p.MaxShield <= 0 || p.ShieldRegenAmount <= 0 || p.ShieldRegenInterval <= 0 {
+		return
+	}
+	if p.Shield >= p.MaxShield {
+		tickTimer(&p.ShieldRegenDelayTimer, dtSec)
+		p.ShieldRegenTickTimer = 0
+		return
+	}
+	if p.ShieldRegenDelayTimer > 0 {
+		p.ShieldRegenDelayTimer -= dtSec
+		if p.ShieldRegenDelayTimer > 0 {
+			return
+		}
+		excess := -p.ShieldRegenDelayTimer
+		p.ShieldRegenDelayTimer = 0
+		p.ShieldRegenTickTimer += excess
+	} else {
+		p.ShieldRegenTickTimer += dtSec
+	}
+	for p.ShieldRegenTickTimer >= p.ShieldRegenInterval && p.Shield < p.MaxShield {
+		p.ShieldRegenTickTimer -= p.ShieldRegenInterval
+		p.RestoreShield(p.ShieldRegenAmount)
+	}
+	if p.Shield >= p.MaxShield {
+		p.ShieldRegenTickTimer = 0
 	}
 }
 
@@ -449,8 +610,11 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 		p.AnimState = knight.EntityAnimState_ANIM_IDLE
 	}
 
-	// 按钮解析：BTN_ATTACK(bit0) 持续；BTN_INTERACT(bit1) 边沿；BTN_SKILL(bit2) 冷却就绪触发
+	// 按钮解析：BTN_ATTACK(bit0) 持续；BTN_INTERACT(bit1) 边沿；BTN_SKILL(bit2) 冷却就绪触发；BTN_SWAP_WEAPON(bit3) 边沿切枪
 	btns := cmd.Buttons
+	if (btns&uint32(knight.InputButtons_BTN_SWAP_WEAPON) != 0) && (p.PrevButtons&uint32(knight.InputButtons_BTN_SWAP_WEAPON) == 0) {
+		r.trySwapWeapon(p)
+	}
 	if btns&uint32(knight.InputButtons_BTN_SKILL) != 0 {
 		r.triggerPlayerSkill(p, cmd)
 	}
@@ -532,6 +696,7 @@ func (r *Room) spawnRoomContents() {
 	r.projectiles = r.projectiles[:0]
 	r.pickups = r.pickups[:0]
 	r.roomHadBoss = false
+	r.currentRoomCleared = false
 
 	var spawned []*knight.EntityState
 	for _, spec := range r.mapDef.EnemySpawns {
@@ -557,6 +722,10 @@ func (r *Room) spawnRoomContents() {
 
 	if len(r.enemies) == 0 {
 		r.doorOpen = true
+		if !r.currentRoomCleared {
+			r.currentRoomCleared = true
+			r.roomsCleared++
+		}
 		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 	} else {
 		r.doorOpen = false
@@ -594,6 +763,7 @@ func (r *Room) transitionToNextRoom() {
 	r.loadingTicks = 0
 	r.doorOpen = false
 	r.roomHadBoss = false
+	r.currentRoomCleared = false
 
 	spawns := make([]*knight.SpawnAssignment, 0, len(r.players))
 	for i, p := range r.players {
@@ -602,7 +772,9 @@ func (r *Room) transitionToNextRoom() {
 		p.Loaded = false
 		clear(p.PendingInputs)
 		p.PendingInputs = p.PendingInputs[:0]
+		p.PrevButtons = 0
 		p.BurstRemaining = 0
+		p.BurstTimer = 0
 		spawns = append(spawns, &knight.SpawnAssignment{
 			Uid:  p.UID,
 			PosX: sp.X,
@@ -680,19 +852,33 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 	recipients := make([]uint64, 0, len(r.players))
 	for _, p := range r.players {
 		recipients = append(recipients, p.UID)
+		bd := CalcMatchCoinsBreakdown(outcome, r.roomsCleared, p.NormalKills, p.EliteKills, p.BossKills, p.Gold, p.Alive, dur)
 		stats = append(stats, MatchPlayerStat{
-			UID:         p.UID,
-			CharacterID: p.ConfigID,
-			WeaponID:    p.WeaponID,
-			Kills:       p.Kills,
-			DamageDealt: p.DamageDealt,
-			DamageTaken: p.DamageTaken,
-			Alive:       p.Alive,
-			CoinsEarned: CalcMatchCoins(outcome, p.Kills),
+			UID:              p.UID,
+			CharacterID:      p.ConfigID,
+			WeaponID:         p.WeaponID,
+			Kills:            p.Kills,
+			NormalKills:      p.NormalKills,
+			EliteKills:       p.EliteKills,
+			BossKills:        p.BossKills,
+			DamageDealt:      p.DamageDealt,
+			DamageTaken:      p.DamageTaken,
+			Alive:            p.Alive,
+			GoldRemaining:    p.Gold,
+			CoinsEarned:      bd.Total,
+			CoinsProgress:    bd.Progress,
+			CoinsKills:       bd.Kills,
+			CoinsGoldConvert: bd.GoldConvert,
+			CoinsBonus:       bd.Bonus,
 		})
 	}
 	for _, lp := range r.leftPlayers {
-		lp.CoinsEarned = CalcMatchCoins(outcome, lp.Kills)
+		bd := CalcMatchCoinsBreakdown(outcome, r.roomsCleared, lp.NormalKills, lp.EliteKills, lp.BossKills, lp.GoldRemaining, false, dur)
+		lp.CoinsEarned = bd.Total
+		lp.CoinsProgress = bd.Progress
+		lp.CoinsKills = bd.Kills
+		lp.CoinsGoldConvert = bd.GoldConvert
+		lp.CoinsBonus = bd.Bonus
 		stats = append(stats, lp)
 	}
 
@@ -744,13 +930,17 @@ func (r *Room) removePlayer(uid uint64, reason string) bool {
 	}
 	// 记录断线玩家统计（结算中 alive=false，protocol.md §5.6）
 	r.leftPlayers = append(r.leftPlayers, MatchPlayerStat{
-		UID:         p.UID,
-		CharacterID: p.ConfigID,
-		WeaponID:    p.WeaponID,
-		Kills:       p.Kills,
-		DamageDealt: p.DamageDealt,
-		DamageTaken: p.DamageTaken,
-		Alive:       false,
+		UID:           p.UID,
+		CharacterID:   p.ConfigID,
+		WeaponID:      p.WeaponID,
+		Kills:         p.Kills,
+		NormalKills:   p.NormalKills,
+		EliteKills:    p.EliteKills,
+		BossKills:     p.BossKills,
+		DamageDealt:   p.DamageDealt,
+		DamageTaken:   p.DamageTaken,
+		Alive:         false,
+		GoldRemaining: p.Gold,
 	})
 
 	clear(p.PendingInputs)

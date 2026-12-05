@@ -118,7 +118,7 @@ func (skillNovaBurst) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) (flo
 	return p.Pos.X, p.Pos.Y, p.Facing
 }
 
-// skillHealAura 技能 4：6.0u 范围内所有存活队友恢复 35 HP。
+// skillHealAura 技能 4：6.0u 范围内所有存活队友恢复 35 HP 与 30 Shield。
 type skillHealAura struct{}
 
 func (skillHealAura) ID() uint32        { return SkillConfigHealAura }
@@ -126,16 +126,15 @@ func (skillHealAura) Cooldown() float32 { return 10.0 }
 
 func (skillHealAura) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) (float32, float32, float32) {
 	const healRadius float32 = 6.0
-	const healAmt int32 = 35
+	const healHP int32 = 35
+	const healShield int32 = 30
 	for _, ally := range r.players {
 		if !ally.Alive {
 			continue
 		}
 		if distSq(p.Pos, ally.Pos) <= healRadius*healRadius {
-			ally.HP += healAmt
-			if ally.HP > ally.MaxHP {
-				ally.HP = ally.MaxHP
-			}
+			ally.RestoreHP(healHP)
+			ally.RestoreShield(healShield)
 		}
 	}
 	return p.Pos.X, p.Pos.Y, p.Facing

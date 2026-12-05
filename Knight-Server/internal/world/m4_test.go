@@ -219,6 +219,7 @@ func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 	}
 
 	kamikaze := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: p.Pos.X + 1.0, Y: p.Pos.Y}, ConfigID: EnemyConfigKamikaze})
+	p.Shield = 0
 	hpBefore := p.HP
 	room.tickKamikazeAI(kamikaze, p, 1.0/30.0)
 	if kamikaze.Alive || p.HP >= hpBefore {
@@ -306,11 +307,14 @@ func TestM4MatchCoinsEarnedInGameResult(t *testing.T) {
 	if gr == nil {
 		t.Fatal("expected GameResult")
 	}
-	// Victory + 1 kill = 80 + 5 = 85 coins
-	if len(gr.Results) != 1 || gr.Results[0].CoinsEarned != 85 {
+	// 多维蓝币结算：1 房(Boss 房) + Victory(+60) = 80 进度 + 1 Boss(40) 击杀 + 0 金币折算 + 存活(+20) + 速通<300s(+30) = 170 蓝币
+	if len(gr.Results) != 1 || gr.Results[0].CoinsEarned != 170 ||
+		gr.Results[0].CoinsProgress != 80 || gr.Results[0].CoinsKills != 40 ||
+		gr.Results[0].CoinsGoldConvert != 0 || gr.Results[0].CoinsBonus != 50 ||
+		gr.Results[0].GoldRemaining != 0 {
 		t.Fatalf("unexpected GameResult.Results: %+v", gr.Results)
 	}
-	if recorder.count() != 1 || recorder.first().players[0].CoinsEarned != 85 {
+	if recorder.count() != 1 || recorder.first().players[0].CoinsEarned != 170 {
 		t.Fatalf("recorder coins mismatch: %+v", recorder.first())
 	}
 }

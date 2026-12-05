@@ -1,10 +1,17 @@
 package world
 
 import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
 	"math"
+	"sort"
 
 	knight "knight-server/protogen"
 )
+
+//go:embed data/tbcharacterstatsconfig.json
+var characterStatsTableJSON []byte
 
 // M4 角色养成与经济常量（与 HTTP /api/v1/catalog 及客户端 GameCatalog 对齐）。
 const (
@@ -31,71 +38,118 @@ const (
 	PickupConfigWeaponBase uint32 = 100
 )
 
-// CharacterConfig 权威角色基础配置。
+// CharacterConfig 权威角色基础配置（由 Luban 数据表 tbcharacterstatsconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
 type CharacterConfig struct {
-	ID          uint32  `json:"id"`
-	Name        string  `json:"name"`
-	DisplayName string  `json:"display_name"`
-	BaseHP      int32   `json:"base_hp"`
-	Speed       float32 `json:"speed"`
-	SkillID     uint32  `json:"skill_id"`
-	SkillName   string  `json:"skill_name"`
-	UnlockCost  uint64  `json:"unlock_cost"`
-	Description string  `json:"description"`
+	ID                       uint32  `json:"id"`
+	Name                     string  `json:"name"`
+	DisplayName              string  `json:"display_name"`
+	BaseHP                   int32   `json:"base_hp"`
+	BaseShield               int32   `json:"base_shield"`
+	BaseEnergy               int32   `json:"base_energy"`
+	Speed                    float32 `json:"speed"`
+	SkillID                  uint32  `json:"skill_id"`
+	SkillName                string  `json:"skill_name"`
+	UnlockCost               uint64  `json:"unlock_cost"`
+	ShieldRegenDelay         float32 `json:"shield_regen_delay"`
+	ShieldRegenInterval      float32 `json:"shield_regen_interval"`
+	ShieldRegenAmount        int32   `json:"shield_regen_amount"`
+	ShieldOverflowProtection bool    `json:"shield_overflow_protection"`
+	Description              string  `json:"description"`
 }
 
-var characterOrder = []uint32{
-	CharacterConfigKnight,
-	CharacterConfigRanger,
-	CharacterConfigMage,
-	CharacterConfigPriest,
+type lubanCharacterStatsRow struct {
+	ID                       uint32  `json:"id"`
+	CodeName                 string  `json:"codeName"`
+	DisplayName              string  `json:"displayName"`
+	BaseHP                   int32   `json:"baseHp"`
+	BaseShield               int32   `json:"baseShield"`
+	BaseEnergy               int32   `json:"baseEnergy"`
+	Speed                    float32 `json:"speed"`
+	SkillID                  uint32  `json:"skillId"`
+	SkillName                string  `json:"skillName"`
+	UnlockCost               uint64  `json:"unlockCost"`
+	ShieldRegenDelay         float32 `json:"shieldRegenDelay"`
+	ShieldRegenInterval      float32 `json:"shieldRegenInterval"`
+	ShieldRegenAmount        int32   `json:"shieldRegenAmount"`
+	ShieldOverflowProtection bool    `json:"shieldOverflowProtection"`
+	Description              string  `json:"description"`
 }
 
-var builtinCharacters = map[uint32]CharacterConfig{
-	CharacterConfigKnight: {
-		ID:          CharacterConfigKnight,
-		Name:        "Knight",
-		DisplayName: "骑士",
-		BaseHP:      120,
-		Speed:       5.0,
-		SkillID:     SkillConfigDashSlash,
-		SkillName:   "冲刺闪避斩",
-		UnlockCost:  0,
-		Description: "均衡的近战突击骑士，冲刺期间短暂无敌并对落点造成范围斩击。",
-	},
-	CharacterConfigRanger: {
-		ID:          CharacterConfigRanger,
-		Name:        "Ranger",
-		DisplayName: "游侠",
-		BaseHP:      95,
-		Speed:       5.8,
-		SkillID:     SkillConfigShield,
-		SkillName:   "圣盾守护",
-		UnlockCost:  100,
-		Description: "高机动远程游侠，开启护盾大幅减免所受伤害。",
-	},
-	CharacterConfigMage: {
-		ID:          CharacterConfigMage,
-		Name:        "Mage",
-		DisplayName: "法师",
-		BaseHP:      90,
-		Speed:       4.8,
-		SkillID:     SkillConfigNovaBurst,
-		SkillName:   "奥术新星",
-		UnlockCost:  150,
-		Description: "高爆发奥术法师，释放大范围奥术新星清场。",
-	},
-	CharacterConfigPriest: {
-		ID:          CharacterConfigPriest,
-		Name:        "Priest",
-		DisplayName: "牧师",
-		BaseHP:      110,
-		Speed:       4.8,
-		SkillID:     SkillConfigHealAura,
-		SkillName:   "群体治疗光环",
-		UnlockCost:  150,
-		Description: "团队辅助牧师，释放治疗光环为附近所有队友恢复生命值。",
-	},
+var (
+	characterOrder    []uint32
+	builtinCharacters map[uint32]CharacterConfig
+)
+
+func init() {
+	chars, order, err := parseCharacterStatsTable(characterStatsTableJSON)
+	if err != nil {
+		panic(fmt.Sprintf("world: failed to load embedded tbcharacterstatsconfig.json: %v", err))
+	}
+	builtinCharacters = chars
+	characterOrder = order
+}
+
+const minShieldRegenInterval float32 = 0.05
+
+func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32, error) {
+	var rows []lubanCharacterStatsRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("character stats table is empty")
+	}
+	chars := make(map[uint32]CharacterConfig, len(rows))
+	order := make([]uint32, 0, len(rows))
+	for _, row := range rows {
+		if row.ID == 0 {
+			return nil, nil, fmt.Errorf("invalid character id=0")
+		}
+		if _, dup := chars[row.ID]; dup {
+			return nil, nil, fmt.Errorf("duplicate character id=%d", row.ID)
+		}
+		if row.BaseHP <= 0 {
+			return nil, nil, fmt.Errorf("character id=%d: invalid baseHp=%d (must be > 0)", row.ID, row.BaseHP)
+		}
+		if row.BaseShield < 0 {
+			return nil, nil, fmt.Errorf("character id=%d: invalid baseShield=%d (must be >= 0)", row.ID, row.BaseShield)
+		}
+		if row.BaseEnergy < 0 {
+			return nil, nil, fmt.Errorf("character id=%d: invalid baseEnergy=%d (must be >= 0)", row.ID, row.BaseEnergy)
+		}
+		if row.Speed <= 0 || math.IsNaN(float64(row.Speed)) || math.IsInf(float64(row.Speed), 0) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid speed=%v (must be > 0)", row.ID, row.Speed)
+		}
+		if row.ShieldRegenDelay < 0 || math.IsNaN(float64(row.ShieldRegenDelay)) || math.IsInf(float64(row.ShieldRegenDelay), 0) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenDelay=%v (must be >= 0)", row.ID, row.ShieldRegenDelay)
+		}
+		if row.ShieldRegenAmount < 0 {
+			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenAmount=%d (must be >= 0)", row.ID, row.ShieldRegenAmount)
+		}
+		if row.ShieldRegenAmount > 0 && (row.ShieldRegenInterval < minShieldRegenInterval || math.IsNaN(float64(row.ShieldRegenInterval)) || math.IsInf(float64(row.ShieldRegenInterval), 0)) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenInterval=%v (must be >= %.2f when shieldRegenAmount > 0)", row.ID, row.ShieldRegenInterval, minShieldRegenInterval)
+		}
+		chars[row.ID] = CharacterConfig{
+			ID:                       row.ID,
+			Name:                     row.CodeName,
+			DisplayName:              row.DisplayName,
+			BaseHP:                   row.BaseHP,
+			BaseShield:               row.BaseShield,
+			BaseEnergy:               row.BaseEnergy,
+			Speed:                    row.Speed,
+			SkillID:                  row.SkillID,
+			SkillName:                row.SkillName,
+			UnlockCost:               row.UnlockCost,
+			ShieldRegenDelay:         row.ShieldRegenDelay,
+			ShieldRegenInterval:      row.ShieldRegenInterval,
+			ShieldRegenAmount:        row.ShieldRegenAmount,
+			ShieldOverflowProtection: row.ShieldOverflowProtection,
+			Description:              row.Description,
+		}
+		order = append(order, row.ID)
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
+	return chars, order, nil
 }
 
 // GetCharacterConfig 按 character_id 查找角色配置。
@@ -165,7 +219,57 @@ func ScaleDamage(base int32, scale float64) int32 {
 	return scaled
 }
 
-// CalcMatchCoins 按局末胜负与击杀数计算蓝币奖励：
+// MatchCoinsBreakdown 单局蓝币（Gems）分项结算明细（对齐 玩法内容扩充设计文档 §7.1）。
+type MatchCoinsBreakdown struct {
+	Progress    uint32
+	Kills       uint32
+	GoldConvert uint32
+	Bonus       uint32
+	Total       uint32
+}
+
+// CalcMatchCoinsBreakdown 按多维结算公式计算本局蓝币分项与总计：
+//   - Progress    = roomsCleared * 20 + (Victory ? 60 : 0)
+//   - Kills       = normalKills * 3 + eliteKills * 10 + bossKills * 40
+//   - GoldConvert = goldRemaining / 2
+//   - Bonus       = (Victory && alive ? 20 : 0) + (Victory && durationSec < 300 ? 30 : 0)
+//   - Total       = Progress + Kills + GoldConvert + Bonus
+func CalcMatchCoinsBreakdown(
+	outcome knight.GameOutcome,
+	roomsCleared uint32,
+	normalKills uint32,
+	eliteKills uint32,
+	bossKills uint32,
+	goldRemaining uint32,
+	alive bool,
+	durationSec uint32,
+) MatchCoinsBreakdown {
+	victory := outcome == knight.GameOutcome_OUTCOME_VICTORY
+	progress := roomsCleared * 20
+	if victory {
+		progress += 60
+	}
+	kills := normalKills*3 + eliteKills*10 + bossKills*40
+	goldConvert := goldRemaining / 2
+	var bonus uint32
+	if victory {
+		if alive {
+			bonus += 20
+		}
+		if durationSec < 300 {
+			bonus += 30
+		}
+	}
+	return MatchCoinsBreakdown{
+		Progress:    progress,
+		Kills:       kills,
+		GoldConvert: goldConvert,
+		Bonus:       bonus,
+		Total:       progress + kills + goldConvert + bonus,
+	}
+}
+
+// CalcMatchCoins 按局末胜负与击杀数计算蓝币奖励（兼容旧调用方）：
 // Victory: 80 + kills*5；Defeat: 20 + kills*3。
 func CalcMatchCoins(outcome knight.GameOutcome, kills uint32) uint32 {
 	if outcome == knight.GameOutcome_OUTCOME_VICTORY {
