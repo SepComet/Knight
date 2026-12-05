@@ -58,6 +58,7 @@ enum MsgId {
   MSG_PLAYER_LEFT = 71;      // S→C 对局中玩家断线移除
   MSG_GAME_RESULT = 72;      // S→C 结算
   MSG_SKILL_EVENT = 73;      // S→C 主动技能触发事件
+  MSG_FLOOR_LAYOUT = 75;     // S→C 本小关 2D 网格房间拓扑与探索状态
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -68,7 +69,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 9（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 10（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -247,8 +248,15 @@ enum DoorStateValue {
 message RoomTransition {
   uint32 map_id = 1;
   repeated SpawnAssignment spawns = 2;  // 全体在场玩家的出生点分配
-  uint32 room_index = 3;                // 当前房间在 map_ids 中的 0-based 序号
-  uint32 total_rooms = 4;               // 本局总房间数
+  uint32 room_index = 3;                // 当前房间序号（0-based）
+  uint32 total_rooms = 4;               // 本小关总房间数
+  uint32 node_id = 5;                   // 本小关网格节点 ID（网格模式 >= 1）
+  uint32 doors_mask = 6;                // 4-bit 邻接门掩码：N=1, S=2, E=4, W=8（0 表示兼容旧模式仅东门）
+  uint32 entry_dir = 7;                 // 进入本房门口方向：0=初始出生，1=北，2=南，4=东，8=西
+  uint32 major_stage = 8;               // 大关号（1 起）
+  uint32 minor_stage = 9;               // 小关号（1 起）
+  uint32 room_role = 10;                // 房间角色：0=Start,1=Normal,2=Supply,3=Elite,4=Boss,5=Shop,6=Ore,7=Portal
+  uint32 transition_seq = 11;           // 单调递增切房序号，供 RoomLoaded 精确匹配防回溯错配
 }
 
 message SpawnAssignment {
@@ -257,17 +265,39 @@ message SpawnAssignment {
   float pos_y = 3;
 }
 
-// C→S：客户端本地加载完成后确认，只接受当前待加载地图的确认。
-// MVP 地图序列 [1, 2, 3] 不重复；以后允许重复地图时需改用独立的切换序号。
+// C→S：客户端本地加载完成后确认，只接受当前待加载切换的确认。
+// 当 transition_seq > 0 时优先按 transition_seq 匹配，兼容回溯与同 map_id 复用。
 message RoomLoaded {
-  uint32 map_id = 1;  // 回显本次 RoomTransition.map_id，避免超时后的旧确认被用于下一房间
+  uint32 map_id = 1;          // 回显本次 RoomTransition.map_id
+  uint32 transition_seq = 2;  // 回显本次 RoomTransition.transition_seq
+}
+
+// 本小关 2D 网格节点元数据（+X=东 E=4，+Y=北 N=1）
+message FloorNodeMeta {
+  uint32 node_id = 1;
+  int32 grid_x = 2;
+  int32 grid_y = 3;
+  uint32 map_id = 4;
+  uint32 role = 5;        // 0=Start,1=Normal,2=Supply,3=Elite,4=Boss,5=Shop,6=Ore,7=Portal
+  uint32 doors_mask = 6;  // 4-bit 掩码：N=1, S=2, E=4, W=8
+  bool cleared = 7;
+  bool visited = 8;
+}
+
+// S→C：本小关完整拓扑与探索/清怪状态，驱动客户端 2D 网格小地图与迷雾
+message FloorLayout {
+  uint32 major_stage = 1;
+  uint32 minor_stage = 2;
+  uint32 total_minor_stages = 3;
+  uint32 current_node_id = 4;
+  repeated FloorNodeMeta nodes = 5;
 }
 
 message ItemPicked {
   uint32 item_entity_id = 1;
   uint64 uid = 2;             // 拾取者
   int32 healed_hp = 3;        // 实际恢复量（可被最大生命值截断）
-  uint32 item_config_id = 4;  // 道具 config_id（1=回血药水, 2=攻击增益, 3=护盾核心, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
+  uint32 item_config_id = 4;  // 道具 config_id（1=小生命药水, 2=攻击增益, 3=护盾核心, 4=小能量药水, 5=大生命药水, 6=大能量药水, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
   uint32 new_weapon_id = 5;   // 拾取武器箱时的新武器 ID（非武器拾取为 0）
   int32 restored_energy = 6;  // 实际恢复的能量值（可被最大能量值截断）
   uint32 gold_gained = 7;     // 本次拾取获得的局内金币数
@@ -446,6 +476,7 @@ message Envelope {
     PlayerLeft player_left = 37;
     GameResult game_result = 38;
     SkillEvent skill_event = 39;
+    FloorLayout floor_layout = 44;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

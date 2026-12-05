@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.6（双货币闭环、双武器槽与移动端交互协议；`proto_version = 9`）
+**文档版本：** V0.7（程序化 2D 网格地牢、四向动态门、商店与矿石事件房协议；`proto_version = 10`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -156,8 +156,8 @@ sequenceDiagram
 | 1~31 连接/会话 | `HandshakeReq` / `HandshakeAck` / `Heartbeat` / `Error` | 见表 | 握手、保活、错误 |
 | 32~63 大厅/房间 | `CreateRoomReq` `JoinRoomReq` `LeaveRoom` `SetReady` `StartGame` `GetRoomListReq` `SetLoadout` `RoomChatReq` | C→S | 房间操作、选角/选枪（`MSG_SET_LOADOUT = 41`）、房间聊天（`MSG_ROOM_CHAT_REQ = 42`） |
 | | `RoomStatePush` `GameStart` `GetRoomListResp` `RoomChatPush` | S→C | 房间状态广播（含成员 `character_id/weapon_id/character_level`）、开局、房间列表、房间聊天广播（`MSG_ROOM_CHAT_PUSH = 43`） |
-| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`） |
-| | `RoomLoaded` | C→S | 加载确认 |
+| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` `FloorLayout` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`，`74` 预留给后续近战事件，`MSG_FLOOR_LAYOUT = 75`） |
+| | `RoomLoaded` | C→S | 加载确认（携带 `map_id` 与 `transition_seq` 防回溯错配） |
 | 96~127 高频 | `Snapshot` | S→C 单播 | 全量快照 |
 | | `InputBatch` | C→S | 批量输入 |
 
@@ -194,17 +194,19 @@ sequenceDiagram
     S-->>B: RoomStatePush（全量广播）
     Note over A,B: SetReady / 准备状态变化同样经 RoomStatePush 广播
     A->>S: StartGame
-    S-->>A: GameStart{map_ids=[1,2,3]}
-    S-->>B: GameStart{map_ids=[1,2,3]}
-    S-->>A: RoomTransition{map_id=1, spawns}
-    S-->>B: RoomTransition{map_id=1, spawns}
-    A->>S: RoomLoaded
-    B->>S: RoomLoaded
-    Note over S: 收齐确认 → 恢复模拟，开始快照循环
+    S-->>A: GameStart{map_ids, seed}
+    S-->>B: GameStart{map_ids, seed}
+    S-->>A: FloorLayout{1-1 网格拓扑与探索状态}
+    S-->>B: FloorLayout{1-1 网格拓扑与探索状态}
+    S-->>A: RoomTransition{map_id=1, node_id=1, doors_mask, entry_dir=0, transition_seq=1, spawns}
+    S-->>B: RoomTransition{map_id=1, node_id=1, doors_mask, entry_dir=0, transition_seq=1, spawns}
+    A->>S: RoomLoaded{map_id=1, transition_seq=1}
+    B->>S: RoomLoaded{map_id=1, transition_seq=1}
+    Note over S: 收齐确认（或 3s 超时）→ 激活房间、下发 DoorState 与首帧快照
 ```
 
-- **开局加载与房间切换共用同一序列**：`GameStart` 之后紧跟首房间的 `RoomTransition`，客户端只有一条"进房"代码路径。
-- `map_id` 由客户端本地映射为内置地图资源（协议不传地图数据；地图与碰撞格式见后续《地图与碰撞数据格式》文档）。
+- **开局加载与房间切换共用同一序列**：`GameStart` 之后按序紧跟首小关 `FloorLayout` 与首房间的 `RoomTransition`，客户端只有一条"进房"代码路径。
+- `GameStart.map_ids` 在网格地牢模式下与 `1-1` 小关 `FloorLayout.nodes`（按 `node_id` 升序）的 `map_id` 列表逐元素一致；`map_id` 由客户端本地映射为内置预制房模板（协议不传地图几何数据）。
 
 ### 5.4 游戏内事件语义
 
@@ -213,9 +215,10 @@ sequenceDiagram
 | `EntitySpawn` | 子弹生成、道具生成、（兜底）房间实体补发 | 可批量 |
 | `EntityDespawn` | 死亡 / 被拾取 / 到寿 / 房间清理 | `DespawnReason` 区分 |
 | `DamageEvent` | 每次命中 | `damage` 为本次实际扣血量（非负，致死时按剩余 HP 截断），`shield_absorbed` 为护盾吸收的伤害量（护盾优先承伤，默认开启破盾防溢出保护），`is_crit` 标识是否暴击；权威 HP/Shield 以快照为准 |
-| `DoorState` | 房间内敌人清空（或 0 怪补给房激活）时 `DOOR_OPEN` | SRS §5.5 |
-| `RoomTransition` | 服务端控制切换（§6.4） | 携带全员出生点及 `room_index`（0-based）/ `total_rooms` 进度 |
-| `ItemPicked` | `BTN_INTERACT` 校验通过或资源自动吸附入账后 | `healed_hp` / `restored_energy` / `gold_gained` 为实际结算增量，`item_config_id` 区分回血(1)/攻增(2)/护盾核心(3，立即回满护盾并赋予减伤)/自动吸附资源(`11=小金币`, `12=大金币`, `13=能量球`)/武器箱(`100+weapon_id`)；拾取武器箱时通过 `new_weapon_id` 同步新武器 |
+| `DoorState` | 房间内敌人清空，或 0 怪房间（出生前厅/补给/商店/矿石/传送门房）激活，或回溯已清房时 `DOOR_OPEN`；3s 超时激活后收到迟到 `RoomLoaded` 时向该玩家单播补发 | SRS §5.5 |
+| `RoomTransition` | 服务端控制切换（§6.2） | 携带全员出生点、`room_index` / `total_rooms`，以及网格模式扩展字段：`node_id`、`doors_mask`（4-bit：`N=1, S=2, E=4, W=8`）、`entry_dir`（`0=初始出生, 1=北, 2=南, 4=东, 8=西`）、`major_stage`、`minor_stage`、`room_role`（`0..7`）、`transition_seq`（单调递增切房序号） |
+| `FloorLayout` | 开局、四向切房、清怪状态变化、跨小关切换，及 3s 超时后迟到 `RoomLoaded` 单播补发（`MSG_FLOOR_LAYOUT = 75`） | 携带 `major_stage`、`minor_stage`、`total_minor_stages`、`current_node_id` 与全小关 `nodes[]`（`FloorNodeMeta{node_id, grid_x, grid_y, map_id, role, doors_mask, cleared, visited}`），驱动客户端 2D 网格小地图与迷雾 |
+| `ItemPicked` | `BTN_INTERACT` 拾取/商店购买校验通过，或资源自动吸附入账后 | `healed_hp` / `restored_energy` / `gold_gained` 为实际结算增量，`item_config_id` 区分：`1` 小生命药水(+35 HP / 15G)、`2` 攻击增益(30G)、`3` 护盾核心(30G，立即回满护盾并赋予减伤)、`4` 小能量药水(+60 Energy / 15G)、`5` 大生命药水(+70 HP / 35G)、`6` 大能量药水(+150 Energy / 35G)、自动吸附资源(`11=小金币 +5G`, `12=大金币 +15G`, `13=能量球 +12 Energy`)、武器箱(`100+weapon_id`，`101..107`)；拾取/购买武器时通过 `new_weapon_id` 同步新武器 |
 | `SkillEvent` | `BTN_SKILL` 冷却校验通过后 | 携带 `caster_id`、`skill_id`、施法位置/朝向与冷却时长，驱动客户端技能特效与音效 |
 | `PlayerLeft` | 对局中玩家心跳超时 | 该玩家规则判定视同被击败 |
 | `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币总计及 4 项明细（`coins_progress`、`coins_kills`、`coins_gold_convert`、`coins_bonus`、`gold_remaining`），服务端已在同一事务持久化战绩与蓝币 |
@@ -224,10 +227,13 @@ sequenceDiagram
 
 - **攻击**：输入带 `BTN_ATTACK` 且玩家存活、冷却结束且能量足够（`energy >= weapon.energy_cost`，0 耗蓝武器不受限）→ 扣减武器 `energy_cost` 并生成子弹（`EntitySpawn`）；冷却未结束或能量不足则静默忽略，不回错。
 - **技能**：输入带 `BTN_SKILL`（bit2）且玩家存活且主动技能冷却结束 → 执行权威技能策略并广播 `SkillEvent`；冷却进度通过 `EntityState.skill_cd_remaining` / `skill_cd_total` 同步。
-- **拾取与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 取拾取半径内最近且状态合法的手动可交互道具（跳过 `11/12/13` 自动吸附资源）；无合法目标静默忽略。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时由服务端以 `12.0u/s` 吸附，进入 `<= 0.6u` 自动入账并广播 `ItemPicked`。
+- **拾取、商店购买与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 在 `pickup_radius (2.2u)` 内综合查找最近的合法地面手动道具（跳过 `11/12/13` 自动吸附资源）或未售商店展台（`ENTITY_SHOP_STAND`）。满血购/拾生命药水（`1/5`）、满蓝购/拾能量药水（`4/6`）、金币不足、或主/副武器槽均已持有同类武器时静默拒收（不扣金币、不销毁展台/箱子）；满双槽购入/拾取新武器时置换主槽并在脚下 `EntitySpawn` 旧主武器箱（随节点持久化）。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时由服务端以 `12.0u/s` 吸附，进入 `<= 0.6u` 自动入账并广播 `ItemPicked`（`SharedResourceDrop=true` 时金币全队存活玩家共享，能量球仅归非满蓝拾取者）。
 - **切枪**：输入带 `BTN_SWAP_WEAPON`（bit3，单帧边沿）且玩家存活、副武器槽非空（`secondary_weapon_id > 0`）→ 互换主/副武器并清空连发状态。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。`EntityType` 扩展 `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏物）与 `ENTITY_SHOP_STAND = 7`（商店展台）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **事件房新增实体类型**：
+  - `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏场景实体）：`config_id = 201`（金币矿，80 HP）与 `202`（能量矿，80 HP），不阻挡房间开门；可被玩家子弹与技能命中触发 `DamageEvent`，每累计损失 25% HP 分段喷出 1~2 枚小金币/能量球，击碎时额外爆出 3~5 枚并广播 `EntityDespawn(DESPAWN_KILLED)`（单矿总掉落钳制在 6~10 枚，即 30~50 Gold / 72~120 Energy）；残血与已击碎状态随网格节点持久化。
+  - `ENTITY_SHOP_STAND = 7`（地牢商店展台）：每个商店房确定性生成 3 个展台（槽 1 恢复药水、槽 2 另一类药水或攻增/护盾核心、槽 3 玩家未持有的中高阶武器），通过 `shop_price`（15/30/35/50/80 Gold）与 `shop_item_config_id` 同步价格与商品类型；全队共享库存先买先得，已售状态随网格节点持久化，离开商店清理旧房实体时广播 `DESPAWN_ROOM_CLEANUP`（非 `DESPAWN_CONSUMED`）。
 
 ### 5.5 高频通道
 
@@ -266,25 +272,29 @@ sequenceDiagram
 客户端 渲染帧 ：本地玩家 = 预测 + 校正；远端实体 = 快照插值（延迟 100ms，只内插不外推）
 ```
 
-### 6.2 房间切换
+### 6.2 房间切换与跨小关推进
 
 ```mermaid
 sequenceDiagram
     participant S as 服务端
     participant C as 各客户端
-    Note over S: 最后一只怪被击败（服务端判定，SRS §5.5）
-    S-->>C: EntityDespawn + DoorState{DOOR_OPEN}
-    Note over S: 所有存活且在场玩家进入出口区域
-    S->>S: 暂停模拟
-    S-->>C: RoomTransition{map_id, spawns}
-    C->>S: RoomLoaded{map_id}（各自确认）
-    Note over S: 收齐确认，或任一玩家 3s 未确认则超时强制开始
-    S->>S: 清理旧房间实体 → 恢复模拟
-    S-->>C: Snapshot（新房间全量状态，模拟恢复后的第一帧）
+    Note over S: 敌人清空（或 0 怪房 / 回溯已清房）
+    S-->>C: EntityDespawn(KILLED) + DoorState{DOOR_OPEN} + FloorLayout
+    Note over S: 全员存活玩家进入某已开方向门触发区（N/S/E/W）<br/>或进入 RolePortal 中央传送门触发区（1-1→1-2→1-3）
+    S->>S: 保存当前节点持久化状态 → 暂停模拟
+    S-->>C: EntityDespawn{DESPAWN_ROOM_CLEANUP}（清理旧房实体）
+    S-->>C: FloorLayout（更新 current_node_id / visited 或新小关拓扑）
+    S-->>C: RoomTransition{map_id, node_id, doors_mask, entry_dir, ..., transition_seq, spawns}
+    C->>S: RoomLoaded{map_id, transition_seq}（各自确认）
+    Note over S: 收齐确认，或任一玩家 3s 未确认则超时强制激活
+    S->>S: 生成或恢复目标节点实体（含敌怪安全出生距离校验）→ 恢复模拟
+    S-->>C: EntitySpawn + DoorState + Snapshot（新房间首帧）
 ```
 
-- `RoomLoaded.map_id` 必须回显所确认的 `RoomTransition.map_id`。服务端只接受当前加载阶段、当前待加载地图、当前在场玩家的首次确认；重复或过期确认直接忽略，不得计入下一房间。
-- MVP 地图序列固定为不重复的 `[1, 2, 3]`，因此 `map_id` 足以关联确认。未来支持重复地图时，必须为切换通知和确认同时增加独立切换序号，不能继续只按 `map_id` 匹配。
+- **四向动态门与反方向出生**：玩家从方向 `dir`（`N=1, S=2, E=4, W=8`）离开当前节点时，服务端置目标房 `entry_dir = OppositeDoor(dir)` 并分配该入口门触发区外侧的 4 人出生点（防切房回弹），同时给予存活玩家至少 `0.8s` 进房短暂无敌保护；首次生成战斗房/Boss 房敌怪时自动校验并调整与当前入口出生组的安全距离，杜绝四向进房贴脸受击。
+- **`transition_seq` 回溯防错配**：网格地牢支持自由回溯与跨小关复用同一 `map_id`，每次切房/切小关服务端单调递增 `RoomTransition.transition_seq`（初始为 `1`，跨小关不归零）。客户端 `RoomLoaded` 必须同时回显 `map_id` 与 `transition_seq`；当 `transition_seq > 0` 时服务端严格按 `transition_seq == current` 匹配，重复或过期确认一律忽略。
+- **3s 超时防卡红门双保险**：若慢速客户端加载超过 3s 触发服务端超时激活，客户端过渡守卫缓存过渡期到达的 `DoorState`；同时服务端在 `phaseActive` 下收到在场玩家匹配当前 `transition_seq` 的迟到 `RoomLoaded` 时，向该玩家单播补发当前 `FloorLayout` 与 `DoorState`，确保客户端永不卡死在锁定红门状态。
+- **节点持久化**：同小关内离开节点时保留存活敌怪、未拾取掉落（含满槽置换掉落的旧武器箱）、未售商店展台与矿石剩余血量/已毁状态；回溯已清房时 0 刷怪且立即 `DOOR_OPEN`。跨小关（经 `RolePortal` 中央传送门 `1-1 → 1-2 → 1-3`）时生成全新 `FloorLayout` 并重置节点集合。
 
 ### 6.3 结算与关闭
 
@@ -335,8 +345,26 @@ Boss 被击败 / 全员被击败
 | 移动输入 | 已归一化 `float32`，模长 ≤ 1 |
 | 生命值 / 伤害 / 恢复量 | `int32` |
 | 为什么不用定点数 | 服务端权威单点模拟，无跨端确定性需求；SRS §9.2 已排除 Rollback |
-| ID 空间 | `uid`（`uint64`）= 持久账号 ID；`entity_id`（`uint32`）= 会话内运行时实体 ID，服务端单调分配不复用；`room_id`（`uint32`）= 服务端生成的房间号；`map_id`（`uint32`）= 9 张 30×20 预制房间模板键：`1` 出生前厅、`2..5` 普通战斗房、`6..7` 补给房（0 怪自动开门）、`8` 精英房、`9` Boss 房；`GameStart` 携带 `seed` 与 4 房不重复序列 `[1, 2..5, 6..8, 9]` |
+| ID 空间 | `uid`（`uint64`）= 持久账号 ID；`entity_id`（`uint32`）= 会话内运行时实体 ID，服务端单调分配不复用；`room_id`（`uint32`）= 服务端生成的房间号；`map_id`（`uint32`）= 12 张 30×20 预制房间模板键（见下表）；`GameStart` 携带 `seed` 与 `1-1` 网格图全部节点按 `node_id` 升序排列的 `map_ids`（常规小关 5~7 房，Boss 小关 6~8 房） |
+| 网格与四向门 | 5×5 逻辑网格，坐标 `+X` 为东、`+Y` 为北（客户端小地图 Y 轴向下绘制时按 `maxY - grid_y` 翻转）；4-bit 门掩码 `N=1, S=2, E=4, W=8`；房间角色枚举 `room_role / FloorNodeMeta.role`：`0=Start, 1=Normal, 2=Supply, 3=Elite, 4=Boss, 5=Shop, 6=Ore, 7=Portal` |
 | 按钮 | `BTN_ATTACK`（bit0）按住持续；`BTN_INTERACT`（bit1）单帧边沿；`BTN_SKILL`（bit2）主动技能触发；`BTN_SWAP_WEAPON`（bit3）单帧边沿切换主/副武器 |
+
+#### 8.1 内置 12 张预制房间模板总表（30×20 世界单位）
+
+| `map_id` | 名称 | 角色 (`room_role`) | 说明 |
+|---|---|---|---|
+| `1` | Entry Hall（出生前厅） | `0` (`RoleStart`) | 起点固定 `(2, 2)`，0 怪安全房，进房门即开 |
+| `2` | Four Pillars Temple（四柱神殿） | `1` (`RoleNormal`) | 普通战斗房（对称四柱掩体） |
+| `3` | Cross Corridor（十字回廊） | `1` (`RoleNormal`) | 普通战斗房（十字通道 + 炮台/狙击） |
+| `4` | Twin Wings（双翼掩体） | `1` (`RoleNormal`) | 普通战斗房（错落横墙 + 祭司） |
+| `5` | U-Fortress（U型堡垒） | `1` (`RoleNormal`) | 普通战斗房（中央 U 形堡垒） |
+| `6` | Fountain Shrine（泉水神龛） | `2` (`RoleSupply`) | 补给宝箱房（0 怪，回血/护盾/武器箱） |
+| `7` | Armory Vault（军械宝库） | `2` (`RoleSupply`) | 补给宝箱房（0 怪，攻增/回血/狙击枪箱） |
+| `8` | Gladiator Altar（角斗祭坛） | `3` (`RoleElite`) | 精英战斗房（含 `StatusFlagElite` 强化怪） |
+| `9` | Lava Throne（熔岩王座） | `4` (`RoleBoss`) | Boss 房（1-3 最远叶节点；按 `seed % 2` 确定性刷出领主 101 或大法师 102） |
+| `10` | Dungeon Shop（地牢商店） | `5` (`RoleShop`) | 0 怪事件房；3 个 `ENTITY_SHOP_STAND` 展台（间距 4u），1-3 必含 |
+| `11` | Crystal Mine（晶簇矿洞） | `6` (`RoleOre`) | 0 怪事件房；金币矿(`201`) + 能量矿(`202`) 各 1 颗（80 HP） |
+| `12` | Dimensional Portal（次元传送门） | `7` (`RolePortal`) | 0 怪终点房（1-1 / 1-2 最远叶节点）；中央 `[13.5, 8.5, 16.5, 11.5]` 传送门推进下一小关 |
 
 ---
 
@@ -362,7 +390,7 @@ Boss 被击败 / 全员被击败
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 9 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 10 | 双端 | 随 proto 改动递增 |
 
 ---
 
