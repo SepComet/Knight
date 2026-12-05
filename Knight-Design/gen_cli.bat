@@ -97,6 +97,27 @@ if exist "%KNIGHT_MCP_EXE%" (
     echo [WARN] knight-dev-mcp.exe not found; keep json output. Build it in Knight-Tools\knight-dev-mcp
 )
 
+set "PATH_SERVER_DATA_JSON=%PROJECT_ROOT%\Knight-Server\internal\world\data"
+if not exist "%PATH_SERVER_DATA_JSON%" mkdir "%PATH_SERVER_DATA_JSON%"
+echo [INFO] Server JSON: %PATH_SERVER_DATA_JSON%
+
+rem Export authoritative server JSON tables (e.g., tbcharacterstatsconfig.json).
+dotnet "%LUBAN_DLL%" ^
+    -t server ^
+    -d json ^
+    --conf "%CONF_FILE%" ^
+    -x "json.outputDataDir=%PATH_SERVER_DATA_JSON%" ^
+    -x "cleanUpOutputDir=false"
+
+set "exit_code=%ERRORLEVEL%"
+if not "%exit_code%"=="0" (
+    echo [ERROR] Luban server JSON export failed with exit code %exit_code%.
+    goto :ON_ERROR
+)
+
+rem Remove server-unused table exported due to empty default group in Luban.
+if exist "%PATH_SERVER_DATA_JSON%\tbformattext.json" del /q "%PATH_SERVER_DATA_JSON%\tbformattext.json"
+
 echo [INFO] Luban export completed.
 popd
 echo.

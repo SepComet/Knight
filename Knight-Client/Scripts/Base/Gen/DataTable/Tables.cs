@@ -60,6 +60,10 @@ public partial class Tables
     /// 武器配置
     /// </summary>
     public TbWeaponConfig TbWeaponConfig {get; }
+    /// <summary>
+    /// 角色三围战斗属性与护盾回复配置
+    /// </summary>
+    public TbCharacterStatsConfig TbCharacterStatsConfig {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
@@ -76,6 +80,7 @@ public partial class Tables
         TbUISoundConfig = new TbUISoundConfig(loader("tbuisoundconfig"));
         TbSpriteConfig = new TbSpriteConfig(loader("tbspriteconfig"));
         TbWeaponConfig = new TbWeaponConfig(loader("tbweaponconfig"));
+        TbCharacterStatsConfig = new TbCharacterStatsConfig(loader("tbcharacterstatsconfig"));
         ResolveRef();
     }
     
@@ -94,6 +99,7 @@ public partial class Tables
         TbUISoundConfig.ResolveRef(this);
         TbSpriteConfig.ResolveRef(this);
         TbWeaponConfig.ResolveRef(this);
+        TbCharacterStatsConfig.ResolveRef(this);
     }
 }
 

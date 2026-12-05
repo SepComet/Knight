@@ -92,4 +92,19 @@ else
     echo "[WARN] knight-dev-mcp not found; keep json output. Build: cd Knight-Tools/knight-dev-mcp && go build -o bin/knight-dev-mcp ." >&2
 fi
 
+PATH_SERVER_DATA_JSON="$PROJECT_ROOT/Knight-Server/internal/world/data"
+mkdir -p "$PATH_SERVER_DATA_JSON"
+echo "[INFO] Server JSON: $PATH_SERVER_DATA_JSON"
+
+# Export authoritative server JSON tables (e.g., tbcharacterstatsconfig.json).
+dotnet "$LUBAN_DLL" \
+    -t server \
+    -d json \
+    --conf "$CONF_FILE" \
+    -x "json.outputDataDir=$PATH_SERVER_DATA_JSON" \
+    -x "cleanUpOutputDir=false"
+
+# Remove server-unused table exported due to empty default group in Luban.
+rm -f "$PATH_SERVER_DATA_JSON/tbformattext.json"
+
 echo "[INFO] Luban export completed."
