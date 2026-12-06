@@ -1,61 +1,55 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=21 format=3]
 
-[ext_resource type="Theme" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Sphere/BackgroundIron.png" id="base_tex"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Sphere/BackgroundWood.png" id="knob_tex"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Skill Icon/Items & Weapon/Kunai.png" id="AttackButton_icon"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Skill Icon/Items & Weapon/Shuriken.png" id="SwitchWeaponButton_icon"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Skill Icon/Spell/Fireball.png" id="SkillButton_icon"]
-
-[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Sphere/BackgroundIron2.png" id="action_tex"]
-
+[ext_resource type="Theme" uid="uid://pngc76s6u1a" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/joystick_base.png" id="tex_joy_base"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/joystick_knob.png" id="tex_joy_knob"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_attack_normal.png" id="tex_atk_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_attack_pressed.png" id="tex_atk_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_skill_normal.png" id="tex_skill_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_skill_pressed.png" id="tex_skill_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_switch_normal.png" id="tex_switch_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/btn_circle_switch_pressed.png" id="tex_switch_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/icon_action_attack.png" id="tex_icon_atk"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/icon_action_skill.png" id="tex_icon_skill"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/icon_action_switch.png" id="tex_icon_switch"]
 [ext_resource type="Script" path="res://Scripts/Runtime/UI/ButtonVisual.cs" id="button_visual"]
-
 [ext_resource type="Script" path="res://Scripts/UI/Battle/TouchControlsView.cs" id="battle_view"]
 
-[sub_resource type="StyleBoxTexture" id="Base"]
-texture = ExtResource("base_tex")
-texture_margin_left = 0.0
-texture_margin_right = 0.0
-texture_margin_top = 0.0
-texture_margin_bottom = 0.0
+[sub_resource type="StyleBoxTexture" id="JoystickBaseStyle"]
+texture = ExtResource("tex_joy_base")
 
-[sub_resource type="StyleBoxTexture" id="Knob"]
-texture = ExtResource("knob_tex")
-texture_margin_left = 0.0
-texture_margin_right = 0.0
-texture_margin_top = 0.0
-texture_margin_bottom = 0.0
+[sub_resource type="StyleBoxTexture" id="JoystickKnobStyle"]
+texture = ExtResource("tex_joy_knob")
 
-[sub_resource type="StyleBoxTexture" id="ActionNormal"]
-texture = ExtResource("action_tex")
-modulate_color = Color(1, 1, 1, 1)
-content_margin_left = 20.0
-content_margin_top = 20.0
-content_margin_right = 20.0
-content_margin_bottom = 20.0
+[sub_resource type="StyleBoxTexture" id="AttackNormalStyle"]
+texture = ExtResource("tex_atk_normal")
 
-[sub_resource type="StyleBoxTexture" id="ActionHover"]
-texture = ExtResource("action_tex")
-modulate_color = Color(1, 1, 0.8, 1)
-content_margin_left = 20.0
-content_margin_top = 20.0
-content_margin_right = 20.0
-content_margin_bottom = 20.0
+[sub_resource type="StyleBoxTexture" id="AttackHoverStyle"]
+texture = ExtResource("tex_atk_normal")
+modulate_color = Color(1.06, 1.04, 1, 1)
 
-[sub_resource type="StyleBoxTexture" id="ActionPressed"]
-texture = ExtResource("action_tex")
-modulate_color = Color(0.65, 0.65, 0.65, 1)
-content_margin_left = 20.0
-content_margin_top = 20.0
-content_margin_right = 20.0
-content_margin_bottom = 20.0
+[sub_resource type="StyleBoxTexture" id="AttackPressedStyle"]
+texture = ExtResource("tex_atk_pressed")
 
+[sub_resource type="StyleBoxTexture" id="SkillNormalStyle"]
+texture = ExtResource("tex_skill_normal")
+
+[sub_resource type="StyleBoxTexture" id="SkillHoverStyle"]
+texture = ExtResource("tex_skill_normal")
+modulate_color = Color(1.06, 1.06, 1.08, 1)
+
+[sub_resource type="StyleBoxTexture" id="SkillPressedStyle"]
+texture = ExtResource("tex_skill_pressed")
+
+[sub_resource type="StyleBoxTexture" id="SwitchNormalStyle"]
+texture = ExtResource("tex_switch_normal")
+
+[sub_resource type="StyleBoxTexture" id="SwitchHoverStyle"]
+texture = ExtResource("tex_switch_normal")
+modulate_color = Color(1.06, 1.06, 1.06, 1)
+
+[sub_resource type="StyleBoxTexture" id="SwitchPressedStyle"]
+texture = ExtResource("tex_switch_pressed")
 
 [sub_resource type="StyleBoxEmpty" id="button_empty"]
 
@@ -77,8 +71,8 @@ layout_mode = 1
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 44.0
-offset_top = -240.0
-offset_right = 240.0
+offset_top = -236.0
+offset_right = 236.0
 offset_bottom = -44.0
 mouse_filter = 2
 
@@ -91,22 +85,22 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("Base")
+theme_override_styles/panel = SubResource("JoystickBaseStyle")
 
 [node name="JoystickKnob" type="Button" parent="MoveJoystick"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 54.0
-offset_top = 54.0
-offset_right = 142.0
-offset_bottom = 142.0
+offset_left = 58.0
+offset_top = 58.0
+offset_right = 134.0
+offset_bottom = 134.0
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="MoveJoystick/JoystickKnob"]
+[node name="KnobVisual" type="Panel" parent="MoveJoystick/JoystickKnob"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -114,36 +108,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-script = ExtResource("button_visual")
-StyleType = &"PrimaryButton"
-NormalStyle = SubResource("Knob")
-HoverStyle = SubResource("Knob")
-PressedStyle = SubResource("Knob")
-FocusStyle = SubResource("Knob")
-theme_override_styles/panel = SubResource("Knob")
-
-[node name="Label" type="Label" parent="MoveJoystick/JoystickKnob/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-text = ""
-horizontal_alignment = 1
-vertical_alignment = 1
-visible = false
-
-[node name="Focus" type="Panel" parent="MoveJoystick/JoystickKnob/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-visible = false
+theme_override_styles/panel = SubResource("JoystickKnobStyle")
 
 [node name="CombatActions" type="Control" parent="."]
 unique_name_in_owner = true
@@ -161,18 +126,19 @@ mouse_filter = 2
 [node name="AttackButton" type="Button" parent="CombatActions"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 180.0
-offset_top = 132.0
-offset_right = 316.0
-offset_bottom = 268.0
-custom_minimum_size = Vector2(136, 136)
+offset_left = 196.0
+offset_top = 140.0
+offset_right = 328.0
+offset_bottom = 272.0
+custom_minimum_size = Vector2(132, 132)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="CombatActions/AttackButton"]
+[node name="AttackButtonVisual" type="Panel" parent="CombatActions/AttackButton"]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -182,14 +148,14 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("button_visual")
 StyleType = &"PrimaryButton"
-NormalStyle = SubResource("ActionNormal")
-HoverStyle = SubResource("ActionHover")
-PressedStyle = SubResource("ActionPressed")
-FocusStyle = SubResource("ActionHover")
-DisabledStyle = SubResource("ActionPressed")
-theme_override_styles/panel = SubResource("ActionNormal")
+NormalStyle = SubResource("AttackNormalStyle")
+HoverStyle = SubResource("AttackHoverStyle")
+PressedStyle = SubResource("AttackPressedStyle")
+FocusStyle = SubResource("AttackHoverStyle")
+DisabledStyle = SubResource("AttackPressedStyle")
+theme_override_styles/panel = SubResource("AttackNormalStyle")
 
-[node name="Label" type="Label" parent="CombatActions/AttackButton/Panel"]
+[node name="Label" type="Label" parent="CombatActions/AttackButton/AttackButtonVisual"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -202,22 +168,22 @@ horizontal_alignment = 1
 vertical_alignment = 1
 visible = false
 
-[node name="Icon" type="TextureRect" parent="CombatActions/AttackButton/Panel"]
+[node name="Icon" type="TextureRect" parent="CombatActions/AttackButton/AttackButtonVisual"]
 layout_mode = 1
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -32.0
-offset_top = -32.0
-offset_right = 32.0
-offset_bottom = 32.0
+offset_left = -24.0
+offset_top = -24.0
+offset_right = 24.0
+offset_bottom = 24.0
 mouse_filter = 2
-texture = ExtResource("AttackButton_icon")
+texture = ExtResource("tex_icon_atk")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Focus" type="Panel" parent="CombatActions/AttackButton/Panel"]
+[node name="Focus" type="Panel" parent="CombatActions/AttackButton/AttackButtonVisual"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -226,93 +192,15 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 visible = false
-
-[node name="SwitchWeaponButton" type="Button" parent="CombatActions"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 204.0
-offset_top = 16.0
-offset_right = 292.0
-offset_bottom = 104.0
-custom_minimum_size = Vector2(88, 88)
-theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
-theme_override_styles/pressed = SubResource("button_empty")
-theme_override_styles/disabled = SubResource("button_empty")
-theme_override_styles/focus = SubResource("button_empty")
-
-[node name="Panel" type="Panel" parent="CombatActions/SwitchWeaponButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("button_visual")
-StyleType = &"PrimaryButton"
-NormalStyle = SubResource("ActionNormal")
-HoverStyle = SubResource("ActionHover")
-PressedStyle = SubResource("ActionPressed")
-FocusStyle = SubResource("ActionHover")
-DisabledStyle = SubResource("ActionPressed")
-theme_override_styles/panel = SubResource("ActionNormal")
-
-[node name="Label" type="Label" parent="CombatActions/SwitchWeaponButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-text = ""
-horizontal_alignment = 1
-vertical_alignment = 1
-visible = false
-
-[node name="Icon" type="TextureRect" parent="CombatActions/SwitchWeaponButton/Panel"]
-layout_mode = 1
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -22.0
-offset_top = -22.0
-offset_right = 22.0
-offset_bottom = 22.0
-mouse_filter = 2
-texture = ExtResource("SwitchWeaponButton_icon")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Focus" type="Panel" parent="CombatActions/SwitchWeaponButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-visible = false
-
-[node name="InteractButton" type="Button" parent="CombatActions"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = -100.0
-offset_top = 0.0
-offset_right = 4.0
-offset_bottom = 80.0
-text = "交互"
 
 [node name="SkillButton" type="Button" parent="CombatActions"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 64.0
-offset_top = 56.0
-offset_right = 160.0
-offset_bottom = 152.0
-custom_minimum_size = Vector2(96, 96)
+offset_left = 80.0
+offset_top = 176.0
+offset_right = 172.0
+offset_bottom = 268.0
+custom_minimum_size = Vector2(92, 92)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -328,13 +216,13 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("button_visual")
-StyleType = &"PrimaryButton"
-NormalStyle = SubResource("ActionNormal")
-HoverStyle = SubResource("ActionHover")
-PressedStyle = SubResource("ActionPressed")
-FocusStyle = SubResource("ActionHover")
-DisabledStyle = SubResource("ActionPressed")
-theme_override_styles/panel = SubResource("ActionNormal")
+StyleType = &"SecondaryButton"
+NormalStyle = SubResource("SkillNormalStyle")
+HoverStyle = SubResource("SkillHoverStyle")
+PressedStyle = SubResource("SkillPressedStyle")
+FocusStyle = SubResource("SkillHoverStyle")
+DisabledStyle = SubResource("SkillPressedStyle")
+theme_override_styles/panel = SubResource("SkillNormalStyle")
 
 [node name="Label" type="Label" parent="CombatActions/SkillButton/Panel"]
 layout_mode = 1
@@ -355,12 +243,12 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -24.0
-offset_top = -24.0
-offset_right = 24.0
-offset_bottom = 24.0
+offset_left = -18.0
+offset_top = -18.0
+offset_right = 18.0
+offset_bottom = 18.0
 mouse_filter = 2
-texture = ExtResource("SkillButton_icon")
+texture = ExtResource("tex_icon_skill")
 expand_mode = 1
 stretch_mode = 5
 
@@ -374,3 +262,80 @@ grow_vertical = 2
 mouse_filter = 2
 visible = false
 
+[node name="SwitchWeaponButton" type="Button" parent="CombatActions"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 224.0
+offset_top = 32.0
+offset_right = 312.0
+offset_bottom = 120.0
+custom_minimum_size = Vector2(88, 88)
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="CombatActions/SwitchWeaponButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("button_visual")
+StyleType = &"SecondaryButton"
+NormalStyle = SubResource("SwitchNormalStyle")
+HoverStyle = SubResource("SwitchHoverStyle")
+PressedStyle = SubResource("SwitchPressedStyle")
+FocusStyle = SubResource("SwitchHoverStyle")
+DisabledStyle = SubResource("SwitchPressedStyle")
+theme_override_styles/panel = SubResource("SwitchNormalStyle")
+
+[node name="Label" type="Label" parent="CombatActions/SwitchWeaponButton/Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+visible = false
+
+[node name="Icon" type="TextureRect" parent="CombatActions/SwitchWeaponButton/Panel"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -18.0
+offset_top = -18.0
+offset_right = 18.0
+offset_bottom = 18.0
+mouse_filter = 2
+texture = ExtResource("tex_icon_switch")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Focus" type="Panel" parent="CombatActions/SwitchWeaponButton/Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+visible = false
+
+[node name="InteractButton" type="Button" parent="CombatActions"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -80.0
+offset_top = 0.0
+offset_right = 20.0
+offset_bottom = 60.0
+text = "交互"

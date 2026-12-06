@@ -3,6 +3,7 @@ using System;
 using Godot;
 using SepCore.Battle;
 using SepCore.Runtime.UI;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Battle;
 
@@ -35,10 +36,17 @@ public partial class GameHudView : UIForm
     private Label? _buffStatusLabel;
 
     private Label? _goldLabel;
+    private HBoxContainer? _goldBadgeHost;
+    private CurrencyBadge? _goldBadge;
     private Label? _roomProgressLabel;
+    private TextureRect? _doorLockIcon;
     private Label? _doorStateLabel;
     private Label? _minimapLabel;
     private DungeonMinimapControl? _minimapCanvas;
+    private PanelContainer? _netDebugPanel;
+    private StyleBoxFlat? _netDebugCollapsedStyle;
+    private HBoxContainer? _buffChipsRow;
+    private uint _lastBuffFlags = uint.MaxValue;
     private bool _touchControlsVisible;
 
     private ProgressBar? _healthBar;
@@ -90,20 +98,27 @@ public partial class GameHudView : UIForm
         var manaText = GetNodeOrNull<Label>("%ManaText");
         if (manaText != null)
             manaText.Modulate = model.InsufficientEnergyHint ? new Color("f87171") : Colors.White;
-        GetNode<Label>("%StageLabel").Text = model.StageDisplayText;
+        GetNode<Label>("%StageLabel").Text = model.StageText;
         var playerLabel = GetNodeOrNull<Label>("%PlayerNameLabel");
         if (playerLabel != null)
         {
             playerLabel.Text = model.LoadoutText;
-            playerLabel.Visible = !string.IsNullOrWhiteSpace(model.LoadoutText);
+            playerLabel.Visible = false;
         }
 
         _goldLabel ??= GetNodeOrNull<Label>("%GoldLabel");
         if (_goldLabel != null)
         {
             _goldLabel.Text = model.GoldText;
-            _goldLabel.Modulate = new Color("fbbf24");
+            _goldLabel.Visible = false;
         }
+
+        if (_goldBadge == null && _goldBadgeHost != null)
+        {
+            _goldBadge = new CurrencyBadge(CurrencyKind.DungeonGold, iconSizePx: 22, fontSizePx: UiPalette.FontBody);
+            _goldBadgeHost.AddChild(_goldBadge);
+        }
+        _goldBadge?.SetBalance(CurrencyKind.DungeonGold, model.Gold);
     }
 
     public void SetTouchControlsVisible(bool visible)
@@ -140,6 +155,7 @@ public partial class GameHudView : UIForm
             tween.TweenProperty(_skillCooldownBar, "scale", Vector2.One, 0.14f);
         }
         _wasSkillReady = model.IsReady;
+        RenderBuffChips(model.StatusFlags);
         if (_buffStatusLabel != null)
         {
             var flags = model.StatusFlags;
@@ -152,8 +168,33 @@ public partial class GameHudView : UIForm
                 buffText += $"[攻击+{atkPct}%] ";
             }
             _buffStatusLabel.Text = buffText.Trim();
-            _buffStatusLabel.Visible = !string.IsNullOrEmpty(buffText);
+            _buffStatusLabel.Visible = false;
         }
+    }
+
+    private void RenderBuffChips(uint flags)
+    {
+        if (_buffChipsRow == null || _lastBuffFlags == flags)
+            return;
+
+        _lastBuffFlags = flags;
+        foreach (var child in _buffChipsRow.GetChildren())
+        {
+            _buffChipsRow.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        if ((flags & GameCatalog.StatusFlagInvulnerable) != 0)
+            _buffChipsRow.AddChild(new StatBadge(UiStatKind.TrophyGold, "无敌", 16, UiPalette.FontCaption));
+        if ((flags & GameCatalog.StatusFlagShield) != 0)
+            _buffChipsRow.AddChild(new StatBadge(UiStatKind.Shield, "护盾", 16, UiPalette.FontCaption));
+        if ((flags & GameCatalog.StatusFlagDamageBuff) != 0)
+        {
+            var atkPct = (int)MathF.Round((GameCatalog.Global.AtkBuffDamageMultiplier - 1f) * 100f);
+            _buffChipsRow.AddChild(new StatBadge(UiStatKind.Attack, $"+{atkPct}%", 16, UiPalette.FontCaption));
+        }
+
+        _buffChipsRow.Visible = _buffChipsRow.GetChildCount() > 0;
     }
 
     public void RenderBoss(BossHudModel model)
@@ -190,37 +231,57 @@ public partial class GameHudView : UIForm
     {
         WireControls();
         if (_roomProgressLabel != null)
+        {
             _roomProgressLabel.Text = model.ProgressText;
+            _roomProgressLabel.Visible = false;
+        }
+        if (_doorLockIcon != null)
+            _doorLockIcon.Visible = false;
         if (_doorStateLabel != null)
         {
             _doorStateLabel.Text = model.DoorText;
-            _doorStateLabel.Modulate = model.DoorOpen
-                ? (model.RoomRole == DungeonRoomRole.Portal ? new Color("c084fc") : new Color("4ade80"))
-                : new Color("fbbf24");
+            _doorStateLabel.Visible = false;
         }
-        if (model.HasGridMinimap)
+        if (_minimapLabel != null)
         {
-            if (_minimapCanvas != null)
-            {
-                _minimapCanvas.Visible = true;
-                _minimapCanvas.SetModel(model.Minimap);
-            }
-            if (_minimapLabel != null)
-                _minimapLabel.Visible = false;
+            _minimapLabel.Text = model.MinimapText;
+            _minimapLabel.Visible = false;
         }
-        else
+
+        if (_minimapCanvas != null)
         {
-            if (_minimapCanvas != null)
-            {
-                _minimapCanvas.SetModel(DungeonMinimapModel.Empty);
-                _minimapCanvas.Visible = false;
-            }
-            if (_minimapLabel != null)
-            {
-                _minimapLabel.Visible = true;
-                _minimapLabel.Text = model.MinimapText;
-            }
+            _minimapCanvas.Visible = true;
+            _minimapCanvas.SetDoorOpen(model.DoorOpen);
+            _minimapCanvas.SetModel(model.HasGridMinimap
+                ? model.Minimap
+                : BuildLinearMinimapFallback(model));
         }
+    }
+
+    private static DungeonMinimapModel BuildLinearMinimapFallback(DungeonProgressModel model)
+    {
+        var count = Math.Max(1, Math.Max(model.TotalRooms, model.MapSequence.Count));
+        var curIdx = Math.Clamp(model.RoomIndex, 0, count - 1);
+        var nodes = new DungeonMinimapNode[count];
+        for (var i = 0; i < count; i++)
+        {
+            var mapId = i < model.MapSequence.Count ? model.MapSequence[i] : 0u;
+            var role = mapId == 9 ? DungeonRoomRole.Boss
+                : (i == 0 ? DungeonRoomRole.Start : (i == count - 1 ? DungeonRoomRole.Portal : DungeonRoomRole.Normal));
+            var doors = DungeonDoorMask.None;
+            if (i > 0) doors |= DungeonDoorMask.West;
+            if (i < count - 1) doors |= DungeonDoorMask.East;
+            nodes[i] = new DungeonMinimapNode(
+                NodeId: (uint)(i + 1),
+                GridX: i,
+                GridY: 0,
+                MapId: mapId,
+                Role: role,
+                DoorsMask: doors,
+                Visited: i <= curIdx,
+                Cleared: i < curIdx || (i == curIdx && model.DoorOpen));
+        }
+        return new DungeonMinimapModel(1, 1, 3, (uint)(curIdx + 1), Array.AsReadOnly(nodes));
     }
 
     public void RenderNetDebug(NetSyncDebugModel model)
@@ -229,9 +290,35 @@ public partial class GameHudView : UIForm
         if (_netDebugToggleButton == null)
             return;
 
-        _netDebugToggleButton.Text = model.Expanded ? "网络同步 [F3] ▼" : "网络同步 [F3] ▶";
+        _netDebugToggleButton.Text = model.Expanded ? "F3 网络诊断 ▼" : "F3 网络诊断 ▶";
         if (_netDebugBody != null)
             _netDebugBody.Visible = model.Expanded;
+        if (_netDebugPanel != null)
+        {
+            if (model.Expanded)
+            {
+                _netDebugPanel.RemoveThemeStyleboxOverride("panel");
+                _netDebugPanel.ThemeTypeVariation = UiPalette.VarCardPanel;
+            }
+            else
+            {
+                _netDebugCollapsedStyle ??= new StyleBoxFlat
+                {
+                    BgColor = new Color(0.043f, 0.059f, 0.094f, 0.88f),
+                    BorderColor = new Color(0.161f, 0.216f, 0.322f, 0.95f),
+                    BorderWidthLeft = 2,
+                    BorderWidthTop = 2,
+                    BorderWidthRight = 2,
+                    BorderWidthBottom = 2,
+                    AntiAliasing = false,
+                    ContentMarginLeft = 10f,
+                    ContentMarginRight = 10f,
+                    ContentMarginTop = 3f,
+                    ContentMarginBottom = 3f,
+                };
+                _netDebugPanel.AddThemeStyleboxOverride("panel", _netDebugCollapsedStyle);
+            }
+        }
 
         var safeFps = float.IsFinite(model.Fps) && model.Fps >= 0f ? model.Fps : 0f;
         var safeRtt = float.IsFinite(model.RttMs) && model.RttMs >= 0f ? model.RttMs : 0f;
@@ -263,6 +350,7 @@ public partial class GameHudView : UIForm
         if (_netDebugWired)
             return;
 
+        _netDebugPanel = GetNodeOrNull<PanelContainer>("%NetDebugPanel");
         _netDebugToggleButton = GetNodeOrNull<Button>("%NetDebugToggleButton");
         _netDebugBody = GetNodeOrNull<Control>("%NetDebugBody");
         _fpsValueLabel = GetNodeOrNull<Label>("%FpsValueLabel");
@@ -293,8 +381,11 @@ public partial class GameHudView : UIForm
         _skillCooldownText = GetNodeOrNull<Label>("%SkillCooldownText");
         _buffStatusLabel = GetNodeOrNull<Label>("%BuffStatusLabel");
 
+        _buffChipsRow = GetNodeOrNull<HBoxContainer>("%BuffChipsRow");
         _goldLabel = GetNodeOrNull<Label>("%GoldLabel");
+        _goldBadgeHost = GetNodeOrNull<HBoxContainer>("%GoldBadgeHost");
         _roomProgressLabel = GetNodeOrNull<Label>("%RoomProgressLabel");
+        _doorLockIcon = GetNodeOrNull<TextureRect>("%DoorLockIcon");
         _doorStateLabel = GetNodeOrNull<Label>("%DoorStateLabel");
         _minimapLabel = GetNodeOrNull<Label>("%MinimapLabel");
         _minimapCanvas = GetNodeOrNull<DungeonMinimapControl>("%MinimapCanvas");
@@ -397,9 +488,22 @@ public partial class GameHudView : UIForm
             Value = foregroundBar.Value,
         };
 
-        var bgStyle = foregroundBar.GetThemeStylebox("background")?.Duplicate() as StyleBox ?? new StyleBoxFlat { BgColor = new Color(0.08f, 0.09f, 0.12f, 0.85f) };
+        var bgStyle = foregroundBar.GetThemeStylebox("background")?.Duplicate() as StyleBox
+            ?? new StyleBoxFlat { BgColor = new Color(0.035f, 0.051f, 0.086f, 0.92f), AntiAliasing = false };
         trail.AddThemeStyleboxOverride("background", bgStyle);
-        trail.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = trailColor });
+        var fillTex = UiIcons.Load("res://Textures/UI/Theme/bar_fill_white.png");
+        StyleBox trailFill = fillTex != null
+            ? new StyleBoxTexture
+            {
+                Texture = fillTex,
+                TextureMarginLeft = 4f,
+                TextureMarginTop = 4f,
+                TextureMarginRight = 4f,
+                TextureMarginBottom = 4f,
+                ModulateColor = trailColor,
+            }
+            : new StyleBoxFlat { BgColor = trailColor, AntiAliasing = false };
+        trail.AddThemeStyleboxOverride("fill", trailFill);
         foregroundBar.AddThemeStyleboxOverride("background", new StyleBoxEmpty());
 
         var container = foregroundBar.GetParent();

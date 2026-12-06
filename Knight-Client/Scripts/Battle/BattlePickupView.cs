@@ -216,20 +216,17 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
 
         _bubbleStyle = new StyleBoxFlat
         {
-            BgColor = new Color(0.05f, 0.08f, 0.14f, 0.94f),
+            BgColor = new Color(0.078f, 0.106f, 0.161f, 0.95f),
             BorderColor = _ringColor,
             BorderWidthLeft = 2,
             BorderWidthTop = 2,
             BorderWidthRight = 2,
             BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 8,
-            CornerRadiusTopRight = 8,
-            CornerRadiusBottomRight = 8,
-            CornerRadiusBottomLeft = 8,
-            ContentMarginLeft = 12,
-            ContentMarginRight = 12,
-            ContentMarginTop = 7,
-            ContentMarginBottom = 7,
+            AntiAliasing = false,
+            ContentMarginLeft = 10,
+            ContentMarginRight = 10,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6,
         };
 
         _bubblePanel = new PanelContainer
@@ -265,7 +262,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             MouseFilter = Control.MouseFilterEnum.Ignore,
             Modulate = new Color("f1f5f9"),
         };
-        _bubbleDetail.AddThemeFontSizeOverride("font_size", 13);
+        _bubbleDetail.AddThemeFontSizeOverride("font_size", 15);
         _bubbleDetail.AddThemeConstantOverride("outline_size", 2);
         _bubbleDetail.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.04f, 0.08f, 0.96f));
         vbox.AddChild(_bubbleDetail);

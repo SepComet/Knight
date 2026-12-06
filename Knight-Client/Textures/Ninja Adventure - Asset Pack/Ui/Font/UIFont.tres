@@ -6,3 +6,4 @@
 [resource]
 base_font = ExtResource("ascii")
 fallbacks = Array[Font]([ExtResource("cjk")])
+spacing_top = -4

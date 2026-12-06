@@ -1,14 +1,15 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Battle;
 
 /// <summary>
-/// HUD 右上角 2D 网格小地图自绘控件（挂入 GameHUD.tscn 的唯一名 %MinimapCanvas）。
+/// HUD 右上角纯圆形半透 2D 网格小地图自绘控件（挂入 GameHUD.tscn 的唯一名 %MinimapCanvas）。
 /// - 已探索房：实心角色配色方格；
-/// - 当前房：高亮脉冲白/青边框 + 中心指示点；
-/// - 已发现未进入邻接房：暗灰框 + 专属矢量图标（Boss/商店/矿石/补给/传送门/精英）；
+/// - 当前房：高亮脉冲边框（门开启时青蓝，门锁定时琥珀橙） + 中心指示点；
+/// - 已发现未进入邻接房：暗灰框 + 专属角色图标（Boss/商店/矿石/补给/传送门/精英）；
 /// - 未发现节点：迷雾隐藏。
 /// </summary>
 public partial class DungeonMinimapControl : Control
@@ -18,6 +19,8 @@ public partial class DungeonMinimapControl : Control
     private Vector2 _lastSize;
     private float _pulseTime;
     private bool _northIsPositiveY = true;
+    private bool _doorOpen = true;
+    private Texture2D? _circleBackdrop;
 
     public DungeonMinimapModel Model => _model;
     public DungeonMinimapLayout CurrentLayout => _layout;
@@ -37,6 +40,8 @@ public partial class DungeonMinimapControl : Control
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.Nearest;
+        _circleBackdrop = UiIcons.Load(UiIcons.MinimapCircleBgPath);
         RebuildLayout();
     }
 
@@ -44,6 +49,14 @@ public partial class DungeonMinimapControl : Control
     {
         _model = model ?? DungeonMinimapModel.Empty;
         RebuildLayout();
+    }
+
+    public void SetDoorOpen(bool doorOpen)
+    {
+        if (_doorOpen == doorOpen)
+            return;
+        _doorOpen = doorOpen;
+        QueueRedraw();
     }
 
     public override void _Process(double delta)
@@ -63,7 +76,8 @@ public partial class DungeonMinimapControl : Control
         _lastSize = Size;
         var w = Size.X > 1f ? Size.X : CustomMinimumSize.X;
         var h = Size.Y > 1f ? Size.Y : CustomMinimumSize.Y;
-        _layout = DungeonMinimapLayoutCalculator.Build(_model, w, h, _northIsPositiveY);
+        var pad = MathF.Round(MathF.Min(w, h) * 0.185f);
+        _layout = DungeonMinimapLayoutCalculator.Build(_model, w, h, _northIsPositiveY, padding: pad);
         QueueRedraw();
     }
 
@@ -73,9 +87,19 @@ public partial class DungeonMinimapControl : Control
         if (bounds.Size.X <= 1f || bounds.Size.Y <= 1f)
             return;
 
-        // 背景微暗衬底与细边框
-        DrawRect(bounds, new Color(0.04f, 0.07f, 0.11f, 0.72f));
-        DrawRect(bounds, new Color(0.24f, 0.42f, 0.54f, 0.55f), false, 1f);
+        // 半透明圆形像素底盘（去除矩形外框）
+        _circleBackdrop ??= UiIcons.Load(UiIcons.MinimapCircleBgPath);
+        if (_circleBackdrop != null)
+        {
+            DrawTextureRect(_circleBackdrop, bounds, tile: false);
+        }
+        else
+        {
+            var center = bounds.GetCenter();
+            var radius = MathF.Min(bounds.Size.X, bounds.Size.Y) * 0.5f - 1f;
+            DrawCircle(center, radius, new Color(0.043f, 0.059f, 0.094f, 0.58f));
+            DrawArc(center, radius, 0f, Mathf.Tau, 48, new Color(0.22f, 0.282f, 0.40f, 0.72f), 2f);
+        }
 
         if (_layout.Cells.Count == 0)
             return;
@@ -89,7 +113,7 @@ public partial class DungeonMinimapControl : Control
             DrawLine(corridor.Start, corridor.End, lineColor, corridor.BothVisited ? 3.2f : 2.2f);
         }
 
-        // 2. 再绘制可见房间方格与角色图标
+        // 2. 再绘制可见房间方格与角色图标（当前房脉冲色直接反馈门锁/开启状态）
         var pulse = 0.5f + 0.5f * MathF.Sin(_pulseTime);
         foreach (var cell in _layout.Cells)
         {
@@ -103,9 +127,10 @@ public partial class DungeonMinimapControl : Control
 
             if (cell.FogState == DungeonMinimapFogState.Current)
             {
-                var glow = new Color(0.48f, 0.95f, 1.0f, 0.35f + 0.45f * pulse);
+                var baseGlow = _doorOpen ? new Color(0.35f, 0.92f, 1.0f) : new Color(0.96f, 0.62f, 0.04f);
+                var glow = new Color(baseGlow.R, baseGlow.G, baseGlow.B, 0.38f + 0.45f * pulse);
                 DrawRect(cell.Rect.Grow(2f), glow, false, 2.0f);
-                DrawRect(cell.Rect, border, false, 2.0f);
+                DrawRect(cell.Rect, _doorOpen ? border : new Color("fde047"), false, 2.0f);
             }
             else
             {

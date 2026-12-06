@@ -17,13 +17,20 @@ public partial class MainMenuView : ScreenView
     public event Action? LeaderboardRequested, LeaderboardRefreshRequested, LeaderboardCloseRequested;
     public event Action<string>? LeaderboardTypeChanged;
 
-    private PixelIconNode? _accountIcon;
-    private bool _authenticated;
+    private TextureRect? _accountIcon;
+    private Control? _profileChip;
+    private Label? _accountNameLabel;
+    private CurrencyBadge? _lobbyCoinsBadge;
+    private ColorRect? _modalDimmer;
+    private bool _historyVisible;
+    private bool _shopVisible;
+    private bool _leaderboardVisible;
 
     public override void _Ready()
     {
         SetupBackdropAndShowcase();
-        SetupTopRightIcons();
+        SetupTopRightBar();
+        SetupHistoryHeaderAndDimmer();
 
         GetNode<Button>("%AccountButton").Pressed += () => AccountRequested?.Invoke();
         GetNode<Button>("%StartButton").Pressed += () => StartRequested?.Invoke();
@@ -70,12 +77,20 @@ public partial class MainMenuView : ScreenView
 
     public void RenderAccount(bool authenticated, string name, bool busy, int coins = 0)
     {
-        _authenticated = authenticated;
         GetNode<Label>("%AccountLabel").Text = busy ? "登录中…" : authenticated ? $"{name} · 退出登录" : "登录";
         var account = GetNode<Button>("%AccountButton");
         account.Disabled = busy;
         account.TooltipText = busy ? "登录中…" : authenticated ? $"已登录：{name}（点击退出登录）" : "登录 / 注册";
-        _accountIcon?.SetAuthenticated(authenticated);
+
+        if (_accountIcon != null)
+            _accountIcon.Modulate = authenticated ? UiPalette.StatusReady : UiPalette.TextPrimary;
+
+        if (_profileChip != null)
+            _profileChip.Visible = authenticated;
+        if (_accountNameLabel != null)
+            _accountNameLabel.Text = authenticated ? name : "";
+        if (_lobbyCoinsBadge != null && authenticated)
+            _lobbyCoinsBadge.SetBalance(CurrencyKind.BlueCoin, coins);
 
         GetNode<Button>("%StartButton").Disabled = busy || !authenticated;
 
@@ -94,6 +109,9 @@ public partial class MainMenuView : ScreenView
 
     public void RenderMatchHistory(bool visible, bool loading, string statusMessage, IReadOnlyList<MatchHistoryEntry> entries)
     {
+        _historyVisible = visible;
+        UpdateModalDimmer();
+
         var panel = GetNodeOrNull<Control>("%MatchHistoryPanel");
         if (panel == null)
             return;
@@ -106,13 +124,13 @@ public partial class MainMenuView : ScreenView
         if (statusLabel != null)
         {
             if (loading)
-                statusLabel.Text = "正在加载历史战绩…";
+                statusLabel.Text = "正在加载…";
             else if (!string.IsNullOrWhiteSpace(statusMessage))
                 statusLabel.Text = statusMessage;
             else if (entries.Count == 0)
-                statusLabel.Text = "暂无历史战绩记录";
+                statusLabel.Text = "暂无战绩记录";
             else
-                statusLabel.Text = $"共 {entries.Count} 条历史战绩";
+                statusLabel.Text = $"共 {entries.Count} 条对局记录";
         }
 
         var refreshBtn = GetNodeOrNull<Button>("%MatchHistoryRefreshButton");
@@ -129,17 +147,63 @@ public partial class MainMenuView : ScreenView
             child.QueueFree();
         }
 
-        foreach (var entry in entries)
+        for (var i = 0; i < entries.Count; i++)
         {
-            var row = new PanelContainer { CustomMinimumSize = new Vector2(0, 44) };
-            var label = new Label
+            var entry = entries[i];
+            var row = new BorderlessListRow(i, interactive: false, showBottomDivider: i < entries.Count - 1, minHeight: 46f);
+
+            var outcomeLabel = new Label
             {
-                Text = $"#{entry.MatchId} [{entry.OutcomeText}] 耗时 {entry.FormattedDuration} · 击杀 {entry.Kills} · 输出 {entry.DamageDealt} · 承伤 {entry.DamageTaken} · {(entry.Alive ? "存活" : "阵亡")}",
+                Text = entry.IsVictory ? "胜利" : "阵亡",
+                CustomMinimumSize = new Vector2(54f, 0f),
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            label.AddThemeFontSizeOverride("font_size", 14);
-            label.Modulate = entry.IsVictory ? new Color("86efac") : new Color("fca5a5");
-            row.AddChild(label);
+            outcomeLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+            outcomeLabel.Modulate = entry.IsVictory ? UiPalette.StatusReady : UiPalette.StatusDanger;
+            row.ContentRow.AddChild(outcomeLabel);
+
+            var matchIdLabel = new Label
+            {
+                Text = $"#{entry.MatchId}",
+                CustomMinimumSize = new Vector2(72f, 0f),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            matchIdLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+            matchIdLabel.Modulate = UiPalette.TextSecondary;
+            row.ContentRow.AddChild(matchIdLabel);
+
+            var durationLabel = new Label
+            {
+                Text = entry.FormattedDuration,
+                CustomMinimumSize = new Vector2(84f, 0f),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            durationLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+            row.ContentRow.AddChild(durationLabel);
+
+            var killsBadge = new StatBadge(UiStatKind.Attack, $"{entry.Kills}", iconSizePx: 18, fontSizePx: UiPalette.FontBody);
+            killsBadge.CustomMinimumSize = new Vector2(78f, 0f);
+            row.ContentRow.AddChild(killsBadge);
+
+            var dmgBadge = new StatBadge(UiStatKind.Energy, $"{entry.DamageDealt:N0}", iconSizePx: 18, fontSizePx: UiPalette.FontBody);
+            dmgBadge.CustomMinimumSize = new Vector2(118f, 0f);
+            row.ContentRow.AddChild(dmgBadge);
+
+            var takenBadge = new StatBadge(UiStatKind.Shield, $"{entry.DamageTaken:N0}", iconSizePx: 18, fontSizePx: UiPalette.FontBody);
+            takenBadge.CustomMinimumSize = new Vector2(104f, 0f);
+            row.ContentRow.AddChild(takenBadge);
+
+            var aliveLabel = new Label
+            {
+                Text = entry.Alive ? "存活" : "倒地",
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            aliveLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+            aliveLabel.Modulate = entry.Alive ? UiPalette.StatusReady : UiPalette.TextSecondary;
+            row.ContentRow.AddChild(aliveLabel);
+
             list.AddChild(row);
         }
     }
@@ -151,6 +215,9 @@ public partial class MainMenuView : ScreenView
         int coins,
         IReadOnlyList<OwnedCharacterData> ownedCharacters)
     {
+        _shopVisible = visible;
+        UpdateModalDimmer();
+
         var shopPanel = GetNodeOrNull<CharacterShopView>("%CharacterShopPanel");
         shopPanel?.Render(visible, loading, statusMessage, coins, ownedCharacters);
     }
@@ -162,6 +229,9 @@ public partial class MainMenuView : ScreenView
         string statusMessage,
         IReadOnlyList<LeaderboardEntryData> entries)
     {
+        _leaderboardVisible = visible;
+        UpdateModalDimmer();
+
         var leaderboardPanel = GetNodeOrNull<LeaderboardView>("%LeaderboardPanel");
         leaderboardPanel?.Render(visible, boardType, loading, statusMessage, entries);
     }
@@ -177,75 +247,64 @@ public partial class MainMenuView : ScreenView
             crest.AddChild(new TitleCrestNode());
     }
 
-    private void SetupTopRightIcons()
+    private void SetupTopRightBar()
     {
-        _accountIcon = AttachIcon("%AccountButton", PixelIconKind.Account);
-        AttachIcon("%SettingsButton", PixelIconKind.Settings);
-        AttachIcon("%QuitButton", PixelIconKind.Quit);
+        _accountIcon = GetNodeOrNull<TextureRect>("%AccountButton/Panel/Icon")
+            ?? GetNodeOrNull<Button>("%AccountButton")?.GetNodeOrNull<TextureRect>("Panel/Icon");
+        _profileChip = GetNodeOrNull<Control>("%ProfileChip");
+        _accountNameLabel = GetNodeOrNull<Label>("%AccountNameLabel");
+
+        var coinsSlot = GetNodeOrNull<Control>("%LobbyCoinsSlot");
+        if (coinsSlot != null && _lobbyCoinsBadge == null)
+        {
+            _lobbyCoinsBadge = new CurrencyBadge(CurrencyKind.BlueCoin, iconSizePx: 22, fontSizePx: UiPalette.FontBody);
+            coinsSlot.AddChild(_lobbyCoinsBadge);
+            _lobbyCoinsBadge.SetBalance(CurrencyKind.BlueCoin, 0);
+        }
     }
 
-    private PixelIconNode? AttachIcon(string buttonPath, PixelIconKind kind)
+    private void SetupHistoryHeaderAndDimmer()
+    {
+        AttachGhostIcon("%MatchHistoryRefreshButton", UiIcons.RefreshPath);
+        AttachGhostIcon("%MatchHistoryCloseButton", UiIcons.ClosePath);
+
+        _modalDimmer = GetNodeOrNull<ColorRect>("%ModalDimmer");
+        if (_modalDimmer != null)
+            _modalDimmer.GuiInput += OnModalDimmerGuiInput;
+    }
+
+    private void AttachGhostIcon(string buttonPath, string iconResPath)
     {
         var btn = GetNodeOrNull<Button>(buttonPath);
-        var panel = btn?.GetNodeOrNull<Control>("Panel");
-        if (panel == null)
-            return null;
+        if (btn == null || btn.GetNodeOrNull<Control>("GhostIconCenter") != null)
+            return;
 
-        var icon = new PixelIconNode(kind, _authenticated)
+        btn.Text = "";
+        var center = new CenterContainer
         {
+            Name = "GhostIconCenter",
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        icon.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        panel.AddChild(icon);
-        return icon;
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        center.AddChild(UiIcons.CreatePixelIcon(iconResPath, 20));
+        btn.AddChild(center);
     }
 
-    private enum PixelIconKind { Account, Settings, Quit }
-
-    private sealed partial class PixelIconNode : Control
+    private void OnModalDimmerGuiInput(InputEvent @event)
     {
-        private readonly PixelIconKind _kind;
-        private bool _authenticated;
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true })
+            return;
 
-        public PixelIconNode(PixelIconKind kind, bool authenticated)
-        {
-            _kind = kind;
-            _authenticated = authenticated;
-        }
+        if (_shopVisible) ShopCloseRequested?.Invoke();
+        if (_leaderboardVisible) LeaderboardCloseRequested?.Invoke();
+        if (_historyVisible) HistoryCloseRequested?.Invoke();
+        _modalDimmer?.AcceptEvent();
+    }
 
-        public void SetAuthenticated(bool authenticated)
-        {
-            _authenticated = authenticated;
-            QueueRedraw();
-        }
-
-        public override void _Draw()
-        {
-            var c = Size * 0.5f;
-            var fg = new Color("e2e8f0");
-            switch (_kind)
-            {
-                case PixelIconKind.Account:
-                    var tint = _authenticated ? new Color("4ade80") : fg;
-                    DrawRect(new Rect2(c.X - 4f, c.Y - 9f, 8f, 8f), tint);
-                    DrawRect(new Rect2(c.X - 8f, c.Y + 1f, 16f, 7f), tint);
-                    break;
-                case PixelIconKind.Settings:
-                    DrawArc(c, 6.5f, 0f, Mathf.Tau, 16, fg, 3.2f);
-                    for (var i = 0; i < 8; i++)
-                    {
-                        var dir = Vector2.FromAngle(i * Mathf.Pi * 0.25f);
-                        var p = c + dir * 9f;
-                        DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), fg);
-                    }
-                    break;
-                case PixelIconKind.Quit:
-                    var red = new Color("f87171");
-                    DrawArc(c + new Vector2(0f, 1f), 7.5f, -Mathf.Pi * 0.28f, Mathf.Pi * 1.28f, 18, red, 2.8f);
-                    DrawRect(new Rect2(c.X - 1.5f, c.Y - 10f, 3f, 9f), red);
-                    break;
-            }
-        }
+    private void UpdateModalDimmer()
+    {
+        if (_modalDimmer != null)
+            _modalDimmer.Visible = _historyVisible || _shopVisible || _leaderboardVisible;
     }
 
     private sealed partial class TitleCrestNode : Control
@@ -272,7 +331,6 @@ public partial class MainMenuView : ScreenView
             var steel = new Color("cbd5e1");
             var dark = new Color("0f172a");
 
-            // Crossed swords behind shield
             for (var s = -1; s <= 1; s += 2)
             {
                 var p0 = c + new Vector2(-18f * s, 18f);
@@ -283,7 +341,6 @@ public partial class MainMenuView : ScreenView
                 DrawLine(guard + new Vector2(-5f, -5f * s), guard + new Vector2(5f, 5f * s), gold, 3.5f);
             }
 
-            // Knight shield emblem
             var shield = new[]
             {
                 c + new Vector2(-15f, -15f),
@@ -304,7 +361,6 @@ public partial class MainMenuView : ScreenView
             DrawColoredPolygon(inner, new Color("1e293b"));
             DrawPolyline(new[] { inner[0], inner[1], inner[2], inner[3], inner[4], inner[0] }, gold, 2.2f);
 
-            // Glowing gem center
             var pulse = 0.85f + 0.15f * MathF.Sin(_time * 3.5f);
             DrawRect(new Rect2(c.X - 4f, c.Y - 6f, 8f, 10f), goldDark);
             DrawRect(new Rect2(c.X - 3f, c.Y - 5f, 6f, 8f), new Color(1f, 0.65f * pulse + 0.25f, 0.2f, 1f));
@@ -352,7 +408,6 @@ public partial class MainMenuView : ScreenView
             if (ResourceLoader.Exists("res://Shaders/SilhouetteRim.gdshader"))
                 _rimShader = GD.Load<Shader>("res://Shaders/SilhouetteRim.gdshader");
 
-            // Spawn 3 real game character silhouettes around the campfire (Mage back, Knight left, Hunter right)
             AddActor("res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaMageBlack/SeparateAnim/Idle.png",
                 frame: 0, offset: new Vector2(42f, -14f), scale: 3.8f, lightDir: new Vector2(-0.6f, 0.8f), phase: 0.0f);
             AddActor("res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Knight/SeparateAnim/Idle.png",
@@ -521,7 +576,6 @@ public partial class MainMenuView : ScreenView
             if (w <= 0f || h <= 0f)
                 return;
 
-            // Subtle left-side dark gradient scrim so title and menu buttons stay crisp
             const int steps = 16;
             var scrimWidth = w * 0.48f;
             var sliceW = scrimWidth / steps;

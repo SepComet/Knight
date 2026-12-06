@@ -917,7 +917,8 @@ public partial class DevAgentComponent : GlobalComponent
         if (uiApp == null)
             return (404, new ErrorResponse(false, "UiApplication not available"));
         var charId = req.CharacterId ?? uiApp.Waiting.Model.LocalCharacterId;
-        var weaponId = req.WeaponId ?? uiApp.Waiting.Model.LocalWeaponId;
+        var defaultWeaponId = SepCore.Battle.GameCatalog.GetCharacter(charId).DefaultWeaponId;
+        var weaponId = req.WeaponId ?? (defaultWeaponId > 0 ? defaultWeaponId : uiApp.Waiting.Model.LocalWeaponId);
         uiApp.SetLoadout(charId, weaponId);
         return (200, new ActionResult(true, "set_loadout", null, $"{charId}:{weaponId}", null, null, null));
     }

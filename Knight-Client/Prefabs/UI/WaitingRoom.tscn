@@ -1,12 +1,8 @@
 [gd_scene load_steps=6 format=3]
 
 [ext_resource type="Theme" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
-
 [ext_resource type="PackedScene" path="res://Prefabs/UI/WaitingPlayerItem.tscn" id="2_item"]
-
-
 [ext_resource type="Script" path="res://Scripts/Runtime/UI/ButtonVisual.cs" id="button_visual"]
-
 [ext_resource type="Script" path="res://Scripts/UI/Rooms/WaitingRoomView.cs" id="mvc_view"]
 
 [sub_resource type="StyleBoxEmpty" id="button_empty"]
@@ -48,22 +44,29 @@ theme_override_constants/margin_bottom = 18
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="Margin/Layout"]
+[node name="Title" type="Label" parent="Margin/Layout/HeaderRow"]
 theme_type_variation = &"PrimaryTitle"
 layout_mode = 2
-text = "等待房间"
+text = "备战房间"
 
-[node name="RoomCodeLabel" type="Label" parent="Margin/Layout"]
+[node name="RoomCodeLabel" type="Label" parent="Margin/Layout/HeaderRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "房间号：------"
+size_flags_horizontal = 3
+theme_type_variation = &"SecondaryTitle"
+text = "#------"
+horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="Players" type="HBoxContainer" parent="Margin/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 16
+custom_minimum_size = Vector2(0, 150)
+theme_override_constants/separation = 14
 size_flags_vertical = 3
 
 [node name="PlayerTemplate" parent="Margin/Layout/Players" instance=ExtResource("2_item")]
@@ -73,82 +76,66 @@ layout_mode = 2
 
 [node name="LoadoutBar" type="HBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
-theme_override_constants/separation = 16
+custom_minimum_size = Vector2(0, 112)
+theme_override_constants/separation = 14
 
-[node name="CharacterPrompt" type="Label" parent="Margin/Layout/LoadoutBar"]
+[node name="CharacterPickerCard" type="PanelContainer" parent="Margin/Layout/LoadoutBar"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "出战角色："
-vertical_alignment = 1
+size_flags_horizontal = 3
+theme_type_variation = &"CardPanel"
 
-[node name="CharacterSelector" type="OptionButton" parent="Margin/Layout/LoadoutBar"]
+[node name="CharacterTiles" type="HBoxContainer" parent="Margin/Layout/LoadoutBar/CharacterPickerCard"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 40)
 layout_mode = 2
-
-[node name="WeaponPrompt" type="Label" parent="Margin/Layout/LoadoutBar"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "初始武器："
-vertical_alignment = 1
-
-[node name="WeaponSelector" type="OptionButton" parent="Margin/Layout/LoadoutBar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 40)
-layout_mode = 2
+theme_override_constants/separation = 12
 
 [node name="ChatPanel" type="PanelContainer" parent="Margin/Layout"]
-custom_minimum_size = Vector2(0, 116)
+custom_minimum_size = Vector2(0, 118)
 layout_mode = 2
+theme_type_variation = &"RecessedPanel"
 
-[node name="ChatMargin" type="MarginContainer" parent="Margin/Layout/ChatPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
-
-[node name="ChatVBox" type="VBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin"]
+[node name="ChatVBox" type="VBoxContainer" parent="Margin/Layout/ChatPanel"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ChatScroll" type="ScrollContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox"]
+[node name="ChatScroll" type="ScrollContainer" parent="Margin/Layout/ChatPanel/ChatVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="ChatMessagesList" type="VBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatScroll"]
+[node name="ChatMessagesList" type="VBoxContainer" parent="Margin/Layout/ChatPanel/ChatVBox/ChatScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="ChatInputRow" type="HBoxContainer" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox"]
+[node name="ChatInputRow" type="HBoxContainer" parent="Margin/Layout/ChatPanel/ChatVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="ChatInput" type="LineEdit" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatInputRow"]
+[node name="ChatInput" type="LineEdit" parent="Margin/Layout/ChatPanel/ChatVBox/ChatInputRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "输入房间聊天内容…"
+placeholder_text = "输入小队频道消息…"
 max_length = 200
 
-[node name="ChatSendButton" type="Button" parent="Margin/Layout/ChatPanel/ChatMargin/ChatVBox/ChatInputRow"]
+[node name="ChatSendButton" type="Button" parent="Margin/Layout/ChatPanel/ChatVBox/ChatInputRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(96, 40)
 layout_mode = 2
+theme_type_variation = &"SecondaryButton"
 text = "发送"
 
 [node name="Actions" type="HBoxContainer" parent="Margin/Layout"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-
 [node name="LeaveRoomButton" type="Button" parent="Margin/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
+custom_minimum_size = Vector2(180, 52)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -164,24 +151,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("button_visual")
-StyleType = &"SecondaryButton"
-theme_type_variation = &"SecondaryButtonVisual"
-
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/LeaveRoomButton/Panel"]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
+StyleType = &"DangerButton"
+theme_type_variation = &"DangerButtonVisual"
 
 [node name="Label" type="Label" parent="Margin/Layout/Actions/LeaveRoomButton/Panel"]
 layout_mode = 1
@@ -212,7 +183,7 @@ size_flags_horizontal = 3
 [node name="ReadyButton" type="Button" parent="Margin/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
+custom_minimum_size = Vector2(180, 52)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -228,24 +199,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("button_visual")
-StyleType = &"SecondaryButton"
-theme_type_variation = &"SecondaryButtonVisual"
-
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/ReadyButton/Panel"]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
+StyleType = &"PrimaryButton"
+theme_type_variation = &"PrimaryButtonVisual"
 
 [node name="Label" type="Label" parent="Margin/Layout/Actions/ReadyButton/Panel"]
 layout_mode = 1
@@ -272,7 +227,7 @@ visible = false
 [node name="CancelReadyButton" type="Button" parent="Margin/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
+custom_minimum_size = Vector2(180, 52)
 visible = false
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
@@ -291,22 +246,6 @@ mouse_filter = 2
 script = ExtResource("button_visual")
 StyleType = &"SecondaryButton"
 theme_type_variation = &"SecondaryButtonVisual"
-
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/CancelReadyButton/Panel"]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
 
 [node name="Label" type="Label" parent="Margin/Layout/Actions/CancelReadyButton/Panel"]
 layout_mode = 1
@@ -333,7 +272,7 @@ visible = false
 [node name="StartGameButton" type="Button" parent="Margin/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
+custom_minimum_size = Vector2(200, 52)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
@@ -349,24 +288,8 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("button_visual")
-StyleType = &"SecondaryButton"
-theme_type_variation = &"SecondaryButtonVisual"
-
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/StartGameButton/Panel"]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
+StyleType = &"PrimaryButton"
+theme_type_variation = &"PrimaryButtonVisual"
 
 [node name="Label" type="Label" parent="Margin/Layout/Actions/StartGameButton/Panel"]
 layout_mode = 1
@@ -389,4 +312,3 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 visible = false
-

@@ -1,268 +1,399 @@
 [gd_resource type="Theme" format=3 uid="uid://pngc76s6u1a"]
 
 [ext_resource type="FontVariation" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Font/UIFont.tres" id="ascii_font"]
-[ext_resource type="Texture2D" uid="uid://cj4lx401i85ss" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/button_disabled.png" id="button_disabled_texture"]
-[ext_resource type="Texture2D" uid="uid://dedj6mo1t3u57" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/nine_path_focus.png" id="button_focus_texture"]
-[ext_resource type="Texture2D" uid="uid://jn6jg0lw4cdk" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/button_hover.png" id="button_hover_texture"]
-[ext_resource type="Texture2D" uid="uid://ci4w1tjl853ox" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/button_normal.png" id="button_normal_texture"]
-[ext_resource type="Texture2D" uid="uid://65w1wdnav3bi" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Theme/Theme Wood/button_pressed.png" id="button_pressed_texture"]
-[ext_resource type="Texture2D" uid="uid://hws8yyr65fhp" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Rectangle/ProgressWhite.png" id="fill"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/bar_fill_white.png" id="tex_bar_fill"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/bar_track.png" id="tex_bar_track"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_danger_hover.png" id="tex_danger_hover"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_danger_normal.png" id="tex_danger_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_danger_pressed.png" id="tex_danger_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_disabled.png" id="tex_btn_disabled"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_ghost_hover.png" id="tex_ghost_hover"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_ghost_pressed.png" id="tex_ghost_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_primary_hover.png" id="tex_primary_hover"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_primary_normal.png" id="tex_primary_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_primary_pressed.png" id="tex_primary_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_secondary_hover.png" id="tex_secondary_hover"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_secondary_normal.png" id="tex_secondary_normal"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/btn_secondary_pressed.png" id="tex_secondary_pressed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/focus_ring.png" id="tex_focus_ring"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/panel_card.png" id="tex_panel_card"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/panel_recessed.png" id="tex_panel_recessed"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/panel_recessed_focus.png" id="tex_panel_recessed_focus"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/panel_stone.png" id="tex_panel_stone"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/tab_active.png" id="tex_tab_active"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/tab_inactive.png" id="tex_tab_inactive"]
 
-[sub_resource type="StyleBoxTexture" id="disabled"]
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[sub_resource type="StyleBoxFlat" id="screen_backdrop"]
 content_margin_left = 20.0
-content_margin_top = 12.0
+content_margin_top = 16.0
 content_margin_right = 20.0
+content_margin_bottom = 16.0
+bg_color = Color(0.043, 0.059, 0.098, 1)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxTexture" id="panel_stone"]
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+texture = ExtResource("tex_panel_stone")
+texture_margin_left = 14.0
+texture_margin_top = 14.0
+texture_margin_right = 14.0
+texture_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxTexture" id="panel_card"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
 content_margin_bottom = 12.0
-texture = ExtResource("button_disabled_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+texture = ExtResource("tex_panel_card")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="panel_recessed"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_panel_recessed")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="panel_recessed_focus"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_panel_recessed_focus")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
 
 [sub_resource type="StyleBoxTexture" id="focus"]
-texture = ExtResource("button_focus_texture")
-texture_margin_left = 5.0
-texture_margin_top = 5.0
-texture_margin_right = 5.0
-texture_margin_bottom = 5.0
+texture = ExtResource("tex_focus_ring")
+texture_margin_left = 10.0
+texture_margin_top = 10.0
+texture_margin_right = 10.0
+texture_margin_bottom = 10.0
 
-[sub_resource type="StyleBoxTexture" id="hover"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
+[sub_resource type="StyleBoxTexture" id="btn_disabled"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
 content_margin_bottom = 12.0
-texture = ExtResource("button_hover_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxTexture" id="normal"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_normal_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxTexture" id="pressed"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_pressed_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxFlat" id="panel"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-bg_color = Color(0.1, 0.13, 0.2, 0.94)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.26, 0.33, 0.48, 1)
-anti_aliasing = false
-
-[sub_resource type="StyleBoxFlat" id="track"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-bg_color = Color(0.05, 0.07, 0.11, 1)
-anti_aliasing = false
-
-[sub_resource type="StyleBoxFlat" id="background"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-bg_color = Color(0.07, 0.09, 0.14, 1)
-anti_aliasing = false
-
-[sub_resource type="StyleBoxTexture" id="PrimaryButton_disabled"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_disabled_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxTexture" id="PrimaryButton_hover"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_hover_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+texture = ExtResource("tex_btn_disabled")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxTexture" id="PrimaryButton_normal"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
 content_margin_bottom = 12.0
-texture = ExtResource("button_normal_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+texture = ExtResource("tex_primary_normal")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="PrimaryButton_hover"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("tex_primary_hover")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxTexture" id="PrimaryButton_pressed"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_pressed_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxFlat" id="PrimaryButton_shadow"]
-bg_color = Color(0, 0, 0, 0)
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 4
-shadow_offset = Vector2(0, 2)
-anti_aliasing = false
-
-[sub_resource type="StyleBoxTexture" id="fill"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("fill")
-texture_margin_left = 5.0
-texture_margin_top = 5.0
-texture_margin_right = 5.0
-texture_margin_bottom = 5.0
-
-[sub_resource type="StyleBoxTexture" id="SecondaryButton_disabled"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_disabled_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
-
-[sub_resource type="StyleBoxTexture" id="SecondaryButton_hover"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_hover_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_primary_pressed")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxTexture" id="SecondaryButton_normal"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
 content_margin_bottom = 12.0
-texture = ExtResource("button_normal_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+texture = ExtResource("tex_secondary_normal")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="SecondaryButton_hover"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("tex_secondary_hover")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxTexture" id="SecondaryButton_pressed"]
-content_margin_left = 20.0
-content_margin_top = 12.0
-content_margin_right = 20.0
-content_margin_bottom = 12.0
-texture = ExtResource("button_pressed_texture")
-texture_margin_left = 3.0
-texture_margin_top = 3.0
-texture_margin_right = 3.0
-texture_margin_bottom = 3.0
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_secondary_pressed")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
 
-[sub_resource type="StyleBoxFlat" id="SecondaryButton_shadow"]
-bg_color = Color(0, 0, 0, 0)
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 2
-shadow_offset = Vector2(0, 1)
-anti_aliasing = false
+[sub_resource type="StyleBoxTexture" id="DangerButton_normal"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("tex_danger_normal")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="DangerButton_hover"]
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+texture = ExtResource("tex_danger_hover")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="DangerButton_pressed"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_danger_pressed")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="GhostButton_hover"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+texture = ExtResource("tex_ghost_hover")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="GhostButton_pressed"]
+content_margin_left = 10.0
+content_margin_top = 9.0
+content_margin_right = 10.0
+content_margin_bottom = 7.0
+texture = ExtResource("tex_ghost_pressed")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="TabButton_active"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_tab_active")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="TabButton_inactive"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+texture = ExtResource("tex_tab_inactive")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxTexture" id="bar_track"]
+content_margin_left = 6.0
+content_margin_top = 4.0
+content_margin_right = 6.0
+content_margin_bottom = 4.0
+texture = ExtResource("tex_bar_track")
+texture_margin_left = 6.0
+texture_margin_top = 6.0
+texture_margin_right = 6.0
+texture_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxTexture" id="bar_fill"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+texture = ExtResource("tex_bar_fill")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxLine" id="separator_line"]
+color = Color(0.141, 0.188, 0.267, 1)
+thickness = 2
 
 [resource]
 default_font = ExtResource("ascii_font")
-default_font_size = 22
+default_font_size = 20
 BrandTitle/base_type = &"PrimaryTitle"
-BrandTitle/colors/font_color = Color(1, 0.7, 0.32, 1)
-BrandTitle/font_sizes/font_size = 64
-Button/colors/font_color = Color(1, 0.96, 0.84, 1)
-Button/colors/font_disabled_color = Color(0.55, 0.5, 0.4, 1)
-Button/colors/font_hover_color = Color(0.16, 0.12, 0.09, 1)
-Button/colors/font_pressed_color = Color(1, 0.88, 0.65, 1)
-Button/colors/font_shadow_color = Color(0.12, 0.1, 0.08, 1)
+BrandTitle/colors/font_color = Color(0.973, 0.776, 0.384, 1)
+BrandTitle/constants/shadow_offset_y = 4
+BrandTitle/font_sizes/font_size = 60
+Button/colors/font_color = Color(0.957, 0.937, 0.902, 1)
+Button/colors/font_disabled_color = Color(0.349, 0.396, 0.478, 1)
+Button/colors/font_focus_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_pressed_color = Color(0.886, 0.91, 0.941, 1)
+Button/colors/font_pressed_color = Color(0.886, 0.91, 0.941, 1)
+Button/colors/font_shadow_color = Color(0.031, 0.043, 0.071, 0.88)
 Button/constants/shadow_offset_x = 1
 Button/constants/shadow_offset_y = 2
-Button/styles/disabled = SubResource("disabled")
+Button/styles/disabled = SubResource("btn_disabled")
 Button/styles/focus = SubResource("focus")
-Button/styles/hover = SubResource("hover")
-Button/styles/normal = SubResource("normal")
-Button/styles/pressed = SubResource("pressed")
-Label/colors/font_color = Color(1, 0.96, 0.84, 1)
-Label/colors/font_shadow_color = Color(0.12, 0.1, 0.08, 1)
+Button/styles/hover = SubResource("SecondaryButton_hover")
+Button/styles/normal = SubResource("SecondaryButton_normal")
+Button/styles/pressed = SubResource("SecondaryButton_pressed")
+CaptionLabel/base_type = &"Label"
+CaptionLabel/colors/font_color = Color(0.58, 0.639, 0.722, 1)
+CaptionLabel/constants/shadow_offset_x = 1
+CaptionLabel/constants/shadow_offset_y = 1
+CaptionLabel/font_sizes/font_size = 15
+CardPanel/base_type = &"PanelContainer"
+CardPanel/styles/panel = SubResource("panel_card")
+DangerButton/base_type = &"Button"
+DangerButton/colors/font_color = Color(1, 0.96, 0.96, 1)
+DangerButton/colors/font_disabled_color = Color(0.349, 0.396, 0.478, 1)
+DangerButton/colors/font_hover_color = Color(1, 1, 1, 1)
+DangerButton/colors/font_pressed_color = Color(0.996, 0.855, 0.855, 1)
+DangerButton/colors/font_shadow_color = Color(0.22, 0.043, 0.063, 0.9)
+DangerButton/styles/disabled = SubResource("btn_disabled")
+DangerButton/styles/focus = SubResource("focus")
+DangerButton/styles/hover = SubResource("DangerButton_hover")
+DangerButton/styles/normal = SubResource("DangerButton_normal")
+DangerButton/styles/pressed = SubResource("DangerButton_pressed")
+DangerButtonVisual/base_type = &"Panel"
+DangerButtonVisual/styles/panel = SubResource("DangerButton_normal")
+GhostButton/base_type = &"Button"
+GhostButton/colors/font_color = Color(0.58, 0.639, 0.722, 1)
+GhostButton/colors/font_disabled_color = Color(0.349, 0.396, 0.478, 0.65)
+GhostButton/colors/font_hover_color = Color(0.957, 0.937, 0.902, 1)
+GhostButton/colors/font_pressed_color = Color(0.796, 0.835, 0.882, 1)
+GhostButton/styles/disabled = SubResource("empty")
+GhostButton/styles/focus = SubResource("focus")
+GhostButton/styles/hover = SubResource("GhostButton_hover")
+GhostButton/styles/normal = SubResource("empty")
+GhostButton/styles/pressed = SubResource("GhostButton_pressed")
+GhostButtonVisual/base_type = &"Panel"
+GhostButtonVisual/styles/panel = SubResource("empty")
+HSeparator/constants/separation = 8
+HSeparator/styles/separator = SubResource("separator_line")
+Label/colors/font_color = Color(0.957, 0.937, 0.902, 1)
+Label/colors/font_shadow_color = Color(0.027, 0.039, 0.063, 0.82)
 Label/constants/shadow_offset_x = 1
 Label/constants/shadow_offset_y = 2
-LineEdit/colors/font_color = Color(1, 0.96, 0.84, 1)
-LineEdit/colors/font_placeholder_color = Color(0.7, 0.7, 0.58, 1)
-LineEdit/colors/font_shadow_color = Color(0.12, 0.1, 0.08, 1)
+LineEdit/colors/caret_color = Color(0.973, 0.776, 0.384, 1)
+LineEdit/colors/font_color = Color(0.957, 0.937, 0.902, 1)
+LineEdit/colors/font_placeholder_color = Color(0.349, 0.396, 0.478, 1)
+LineEdit/colors/font_shadow_color = Color(0.027, 0.039, 0.063, 0.82)
 LineEdit/constants/shadow_offset_x = 1
 LineEdit/constants/shadow_offset_y = 2
-LineEdit/styles/focus = SubResource("panel")
-LineEdit/styles/normal = SubResource("track")
-Panel/styles/panel = SubResource("background")
-PanelContainer/styles/panel = SubResource("panel")
+LineEdit/styles/focus = SubResource("panel_recessed_focus")
+LineEdit/styles/normal = SubResource("panel_recessed")
+LineEdit/styles/read_only = SubResource("panel_recessed")
+OptionButton/styles/disabled = SubResource("btn_disabled")
+OptionButton/styles/focus = SubResource("focus")
+OptionButton/styles/hover = SubResource("SecondaryButton_hover")
+OptionButton/styles/normal = SubResource("SecondaryButton_normal")
+OptionButton/styles/pressed = SubResource("SecondaryButton_pressed")
+Panel/styles/panel = SubResource("screen_backdrop")
+PanelContainer/styles/panel = SubResource("panel_stone")
 PrimaryButton/base_type = &"Button"
-PrimaryButton/styles/disabled = SubResource("PrimaryButton_disabled")
+PrimaryButton/colors/font_color = Color(1, 0.992, 0.969, 1)
+PrimaryButton/colors/font_disabled_color = Color(0.349, 0.396, 0.478, 1)
+PrimaryButton/colors/font_hover_color = Color(1, 1, 1, 1)
+PrimaryButton/colors/font_pressed_color = Color(1, 0.953, 0.78, 1)
+PrimaryButton/colors/font_shadow_color = Color(0.231, 0.114, 0.024, 0.92)
+PrimaryButton/styles/disabled = SubResource("btn_disabled")
 PrimaryButton/styles/focus = SubResource("focus")
 PrimaryButton/styles/hover = SubResource("PrimaryButton_hover")
 PrimaryButton/styles/normal = SubResource("PrimaryButton_normal")
 PrimaryButton/styles/pressed = SubResource("PrimaryButton_pressed")
 PrimaryButtonShadow/base_type = &"Panel"
-PrimaryButtonShadow/styles/panel = SubResource("PrimaryButton_shadow")
+PrimaryButtonShadow/styles/panel = SubResource("empty")
 PrimaryButtonVisual/base_type = &"Panel"
 PrimaryButtonVisual/styles/panel = SubResource("PrimaryButton_normal")
 PrimaryTitle/base_type = &"Label"
-PrimaryTitle/colors/font_shadow_color = Color(0, 0, 0, 0.5)
+PrimaryTitle/colors/font_color = Color(0.957, 0.937, 0.902, 1)
+PrimaryTitle/colors/font_shadow_color = Color(0.02, 0.031, 0.067, 0.85)
 PrimaryTitle/constants/shadow_offset_x = 0
 PrimaryTitle/constants/shadow_offset_y = 2
 PrimaryTitle/constants/shadow_outline_size = 4
-PrimaryTitle/font_sizes/font_size = 36
-ProgressBar/styles/background = SubResource("track")
-ProgressBar/styles/fill = SubResource("fill")
+PrimaryTitle/font_sizes/font_size = 30
+ProgressBar/styles/background = SubResource("bar_track")
+ProgressBar/styles/fill = SubResource("bar_fill")
+RecessedPanel/base_type = &"PanelContainer"
+RecessedPanel/styles/panel = SubResource("panel_recessed")
 SecondaryButton/base_type = &"Button"
-SecondaryButton/styles/disabled = SubResource("SecondaryButton_disabled")
+SecondaryButton/colors/font_color = Color(0.957, 0.937, 0.902, 1)
+SecondaryButton/colors/font_disabled_color = Color(0.349, 0.396, 0.478, 1)
+SecondaryButton/colors/font_hover_color = Color(1, 1, 1, 1)
+SecondaryButton/colors/font_pressed_color = Color(0.796, 0.835, 0.882, 1)
+SecondaryButton/colors/font_shadow_color = Color(0.031, 0.043, 0.071, 0.9)
+SecondaryButton/styles/disabled = SubResource("btn_disabled")
 SecondaryButton/styles/focus = SubResource("focus")
 SecondaryButton/styles/hover = SubResource("SecondaryButton_hover")
 SecondaryButton/styles/normal = SubResource("SecondaryButton_normal")
 SecondaryButton/styles/pressed = SubResource("SecondaryButton_pressed")
 SecondaryButtonShadow/base_type = &"Panel"
-SecondaryButtonShadow/styles/panel = SubResource("SecondaryButton_shadow")
+SecondaryButtonShadow/styles/panel = SubResource("empty")
 SecondaryButtonVisual/base_type = &"Panel"
 SecondaryButtonVisual/styles/panel = SubResource("SecondaryButton_normal")
 SecondaryTitle/base_type = &"Label"
-SecondaryTitle/colors/font_shadow_color = Color(0, 0, 0, 0.5)
+SecondaryTitle/colors/font_color = Color(0.973, 0.776, 0.384, 1)
+SecondaryTitle/colors/font_shadow_color = Color(0.02, 0.031, 0.067, 0.85)
 SecondaryTitle/constants/shadow_offset_x = 0
-SecondaryTitle/constants/shadow_offset_y = 1
+SecondaryTitle/constants/shadow_offset_y = 2
 SecondaryTitle/constants/shadow_outline_size = 2
-SecondaryTitle/font_sizes/font_size = 28
+SecondaryTitle/font_sizes/font_size = 20
+TabButton/base_type = &"Button"
+TabButton/colors/font_color = Color(0.58, 0.639, 0.722, 1)
+TabButton/colors/font_disabled_color = Color(0.973, 0.776, 0.384, 1)
+TabButton/colors/font_hover_color = Color(0.957, 0.937, 0.902, 1)
+TabButton/colors/font_pressed_color = Color(0.973, 0.776, 0.384, 1)
+TabButton/styles/disabled = SubResource("TabButton_active")
+TabButton/styles/focus = SubResource("focus")
+TabButton/styles/hover = SubResource("GhostButton_hover")
+TabButton/styles/normal = SubResource("TabButton_inactive")
+TabButton/styles/pressed = SubResource("TabButton_active")

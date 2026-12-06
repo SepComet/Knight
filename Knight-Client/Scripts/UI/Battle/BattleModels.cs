@@ -253,5 +253,5 @@ public readonly record struct NetSyncDebugModel(
     bool InterpolationEnabled,
     bool Expanded)
 {
-    public static NetSyncDebugModel Default { get; } = new(0f, 0f, 0f, 0f, 0f, true, true, true);
+    public static NetSyncDebugModel Default { get; } = new(0f, 0f, 0f, 0f, 0f, true, true, false);
 }

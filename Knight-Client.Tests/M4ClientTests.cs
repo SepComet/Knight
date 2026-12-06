@@ -192,7 +192,7 @@ public class M4ClientTests
             }
             if (path == "/api/v1/catalog")
             {
-                return JsonResponse("""{"max_character_level":10,"hp_per_level":10,"damage_bonus_per_level":0.05,"upgrade_cost_per_level":50,"characters":[{},{},{},{}],"weapons":[{},{},{},{},{},{},{}]}""");
+                return JsonResponse("""{"max_character_level":5,"hp_per_level":10,"damage_bonus_per_level":0.05,"upgrade_cost_per_level":50,"characters":[{},{},{},{}],"weapons":[{},{},{},{},{},{},{}]}""");
             }
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });

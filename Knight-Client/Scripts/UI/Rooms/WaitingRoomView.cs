@@ -3,6 +3,7 @@ using System;
 using Godot;
 using SepCore.Battle;
 using SepCore.Runtime.UI;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Rooms;
 
@@ -14,11 +15,9 @@ public partial class WaitingRoomView : UIForm
     public event Action<uint, uint>? LoadoutRequested;
     public event Action<string>? ChatSubmitted;
 
-    private OptionButton? _characterSelector;
-    private OptionButton? _weaponSelector;
+    private Container? _characterTiles;
     private LineEdit? _chatInput;
     private ScrollContainer? _chatScroll;
-    private bool _suppressLoadoutEvents;
 
     public override void _Ready()
     {
@@ -27,14 +26,7 @@ public partial class WaitingRoomView : UIForm
         GetNode<Button>("%CancelReadyButton").Pressed += () => ReadyRequested?.Invoke(false);
         GetNode<Button>("%StartGameButton").Pressed += () => StartRequested?.Invoke();
 
-        _characterSelector = GetNodeOrNull<OptionButton>("%CharacterSelector");
-        if (_characterSelector != null)
-            _characterSelector.ItemSelected += OnLoadoutSelectionChanged;
-
-        _weaponSelector = GetNodeOrNull<OptionButton>("%WeaponSelector");
-        if (_weaponSelector != null)
-            _weaponSelector.ItemSelected += OnLoadoutSelectionChanged;
-
+        _characterTiles = GetNodeOrNull<Container>("%CharacterTiles");
         _chatInput = GetNodeOrNull<LineEdit>("%ChatInput");
         if (_chatInput != null)
             _chatInput.TextSubmitted += _ => SubmitChat();
@@ -61,7 +53,7 @@ public partial class WaitingRoomView : UIForm
             row.Render(player);
             row.Show();
         }
-        GetNode<Label>("%RoomCodeLabel").Text = string.IsNullOrEmpty(model.RoomCode) ? "—" : $"房间号：{model.RoomCode}";
+        GetNode<Label>("%RoomCodeLabel").Text = string.IsNullOrEmpty(model.RoomCode) ? "#------" : $"#{model.RoomCode}";
         var hasLocal = false;
         foreach (var player in model.Players) hasLocal |= player.Id == model.LocalPlayerId;
         GetNode<Button>("%ReadyButton").Visible = !model.LocalReady;
@@ -71,7 +63,7 @@ public partial class WaitingRoomView : UIForm
         start.Visible = model.IsHost;
         start.Disabled = !model.CanStart;
 
-        RenderLoadoutSelectors(model, hasLocal);
+        RenderLoadoutTiles(model, hasLocal);
         RenderChat(model);
     }
 
@@ -94,7 +86,7 @@ public partial class WaitingRoomView : UIForm
                 Text = $"[{msg.SenderName}] {msg.Content}",
                 AutowrapMode = TextServer.AutowrapMode.WordSmart,
             };
-            label.AddThemeFontSizeOverride("font_size", 14);
+            label.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
             list.AddChild(label);
         }
 
@@ -111,59 +103,182 @@ public partial class WaitingRoomView : UIForm
             scroll.ScrollVertical = (int)Math.Ceiling(vBar.MaxValue);
     }
 
-    private void RenderLoadoutSelectors(WaitingRoomModel model, bool hasLocal)
+    private void RenderLoadoutTiles(WaitingRoomModel model, bool hasLocal)
     {
-        _suppressLoadoutEvents = true;
-        try
-        {
-            if (_characterSelector != null)
-            {
-                _characterSelector.Clear();
-                var selectedIdx = 0;
-                for (var i = 0; i < GameCatalog.Characters.Count; i++)
-                {
-                    var ch = GameCatalog.Characters[i];
-                    var owned = model.IsCharacterOwned(ch.Id);
-                    var lv = model.GetOwnedCharacterLevel(ch.Id);
-                    var label = owned ? $"{ch.DisplayName} (Lv.{lv})" : $"{ch.DisplayName} (未解锁)";
-                    _characterSelector.AddItem(label, (int)ch.Id);
-                    _characterSelector.SetItemDisabled(i, !owned);
-                    if (ch.Id == model.LocalCharacterId)
-                        selectedIdx = i;
-                }
-                _characterSelector.Selected = selectedIdx;
-                _characterSelector.Disabled = !hasLocal;
-            }
+        if (_characterTiles == null)
+            return;
 
-            if (_weaponSelector != null)
-            {
-                _weaponSelector.Clear();
-                var selectedIdx = 0;
-                for (var i = 0; i < GameCatalog.Weapons.Count; i++)
-                {
-                    var wp = GameCatalog.Weapons[i];
-                    _weaponSelector.AddItem(wp.DisplayName, (int)wp.Id);
-                    if (wp.Id == model.LocalWeaponId)
-                        selectedIdx = i;
-                }
-                _weaponSelector.Selected = selectedIdx;
-                _weaponSelector.Disabled = !hasLocal;
-            }
-        }
-        finally
+        ClearContainer(_characterTiles);
+        foreach (var ch in GameCatalog.Characters)
         {
-            _suppressLoadoutEvents = false;
+            var owned = model.IsCharacterOwned(ch.Id);
+            var lv = model.GetOwnedCharacterLevel(ch.Id);
+            var selected = ch.Id == model.LocalCharacterId;
+            var fixedWeaponId = ch.DefaultWeaponId > 0 ? ch.DefaultWeaponId : GameCatalog.DefaultWeaponId;
+            var tile = BuildCharacterTile(ch, fixedWeaponId, owned, lv, selected, hasLocal && owned,
+                () => LoadoutRequested?.Invoke(ch.Id, fixedWeaponId));
+            _characterTiles.AddChild(tile);
         }
     }
 
-    private void OnLoadoutSelectionChanged(long _)
+    private static Button BuildCharacterTile(
+        CharacterCatalogEntry entry,
+        uint defaultWeaponId,
+        bool owned,
+        int level,
+        bool selected,
+        bool enabled,
+        Action onSelect)
     {
-        if (_suppressLoadoutEvents || _characterSelector == null || _weaponSelector == null)
-            return;
+        var starterWeapon = GameCatalog.GetWeapon(defaultWeaponId);
+        var btn = CreateTileButton(
+            $"SelectChar_{entry.Id}",
+            selected,
+            enabled,
+            new Vector2(180f, 88f),
+            $"{entry.DisplayName} · {starterWeapon.DisplayName}");
+        btn.Pressed += onSelect;
 
-        var charId = (uint)Math.Max(1, _characterSelector.GetSelectedId());
-        var weaponId = (uint)Math.Max(1, _weaponSelector.GetSelectedId());
-        LoadoutRequested?.Invoke(charId, weaponId);
+        var margin = new MarginContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 12);
+        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_top", 8);
+        margin.AddThemeConstantOverride("margin_bottom", 8);
+
+        var row = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddThemeConstantOverride("separation", 12);
+
+        var portraitBox = new CenterContainer
+        {
+            CustomMinimumSize = new Vector2(48f, 48f),
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        portraitBox.AddChild(UiActorArt.CreateCharacterPortrait(entry.Id, owned, sizePx: 44));
+        row.AddChild(portraitBox);
+
+        var infoCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        infoCol.AddThemeConstantOverride("separation", 6);
+
+        var topRow = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        topRow.AddThemeConstantOverride("separation", 8);
+
+        var nameLabel = new Label
+        {
+            Text = entry.DisplayName,
+            VerticalAlignment = VerticalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipText = true,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+        nameLabel.Modulate = owned ? (selected ? UiPalette.TextWarmAccent : UiPalette.TextPrimary) : UiPalette.TextMuted;
+        topRow.AddChild(nameLabel);
+
+        if (owned)
+        {
+            var stars = new StarLevelBar(iconSizePx: 14);
+            stars.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            stars.Render(level, GameCatalog.MaxCharacterLevel, unlocked: true, iconSizePx: 14);
+            topRow.AddChild(stars);
+        }
+        else
+        {
+            var lockIcon = UiIcons.CreatePixelIcon(UiIcons.LockPath, 18);
+            lockIcon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            topRow.AddChild(lockIcon);
+        }
+        infoCol.AddChild(topRow);
+
+        var weaponRow = new HBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        weaponRow.AddThemeConstantOverride("separation", 8);
+        var weaponSprite = UiActorArt.CreateWeaponSprite(defaultWeaponId, widthPx: 40, heightPx: 20);
+        if (!owned)
+            weaponSprite.Modulate = new Color(1f, 1f, 1f, 0.45f);
+        weaponRow.AddChild(weaponSprite);
+
+        var weaponLabel = new Label
+        {
+            Text = starterWeapon.CompactName,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        weaponLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+        weaponLabel.Modulate = owned ? UiPalette.TextSecondary : UiPalette.TextMuted;
+        weaponRow.AddChild(weaponLabel);
+        infoCol.AddChild(weaponRow);
+
+        row.AddChild(infoCol);
+        margin.AddChild(row);
+        btn.AddChild(margin);
+        return btn;
+    }
+
+    private static Button CreateTileButton(string name, bool selected, bool enabled, Vector2 minSize, string tooltip)
+    {
+        var btn = new Button
+        {
+            Name = name,
+            Text = "",
+            TooltipText = tooltip,
+            CustomMinimumSize = minSize,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            ClipContents = true,
+            Disabled = !enabled,
+            ToggleMode = true,
+            ButtonPressed = selected,
+            TextureFilter = TextureFilterEnum.Nearest,
+        };
+
+        var normal = new StyleBoxFlat
+        {
+            AntiAliasing = false,
+            BgColor = selected ? UiPalette.RowSelected : UiPalette.RecessedSurface,
+            BorderWidthLeft = 2,
+            BorderWidthTop = 2,
+            BorderWidthRight = 2,
+            BorderWidthBottom = 2,
+            BorderColor = selected ? UiPalette.RowSelectedBar : UiPalette.Divider,
+            ContentMarginLeft = 6f,
+            ContentMarginRight = 6f,
+            ContentMarginTop = 6f,
+            ContentMarginBottom = 6f,
+        };
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = selected ? UiPalette.RowSelected : UiPalette.RowHover;
+        hover.BorderColor = selected ? UiPalette.RowSelectedBar : UiPalette.TextSecondary;
+
+        var disabled = (StyleBoxFlat)normal.Duplicate();
+        disabled.BgColor = new Color(0.06f, 0.08f, 0.12f, 0.72f);
+        disabled.BorderColor = new Color(0.14f, 0.18f, 0.25f, 0.7f);
+
+        btn.AddThemeStyleboxOverride("normal", normal);
+        btn.AddThemeStyleboxOverride("hover", hover);
+        btn.AddThemeStyleboxOverride("pressed", normal);
+        btn.AddThemeStyleboxOverride("disabled", disabled);
+        btn.AddThemeStyleboxOverride("focus", hover);
+        return btn;
     }
 
     private void SubmitChat()
@@ -183,6 +298,15 @@ public partial class WaitingRoomView : UIForm
         var template = GetNode<WaitingPlayerItemView>("%PlayerTemplate");
         foreach (var child in parent.GetChildren())
             if (child != template) { parent.RemoveChild(child); child.QueueFree(); }
+    }
+
+    private static void ClearContainer(Container container)
+    {
+        foreach (var child in container.GetChildren())
+        {
+            container.RemoveChild(child);
+            child.QueueFree();
+        }
     }
 
     public override void OnClose()

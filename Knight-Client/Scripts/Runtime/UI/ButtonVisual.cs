@@ -22,18 +22,43 @@ public partial class ButtonVisual : Panel
     [Export] public StyleBox? DisabledStyle { get; set; }
     [Export] public StyleBox? FocusStyle { get; set; }
     [Export] public bool EnableMotionAndSound { get; set; } = true;
+    [Export] public float PressedContentOffsetY { get; set; } = 2f;
 
-    private Button _button = null!;
-    private Label _label = null!;
-    private Panel _focus = null!;
+    private Button? _button;
+    private Label? _label;
+    private Control? _icon;
+    private Panel? _focus;
+    private float _labelBaseTop;
+    private float _labelBaseBottom;
+    private bool _capturedLabelOffsets;
+    private Vector2 _iconBasePos;
+    private bool _capturedIconPos;
     private BaseButton.DrawMode _lastDrawMode = BaseButton.DrawMode.Normal;
     private Tween? _scaleTween;
 
     public override void _Ready()
     {
-        _button = GetParent<Button>();
-        _label = GetNode<Label>(new NodePath(CaptionName));
-        _focus = GetNode<Panel>("Focus");
+        _button = GetParentOrNull<Button>();
+        if (_button == null)
+            return;
+
+        _label = GetNodeOrNull<Label>(new NodePath(CaptionName));
+        _icon = GetNodeOrNull<Control>("Icon");
+        _focus = GetNodeOrNull<Panel>("Focus");
+
+        if (_label != null)
+        {
+            _labelBaseTop = _label.OffsetTop;
+            _labelBaseBottom = _label.OffsetBottom;
+            _capturedLabelOffsets = true;
+        }
+
+        if (_icon != null)
+        {
+            _iconBasePos = _icon.Position;
+            _capturedIconPos = true;
+        }
+
         _button.Draw += Refresh;
         _button.ThemeChanged += Refresh;
         _button.Resized += UpdatePivot;
@@ -43,21 +68,54 @@ public partial class ButtonVisual : Panel
 
     public override void _ExitTree()
     {
-        _button.Draw -= Refresh;
-        _button.ThemeChanged -= Refresh;
-        _button.Resized -= UpdatePivot;
+        if (_button != null && IsInstanceValid(_button))
+        {
+            _button.Draw -= Refresh;
+            _button.ThemeChanged -= Refresh;
+            _button.Resized -= UpdatePivot;
+        }
         _scaleTween?.Kill();
     }
 
     private void UpdatePivot()
     {
-        if (IsInstanceValid(_button))
+        if (_button != null && IsInstanceValid(_button))
             _button.PivotOffset = _button.Size * 0.5f;
     }
 
+    private bool UsesPixelPressSink()
+    {
+        if (NormalStyle != null)
+            return false;
+        var st = StyleType.ToString();
+        return st is "PrimaryButton" or "SecondaryButton" or "DangerButton";
+    }
+
+    private void ApplyPressedContentSink(bool pressed)
+    {
+        var dy = UsesPixelPressSink()
+            ? (pressed ? -2f + PressedContentOffsetY : -2f)
+            : 0f;
+        if (_label != null && _capturedLabelOffsets)
+        {
+            _label.OffsetTop = _labelBaseTop + dy;
+            _label.OffsetBottom = _labelBaseBottom + dy;
+        }
+        if (_icon != null && _capturedIconPos)
+        {
+            _icon.Position = _iconBasePos + new Vector2(0f, dy);
+        }
+    }
+
+    public void RefreshAppearance() => Refresh();
+
     private void Refresh()
     {
+        if (_button == null || !IsInstanceValid(_button))
+            return;
+
         var state = _button.GetDrawMode();
+        var isPressed = state is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed;
         var styleName = state switch
         {
             BaseButton.DrawMode.Disabled => "disabled",
@@ -67,6 +125,7 @@ public partial class ButtonVisual : Panel
         };
         if (NormalStyle != null && _button.HasFocus() && styleName == "normal")
             styleName = "hover";
+
         var customStyle = styleName switch
         {
             "disabled" => DisabledStyle,
@@ -74,14 +133,29 @@ public partial class ButtonVisual : Panel
             "hover" => HoverStyle,
             _ => NormalStyle
         };
-        AddThemeStyleboxOverride("panel", customStyle ?? NormalStyle ?? GetThemeStylebox(styleName, StyleType));
-        var colorName = styleName == "normal" ? "font_color" : $"font_{styleName}_color";
-        var colorsType = HasThemeColor(colorName, StyleType) ? StyleType : new StringName("Button");
-        _label.AddThemeColorOverride("font_color", GetThemeColor(colorName, colorsType));
-        // Textured circular controls use their hover appearance for focus.
-        // An opaque focus texture would cover the icon and the pressed state.
-        _focus.Visible = _button.HasFocus() && NormalStyle == null;
-        _focus.AddThemeStyleboxOverride("panel", FocusStyle ?? GetThemeStylebox("focus", StyleType));
+
+        var fallbackType = HasThemeStylebox(styleName, StyleType) ? StyleType : new StringName("Button");
+        AddThemeStyleboxOverride("panel", customStyle ?? NormalStyle ?? GetThemeStylebox(styleName, fallbackType));
+
+        if (_label != null)
+        {
+            var colorName = styleName == "normal" ? "font_color" : $"font_{styleName}_color";
+            var colorsType = HasThemeColor(colorName, StyleType) ? StyleType : new StringName("Button");
+            _label.AddThemeColorOverride("font_color", GetThemeColor(colorName, colorsType));
+
+            if (HasThemeColor("font_shadow_color", StyleType))
+                _label.AddThemeColorOverride("font_shadow_color", GetThemeColor("font_shadow_color", StyleType));
+        }
+
+        ApplyPressedContentSink(isPressed);
+
+        if (_focus != null)
+        {
+            // Textured circular controls use their hover appearance for focus.
+            _focus.Visible = _button.HasFocus() && NormalStyle == null;
+            var focusType = HasThemeStylebox("focus", StyleType) ? StyleType : new StringName("Button");
+            _focus.AddThemeStyleboxOverride("panel", FocusStyle ?? GetThemeStylebox("focus", focusType));
+        }
 
         if (!Engine.IsEditorHint() && EnableMotionAndSound && state != _lastDrawMode)
         {
@@ -92,18 +166,28 @@ public partial class ButtonVisual : Panel
 
     private void OnDrawModeChanged(BaseButton.DrawMode previous, BaseButton.DrawMode next)
     {
-        UpdatePivot();
-        var targetScale = next switch
-        {
-            BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed => new Vector2(0.94f, 0.94f),
-            BaseButton.DrawMode.Hover => new Vector2(1.04f, 1.04f),
-            _ => Vector2.One
-        };
+        if (_button == null || !IsInstanceValid(_button))
+            return;
 
-        _scaleTween?.Kill();
-        _scaleTween = _button.CreateTween();
-        _scaleTween.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-        _scaleTween.TweenProperty(_button, "scale", targetScale, 0.09f);
+        // Rectangular forged pixel buttons rely on crisp 2px sprite sink rather than subpixel scale wobble.
+        if (NormalStyle != null)
+        {
+            UpdatePivot();
+            var targetScale = next switch
+            {
+                BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed => new Vector2(0.95f, 0.95f),
+                _ => Vector2.One
+            };
+
+            _scaleTween?.Kill();
+            _scaleTween = _button.CreateTween();
+            _scaleTween.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+            _scaleTween.TweenProperty(_button, "scale", targetScale, 0.07f);
+        }
+        else
+        {
+            _button.Scale = Vector2.One;
+        }
 
         if (next is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed
             && previous is not (BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed))

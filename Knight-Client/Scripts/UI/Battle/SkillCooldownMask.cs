@@ -29,7 +29,7 @@ public partial class SkillCooldownMask : Control
             Visible = false,
         };
         _label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _label.AddThemeFontSizeOverride("font_size", 18);
+        _label.AddThemeFontSizeOverride("font_size", SepCore.UI.Common.UiPalette.FontBody);
         _label.AddThemeConstantOverride("outline_size", 4);
         _label.AddThemeColorOverride("font_outline_color", new Color(0.04f, 0.06f, 0.10f, 0.96f));
         _label.Modulate = new Color("fef08a");
@@ -63,7 +63,7 @@ public partial class SkillCooldownMask : Control
             return;
 
         var center = Size * 0.5f;
-        var radius = MathF.Min(Size.X, Size.Y) * 0.46f;
+        var radius = MathF.Min(Size.X, Size.Y) * 0.44f;
         if (radius <= 2f)
             return;
 

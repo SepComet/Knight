@@ -3,10 +3,11 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using SepCore.UI.Auth.Services;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Progression;
 
-/// <summary>大厅「排行榜」弹窗面板视图：支持最快通关榜 (speedrun) 与总击杀榜 (kills) 切换。</summary>
+/// <summary>大厅「排行榜」弹窗面板视图：使用真实 TabButton 页签与去框化奖杯分列列表。</summary>
 public partial class LeaderboardView : PanelContainer
 {
     public event Action<string>? TypeChanged;
@@ -38,14 +39,14 @@ public partial class LeaderboardView : PanelContainer
         if (speedrunBtn != null)
         {
             speedrunBtn.Disabled = loading || !isKills;
-            speedrunBtn.Modulate = !isKills ? new Color("93c5fd") : Colors.White;
+            speedrunBtn.Modulate = Colors.White;
         }
 
         var killsBtn = GetNodeOrNull<Button>("%LeaderboardKillsTabButton");
         if (killsBtn != null)
         {
             killsBtn.Disabled = loading || isKills;
-            killsBtn.Modulate = isKills ? new Color("93c5fd") : Colors.White;
+            killsBtn.Modulate = Colors.White;
         }
 
         var refreshBtn = GetNodeOrNull<Button>("%LeaderboardRefreshButton");
@@ -55,7 +56,7 @@ public partial class LeaderboardView : PanelContainer
         var statusLabel = GetNodeOrNull<Label>("%LeaderboardStatusLabel");
         if (statusLabel != null)
         {
-            var title = isKills ? "总击杀榜" : "最快通关榜";
+            var title = isKills ? "总击杀榜" : "最快通关";
             if (loading)
                 statusLabel.Text = $"正在加载{title}…";
             else if (!string.IsNullOrWhiteSpace(statusMessage))
@@ -76,31 +77,105 @@ public partial class LeaderboardView : PanelContainer
             child.QueueFree();
         }
 
-        foreach (var entry in entries)
+        for (var i = 0; i < entries.Count; i++)
         {
-            var row = new PanelContainer { CustomMinimumSize = new Vector2(0, 40) };
-            var label = new Label
+            var entry = entries[i];
+            var row = new BorderlessListRow(i, interactive: false, showBottomDivider: i < entries.Count - 1, minHeight: 46f);
+            var rankColor = UiPalette.ResolveRankColor(entry.Rank);
+
+            // 1. 排名列（1/2 名显示像素奖杯图标，其余显示 #排名）
+            var rankSlot = new HBoxContainer
             {
-                VerticalAlignment = VerticalAlignment.Center,
+                CustomMinimumSize = new Vector2(56f, 0f),
+                Alignment = BoxContainer.AlignmentMode.Center,
+                MouseFilter = MouseFilterEnum.Ignore,
             };
-            label.AddThemeFontSizeOverride("font_size", 14);
+            if (entry.Rank == 1)
+            {
+                rankSlot.AddChild(UiIcons.CreateInlineIcon(UiIcons.GoldCupPath, 22, UiPalette.FontBody, out _));
+            }
+            else if (entry.Rank == 2)
+            {
+                rankSlot.AddChild(UiIcons.CreateInlineIcon(UiIcons.SilverCupPath, 22, UiPalette.FontBody, out _));
+            }
+            else
+            {
+                var rankLabel = new Label
+                {
+                    Text = $"#{entry.Rank}",
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                rankLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+                rankLabel.Modulate = rankColor;
+                rankSlot.AddChild(rankLabel);
+            }
+            row.ContentRow.AddChild(rankSlot);
+
             if (isKills)
             {
-                label.Text = $"#{entry.Rank}  {entry.Name}  ·  总击杀 {entry.TotalKills}  ·  场次 {entry.Matches}";
+                var nameLabel = new Label
+                {
+                    Text = entry.Name,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ClipText = true,
+                };
+                nameLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+                nameLabel.Modulate = rankColor;
+                row.ContentRow.AddChild(nameLabel);
+
+                var killsBadge = new StatBadge(UiStatKind.Attack, $"{entry.TotalKills:N0}", iconSizePx: 18, fontSizePx: UiPalette.FontBody);
+                killsBadge.CustomMinimumSize = new Vector2(110f, 0f);
+                row.ContentRow.AddChild(killsBadge);
+
+                var matchesLabel = new Label
+                {
+                    Text = $"{entry.Matches} 场",
+                    CustomMinimumSize = new Vector2(88f, 0f),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                matchesLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+                matchesLabel.Modulate = UiPalette.TextSecondary;
+                row.ContentRow.AddChild(matchesLabel);
             }
             else
             {
                 var squad = entry.Players.Count > 0 ? string.Join(" / ", entry.Players) : "匿名小队";
-                label.Text = $"#{entry.Rank}  耗时 {entry.FormattedDuration}  ·  队伍：{squad}  ·  对局 #{entry.MatchId}";
-            }
-            if (entry.Rank == 1)
-                label.Modulate = new Color("fde047");
-            else if (entry.Rank == 2)
-                label.Modulate = new Color("e2e8f0");
-            else if (entry.Rank == 3)
-                label.Modulate = new Color("fdba74");
+                var squadLabel = new Label
+                {
+                    Text = squad,
+                    SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ClipText = true,
+                };
+                squadLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+                squadLabel.Modulate = rankColor;
+                row.ContentRow.AddChild(squadLabel);
 
-            row.AddChild(label);
+                var durationLabel = new Label
+                {
+                    Text = entry.FormattedDuration,
+                    CustomMinimumSize = new Vector2(96f, 0f),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                durationLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+                durationLabel.Modulate = UiPalette.TextPrimary;
+                row.ContentRow.AddChild(durationLabel);
+
+                var matchIdLabel = new Label
+                {
+                    Text = $"#{entry.MatchId}",
+                    CustomMinimumSize = new Vector2(72f, 0f),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                matchIdLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+                matchIdLabel.Modulate = UiPalette.TextSecondary;
+                row.ContentRow.AddChild(matchIdLabel);
+            }
+
             list.AddChild(row);
         }
     }
@@ -121,10 +196,31 @@ public partial class LeaderboardView : PanelContainer
 
         var refreshBtn = GetNodeOrNull<Button>("%LeaderboardRefreshButton");
         if (refreshBtn != null)
+        {
+            AttachGhostIcon(refreshBtn, UiIcons.RefreshPath);
             refreshBtn.Pressed += () => RefreshRequested?.Invoke();
+        }
 
         var closeBtn = GetNodeOrNull<Button>("%LeaderboardCloseButton");
         if (closeBtn != null)
+        {
+            AttachGhostIcon(closeBtn, UiIcons.ClosePath);
             closeBtn.Pressed += () => CloseRequested?.Invoke();
+        }
+    }
+
+    private static void AttachGhostIcon(Button btn, string iconResPath)
+    {
+        if (btn.GetNodeOrNull<Control>("GhostIconCenter") != null)
+            return;
+        btn.Text = "";
+        var center = new CenterContainer
+        {
+            Name = "GhostIconCenter",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        center.AddChild(UiIcons.CreatePixelIcon(iconResPath, 20));
+        btn.AddChild(center);
     }
 }

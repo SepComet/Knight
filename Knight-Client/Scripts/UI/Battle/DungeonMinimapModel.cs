@@ -217,7 +217,8 @@ public static class DungeonMinimapLayoutCalculator
         DungeonMinimapModel? model,
         float canvasWidth,
         float canvasHeight,
-        bool northIsPositiveY = true)
+        bool northIsPositiveY = true,
+        float padding = CanvasPadding)
     {
         if (model == null || model.Nodes.Count == 0 || canvasWidth <= 0f || canvasHeight <= 0f)
             return DungeonMinimapLayout.Empty;
@@ -286,10 +287,11 @@ public static class DungeonMinimapLayoutCalculator
                 visitedCount,
                 model.Nodes.Count);
 
+        var safePadding = Math.Max(0f, padding);
         var cols = Math.Max(1, maxX - minX + 1);
         var rows = Math.Max(1, maxY - minY + 1);
-        var availW = Math.Max(16f, canvasWidth - CanvasPadding * 2f);
-        var availH = Math.Max(16f, canvasHeight - CanvasPadding * 2f);
+        var availW = Math.Max(16f, canvasWidth - safePadding * 2f);
+        var availH = Math.Max(16f, canvasHeight - safePadding * 2f);
 
         // cols * cell + (cols - 1) * (cell * GapRatio) <= availW
         var widthFactor = cols + (cols - 1) * GapRatio;

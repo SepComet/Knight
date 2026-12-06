@@ -4,6 +4,7 @@ using Godot;
 using SepCore.Battle;
 using SepCore.Gameplay.Player;
 using SepCore.Runtime.UI;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Battle;
 
@@ -44,13 +45,23 @@ public partial class TouchControlsView : UIForm
 
     private Label? _primaryHint;
     private SkillCooldownMask? _skillCooldownMask;
-    private Label? _weaponNameLabel;
-    private Label? _weaponEnergyBadge;
+    private ButtonVisual? _attackVisual;
+    private TextureRect? _attackIcon;
     private PrimaryInteractKind _primaryMode = PrimaryInteractKind.None;
     private bool _primaryHintInitialized;
     private bool _weaponInfoInitialized;
     private uint _lastPrimaryWeaponId;
     private uint _lastSecondaryWeaponId;
+
+    private StyleBoxTexture? _atkNormalStyle;
+    private StyleBoxTexture? _atkHoverStyle;
+    private StyleBoxTexture? _atkPressedStyle;
+    private StyleBoxTexture? _pickupNormalStyle;
+    private StyleBoxTexture? _pickupHoverStyle;
+    private StyleBoxTexture? _pickupPressedStyle;
+    private StyleBoxTexture? _buyNormalStyle;
+    private StyleBoxTexture? _buyHoverStyle;
+    private StyleBoxTexture? _buyPressedStyle;
 
     public PrimaryInteractKind PrimaryMode => _primaryMode;
     public string PrimaryHintText => IsNodeAlive(_primaryHint) ? _primaryHint!.Text : "攻击";
@@ -73,24 +84,74 @@ public partial class TouchControlsView : UIForm
             return;
 
         _primaryHintInitialized = true;
+        _attack!.Modulate = Colors.White;
+
         switch (kind)
         {
             case PrimaryInteractKind.Pickup:
                 _primaryHint!.Text = "拾取";
-                _primaryHint.Modulate = new Color("d1fae5");
-                _attack!.Modulate = new Color("4ade80");
+                _primaryHint.Modulate = new Color("a7f3d0");
+                _primaryHint.Visible = true;
+                ApplyPrimaryVisual(_pickupNormalStyle, _pickupHoverStyle, _pickupPressedStyle, UiIcons.ActionPickupIconPath, iconOffsetY: -8f);
                 break;
             case PrimaryInteractKind.Buy:
                 _primaryHint!.Text = "购买";
-                _primaryHint.Modulate = new Color("fef3c7");
-                _attack!.Modulate = new Color("fbbf24");
+                _primaryHint.Modulate = new Color("fde68a");
+                _primaryHint.Visible = true;
+                ApplyPrimaryVisual(_buyNormalStyle, _buyHoverStyle, _buyPressedStyle, UiIcons.ActionBuyIconPath, iconOffsetY: -8f);
                 break;
             default:
                 _primaryHint!.Text = "攻击";
                 _primaryHint.Modulate = Colors.White;
-                _attack!.Modulate = Colors.White;
+                _primaryHint.Visible = false;
+                ApplyPrimaryVisual(_atkNormalStyle, _atkHoverStyle, _atkPressedStyle, UiIcons.ActionAttackIconPath, iconOffsetY: 0f);
                 break;
         }
+    }
+
+    private void ApplyPrimaryVisual(StyleBoxTexture? normal, StyleBoxTexture? hover, StyleBoxTexture? pressed, string iconPath, float iconOffsetY = 0f)
+    {
+        if (IsNodeAlive(_attackIcon))
+        {
+            _attackIcon!.Texture = UiIcons.Load(iconPath);
+            _attackIcon.OffsetTop = -24f + iconOffsetY;
+            _attackIcon.OffsetBottom = 24f + iconOffsetY;
+        }
+
+        if (IsNodeAlive(_attackVisual) && normal != null && pressed != null)
+        {
+            _attackVisual!.NormalStyle = normal;
+            _attackVisual.HoverStyle = hover ?? normal;
+            _attackVisual.FocusStyle = hover ?? normal;
+            _attackVisual.PressedStyle = pressed;
+            _attackVisual.DisabledStyle = pressed;
+            _attackVisual.RefreshAppearance();
+        }
+    }
+
+    private void EnsurePrimaryStyleBoxes()
+    {
+        if (_atkNormalStyle != null)
+            return;
+
+        (_atkNormalStyle, _atkHoverStyle, _atkPressedStyle) = BuildCircleStyleTriplet(
+            UiIcons.CircleAttackNormalPath, UiIcons.CircleAttackPressedPath, new Color(1.06f, 1.04f, 1.0f, 1f));
+        (_pickupNormalStyle, _pickupHoverStyle, _pickupPressedStyle) = BuildCircleStyleTriplet(
+            UiIcons.CirclePickupNormalPath, UiIcons.CirclePickupPressedPath, new Color(1.04f, 1.08f, 1.04f, 1f));
+        (_buyNormalStyle, _buyHoverStyle, _buyPressedStyle) = BuildCircleStyleTriplet(
+            UiIcons.CircleBuyNormalPath, UiIcons.CircleBuyPressedPath, new Color(1.08f, 1.06f, 1.0f, 1f));
+    }
+
+    private static (StyleBoxTexture Normal, StyleBoxTexture Hover, StyleBoxTexture Pressed) BuildCircleStyleTriplet(
+        string normalPath, string pressedPath, Color hoverModulate)
+    {
+        var texNorm = UiIcons.Load(normalPath);
+        var texPress = UiIcons.Load(pressedPath) ?? texNorm;
+        return (
+            new StyleBoxTexture { Texture = texNorm },
+            new StyleBoxTexture { Texture = texNorm, ModulateColor = hoverModulate },
+            new StyleBoxTexture { Texture = texPress }
+        );
     }
 
     public void SetSkillCooldown(SkillHudModel model)
@@ -111,30 +172,16 @@ public partial class TouchControlsView : UIForm
             && _lastSecondaryWeaponId == secondaryWeaponId)
             return;
 
-        if (!IsSelfAlive() || !IsNodeAlive(_weaponNameLabel) || !IsNodeAlive(_weaponEnergyBadge) || !IsNodeAlive(_switch))
+        if (!IsSelfAlive() || !IsNodeAlive(_switch))
             return;
 
         _weaponInfoInitialized = true;
         _lastPrimaryWeaponId = resolvedPrimary;
         _lastSecondaryWeaponId = secondaryWeaponId;
 
-        var primary = GameCatalog.GetWeapon(resolvedPrimary);
-        if (secondaryWeaponId > 0)
-        {
-            var secondary = GameCatalog.GetWeapon(secondaryWeaponId);
-            _weaponNameLabel!.Text = $"{primary.CompactName}⇄{secondary.CompactName}";
-            _switch!.Modulate = Colors.White;
-        }
-        else
-        {
-            _weaponNameLabel!.Text = primary.CompactName;
-            _switch!.Modulate = new Color(0.86f, 0.90f, 0.95f, 0.92f);
-        }
-
-        _weaponEnergyBadge!.Text = $"{primary.EnergyCost}⚡";
-        _weaponEnergyBadge.Modulate = primary.EnergyCost > 0
-            ? new Color("38bdf8")
-            : new Color("86efac");
+        _switch!.Modulate = secondaryWeaponId > 0
+            ? Colors.White
+            : new Color(0.75f, 0.80f, 0.88f, 0.72f);
     }
 
     public override void _Ready()
@@ -143,11 +190,15 @@ public partial class TouchControlsView : UIForm
         _combatActions = GetNode<Control>("%CombatActions");
         _knob = GetNode<Button>("%JoystickKnob");
         _attack = GetNode<Button>("%AttackButton");
+        _attackVisual = GetNodeOrNull<ButtonVisual>("%AttackButtonVisual");
+        _attackIcon = _attackVisual?.GetNodeOrNull<TextureRect>("Icon");
         _switch = GetNode<Button>("%SwitchWeaponButton");
         _skill = GetNode<Button>("%SkillButton");
         _interact = GetNode<Button>("%InteractButton");
         _interact.Pressed += OnInteract;
         _interact.Hide();
+
+        EnsurePrimaryStyleBoxes();
 
         _primaryHint = new Label
         {
@@ -155,49 +206,18 @@ public partial class TouchControlsView : UIForm
             MouseFilter = MouseFilterEnum.Ignore,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
+            Visible = false,
         };
-        _primaryHint.AddThemeFontSizeOverride("font_size", 18);
+        _primaryHint.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
         _primaryHint.AddThemeConstantOverride("outline_size", 4);
-        _primaryHint.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.07f, 0.11f, 0.95f));
+        _primaryHint.AddThemeColorOverride("font_outline_color", new Color(0.04f, 0.06f, 0.10f, 0.96f));
         _attack.AddChild(_primaryHint);
         _primaryHint.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _primaryHint.OffsetBottom = -10f;
+        _primaryHint.OffsetBottom = -12f;
         SetPrimaryInteractKind(PrimaryInteractKind.None);
 
         _skillCooldownMask = new SkillCooldownMask { Name = "SkillCooldownMask" };
         _skill.AddChild(_skillCooldownMask);
-
-        _weaponNameLabel = new Label
-        {
-            Name = "WeaponSlotLabel",
-            MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            ClipText = true,
-        };
-        _weaponNameLabel.AddThemeFontSizeOverride("font_size", 11);
-        _weaponNameLabel.AddThemeConstantOverride("outline_size", 3);
-        _weaponNameLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.07f, 0.11f, 0.95f));
-        _switch.AddChild(_weaponNameLabel);
-        _weaponNameLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _weaponNameLabel.OffsetLeft = 4f;
-        _weaponNameLabel.OffsetRight = -4f;
-        _weaponNameLabel.OffsetBottom = -6f;
-
-        _weaponEnergyBadge = new Label
-        {
-            Name = "WeaponEnergyBadge",
-            MouseFilter = MouseFilterEnum.Ignore,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-        };
-        _weaponEnergyBadge.AddThemeFontSizeOverride("font_size", 12);
-        _weaponEnergyBadge.AddThemeConstantOverride("outline_size", 3);
-        _weaponEnergyBadge.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.07f, 0.11f, 0.95f));
-        _switch.AddChild(_weaponEnergyBadge);
-        _weaponEnergyBadge.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        _weaponEnergyBadge.OffsetTop = 5f;
-        _weaponEnergyBadge.OffsetRight = -8f;
 
         SetWeaponInfo(GameCatalog.DefaultWeaponId, 0u);
 
@@ -214,6 +234,7 @@ public partial class TouchControlsView : UIForm
 
         ApplySafeAreaLayout();
         CenterKnob();
+        UpdateJoystickVisualState();
     }
 
     public override void OnOpen(object? userData)
@@ -296,7 +317,7 @@ public partial class TouchControlsView : UIForm
             bottomInset = Math.Clamp((winSize.Y - safeArea.End.Y) * scaleY, 0f, vpSize.Y * 0.12f);
         }
 
-        var joySize = _joystick!.Size.X > 1f ? _joystick.Size : new Vector2(196f, 196f);
+        var joySize = _joystick!.Size.X > 1f ? _joystick.Size : new Vector2(192f, 192f);
         var joyLeft = Math.Max(MinSafeInsetPx, BaseJoystickLeft + leftInset);
         var joyBottom = Math.Max(MinSafeInsetPx, BaseJoystickBottom + bottomInset);
         _joystick.OffsetLeft = joyLeft;
@@ -444,6 +465,7 @@ public partial class TouchControlsView : UIForm
                     _moveTouch = null;
                     RestoreJoystickHome();
                     SetMovement(Vector2.Zero);
+                    UpdateJoystickVisualState();
                     Consume();
                 }
 
@@ -486,6 +508,7 @@ public partial class TouchControlsView : UIForm
                 _moveTouch = touch.Index;
                 AnchorJoystickAt(touch.Position);
                 UpdateMovement(touch.Position);
+                UpdateJoystickVisualState();
                 Consume();
             }
         }
@@ -515,6 +538,7 @@ public partial class TouchControlsView : UIForm
                 {
                     _moveMouse = true;
                     UpdateMovement(mouse.Position);
+                    UpdateJoystickVisualState();
                     Consume();
                 }
                 else if (!mouse.Pressed)
@@ -524,6 +548,7 @@ public partial class TouchControlsView : UIForm
                         _moveMouse = false;
                         RestoreJoystickHome();
                         SetMovement(Vector2.Zero);
+                        UpdateJoystickVisualState();
                         Consume();
                     }
                     if (_attackMouse)
@@ -618,6 +643,14 @@ public partial class TouchControlsView : UIForm
         if (changed) MovementChanged?.Invoke(value);
     }
 
+    private void UpdateJoystickVisualState()
+    {
+        if (!IsNodeAlive(_joystick))
+            return;
+        var active = _moveTouch != null || _moveMouse;
+        _joystick!.Modulate = active ? Colors.White : new Color(1f, 1f, 1f, 0.80f);
+    }
+
     private void RefreshAttack()
     {
         var held = _attackMouse || _inputDedup.IsActionTouched(TouchControlAction.Attack);
@@ -638,6 +671,7 @@ public partial class TouchControlsView : UIForm
                 SetMovement(Vector2.Zero);
             else
                 _movement = Vector2.Zero;
+            UpdateJoystickVisualState();
         }
         else
         {

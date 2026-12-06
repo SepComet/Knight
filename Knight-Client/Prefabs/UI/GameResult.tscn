@@ -1,31 +1,12 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=5 format=3]
 
-[ext_resource type="Theme" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
-
+[ext_resource type="Theme" uid="uid://pngc76s6u1a" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
 [ext_resource type="PackedScene" path="res://Prefabs/UI/PlayerResultItem.tscn" id="2_item"]
-
-
+[ext_resource type="Texture2D" path="res://Textures/UI/Icons/icon_coin_blue.png" id="tex_coin_blue"]
 [ext_resource type="Script" path="res://Scripts/Runtime/UI/ButtonVisual.cs" id="button_visual"]
-
 [ext_resource type="Script" path="res://Scripts/UI/Results/GameResultView.cs" id="mvc_view"]
 
 [sub_resource type="StyleBoxEmpty" id="button_empty"]
-
-[sub_resource type="StyleBoxFlat" id="CoinsBreakdownPanelStyle"]
-content_margin_left = 20.0
-content_margin_top = 14.0
-content_margin_right = 20.0
-content_margin_bottom = 14.0
-bg_color = Color(0.07, 0.12, 0.2, 0.9)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.22, 0.74, 0.97, 0.85)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
 
 [node name="GameResult" type="Control"]
 script = ExtResource("mvc_view")
@@ -35,11 +16,20 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
+mouse_filter = 0
 texture_filter = 1
 theme = ExtResource("1_theme")
 
-[node name="Background" type="Panel" parent="."]
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.031, 0.067, 0.84)
+
+[node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -48,133 +38,157 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Margin" type="MarginContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_bottom = 32
+[node name="SettlementCard" type="PanelContainer" parent="Center"]
+layout_mode = 2
+custom_minimum_size = Vector2(880, 500)
 
-[node name="Layout" type="VBoxContainer" parent="Margin"]
+[node name="Layout" type="VBoxContainer" parent="Center/SettlementCard"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
+[node name="HeaderRow" type="HBoxContainer" parent="Center/SettlementCard/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 12
 
-[node name="ResultTitleLabel" type="Label" parent="Margin/Layout"]
+[node name="ResultTitleLabel" type="Label" parent="Center/SettlementCard/Layout/HeaderRow"]
 unique_name_in_owner = true
 theme_type_variation = &"PrimaryTitle"
 layout_mode = 2
+size_flags_horizontal = 3
 text = "本局结算"
 
-[node name="ResultSummaryLabel" type="Label" parent="Margin/Layout"]
+[node name="ResultSummaryLabel" type="Label" parent="Center/SettlementCard/Layout/HeaderRow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
 text = ""
+horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="CoinsBreakdownPanel" type="PanelContainer" parent="Margin/Layout"]
+[node name="CoinsBreakdownPanel" type="PanelContainer" parent="Center/SettlementCard/Layout"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_styles/panel = SubResource("CoinsBreakdownPanelStyle")
+theme_type_variation = &"RecessedPanel"
 
-[node name="CoinsVBox" type="VBoxContainer" parent="Margin/Layout/CoinsBreakdownPanel"]
+[node name="CoinsVBox" type="VBoxContainer" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CoinsHeader" type="HBoxContainer" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CoinsHeader" type="HBoxContainer" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox"]
-layout_mode = 2
-
-[node name="CoinsTitle" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
+[node name="CoinsTitle" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.75, 0.92, 1, 1)
-theme_override_font_sizes/font_size = 18
-text = "蓝币结算明细"
+theme_type_variation = &"SecondaryTitle"
+text = "灵魂蓝晶结算"
+vertical_alignment = 1
 
-[node name="CoinsTotalAnimatedLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
+[node name="CoinsTotalBadgeHost" type="HBoxContainer" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
-theme_override_font_sizes/font_size = 24
-text = "+0 蓝币"
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="BlueCoinIconHolder" type="MarginContainer" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader/CoinsTotalBadgeHost"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/margin_top = 0
+
+[node name="BlueCoinIcon" type="TextureRect" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader/CoinsTotalBadgeHost/BlueCoinIconHolder"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("tex_coin_blue")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="CoinsTotalAnimatedLabel" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsHeader/CoinsTotalBadgeHost"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PrimaryTitle"
+theme_override_colors/font_color = Color(0.22, 0.741, 0.973, 1)
+theme_override_font_sizes/font_size = 30
+text = "+0"
 horizontal_alignment = 2
+vertical_alignment = 1
 
-[node name="CoinsGrid" type="GridContainer" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox"]
+[node name="CoinsGrid" type="GridContainer" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox"]
 layout_mode = 2
-theme_override_constants/h_separation = 28
+theme_override_constants/h_separation = 20
 theme_override_constants/v_separation = 6
-columns = 2
+columns = 4
 
-[node name="CoinsProgressLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+[node name="CoinsProgressLabel" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.86, 0.93, 0.98, 1)
-theme_override_font_sizes/font_size = 16
-text = "进度基础奖  +0"
+theme_override_colors/font_color = Color(0.957, 0.937, 0.902, 1)
+theme_override_font_sizes/font_size = 15
+text = "进度  +0"
 
-[node name="CoinsKillsLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+[node name="CoinsKillsLabel" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.86, 0.93, 0.98, 1)
-theme_override_font_sizes/font_size = 16
-text = "击杀奖励  +0"
+theme_override_colors/font_color = Color(0.957, 0.937, 0.902, 1)
+theme_override_font_sizes/font_size = 15
+text = "击杀  +0"
 
-[node name="CoinsGoldConvertLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+[node name="CoinsGoldConvertLabel" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.984, 0.749, 0.141, 1)
-theme_override_font_sizes/font_size = 16
-text = "金币折算 (剩 0 G)  +0"
+theme_override_font_sizes/font_size = 15
+text = "折算  +0"
 
-[node name="CoinsBonusLabel" type="Label" parent="Margin/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
+[node name="CoinsBonusLabel" type="Label" parent="Center/SettlementCard/Layout/CoinsBreakdownPanel/CoinsVBox/CoinsGrid"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.525, 0.937, 0.675, 1)
-theme_override_font_sizes/font_size = 16
-text = "表现加成  +0"
+theme_override_colors/font_color = Color(0.29, 0.871, 0.502, 1)
+theme_override_font_sizes/font_size = 15
+text = "表现  +0"
 
-[node name="PlayerResults" type="VBoxContainer" parent="Margin/Layout"]
+[node name="PartySectionTitle" type="Label" parent="Center/SettlementCard/Layout"]
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
+text = "小队战绩"
+
+[node name="PlayerResults" type="VBoxContainer" parent="Center/SettlementCard/Layout"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 0
 size_flags_vertical = 3
 
-[node name="PlayerResultTemplate" parent="Margin/Layout/PlayerResults" instance=ExtResource("2_item")]
+[node name="PlayerResultTemplate" parent="Center/SettlementCard/Layout/PlayerResults" instance=ExtResource("2_item")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 
-[node name="Actions" type="HBoxContainer" parent="Margin/Layout"]
+[node name="Actions" type="HBoxContainer" parent="Center/SettlementCard/Layout"]
 layout_mode = 2
 theme_override_constants/separation = 16
+alignment = 2
 
-
-[node name="Space" type="Control" parent="Margin/Layout/Actions"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="ReturnRoomButton" type="Button" parent="Margin/Layout/Actions"]
+[node name="ReturnMenuButton" type="Button" parent="Center/SettlementCard/Layout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
+custom_minimum_size = Vector2(200, 52)
 theme_override_styles/normal = SubResource("button_empty")
 theme_override_styles/hover = SubResource("button_empty")
 theme_override_styles/pressed = SubResource("button_empty")
 theme_override_styles/disabled = SubResource("button_empty")
 theme_override_styles/focus = SubResource("button_empty")
 
-[node name="Panel" type="Panel" parent="Margin/Layout/Actions/ReturnRoomButton"]
+[node name="Panel" type="Panel" parent="Center/SettlementCard/Layout/Actions/ReturnMenuButton"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -186,23 +200,51 @@ script = ExtResource("button_visual")
 StyleType = &"SecondaryButton"
 theme_type_variation = &"SecondaryButtonVisual"
 
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/ReturnRoomButton/Panel"]
-show_behind_parent = true
+[node name="Label" type="Label" parent="Center/SettlementCard/Layout/Actions/ReturnMenuButton/Panel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
+text = "返回主菜单"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Label" type="Label" parent="Margin/Layout/Actions/ReturnRoomButton/Panel"]
+[node name="Focus" type="Panel" parent="Center/SettlementCard/Layout/Actions/ReturnMenuButton/Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+visible = false
+
+[node name="ReturnRoomButton" type="Button" parent="Center/SettlementCard/Layout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(200, 52)
+theme_override_styles/normal = SubResource("button_empty")
+theme_override_styles/hover = SubResource("button_empty")
+theme_override_styles/pressed = SubResource("button_empty")
+theme_override_styles/disabled = SubResource("button_empty")
+theme_override_styles/focus = SubResource("button_empty")
+
+[node name="Panel" type="Panel" parent="Center/SettlementCard/Layout/Actions/ReturnRoomButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("button_visual")
+StyleType = &"PrimaryButton"
+theme_type_variation = &"PrimaryButtonVisual"
+
+[node name="Label" type="Label" parent="Center/SettlementCard/Layout/Actions/ReturnRoomButton/Panel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -214,7 +256,7 @@ text = "返回房间"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Focus" type="Panel" parent="Margin/Layout/Actions/ReturnRoomButton/Panel"]
+[node name="Focus" type="Panel" parent="Center/SettlementCard/Layout/Actions/ReturnRoomButton/Panel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -223,64 +265,3 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 visible = false
-
-[node name="ReturnMenuButton" type="Button" parent="Margin/Layout/Actions"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(200, 56)
-theme_override_styles/normal = SubResource("button_empty")
-theme_override_styles/hover = SubResource("button_empty")
-theme_override_styles/pressed = SubResource("button_empty")
-theme_override_styles/disabled = SubResource("button_empty")
-theme_override_styles/focus = SubResource("button_empty")
-
-[node name="Panel" type="Panel" parent="Margin/Layout/Actions/ReturnMenuButton"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("button_visual")
-StyleType = &"SecondaryButton"
-theme_type_variation = &"SecondaryButtonVisual"
-
-
-[node name="Shadow" type="Panel" parent="Margin/Layout/Actions/ReturnMenuButton/Panel"]
-show_behind_parent = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 2.0
-offset_top = 2.0
-offset_right = -2.0
-offset_bottom = -2.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_type_variation = &"SecondaryButtonShadow"
-
-[node name="Label" type="Label" parent="Margin/Layout/Actions/ReturnMenuButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-text = "返回主页面"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="Focus" type="Panel" parent="Margin/Layout/Actions/ReturnMenuButton/Panel"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-visible = false
-

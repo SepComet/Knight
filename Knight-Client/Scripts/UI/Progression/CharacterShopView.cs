@@ -4,10 +4,11 @@ using System.Collections.Generic;
 using Godot;
 using SepCore.Battle;
 using SepCore.UI.Auth.Services;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Progression;
 
-/// <summary>大厅「角色/商店」弹窗面板视图：展示蓝币余额、4 角色卡片及解锁/升级操作。</summary>
+/// <summary>大厅「角色与养成」弹窗面板视图：展示像素立绘、5 星级槽、属性芯片与蓝晶图标标价按钮。</summary>
 public partial class CharacterShopView : PanelContainer
 {
     public event Action<uint>? UnlockRequested;
@@ -16,6 +17,7 @@ public partial class CharacterShopView : PanelContainer
     public event Action? CloseRequested;
 
     private bool _wired;
+    private CurrencyBadge? _headerCoinsBadge;
 
     public override void _Ready()
     {
@@ -34,19 +36,21 @@ public partial class CharacterShopView : PanelContainer
         if (!visible)
             return;
 
-        var coinsLabel = GetNodeOrNull<Label>("%ShopCoinsLabel");
-        if (coinsLabel != null)
-            coinsLabel.Text = $"蓝币余额：{coins}";
+        _headerCoinsBadge?.SetBalance(CurrencyKind.BlueCoin, coins);
+
+        var legacyCoinsLabel = GetNodeOrNull<Label>("%ShopCoinsLabel");
+        if (legacyCoinsLabel != null)
+            legacyCoinsLabel.Visible = false;
 
         var statusLabel = GetNodeOrNull<Label>("%ShopStatusLabel");
         if (statusLabel != null)
         {
             if (loading)
-                statusLabel.Text = "正在同步角色档案…";
+                statusLabel.Text = "正在同步档案…";
             else if (!string.IsNullOrWhiteSpace(statusMessage))
                 statusLabel.Text = statusMessage;
             else
-                statusLabel.Text = $"已持有 {ownedCharacters.Count}/{GameCatalog.Characters.Count} 名角色";
+                statusLabel.Text = $"已解锁 {ownedCharacters.Count}/{GameCatalog.Characters.Count}";
         }
 
         var refreshBtn = GetNodeOrNull<Button>("%ShopRefreshButton");
@@ -86,74 +90,113 @@ public partial class CharacterShopView : PanelContainer
         var card = new PanelContainer
         {
             Name = $"CharacterCard_{entry.Id}",
-            CustomMinimumSize = new Vector2(165, 220),
+            ThemeTypeVariation = UiPalette.VarCardPanel,
+            CustomMinimumSize = new Vector2(208f, 360f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TooltipText = entry.Description,
         };
-
-        var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 10);
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_right", 10);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
-        card.AddChild(margin);
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 6);
-        margin.AddChild(vbox);
+        vbox.AddThemeConstantOverride("separation", 10);
+        card.AddChild(vbox);
 
+        // 1. 顶部内凹像素立绘框
+        var portraitWell = new PanelContainer
+        {
+            ThemeTypeVariation = UiPalette.VarRecessedPanel,
+            CustomMinimumSize = new Vector2(0f, 84f),
+        };
+        var portraitCenter = new CenterContainer();
+        portraitCenter.AddChild(UiActorArt.CreateCharacterPortrait(entry.Id, isOwned, sizePx: 52));
+        portraitWell.AddChild(portraitCenter);
+        vbox.AddChild(portraitWell);
+
+        // 2. 角色名称（不拼 Lv.xx 或 (未解锁)）
         var title = new Label
         {
-            Text = isOwned ? $"{entry.DisplayName} Lv.{level}" : $"{entry.DisplayName} (未解锁)",
+            Text = entry.DisplayName,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 18);
-        title.Modulate = new Color(entry.AccentColorHex);
+        title.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
+        title.Modulate = isOwned ? new Color(entry.AccentColorHex) : UiPalette.TextSecondary;
         vbox.AddChild(title);
 
+        // 3. 5 星像素等级条（未解锁显示锁图标 + 空星槽）
+        var starBar = new StarLevelBar(iconSizePx: 18);
+        starBar.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        starBar.Render(level, GameCatalog.MaxCharacterLevel, isOwned, iconSizePx: 18);
+        vbox.AddChild(starBar);
+
+        // 4. 2x2 属性图标芯片
         var maxHp = entry.MaxHpAtLevel(level);
         var dmgPct = Math.Round((entry.DamageMultiplierAtLevel(level) - 1.0f) * 100f);
-        var stats = new Label
+        var statsGrid = new GridContainer
         {
-            Text = $"HP {maxHp} · 移速 {entry.Speed:0.0}\n伤害 +{dmgPct:0}%\n技能：{entry.SkillName}",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Columns = 2,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
         };
-        stats.AddThemeFontSizeOverride("font_size", 13);
-        vbox.AddChild(stats);
+        statsGrid.AddThemeConstantOverride("h_separation", 18);
+        statsGrid.AddThemeConstantOverride("v_separation", 6);
+        statsGrid.AddChild(new StatBadge(UiStatKind.Hp, $"{maxHp}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Shield, $"{entry.BaseShield}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Attack, $"+{dmgPct:0}%", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Speed, $"{entry.Speed:0.#}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
+        vbox.AddChild(statsGrid);
 
-        var desc = new Label
+        // 5. 主动技能标签（含能量小标）
+        var skillRow = new HBoxContainer
         {
-            Text = entry.Description,
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Alignment = BoxContainer.AlignmentMode.Center,
             SizeFlagsVertical = SizeFlags.ExpandFill,
         };
-        desc.AddThemeFontSizeOverride("font_size", 12);
-        desc.Modulate = new Color("cbd5e1");
-        vbox.AddChild(desc);
-
-        var actionBtn = new Button
+        skillRow.AddThemeConstantOverride("separation", 5);
+        skillRow.AddChild(UiIcons.CreateInlineIcon(UiIcons.EnergyPath, 16, UiPalette.FontCaption, out _));
+        var skillLabel = new Label
         {
-            CustomMinimumSize = new Vector2(0, 36),
+            Text = entry.SkillName,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipText = true,
         };
+        skillLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+        skillLabel.Modulate = UiPalette.TextSecondary;
+        skillRow.AddChild(skillLabel);
+        vbox.AddChild(skillRow);
 
+        // 6. 底部蓝晶图标标价按钮（严格保留 UnlockChar_ / UpgradeChar_ 节点名兼容 DevAgent）
         var charId = entry.Id;
+        Button actionBtn;
         if (!isOwned)
         {
+            actionBtn = PixelButtonFactory.CreatePriceButton(
+                "解锁",
+                CurrencyKind.BlueCoin,
+                entry.UnlockCost,
+                coins,
+                UiPalette.VarPrimaryButton,
+                out _,
+                new Vector2(0f, 42f));
             actionBtn.Name = $"UnlockChar_{charId}";
-            actionBtn.Text = $"解锁 ({entry.UnlockCost} 蓝币)";
             actionBtn.Disabled = loading || coins < entry.UnlockCost;
             actionBtn.Pressed += () => UnlockRequested?.Invoke(charId);
         }
         else if (level >= GameCatalog.MaxCharacterLevel)
         {
+            actionBtn = PixelButtonFactory.CreateButton("MAX", UiPalette.VarSecondaryButton, new Vector2(0f, 42f));
             actionBtn.Name = $"UpgradeChar_{charId}";
-            actionBtn.Text = "已满级";
             actionBtn.Disabled = true;
         }
         else
         {
             var cost = GameCatalog.GetUpgradeCost(level);
+            actionBtn = PixelButtonFactory.CreatePriceButton(
+                "升级",
+                CurrencyKind.BlueCoin,
+                cost,
+                coins,
+                UiPalette.VarPrimaryButton,
+                out _,
+                new Vector2(0f, 42f));
             actionBtn.Name = $"UpgradeChar_{charId}";
-            actionBtn.Text = $"升级 ({cost} 蓝币)";
             actionBtn.Disabled = loading || coins < cost;
             actionBtn.Pressed += () => UpgradeRequested?.Invoke(charId);
         }
@@ -168,12 +211,41 @@ public partial class CharacterShopView : PanelContainer
             return;
         _wired = true;
 
+        var coinsSlot = GetNodeOrNull<Control>("%ShopCoinsSlot");
+        if (coinsSlot != null && _headerCoinsBadge == null)
+        {
+            _headerCoinsBadge = new CurrencyBadge(CurrencyKind.BlueCoin, iconSizePx: 22, fontSizePx: UiPalette.FontBody);
+            coinsSlot.AddChild(_headerCoinsBadge);
+            _headerCoinsBadge.SetBalance(CurrencyKind.BlueCoin, 0);
+        }
+
         var refreshBtn = GetNodeOrNull<Button>("%ShopRefreshButton");
         if (refreshBtn != null)
+        {
+            AttachGhostIcon(refreshBtn, UiIcons.RefreshPath);
             refreshBtn.Pressed += () => RefreshRequested?.Invoke();
+        }
 
         var closeBtn = GetNodeOrNull<Button>("%ShopCloseButton");
         if (closeBtn != null)
+        {
+            AttachGhostIcon(closeBtn, UiIcons.ClosePath);
             closeBtn.Pressed += () => CloseRequested?.Invoke();
+        }
+    }
+
+    private static void AttachGhostIcon(Button btn, string iconResPath)
+    {
+        if (btn.GetNodeOrNull<Control>("GhostIconCenter") != null)
+            return;
+        btn.Text = "";
+        var center = new CenterContainer
+        {
+            Name = "GhostIconCenter",
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        center.AddChild(UiIcons.CreatePixelIcon(iconResPath, 20));
+        btn.AddChild(center);
     }
 }

@@ -29,13 +29,15 @@ public partial class RoomSelectionView : ScreenView
     public void Render(RoomBrowserModel model)
     {
         ClearItems();
-        foreach (var room in model.Rooms)
+        var rooms = model.Rooms;
+        for (var i = 0; i < rooms.Count; i++)
         {
+            var room = rooms[i];
             var item = (RoomListItemView)_template.Duplicate((int)(Node.DuplicateFlags.Groups |
                 Node.DuplicateFlags.Scripts | Node.DuplicateFlags.UseInstantiation));
             item.UniqueNameInOwner = false;
             _list.AddChild(item);
-            item.Render(room);
+            item.Render(room, i, showBottomDivider: i < rooms.Count - 1);
             item.SetSelected(room.Id == model.SelectedId);
             item.Selected += id => RoomSelected?.Invoke(id);
             item.Show();

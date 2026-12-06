@@ -1,12 +1,11 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Theme" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
-
+[ext_resource type="Theme" uid="uid://pngc76s6u1a" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
 [ext_resource type="Script" path="res://Scripts/UI/Results/PlayerResultItemView.cs" id="mvc_view"]
 
 [node name="PlayerResultItem" type="PanelContainer"]
 script = ExtResource("mvc_view")
-custom_minimum_size = Vector2(0, 88)
+custom_minimum_size = Vector2(0, 56)
 texture_filter = 1
 theme = ExtResource("1_theme")
 
@@ -14,22 +13,52 @@ theme = ExtResource("1_theme")
 layout_mode = 2
 theme_override_constants/separation = 16
 
-
 [node name="PlayerNameLabel" type="Label" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+clip_text = true
+theme_override_font_sizes/font_size = 20
+text = "玩家"
+vertical_alignment = 1
+
+[node name="AliveStatusLabel" type="Label" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "存活"
+vertical_alignment = 1
+
+[node name="WeaponHost" type="HBoxContainer" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="StatsHost" type="HBoxContainer" parent="Row"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "玩家"
+mouse_filter = 2
+theme_override_constants/separation = 18
+
+[node name="RewardHost" type="HBoxContainer" parent="Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
 
 [node name="WeaponsLabel" type="Label" parent="Row"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
-text = "装备武器：— / —"
+text = ""
 
 [node name="DamageLabel" type="Label" parent="Row"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-size_flags_horizontal = 3
-text = "总伤害：0"
-
+text = ""

@@ -1,53 +1,37 @@
 [gd_scene format=3 uid="uid://c5f55mqljgtnw"]
 
 [ext_resource type="Theme" uid="uid://pngc76s6u1a" path="res://Prefabs/UI/KnightUI.tres" id="1_theme"]
-[ext_resource type="Texture2D" uid="uid://c0i1syuoxfkth" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Rectangle/ProgressHealth.png" id="2_3doc3"]
-[ext_resource type="Texture2D" uid="uid://d1mthm4qm5l5" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/IconMana.svg" id="4_dwt31"]
-[ext_resource type="Texture2D" uid="uid://b03l71okrugge" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/IconShield.svg" id="6_hklgc"]
-[ext_resource type="Texture2D" uid="uid://hws8yyr65fhp" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/Receptacle Rectangle/ProgressWhite.png" id="bar_fill"]
-[ext_resource type="Texture2D" uid="uid://riis4m273r2r" path="res://Textures/Ninja Adventure - Asset Pack/Ui/Receptacle/IconHeart.png" id="Health_icon"]
-
+[ext_resource type="Texture2D" path="res://Textures/UI/Theme/bar_fill_white.png" id="bar_fill"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Icons/icon_hp.png" id="tex_hp"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Icons/icon_shield.png" id="tex_shield"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Icons/icon_energy.png" id="tex_energy"]
+[ext_resource type="Texture2D" path="res://Textures/UI/Battle/icon_action_skill.png" id="tex_skill"]
 [ext_resource type="Script" path="res://Scripts/UI/Battle/GameHudView.cs" id="battle_view"]
 [ext_resource type="Script" path="res://Scripts/UI/Battle/DungeonMinimapControl.cs" id="minimap_control"]
 
 [sub_resource type="StyleBoxTexture" id="HealthFill"]
-texture = ExtResource("2_3doc3")
-texture_margin_left = 2.0
-texture_margin_top = 2.0
-texture_margin_right = 2.0
-texture_margin_bottom = 2.0
+texture = ExtResource("bar_fill")
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+modulate_color = Color(0.937, 0.267, 0.267, 1)
 
 [sub_resource type="StyleBoxTexture" id="ManaFill"]
 texture = ExtResource("bar_fill")
-texture_margin_left = 2.0
-texture_margin_top = 2.0
-texture_margin_right = 2.0
-texture_margin_bottom = 2.0
-modulate_color = Color(0.22, 0.5, 0.95, 1)
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+modulate_color = Color(0.231, 0.51, 0.965, 1)
 
 [sub_resource type="StyleBoxTexture" id="ShieldFill"]
 texture = ExtResource("bar_fill")
-texture_margin_left = 2.0
-texture_margin_top = 2.0
-texture_margin_right = 2.0
-texture_margin_bottom = 2.0
-modulate_color = Color(0.25, 0.85, 0.75, 1)
-
-[sub_resource type="StyleBoxFlat" id="NetDebugPanelStyle"]
-content_margin_left = 12.0
-content_margin_top = 8.0
-content_margin_right = 12.0
-content_margin_bottom = 10.0
-bg_color = Color(0.06, 0.11, 0.16, 0.86)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.32, 0.56, 0.68, 0.85)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
+texture_margin_left = 4.0
+texture_margin_top = 4.0
+texture_margin_right = 4.0
+texture_margin_bottom = 4.0
+modulate_color = Color(0.176, 0.831, 0.749, 1)
 
 [node name="GameHUD" type="Control" unique_id=436281382]
 script = ExtResource("battle_view")
@@ -62,40 +46,45 @@ mouse_filter = 2
 theme = ExtResource("1_theme")
 
 [node name="StatusPanel" type="PanelContainer" parent="." unique_id=1005183019]
+unique_name_in_owner = true
 layout_mode = 0
-offset_left = 24.0
-offset_top = 24.0
-offset_right = 364.0
-offset_bottom = 168.0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 308.0
+offset_bottom = 166.0
 mouse_filter = 2
+theme_type_variation = &"CardPanel"
 
 [node name="Stats" type="VBoxContainer" parent="StatusPanel" unique_id=1307466210]
 layout_mode = 2
-theme_override_constants/separation = 10
+mouse_filter = 2
+theme_override_constants/separation = 6
 
 [node name="PlayerNameLabel" type="Label" parent="StatusPanel/Stats" unique_id=660900708]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
 
 [node name="HealthRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1362751331]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="HealthIcon" type="TextureRect" parent="StatusPanel/Stats/HealthRow" unique_id=1396471933]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
-texture = ExtResource("Health_icon")
+texture = ExtResource("tex_hp")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="HealthBar" type="ProgressBar" parent="StatusPanel/Stats/HealthRow" unique_id=28286458]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
@@ -111,65 +100,29 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "80 / 100"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="ManaRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1726781781]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="ManaIcon" type="TextureRect" parent="StatusPanel/Stats/ManaRow" unique_id=1487491046]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 32)
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("4_dwt31")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="ManaBar" type="ProgressBar" parent="StatusPanel/Stats/ManaRow" unique_id=1774680831]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-theme_override_styles/fill = SubResource("ManaFill")
-value = 60.0
-show_percentage = false
-
-[node name="ManaText" type="Label" parent="StatusPanel/Stats/ManaRow/ManaBar" unique_id=2038759385]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_font_sizes/font_size = 18
-text = "60 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="ShieldRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1914762023]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="ShieldIcon" type="TextureRect" parent="StatusPanel/Stats/ShieldRow" unique_id=1753412255]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
-texture = ExtResource("6_hklgc")
+texture = ExtResource("tex_shield")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="ShieldBar" type="ProgressBar" parent="StatusPanel/Stats/ShieldRow" unique_id=1369690739]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
@@ -185,24 +138,151 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 15
 text = "40 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="StageLabel" type="Label" parent="." unique_id=2016769809]
+[node name="ManaRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1726781781]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="ManaIcon" type="TextureRect" parent="StatusPanel/Stats/ManaRow" unique_id=1487491046]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("tex_energy")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ManaBar" type="ProgressBar" parent="StatusPanel/Stats/ManaRow" unique_id=1774680831]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_styles/fill = SubResource("ManaFill")
+value = 60.0
+show_percentage = false
+
+[node name="ManaText" type="Label" parent="StatusPanel/Stats/ManaRow/ManaBar" unique_id=2038759385]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 15
+text = "60 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatusBottomRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1840030002]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="GoldBadgeHost" type="HBoxContainer" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840020031]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+alignment = 0
+
+[node name="GoldLabel" type="Label" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840020006]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.984, 0.749, 0.141, 1)
+theme_override_font_sizes/font_size = 15
+text = "0"
+vertical_alignment = 1
+
+[node name="BottomSpacer" type="Control" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840030003]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="BuffChipsRow" type="HBoxContainer" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840030001]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="DungeonPanel" type="VBoxContainer" parent="." unique_id=1840020001]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -312.0
-offset_top = 20.0
-offset_right = -24.0
-offset_bottom = 54.0
+offset_left = -168.0
+offset_top = 18.0
+offset_right = -20.0
+offset_bottom = 198.0
 grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="MinimapCanvas" type="Control" parent="DungeonPanel" unique_id=1840020007]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(148, 148)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+script = ExtResource("minimap_control")
+
+[node name="StageLabel" type="Label" parent="DungeonPanel" unique_id=2016769809]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SecondaryTitle"
+theme_override_font_sizes/font_size = 20
 text = "1-1"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoomProgressLabel" type="Label" parent="DungeonPanel" unique_id=1840020003]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
+text = ""
+vertical_alignment = 1
+
+[node name="MinimapLabel" type="Label" parent="DungeonPanel" unique_id=1840020004]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+
+[node name="DoorRow" type="HBoxContainer" parent="DungeonPanel" unique_id=1840020032]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DoorLockIcon" type="TextureRect" parent="DungeonPanel/DoorRow" unique_id=1840020033]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DoorStateLabel" type="Label" parent="DungeonPanel/DoorRow" unique_id=1840020005]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = ""
 horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="NetDebugPanel" type="PanelContainer" parent="." unique_id=1840010001]
 unique_name_in_owner = true
@@ -210,12 +290,12 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -312.0
-offset_top = 286.0
-offset_right = -24.0
-offset_bottom = 326.0
+offset_left = -168.0
+offset_top = 204.0
+offset_right = -20.0
+offset_bottom = 236.0
 grow_horizontal = 0
-theme_override_styles/panel = SubResource("NetDebugPanelStyle")
+theme_type_variation = &"CardPanel"
 
 [node name="NetDebugVBox" type="VBoxContainer" parent="NetDebugPanel" unique_id=1840010002]
 layout_mode = 2
@@ -223,12 +303,15 @@ theme_override_constants/separation = 6
 
 [node name="NetDebugToggleButton" type="Button" parent="NetDebugPanel/NetDebugVBox" unique_id=1840010003]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
+theme_type_variation = &"GhostButton"
 theme_override_font_sizes/font_size = 15
-text = "网络同步 [F3] ▼"
+text = "F3 网络诊断 ▶"
 
 [node name="NetDebugBody" type="VBoxContainer" parent="NetDebugPanel/NetDebugVBox" unique_id=1840010004]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
 
@@ -241,75 +324,71 @@ columns = 2
 [node name="FpsTitle" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010006]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.72, 0.85, 0.92, 1)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
 text = "FPS"
 
 [node name="FpsValueLabel" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010007]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.61, 0.96, 0.78, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.29, 0.871, 0.502, 1)
+theme_override_font_sizes/font_size = 15
 text = "0"
 horizontal_alignment = 2
 
 [node name="RttTitle" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010008]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.72, 0.85, 0.92, 1)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
 text = "RTT"
 
 [node name="RttValueLabel" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010009]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.95, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "0 ms"
 horizontal_alignment = 2
 
 [node name="LossTitle" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010010]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.72, 0.85, 0.92, 1)
-theme_override_font_sizes/font_size = 14
-text = "上行重传"
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
+text = "重传"
 
 [node name="LossValueLabel" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010011]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.95, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "0.0%"
 horizontal_alignment = 2
 
 [node name="ReconcileTitle" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010012]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.72, 0.85, 0.92, 1)
-theme_override_font_sizes/font_size = 14
-text = "校正/秒"
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
+text = "校正"
 
 [node name="ReconcileValueLabel" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010013]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.95, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "0.0 /s"
 horizontal_alignment = 2
 
 [node name="PosErrorTitle" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010014]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.72, 0.85, 0.92, 1)
-theme_override_font_sizes/font_size = 14
-text = "平均误差"
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 15
+text = "误差"
 
 [node name="PosErrorValueLabel" type="Label" parent="NetDebugPanel/NetDebugVBox/NetDebugBody/MetricsGrid" unique_id=1840010015]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 0.95, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "0.000 tile"
 horizontal_alignment = 2
 
@@ -319,75 +398,16 @@ layout_mode = 2
 [node name="PredictionToggle" type="CheckButton" parent="NetDebugPanel/NetDebugVBox/NetDebugBody" unique_id=1840010017]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 button_pressed = true
 text = "客户端预测"
 
 [node name="InterpolationToggle" type="CheckButton" parent="NetDebugPanel/NetDebugVBox/NetDebugBody" unique_id=1840010018]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 button_pressed = true
 text = "远端插值"
-
-
-[node name="DungeonPanel" type="PanelContainer" parent="." unique_id=1840020001]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -312.0
-offset_top = 56.0
-offset_right = -24.0
-offset_bottom = 274.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("NetDebugPanelStyle")
-
-[node name="DungeonVBox" type="VBoxContainer" parent="DungeonPanel" unique_id=1840020002]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="GoldLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020006]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.984, 0.749, 0.141, 1)
-theme_override_font_sizes/font_size = 15
-text = "金币 0 G"
-horizontal_alignment = 2
-
-[node name="RoomProgressLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020003]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "已探索 1/6 · 出生前厅"
-horizontal_alignment = 2
-
-[node name="MinimapCanvas" type="Control" parent="DungeonPanel/DungeonVBox" unique_id=1840020007]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(260, 128)
-layout_mode = 2
-mouse_filter = 2
-script = ExtResource("minimap_control")
-
-[node name="MinimapLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020004]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.9, 1, 1)
-theme_override_font_sizes/font_size = 14
-text = "[1★]─[2]─[3]─[B]"
-horizontal_alignment = 2
-
-[node name="DoorStateLabel" type="Label" parent="DungeonPanel/DungeonVBox" unique_id=1840020005]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.75, 0.14, 1)
-theme_override_font_sizes/font_size = 13
-text = "出口锁定（清怪解锁）"
-horizontal_alignment = 2
 
 [node name="BossPanel" type="PanelContainer" parent="." unique_id=1840020010]
 unique_name_in_owner = true
@@ -399,21 +419,21 @@ anchor_right = 0.5
 offset_left = -220.0
 offset_top = 20.0
 offset_right = 220.0
-offset_bottom = 86.0
+offset_bottom = 92.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("NetDebugPanelStyle")
+theme_type_variation = &"CardPanel"
 
 [node name="BossVBox" type="VBoxContainer" parent="BossPanel" unique_id=1840020011]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
 [node name="BossNameLabel" type="Label" parent="BossPanel/BossVBox" unique_id=1840020012]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.99, 0.65, 0.65, 1)
-theme_override_font_sizes/font_size = 16
+theme_type_variation = &"SecondaryTitle"
+theme_override_font_sizes/font_size = 20
 text = "地牢领主"
 horizontal_alignment = 1
 
@@ -435,7 +455,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "450 / 450"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -446,37 +466,49 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -104.0
-offset_right = 284.0
-offset_bottom = -24.0
+offset_left = 20.0
+offset_top = -92.0
+offset_right = 268.0
+offset_bottom = -20.0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("NetDebugPanelStyle")
+theme_type_variation = &"CardPanel"
 
 [node name="SkillVBox" type="VBoxContainer" parent="SkillPanel" unique_id=1840020021]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
 [node name="SkillHeader" type="HBoxContainer" parent="SkillPanel/SkillVBox" unique_id=1840020022]
 layout_mode = 2
 mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="SkillIcon" type="TextureRect" parent="SkillPanel/SkillVBox/SkillHeader" unique_id=1840020034]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("tex_skill")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="SkillNameLabel" type="Label" parent="SkillPanel/SkillVBox/SkillHeader" unique_id=1840020023]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 15
 text = "冲刺斩 [Space]"
+vertical_alignment = 1
 
 [node name="SkillCooldownText" type="Label" parent="SkillPanel/SkillVBox/SkillHeader" unique_id=1840020024]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.53, 0.94, 0.67, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.29, 0.871, 0.502, 1)
+theme_override_font_sizes/font_size = 15
 text = "就绪"
 horizontal_alignment = 2
+vertical_alignment = 1
 
 [node name="SkillCooldownBar" type="ProgressBar" parent="SkillPanel/SkillVBox" unique_id=1840020025]
 unique_name_in_owner = true
@@ -493,5 +525,5 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.99, 0.78, 0.25, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 15
 text = ""

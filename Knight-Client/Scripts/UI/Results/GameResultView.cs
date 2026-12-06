@@ -2,6 +2,7 @@
 using System;
 using Godot;
 using SepCore.Runtime.UI;
+using SepCore.UI.Common;
 
 namespace SepCore.UI.Results;
 
@@ -39,14 +40,23 @@ public partial class GameResultView : UIForm
         {
             title.Text = model.TitleText;
             if (model.HasOutcome)
-                title.Modulate = model.IsVictory ? new Color("4ade80") : new Color("f87171");
+                title.Modulate = model.IsVictory ? UiPalette.StatusReady : UiPalette.StatusDanger;
         }
 
         var summary = GetNodeOrNull<Label>("%ResultSummaryLabel");
         if (summary != null)
         {
-            summary.Text = model.SummaryText;
-            summary.Visible = !string.IsNullOrEmpty(model.SummaryText);
+            if (model.HasOutcome)
+            {
+                var duration = $"{model.DurationSec / 60:00}:{model.DurationSec % 60:00}";
+                summary.Text = model.MatchId > 0 ? $"#{model.MatchId} · {duration}" : duration;
+                summary.Visible = true;
+            }
+            else
+            {
+                summary.Text = "";
+                summary.Visible = false;
+            }
         }
 
         RenderCoinsBreakdown(model);
@@ -54,12 +64,13 @@ public partial class GameResultView : UIForm
         ClearResults();
         var parent = GetNode<Container>("%PlayerResults");
         var template = GetNode<PlayerResultItemView>("%PlayerResultTemplate");
+        var rowIndex = 0;
         foreach (var player in model.Players)
         {
             var row = (PlayerResultItemView)template.Duplicate((int)(Node.DuplicateFlags.Groups | Node.DuplicateFlags.Scripts | Node.DuplicateFlags.UseInstantiation));
             row.UniqueNameInOwner = false;
             parent.AddChild(row);
-            row.Render(player);
+            row.Render(player, rowIndex++);
             row.Show();
         }
     }
@@ -78,14 +89,17 @@ public partial class GameResultView : UIForm
         var dt = double.IsFinite(delta) && delta > 0.0 ? (float)Math.Min(delta, 0.1) : 0f;
         _rollElapsed += dt;
         var displayed = GameResultModel.EvaluateRollValue(_rollTarget, _rollElapsed, GameResultModel.RollAnimationDurationSeconds);
-        _coinsTotalAnimatedLabel.Text = CoinsBreakdown.FormatAnimatedTotal(displayed);
+        _coinsTotalAnimatedLabel.Text = FormatPureCoinDelta(displayed);
 
         if (_rollElapsed >= GameResultModel.RollAnimationDurationSeconds)
         {
-            _coinsTotalAnimatedLabel.Text = CoinsBreakdown.FormatAnimatedTotal(_rollTarget);
+            _coinsTotalAnimatedLabel.Text = FormatPureCoinDelta(_rollTarget);
             _rolling = false;
         }
     }
+
+    private static string FormatPureCoinDelta(uint coins)
+        => CurrencyBadge.FormatNumber(coins, showPlusSign: true);
 
     private void RenderCoinsBreakdown(GameResultModel model)
     {
@@ -114,16 +128,8 @@ public partial class GameResultView : UIForm
         _rollElapsed = 0f;
         if (_coinsTotalAnimatedLabel != null)
         {
-            if (_rollTarget > 0)
-            {
-                _coinsTotalAnimatedLabel.Text = CoinsBreakdown.FormatAnimatedTotal(0);
-                _rolling = true;
-            }
-            else
-            {
-                _coinsTotalAnimatedLabel.Text = CoinsBreakdown.FormatAnimatedTotal(0);
-                _rolling = false;
-            }
+            _coinsTotalAnimatedLabel.Text = "+0";
+            _rolling = _rollTarget > 0;
         }
         else
         {

@@ -48,38 +48,46 @@ Model 和 Controller 持有独立快照；View 内文本输入是暂存值。框
 
 房间、等待玩家、结算玩家列表只保留一个默认隐藏模板。刷新时移除并释放旧实例，再复制模板；复制排除 Signals，避免复制已绑定的委托；克隆根节点关闭 UniqueNameInOwner，子场景内部字段保留独立的唯一名。
 
-- 房间：`%RoomList` / `%RoomItemTemplate`；条目内 `%RoomCodeLabel`、`%PlayerCountLabel`、`%StatusLabel`、`%PasswordLabel`。
-- 等待：`%Players` / `%PlayerTemplate`；条目内 `%PlayerNameLabel`、`%RoleLabel`、`%ReadyStatusLabel`。
-- 结算：`%PlayerResults` / `%PlayerResultTemplate`；条目内 `%PlayerNameLabel`、`%WeaponsLabel`、`%DamageLabel`。
+- 房间：`%RoomList` / `%RoomItemTemplate`；条目内 `%RoomCodeLabel`、`%PlayerCountLabel`、`%StatusLabel`、`%PasswordIcon`（`icon_lock.png`，仅加密房间显示）。
+- 等待：`%Players` / `%PlayerTemplate`；条目内 `%PlayerNameLabel`、`%ReadyStatusLabel`、`%PortraitHost`、`%StarBarHost`、`%WeaponHost`；底部通过可视化 `%CharacterTiles` 选择角色并展示各自固定的初始武器。
+- 结算：`%PlayerResults` / `%PlayerResultTemplate`；条目内 `%PlayerNameLabel`、`%AliveStatusLabel`、`%WeaponHost`、`%StatsHost`、`%RewardHost`（保留隐藏 `%WeaponsLabel` / `%DamageLabel`）。
+- 战斗触控：`%MoveJoystick` / `%JoystickBase` / `%JoystickKnob`、`%AttackButton`（随交互模式切换攻击/拾取/购买环形底座与透明像素图标）、`%SkillButton`（叠加 `SkillCooldownMask`）、`%SwitchWeaponButton`（`88×88` 紧凑圆形切枪键与双箭头循环图标）。
 
 跨层级查找使用 `%UniqueName`。模板内部唯一名必须在所属条目中获取；不要从父界面查找另一场景内部的字段。
 
-## 标题与背景
+## 标题、背景与视觉规范
 
-统一主题 KnightUI.tres，字体入口为素材包 `Ui/Font/UIFont.tres`，英文数字由 NormalFont.ttf 提供，中文由去除 ASCII 的 Fusion Pixel 派生字体回退提供。场景不单独覆盖字体资源。普通页边距左右 48、上下 32，常用间距 16。
+完整色彩令牌、字阶、九宫格切片与符号化契约见 `Docs/UI-视觉设计规范.md`。统一主题 `KnightUI.tres`，字体入口为素材包 `Ui/Font/UIFont.tres`，英文数字由 `NormalFont.ttf` 提供，中文由去除 ASCII 的 `KnightCjk10-NoAscii.ttf`（`10px` 点阵）回退提供。场景不单独覆盖字体资源。普通页边距左右 48、上下 32，常用间距 16。
 
-| 类型 | 字号 | 阴影尺寸 | X / Y 偏移 | 阴影色 |
-| --- | --- | --- | --- | --- |
-| PrimaryTitle | 36 | 4px | 0 / 2px | #000000，50% |
-| SecondaryTitle | 28 | 2px | 0 / 1px | #000000，50% |
-| BrandTitle | 64 | 继承一级 | 继承一级 | 继承一级 |
-
-阴影尺寸使用 shadow_outline_size。BrandTitle 用于 Splash 与主菜单。保留编辑器中已调整的本地字体和尺寸参数。
-
-常规矩形背景不做圆角。按钮使用素材包 Theme Wood 下的 button_normal、button_hover、button_pressed、button_disabled.png，不用纯色模拟，也不额外改色。圆形摇杆和操作按钮使用对应圆形素材。
-
-## 按钮视觉
-
-根 Button 只负责交互，原生五种背景均为空、不设置文字和图标。子 Panel 显示背景，直接子 Label 显示文字，Icon 显示图标，Focus 显示焦点边框；视觉节点全部忽略鼠标。ButtonVisual 仅同步原生按钮状态到子面板，不处理业务。
-
-| 类型 | 背景阴影尺寸 | X / Y 偏移 | 颜色 |
+| 类型 | 字号 | 阴影偏移 | 说明 |
 | --- | --- | --- | --- |
-| PrimaryButton | 4px | 0 / 2px | #000000，50% |
-| SecondaryButton | 2px | 0 / 1px | #000000，50% |
+| BrandTitle | 60 (`6×`) | 0 / 4px | Splash 与主菜单品牌大标题 |
+| PrimaryTitle | 30 (`3×`) | 0 / 2px | 页面与模态弹窗主标题 |
+| SecondaryTitle | 20 (`2×`) | 0 / 2px | 区块、卡片与分栏副标题（暖金 `#F8C662`） |
+| Body（默认） | 20 (`2×`) | 1 / 2px | 按钮、输入框、列表正文与数值 |
+| CaptionLabel | 15 (`1.5×`) | 1 / 1px | 表头、辅助说明与紧凑角标（冷岩灰 `#94A3B8`） |
 
-Shadow 子面板在贴图后方绘制阴影。主菜单三个按钮使用同一 PrimaryButton；等待房间同排按钮及结算两个返回按钮使用相同层级。按钮尺寸沿用场景当前值，不由文本长度决定。
+全局 UI 按 `1upx = 2px` 像素网格绘制（`TextureFilter = Nearest`），禁止使用圆角抗锯齿 `StyleBoxFlat` 或混入 `.svg` 矢量图标：
+- 容器分三级：`PanelContainer`（默认暗铁铆钉石板 `panel_stone.png`）、`CardPanel`（轻量切角石卡 `panel_card.png`）、`RecessedPanel`（内凹底槽 `panel_recessed.png`）。模态浮层统一配 `ModalBackdrop`（`#050811B8`）。
+- 列表行一律使用无框 `BorderlessListRow`（奇偶微底色差 + 悬停高亮 + 选中左侧琥珀条），禁止在列表条目上套四边实线框或整块按钮贴图。
 
-特殊标题可通过 ButtonVisual.CaptionName 指向直接子 Label，例如密码弹窗的 `%ConfirmLabel`。修改文案时操作子 Label，不使用 Button.Text。
+## 按钮视觉与通用符号组件
+
+根 `Button` 只负责交互，子 `Panel`（挂载 `ButtonVisual`）显示状态贴图，直接子 `Label` 显示文字，`Icon` 显示像素图标，`Focus` 显示四角像素焦点框；视觉节点全部忽略鼠标。
+
+| StyleType | 用途 | 视觉特征 |
+| --- | --- | --- |
+| PrimaryButton | 核心主行动 CTA（开始、准备、确认、购买） | 暖金琥珀立体像素块 + `4px` 暗铜底唇 |
+| SecondaryButton | 次要与并列操作（商店、排行、返回、取消） | 暗铁石板立体像素块 + `4px` 深岩底唇 |
+| DangerButton | 破坏性/逆向操作（离开房间、取消准备、登出） | 暗绯红立体像素块 + `4px` 深褐红底唇 |
+| GhostButton | 轻量工具与图标键（关闭 `×`、刷新、顶栏图标） | 常态全透明无边框，悬停浮现切角暗石微底 |
+
+实体按钮按压时贴图顶面下移 `2px`，`ButtonVisual` 同步将内部标题与图标下移 `+2px` 呈现物理机械下沉感（替代整体果冻缩放）。页签切换使用 `TabButton` 变体，不通过 `Disabled` 模拟选中。
+
+游戏核心语汇优先使用 `Scripts/UI/Common/` 下的通用符号组件，避免拼接说明性前缀文本：
+- 等级与解锁：`StarLevelBar`（`5` 颗像素星填充条 / 未解锁像素锁图标，替代 `"Lv.xx"`）
+- 货币展示与标价：`CurrencyBadge`（`BlueCoin` 冰蓝晶石 `#38BDF8` / `DungeonGold` 琥珀金币 `#FBBF24`，替代 `"蓝币"` / `"金币"` 文本）
+- 战斗属性芯片：`StatBadge`（生命/护盾/能量/伤害/移速/加密锁像素图标 + 数值）
 
 ## 验证
 
