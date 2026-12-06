@@ -6,7 +6,7 @@
     "defaultPlayerMoveSpeed": 5,
     "defaultPlayerColliderRadius": 0.15625,
     "defaultPlayerMaxHp": 120,
-    "maxCharacterLevel": 10,
+    "maxCharacterLevel": 5,
     "hpPerCharacterLevel": 10,
     "damageBonusPerLevel": 0.05,
     "upgradeCostPerLevel": 50,

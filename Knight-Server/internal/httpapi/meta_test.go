@@ -49,7 +49,7 @@ func TestCatalogEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if body.MaxCharacterLevel != 10 || len(body.Characters) != 4 || len(body.Weapons) != 7 {
+	if body.MaxCharacterLevel != 5 || len(body.Characters) != 4 || len(body.Weapons) != 7 {
 		t.Fatalf("unexpected catalog: %+v", body)
 	}
 }
