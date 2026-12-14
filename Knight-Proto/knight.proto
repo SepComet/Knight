@@ -59,6 +59,7 @@ enum MsgId {
   MSG_GAME_RESULT = 72;      // S→C 结算
   MSG_SKILL_EVENT = 73;      // S→C 主动技能触发事件
   MSG_FLOOR_LAYOUT = 75;     // S→C 本小关 2D 网格房间拓扑与探索状态
+  MSG_PICKUP_REJECTED = 76;  // S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -69,7 +70,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 10（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 12（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -297,10 +298,26 @@ message ItemPicked {
   uint32 item_entity_id = 1;
   uint64 uid = 2;             // 拾取者
   int32 healed_hp = 3;        // 实际恢复量（可被最大生命值截断）
-  uint32 item_config_id = 4;  // 道具 config_id（1=小生命药水, 2=攻击增益, 3=护盾核心, 4=小能量药水, 5=大生命药水, 6=大能量药水, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
+  uint32 item_config_id = 4;  // 道具 config_id（1=小生命药水, 2=大生命药水, 3=小能量药水, 4=大能量药水, 5=复原药水, 11=小金币, 12=大金币, 13=能量球, 31=奖励宝箱, 32=武器宝箱, 101..107=武器箱 100+weapon_id）
   uint32 new_weapon_id = 5;   // 拾取武器箱时的新武器 ID（非武器拾取为 0）
   int32 restored_energy = 6;  // 实际恢复的能量值（可被最大能量值截断）
   uint32 gold_gained = 7;     // 本次拾取获得的局内金币数
+}
+
+enum PickupRejectReason {
+  PICKUP_REJECT_NONE = 0;
+  PICKUP_REJECT_HP_FULL = 1;               // 生命值已满
+  PICKUP_REJECT_ENERGY_FULL = 2;           // 能量已满
+  PICKUP_REJECT_BOTH_FULL = 3;             // 生命与能量均已满
+  PICKUP_REJECT_INSUFFICIENT_GOLD = 4;     // 金币不足
+  PICKUP_REJECT_ALREADY_OWNED_WEAPON = 5;  // 已持有该武器
+}
+
+// S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
+message PickupRejected {
+  uint32 target_entity_id = 1;
+  uint32 item_config_id = 2;
+  PickupRejectReason reason = 3;
 }
 
 // 主动技能触发事件（S→C，驱动客户端技能特效/音效与冷却同步）
@@ -392,7 +409,7 @@ message EntityState {
   int32 max_hp = 10;              // 最大生命值
   float skill_cd_remaining = 11;  // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
   float skill_cd_total = 12;      // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
-  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
+  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=保留位, 8=Boss二阶段, 16=精英词条
   uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
   int32 shield = 15;              // 仅 ENTITY_PLAYER：当前护盾值
   int32 max_shield = 16;          // 仅 ENTITY_PLAYER：最大护盾值
@@ -477,6 +494,7 @@ message Envelope {
     GameResult game_result = 38;
     SkillEvent skill_event = 39;
     FloorLayout floor_layout = 44;
+    PickupRejected pickup_rejected = 45;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

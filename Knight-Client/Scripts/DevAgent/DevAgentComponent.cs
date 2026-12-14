@@ -376,6 +376,7 @@ public partial class DevAgentComponent : GlobalComponent
         if (currentScene is BattleWorld world && world.ActiveSession is { } session)
         {
             var entities = new List<BattleEntityDto>(session.Entities.Count);
+            var pickups = new List<BattlePickupDto>();
             var shopStands = new List<BattleShopStandDto>();
             var destructibles = new List<BattleDestructibleDto>();
             var enemyCount = 0;
@@ -397,7 +398,17 @@ public partial class DevAgentComponent : GlobalComponent
 
                 if (entity.Type == EntityType.EntityEnemy && entity.Hp > 0) enemyCount++;
                 else if (entity.Type == EntityType.EntityBoss && entity.Hp > 0) bossCount++;
-                else if (entity.Type == EntityType.EntityPickup) pickupCount++;
+                else if (entity.Type == EntityType.EntityPickup)
+                {
+                    pickupCount++;
+                    pickups.Add(new BattlePickupDto(
+                        entity.EntityId,
+                        entity.ConfigId,
+                        entity.PosX,
+                        entity.PosY,
+                        entity.State.ToString(),
+                        GameCatalog.IsAutoMagnetResourcePickup(entity.ConfigId)));
+                }
                 else if (entity.Type == EntityType.EntityShopStand)
                 {
                     shopStands.Add(new BattleShopStandDto(
@@ -500,6 +511,14 @@ public partial class DevAgentComponent : GlobalComponent
             }
 
             var resultShown = UIComponent.Instance?.FindView(UIFormType.RoundSettlementForm) != null;
+            PickupRejectStateDto? lastPickupReject = world.LastPickupRejectSeq > 0
+                ? new PickupRejectStateDto(
+                    world.LastPickupRejectSeq,
+                    world.LastPickupRejectReason.ToString(),
+                    world.LastPickupRejectMessage,
+                    world.LastPickupRejectItemConfigId,
+                    world.LastPickupRejectTargetEntityId)
+                : null;
 
             battleState = new BattleStateDto(
                 session.CurrentMapId,
@@ -539,8 +558,10 @@ public partial class DevAgentComponent : GlobalComponent
                 session.LastAckedInputSeq,
                 world.LocalPlayerEntityId,
                 floorNodes,
+                pickups,
                 shopStands,
                 destructibles,
+                lastPickupReject,
                 entities,
                 netSyncDto);
         }
@@ -1263,6 +1284,21 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("visited")] bool Visited,
         [property: JsonPropertyName("cleared")] bool Cleared);
 
+    private sealed record BattlePickupDto(
+        [property: JsonPropertyName("entity_id")] uint EntityId,
+        [property: JsonPropertyName("config_id")] uint ConfigId,
+        [property: JsonPropertyName("pos_x")] float PosX,
+        [property: JsonPropertyName("pos_y")] float PosY,
+        [property: JsonPropertyName("state")] string State,
+        [property: JsonPropertyName("auto_magnet")] bool AutoMagnet);
+
+    private sealed record PickupRejectStateDto(
+        [property: JsonPropertyName("seq")] uint Seq,
+        [property: JsonPropertyName("reason")] string Reason,
+        [property: JsonPropertyName("message")] string Message,
+        [property: JsonPropertyName("item_config_id")] uint ItemConfigId,
+        [property: JsonPropertyName("target_entity_id")] uint TargetEntityId);
+
     private sealed record BattleShopStandDto(
         [property: JsonPropertyName("entity_id")] uint EntityId,
         [property: JsonPropertyName("world_x")] float WorldX,
@@ -1316,8 +1352,10 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("last_input_seq")] uint LastInputSeq,
         [property: JsonPropertyName("local_entity_id")] uint LocalEntityId,
         [property: JsonPropertyName("floor_nodes")] List<FloorNodeDto> FloorNodes,
+        [property: JsonPropertyName("pickups")] List<BattlePickupDto> Pickups,
         [property: JsonPropertyName("shop_stands")] List<BattleShopStandDto> ShopStands,
         [property: JsonPropertyName("destructibles")] List<BattleDestructibleDto> Destructibles,
+        [property: JsonPropertyName("last_pickup_reject")] PickupRejectStateDto? LastPickupReject,
         [property: JsonPropertyName("entities")] List<BattleEntityDto> Entities,
         [property: JsonPropertyName("net_sync")] NetSyncStateDto NetSync);
 

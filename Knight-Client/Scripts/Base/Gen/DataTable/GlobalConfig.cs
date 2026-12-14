@@ -37,11 +37,12 @@ public sealed partial class GlobalConfig : BeanBase
         PickupInteractRadius = _buf.ReadFloat();
         ResourceMagnetRadius = _buf.ReadFloat();
         ResourceMagnetSpeed = _buf.ReadFloat();
+        ResourceMagnetStartSpeed = _buf.ReadFloat();
+        ResourceMagnetAccel = _buf.ReadFloat();
         ResourceCollectRadius = _buf.ReadFloat();
         PickupPlacementRadius = _buf.ReadFloat();
         AutoAimMaxRange = _buf.ReadFloat();
         MoveInputDeadzoneSq = _buf.ReadFloat();
-        AtkBuffDamageMultiplier = _buf.ReadFloat();
         ShieldDamageReduction = _buf.ReadFloat();
         RoomTransitionInvulnSec = _buf.ReadFloat();
         PlayerHitFlashSec = _buf.ReadFloat();
@@ -54,16 +55,30 @@ public sealed partial class GlobalConfig : BeanBase
         EliteHpMultiplier = _buf.ReadFloat();
         EliteDamageMultiplier = _buf.ReadFloat();
         EnemySpawnGraceSec = _buf.ReadFloat();
-        NormalEnemyDropRate = _buf.ReadFloat();
-        EliteEnemyDropRate = _buf.ReadFloat();
-        EliteWeaponDropChance = _buf.ReadFloat();
         PickupWeightHealth = _buf.ReadInt();
-        PickupWeightShield = _buf.ReadInt();
-        PickupWeightAtkBuff = _buf.ReadInt();
-        NormalEnemyEnergyOrbCount = _buf.ReadInt();
-        EliteEnemyEnergyOrbCount = _buf.ReadInt();
+        PickupWeightEnergy = _buf.ReadInt();
+        NormalEnemyEnergyOrbMin = _buf.ReadInt();
+        NormalEnemyEnergyOrbMax = _buf.ReadInt();
+        EliteEnemyEnergyOrbMin = _buf.ReadInt();
+        EliteEnemyEnergyOrbMax = _buf.ReadInt();
+        BossEnergyOrbCount = _buf.ReadInt();
+        BossLargeGoldCount = _buf.ReadInt();
+        ShopRestorePotionChance = _buf.ReadFloat();
+        BossRestorePotionChance = _buf.ReadFloat();
         EnemyDropScatterNormal = _buf.ReadFloat();
         EnemyDropScatterElite = _buf.ReadFloat();
+        NormalEnemyEnergyDropChance = _buf.ReadFloat();
+        NormalEnemyGoldDropChance = _buf.ReadFloat();
+        EliteEnemyEnergyDropChance = _buf.ReadFloat();
+        EliteEnemyGoldDropChance = _buf.ReadFloat();
+        RewardChestWeightResource = _buf.ReadInt();
+        RewardChestWeightPotion = _buf.ReadInt();
+        RewardChestWeightWeapon = _buf.ReadInt();
+        RewardChestEnergyMin = _buf.ReadInt();
+        RewardChestEnergyMax = _buf.ReadInt();
+        RewardChestGoldMin = _buf.ReadInt();
+        RewardChestGoldMax = _buf.ReadInt();
+        ChestLootScatterRadius = _buf.ReadFloat();
         SharedGoldDropDefault = _buf.ReadBool();
         BossChargeSpeedMult = _buf.ReadFloat();
         BossChargeDurationSec = _buf.ReadFloat();
@@ -193,6 +208,14 @@ public sealed partial class GlobalConfig : BeanBase
     /// </summary>
     public readonly float ResourceMagnetSpeed;
     /// <summary>
+    /// 资源自动吸附起始速度（世界单位/秒）
+    /// </summary>
+    public readonly float ResourceMagnetStartSpeed;
+    /// <summary>
+    /// 资源自动吸附加速度（世界单位/秒&#178;）
+    /// </summary>
+    public readonly float ResourceMagnetAccel;
+    /// <summary>
     /// 金币/能量球收集半径（世界单位）
     /// </summary>
     public readonly float ResourceCollectRadius;
@@ -208,10 +231,6 @@ public sealed partial class GlobalConfig : BeanBase
     /// 移动摇杆死区平方
     /// </summary>
     public readonly float MoveInputDeadzoneSq;
-    /// <summary>
-    /// 攻击增益伤害倍率
-    /// </summary>
-    public readonly float AtkBuffDamageMultiplier;
     /// <summary>
     /// 护盾减伤比例
     /// </summary>
@@ -261,37 +280,45 @@ public sealed partial class GlobalConfig : BeanBase
     /// </summary>
     public readonly float EnemySpawnGraceSec;
     /// <summary>
-    /// 普通敌人补给掉落概率
-    /// </summary>
-    public readonly float NormalEnemyDropRate;
-    /// <summary>
-    /// 精英敌人补给掉落概率
-    /// </summary>
-    public readonly float EliteEnemyDropRate;
-    /// <summary>
-    /// 精英掉落转为武器箱概率
-    /// </summary>
-    public readonly float EliteWeaponDropChance;
-    /// <summary>
-    /// 普通掉落血瓶权重
+    /// 药水掉落生命类权重
     /// </summary>
     public readonly int PickupWeightHealth;
     /// <summary>
-    /// 普通掉落护盾核心权重
+    /// 药水掉落能量类权重
     /// </summary>
-    public readonly int PickupWeightShield;
+    public readonly int PickupWeightEnergy;
     /// <summary>
-    /// 普通掉落攻击增益权重
+    /// 普通怪击杀最少掉落能量球数
     /// </summary>
-    public readonly int PickupWeightAtkBuff;
+    public readonly int NormalEnemyEnergyOrbMin;
     /// <summary>
-    /// 普通敌人掉落能量球数
+    /// 普通怪击杀最多掉落能量球数
     /// </summary>
-    public readonly int NormalEnemyEnergyOrbCount;
+    public readonly int NormalEnemyEnergyOrbMax;
     /// <summary>
-    /// 精英敌人掉落能量球数
+    /// 精英怪击杀最少掉落能量球数
     /// </summary>
-    public readonly int EliteEnemyEnergyOrbCount;
+    public readonly int EliteEnemyEnergyOrbMin;
+    /// <summary>
+    /// 精英怪击杀最多掉落能量球数
+    /// </summary>
+    public readonly int EliteEnemyEnergyOrbMax;
+    /// <summary>
+    /// Boss击杀掉落能量球数
+    /// </summary>
+    public readonly int BossEnergyOrbCount;
+    /// <summary>
+    /// Boss击杀掉落大金币数
+    /// </summary>
+    public readonly int BossLargeGoldCount;
+    /// <summary>
+    /// 商店2号槽刷新复原药水概率
+    /// </summary>
+    public readonly float ShopRestorePotionChance;
+    /// <summary>
+    /// Boss击杀掉落复原药水概率
+    /// </summary>
+    public readonly float BossRestorePotionChance;
     /// <summary>
     /// 普通敌人资源散布半径
     /// </summary>
@@ -300,6 +327,54 @@ public sealed partial class GlobalConfig : BeanBase
     /// 精英敌人资源散布半径
     /// </summary>
     public readonly float EnemyDropScatterElite;
+    /// <summary>
+    /// 普通怪击杀掉落能量球概率
+    /// </summary>
+    public readonly float NormalEnemyEnergyDropChance;
+    /// <summary>
+    /// 普通怪击杀掉落小金币概率
+    /// </summary>
+    public readonly float NormalEnemyGoldDropChance;
+    /// <summary>
+    /// 精英怪击杀掉落能量球概率
+    /// </summary>
+    public readonly float EliteEnemyEnergyDropChance;
+    /// <summary>
+    /// 精英怪击杀掉落大金币概率
+    /// </summary>
+    public readonly float EliteEnemyGoldDropChance;
+    /// <summary>
+    /// 清房奖励宝箱出资源（能量球+小金币）权重
+    /// </summary>
+    public readonly int RewardChestWeightResource;
+    /// <summary>
+    /// 清房奖励宝箱出药水权重
+    /// </summary>
+    public readonly int RewardChestWeightPotion;
+    /// <summary>
+    /// 清房奖励宝箱出武器权重
+    /// </summary>
+    public readonly int RewardChestWeightWeapon;
+    /// <summary>
+    /// 奖励宝箱资源档最少能量球数
+    /// </summary>
+    public readonly int RewardChestEnergyMin;
+    /// <summary>
+    /// 奖励宝箱资源档最多能量球数
+    /// </summary>
+    public readonly int RewardChestEnergyMax;
+    /// <summary>
+    /// 奖励宝箱资源档最少小金币数
+    /// </summary>
+    public readonly int RewardChestGoldMin;
+    /// <summary>
+    /// 奖励宝箱资源档最多小金币数
+    /// </summary>
+    public readonly int RewardChestGoldMax;
+    /// <summary>
+    /// 宝箱开启战利品散布半径（世界单位）
+    /// </summary>
+    public readonly float ChestLootScatterRadius;
     /// <summary>
     /// 局内金币默认全队共享
     /// </summary>
@@ -520,6 +595,21 @@ public sealed partial class GlobalConfig : BeanBase
         
         
         
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
     }
 
     public override string ToString()
@@ -547,11 +637,12 @@ public sealed partial class GlobalConfig : BeanBase
         + "pickupInteractRadius:" + PickupInteractRadius + ","
         + "resourceMagnetRadius:" + ResourceMagnetRadius + ","
         + "resourceMagnetSpeed:" + ResourceMagnetSpeed + ","
+        + "resourceMagnetStartSpeed:" + ResourceMagnetStartSpeed + ","
+        + "resourceMagnetAccel:" + ResourceMagnetAccel + ","
         + "resourceCollectRadius:" + ResourceCollectRadius + ","
         + "pickupPlacementRadius:" + PickupPlacementRadius + ","
         + "autoAimMaxRange:" + AutoAimMaxRange + ","
         + "moveInputDeadzoneSq:" + MoveInputDeadzoneSq + ","
-        + "atkBuffDamageMultiplier:" + AtkBuffDamageMultiplier + ","
         + "shieldDamageReduction:" + ShieldDamageReduction + ","
         + "roomTransitionInvulnSec:" + RoomTransitionInvulnSec + ","
         + "playerHitFlashSec:" + PlayerHitFlashSec + ","
@@ -564,16 +655,30 @@ public sealed partial class GlobalConfig : BeanBase
         + "eliteHpMultiplier:" + EliteHpMultiplier + ","
         + "eliteDamageMultiplier:" + EliteDamageMultiplier + ","
         + "enemySpawnGraceSec:" + EnemySpawnGraceSec + ","
-        + "normalEnemyDropRate:" + NormalEnemyDropRate + ","
-        + "eliteEnemyDropRate:" + EliteEnemyDropRate + ","
-        + "eliteWeaponDropChance:" + EliteWeaponDropChance + ","
         + "pickupWeightHealth:" + PickupWeightHealth + ","
-        + "pickupWeightShield:" + PickupWeightShield + ","
-        + "pickupWeightAtkBuff:" + PickupWeightAtkBuff + ","
-        + "normalEnemyEnergyOrbCount:" + NormalEnemyEnergyOrbCount + ","
-        + "eliteEnemyEnergyOrbCount:" + EliteEnemyEnergyOrbCount + ","
+        + "pickupWeightEnergy:" + PickupWeightEnergy + ","
+        + "normalEnemyEnergyOrbMin:" + NormalEnemyEnergyOrbMin + ","
+        + "normalEnemyEnergyOrbMax:" + NormalEnemyEnergyOrbMax + ","
+        + "eliteEnemyEnergyOrbMin:" + EliteEnemyEnergyOrbMin + ","
+        + "eliteEnemyEnergyOrbMax:" + EliteEnemyEnergyOrbMax + ","
+        + "bossEnergyOrbCount:" + BossEnergyOrbCount + ","
+        + "bossLargeGoldCount:" + BossLargeGoldCount + ","
+        + "shopRestorePotionChance:" + ShopRestorePotionChance + ","
+        + "bossRestorePotionChance:" + BossRestorePotionChance + ","
         + "enemyDropScatterNormal:" + EnemyDropScatterNormal + ","
         + "enemyDropScatterElite:" + EnemyDropScatterElite + ","
+        + "normalEnemyEnergyDropChance:" + NormalEnemyEnergyDropChance + ","
+        + "normalEnemyGoldDropChance:" + NormalEnemyGoldDropChance + ","
+        + "eliteEnemyEnergyDropChance:" + EliteEnemyEnergyDropChance + ","
+        + "eliteEnemyGoldDropChance:" + EliteEnemyGoldDropChance + ","
+        + "rewardChestWeightResource:" + RewardChestWeightResource + ","
+        + "rewardChestWeightPotion:" + RewardChestWeightPotion + ","
+        + "rewardChestWeightWeapon:" + RewardChestWeightWeapon + ","
+        + "rewardChestEnergyMin:" + RewardChestEnergyMin + ","
+        + "rewardChestEnergyMax:" + RewardChestEnergyMax + ","
+        + "rewardChestGoldMin:" + RewardChestGoldMin + ","
+        + "rewardChestGoldMax:" + RewardChestGoldMax + ","
+        + "chestLootScatterRadius:" + ChestLootScatterRadius + ","
         + "sharedGoldDropDefault:" + SharedGoldDropDefault + ","
         + "bossChargeSpeedMult:" + BossChargeSpeedMult + ","
         + "bossChargeDurationSec:" + BossChargeDurationSec + ","

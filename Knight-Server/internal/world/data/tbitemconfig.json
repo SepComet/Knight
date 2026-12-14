@@ -2,62 +2,57 @@
   {
     "id": 1,
     "codeName": "SmallHealth",
-    "displayName": "回血药水",
+    "displayName": "小生命药水",
     "effectType": 1,
-    "effectValue": 35,
+    "effectValue": 30,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": false,
     "shopPrice": 15
   },
   {
     "id": 2,
-    "codeName": "AtkBuff",
-    "displayName": "攻击增益",
-    "effectType": 3,
-    "effectValue": 50,
-    "durationSec": 15,
+    "codeName": "LargeHealth",
+    "displayName": "大生命药水",
+    "effectType": 1,
+    "effectValue": 70,
+    "secondaryEffectValue": 0,
+    "durationSec": 0,
     "autoMagnet": false,
-    "shopPrice": 30
+    "shopPrice": 35
   },
   {
     "id": 3,
-    "codeName": "ShieldBuff",
-    "displayName": "护盾核心",
-    "effectType": 4,
-    "effectValue": 50,
-    "durationSec": 5,
-    "autoMagnet": false,
-    "shopPrice": 30
-  },
-  {
-    "id": 4,
     "codeName": "SmallEnergy",
     "displayName": "小能量药水",
     "effectType": 2,
     "effectValue": 60,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": false,
     "shopPrice": 15
   },
   {
-    "id": 5,
-    "codeName": "LargeHealth",
-    "displayName": "大生命药水",
-    "effectType": 1,
-    "effectValue": 70,
+    "id": 4,
+    "codeName": "LargeEnergy",
+    "displayName": "大能量药水",
+    "effectType": 2,
+    "effectValue": 150,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": false,
     "shopPrice": 35
   },
   {
-    "id": 6,
-    "codeName": "LargeEnergy",
-    "displayName": "大能量药水",
-    "effectType": 2,
-    "effectValue": 150,
+    "id": 5,
+    "codeName": "RestorePotion",
+    "displayName": "复原药水",
+    "effectType": 6,
+    "effectValue": 40,
+    "secondaryEffectValue": 80,
     "durationSec": 0,
     "autoMagnet": false,
-    "shopPrice": 35
+    "shopPrice": 45
   },
   {
     "id": 11,
@@ -65,6 +60,7 @@
     "displayName": "小金币",
     "effectType": 5,
     "effectValue": 5,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": true,
     "shopPrice": 0
@@ -75,6 +71,7 @@
     "displayName": "大金币",
     "effectType": 5,
     "effectValue": 15,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": true,
     "shopPrice": 0
@@ -85,28 +82,31 @@
     "displayName": "能量球",
     "effectType": 2,
     "effectValue": 12,
+    "secondaryEffectValue": 0,
     "durationSec": 0,
     "autoMagnet": true,
     "shopPrice": 0
   },
   {
-    "id": 21,
-    "codeName": "ShopAtkBuffCore",
-    "displayName": "攻击增益核心",
-    "effectType": 3,
-    "effectValue": 50,
-    "durationSec": 15,
+    "id": 31,
+    "codeName": "RewardChest",
+    "displayName": "奖励宝箱",
+    "effectType": 7,
+    "effectValue": 0,
+    "secondaryEffectValue": 0,
+    "durationSec": 0,
     "autoMagnet": false,
-    "shopPrice": 30
+    "shopPrice": 0
   },
   {
-    "id": 22,
-    "codeName": "ShopShieldBuffCore",
-    "displayName": "护盾强化核心",
-    "effectType": 4,
-    "effectValue": 50,
-    "durationSec": 5,
+    "id": 32,
+    "codeName": "WeaponChest",
+    "displayName": "武器宝箱",
+    "effectType": 8,
+    "effectValue": 0,
+    "secondaryEffectValue": 0,
+    "durationSec": 0,
     "autoMagnet": false,
-    "shopPrice": 30
+    "shopPrice": 0
   }
 ]

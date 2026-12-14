@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.7（程序化 2D 网格地牢、四向动态门、商店与矿石事件房协议；`proto_version = 10`）
+**文档版本：** V0.9（《元气骑士》原版低概率怪掉、清房奖励宝箱 `31` 与独立武器宝箱 `32`；`proto_version = 12`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -156,7 +156,7 @@ sequenceDiagram
 | 1~31 连接/会话 | `HandshakeReq` / `HandshakeAck` / `Heartbeat` / `Error` | 见表 | 握手、保活、错误 |
 | 32~63 大厅/房间 | `CreateRoomReq` `JoinRoomReq` `LeaveRoom` `SetReady` `StartGame` `GetRoomListReq` `SetLoadout` `RoomChatReq` | C→S | 房间操作、选角/选枪（`MSG_SET_LOADOUT = 41`）、房间聊天（`MSG_ROOM_CHAT_REQ = 42`） |
 | | `RoomStatePush` `GameStart` `GetRoomListResp` `RoomChatPush` | S→C | 房间状态广播（含成员 `character_id/weapon_id/character_level`）、开局、房间列表、房间聊天广播（`MSG_ROOM_CHAT_PUSH = 43`） |
-| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` `FloorLayout` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`，`74` 预留给后续近战事件，`MSG_FLOOR_LAYOUT = 75`） |
+| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` `FloorLayout` `PickupRejected` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`，`74` 预留给后续近战事件，`MSG_FLOOR_LAYOUT = 75`，`MSG_PICKUP_REJECTED = 76` 单播轻提示） |
 | | `RoomLoaded` | C→S | 加载确认（携带 `map_id` 与 `transition_seq` 防回溯错配） |
 | 96~127 高频 | `Snapshot` | S→C 单播 | 全量快照 |
 | | `InputBatch` | C→S | 批量输入 |
@@ -218,7 +218,8 @@ sequenceDiagram
 | `DoorState` | 房间内敌人清空，或 0 怪房间（出生前厅/补给/商店/矿石/传送门房）激活，或回溯已清房时 `DOOR_OPEN`；3s 超时激活后收到迟到 `RoomLoaded` 时向该玩家单播补发 | SRS §5.5 |
 | `RoomTransition` | 服务端控制切换（§6.2） | 携带全员出生点、`room_index` / `total_rooms`，以及网格模式扩展字段：`node_id`、`doors_mask`（4-bit：`N=1, S=2, E=4, W=8`）、`entry_dir`（`0=初始出生, 1=北, 2=南, 4=东, 8=西`）、`major_stage`、`minor_stage`、`room_role`（`0..7`）、`transition_seq`（单调递增切房序号） |
 | `FloorLayout` | 开局、四向切房、清怪状态变化、跨小关切换，及 3s 超时后迟到 `RoomLoaded` 单播补发（`MSG_FLOOR_LAYOUT = 75`） | 携带 `major_stage`、`minor_stage`、`total_minor_stages`、`current_node_id` 与全小关 `nodes[]`（`FloorNodeMeta{node_id, grid_x, grid_y, map_id, role, doors_mask, cleared, visited}`），驱动客户端 2D 网格小地图与迷雾 |
-| `ItemPicked` | `BTN_INTERACT` 拾取/商店购买校验通过，或资源自动吸附入账后 | `healed_hp` / `restored_energy` / `gold_gained` 为实际结算增量，`item_config_id` 区分：`1` 小生命药水(+35 HP / 15G)、`2` 攻击增益(30G)、`3` 护盾核心(30G，立即回满护盾并赋予减伤)、`4` 小能量药水(+60 Energy / 15G)、`5` 大生命药水(+70 HP / 35G)、`6` 大能量药水(+150 Energy / 35G)、自动吸附资源(`11=小金币 +5G`, `12=大金币 +15G`, `13=能量球 +12 Energy`)、武器箱(`100+weapon_id`，`101..107`)；拾取/购买武器时通过 `new_weapon_id` 同步新武器 |
+| `ItemPicked` | `BTN_INTERACT` 拾取/开箱/商店购买校验通过，或资源自动吸附入账后 | `healed_hp` / `restored_energy` / `gold_gained` 为实际结算增量，`item_config_id` 区分（由 Luban `TbItemConfig` 驱动，已移除攻击/护盾核心）：`1` 小生命药水(+30 HP / 15G)、`2` 大生命药水(+70 HP / 35G)、`3` 小能量药水(+60 Energy / 15G)、`4` 大能量药水(+150 Energy / 35G)、`5` 复原药水(+40 HP +80 Energy / 45G)、自动吸附资源(`11=小金币 +5G`, `12=大金币 +15G`, `13=能量球 +12 Energy`)、可交互宝箱(`31=奖励宝箱`, `32=武器宝箱`)、武器箱(`100+weapon_id`，`101..107`)；开箱时按序下发 `ItemPicked(31/32)` → `EntityDespawn(DESPAWN_CONSUMED)` → 战利品 `EntitySpawn`；拾取/购买武器时通过 `new_weapon_id` 同步新武器 |
+| `PickupRejected` | `BTN_INTERACT` 命中半径内交互目标但被防误拾/金币/武器校验拒绝时（`MSG_PICKUP_REJECTED = 76`，**仅单播给请求者**） | 携带 `target_entity_id`、`item_config_id` 与 `PickupRejectReason`（`1=HP_FULL`、`2=ENERGY_FULL`、`3=BOTH_FULL`、`4=INSUFFICIENT_GOLD`、`5=ALREADY_OWNED_WEAPON`）；自动吸附资源（`11/12/13`）永不触发拒收 |
 | `SkillEvent` | `BTN_SKILL` 冷却校验通过后 | 携带 `caster_id`、`skill_id`、施法位置/朝向与冷却时长，驱动客户端技能特效与音效 |
 | `PlayerLeft` | 对局中玩家心跳超时 | 该玩家规则判定视同被击败 |
 | `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币总计及 4 项明细（`coins_progress`、`coins_kills`、`coins_gold_convert`、`coins_bonus`、`gold_remaining`），服务端已在同一事务持久化战绩与蓝币 |
@@ -227,13 +228,13 @@ sequenceDiagram
 
 - **攻击**：输入带 `BTN_ATTACK` 且玩家存活、冷却结束且能量足够（`energy >= weapon.energy_cost`，0 耗蓝武器不受限）→ 扣减武器 `energy_cost` 并生成子弹（`EntitySpawn`）；冷却未结束或能量不足则静默忽略，不回错。
 - **技能**：输入带 `BTN_SKILL`（bit2）且玩家存活且主动技能冷却结束 → 执行权威技能策略并广播 `SkillEvent`；冷却进度通过 `EntityState.skill_cd_remaining` / `skill_cd_total` 同步。
-- **拾取、商店购买与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 在 `pickup_radius (2.2u)` 内综合查找最近的合法地面手动道具（跳过 `11/12/13` 自动吸附资源）或未售商店展台（`ENTITY_SHOP_STAND`）。满血购/拾生命药水（`1/5`）、满蓝购/拾能量药水（`4/6`）、金币不足、或主/副武器槽均已持有同类武器时静默拒收（不扣金币、不销毁展台/箱子）；满双槽购入/拾取新武器时置换主槽并在脚下 `EntitySpawn` 旧主武器箱（随节点持久化）。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时由服务端以 `12.0u/s` 吸附，进入 `<= 0.6u` 自动入账并广播 `ItemPicked`（`SharedResourceDrop=true` 时金币全队存活玩家共享，能量球仅归非满蓝拾取者）。
+- **拾取、开箱、商店购买、防误拾单播轻提示与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 在 `pickup_radius (2.2u)` 内综合查找最近的合法地面手动道具/未开宝箱（跳过 `11/12/13` 自动吸附资源及本 Tick 刚由开箱生成的战利品，防多人同 Tick 盲拾）或最近未售商店展台（`ENTITY_SHOP_STAND`）。宝箱（`31=奖励宝箱` / `32=武器宝箱`）满血满蓝均可开启：战斗房（`RoleNormal`/`RoleElite`）首次清怪开门时在安全空地生成 1 个 `31`（回溯不重刷），开箱按 `70:20:10` 权重散布资源（3~5 能量球 + 2~4 小金币，精英房额外 +1 大金币）/ 药水 / 随机未持有武器；独立宝箱房（`RoleSupply`，Map 6/7）中央生成 1 个 `32`，开箱 100% 必出 1 把优先全队未持有的随机武器箱；普通怪仅低概率（30%）掉 1~2 能量球 + 20% 掉小金币，精英怪 60% 掉 1~2 能量球 + 50% 掉大金币（不再直掉药水/武器）。对于商店展台，先锁定半径内最近展台（与客户端地面气泡目标一致）：若该展台比任何合法地面道具更近却被校验拒绝（金币不足、满血购生命药水 `1/2`、满蓝购能量药水 `3/4`、双满购复原药水 `5`、或已持有同武器），直接对该展台单播 `PickupRejected` 返回，绝不跨过它误扣金币购买更远展台；地面免费道具优先消费合法目标，无合法目标时对最近被拒手动道具单播 `PickupRejected`（不扣金币、不销毁实体）。满双槽购入/拾取新武器时置换主槽并在脚下 `EntitySpawn` 旧主武器箱（随节点持久化）。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时以 `4.0u/s` 起步、`32.0u/s²` 加速至 `12.0u/s` 朝目标飞行（飞行态 `EntityState.state = ANIM_MOVING`，静止或回溯复位为 `ANIM_IDLE`），进入 `<= 0.6u` 自动入账并广播 `ItemPicked`（`SharedResourceDrop=true` 时金币全队存活玩家共享，能量球仅归非满蓝拾取者）。
 - **切枪**：输入带 `BTN_SWAP_WEAPON`（bit3，单帧边沿）且玩家存活、副武器槽非空（`secondary_weapon_id > 0`）→ 互换主/副武器并清空连发状态。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=攻击增益`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..7`）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=保留位`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
 - **事件房新增实体类型**：
-  - `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏场景实体）：`config_id = 201`（金币矿，80 HP）与 `202`（能量矿，80 HP），不阻挡房间开门；可被玩家子弹与技能命中触发 `DamageEvent`，每累计损失 25% HP 分段喷出 1~2 枚小金币/能量球，击碎时额外爆出 3~5 枚并广播 `EntityDespawn(DESPAWN_KILLED)`（单矿总掉落钳制在 6~10 枚，即 30~50 Gold / 72~120 Energy）；残血与已击碎状态随网格节点持久化。
-  - `ENTITY_SHOP_STAND = 7`（地牢商店展台）：每个商店房确定性生成 3 个展台（槽 1 恢复药水、槽 2 另一类药水或攻增/护盾核心、槽 3 玩家未持有的中高阶武器），通过 `shop_price`（15/30/35/50/80 Gold）与 `shop_item_config_id` 同步价格与商品类型；全队共享库存先买先得，已售状态随网格节点持久化，离开商店清理旧房实体时广播 `DESPAWN_ROOM_CLEANUP`（非 `DESPAWN_CONSUMED`）。
+  - `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏场景实体）：`config_id = 201`（金币矿，80 HP）与 `202`（能量矿，80 HP），不阻挡房间开门；可被玩家子弹与技能命中触发 `DamageEvent`，每累计损失 25% HP 分段喷出 1~2 枚受击掉落（金币矿喷小金币 `11`，能量矿喷能量球 `13`），击碎时按 `shatterDropItemId` 额外爆出（金币矿爆 `1~2` 枚大金币 `12`，单矿总计 `4~8` 枚 / `30~60 Gold`；能量矿爆 `3~5` 枚能量球 `13`，单矿总计 `6~10` 枚 / `72~120 Energy`）并广播 `EntityDespawn(DESPAWN_KILLED)`；残血与已击碎状态随网格节点持久化。
+  - `ENTITY_SHOP_STAND = 7`（地牢商店展台）：每个商店房确定性生成 3 个展台（槽 1 从 4 种基础药水 `1..4` 随机；槽 2 按 `shopRestorePotionChance=0.2` 概率刷复原药水 `5`（45G），否则与槽 1 生命/能量互补；槽 3 为玩家未持有的中高阶武器），通过 `shop_price`（15/35/45/30/50/80 Gold）与 `shop_item_config_id` 同步价格与商品类型；全队共享库存先买先得，已售状态随网格节点持久化，离开商店清理旧房实体时广播 `DESPAWN_ROOM_CLEANUP`（非 `DESPAWN_CONSUMED`）。
 
 ### 5.5 高频通道
 
@@ -358,8 +359,8 @@ Boss 被击败 / 全员被击败
 | `3` | Cross Corridor（十字回廊） | `1` (`RoleNormal`) | 普通战斗房（十字通道 + 炮台/狙击） |
 | `4` | Twin Wings（双翼掩体） | `1` (`RoleNormal`) | 普通战斗房（错落横墙 + 祭司） |
 | `5` | U-Fortress（U型堡垒） | `1` (`RoleNormal`) | 普通战斗房（中央 U 形堡垒） |
-| `6` | Fountain Shrine（泉水神龛） | `2` (`RoleSupply`) | 补给宝箱房（0 怪，回血/护盾/武器箱） |
-| `7` | Armory Vault（军械宝库） | `2` (`RoleSupply`) | 补给宝箱房（0 怪，攻增/回血/狙击枪箱） |
+| `6` | Fountain Shrine（泉水神龛） | `2` (`RoleSupply`) | 独立宝箱房（0 怪，中央 1 个武器宝箱 `32`，开启必出随机武器） |
+| `7` | Armory Vault（军械宝库） | `2` (`RoleSupply`) | 独立宝箱房（0 怪，中央 1 个武器宝箱 `32`，开启必出随机武器） |
 | `8` | Gladiator Altar（角斗祭坛） | `3` (`RoleElite`) | 精英战斗房（含 `StatusFlagElite` 强化怪） |
 | `9` | Lava Throne（熔岩王座） | `4` (`RoleBoss`) | Boss 房（1-3 最远叶节点；按 `seed % 2` 确定性刷出领主 101 或大法师 102） |
 | `10` | Dungeon Shop（地牢商店） | `5` (`RoleShop`) | 0 怪事件房；3 个 `ENTITY_SHOP_STAND` 展台（间距 4u），1-3 必含 |
@@ -385,12 +386,14 @@ Boss 被击败 / 全员被击败
 | `min_players_to_start` | 2 | 服务端 | 开发期可配 1 |
 | `pickup_radius` | 2.2 unit | 双端 | 手动交互拾取/商店展台与地面气泡触发半径 |
 | `resource_magnet_radius` | 3.5 unit | 服务端 | 资源掉落（金币/能量球）自动吸附触发半径 |
-| `resource_magnet_speed` | 12.0 unit/s | 服务端 | 资源掉落自动吸附飞行速度 |
+| `resource_magnet_start_speed` | 4.0 unit/s | 服务端 | 资源掉落自动吸附起步速度（Luban `GlobalConfig`） |
+| `resource_magnet_accel` | 32.0 unit/s² | 服务端 | 资源掉落自动吸附加速度（Luban `GlobalConfig`） |
+| `resource_magnet_speed` | 12.0 unit/s | 服务端 | 资源掉落自动吸附最大飞行速度 |
 | `resource_collect_radius` | 0.6 unit | 服务端 | 资源掉落自动吸附结算半径 |
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 10 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 12 | 双端 | 随 proto 改动递增 |
 
 ---
 

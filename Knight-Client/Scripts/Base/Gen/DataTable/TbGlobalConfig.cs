@@ -117,6 +117,14 @@ public partial class TbGlobalConfig
     /// </summary>
      public float ResourceMagnetSpeed => _data.ResourceMagnetSpeed;
     /// <summary>
+    /// 资源自动吸附起始速度（世界单位/秒）
+    /// </summary>
+     public float ResourceMagnetStartSpeed => _data.ResourceMagnetStartSpeed;
+    /// <summary>
+    /// 资源自动吸附加速度（世界单位/秒&#178;）
+    /// </summary>
+     public float ResourceMagnetAccel => _data.ResourceMagnetAccel;
+    /// <summary>
     /// 金币/能量球收集半径（世界单位）
     /// </summary>
      public float ResourceCollectRadius => _data.ResourceCollectRadius;
@@ -132,10 +140,6 @@ public partial class TbGlobalConfig
     /// 移动摇杆死区平方
     /// </summary>
      public float MoveInputDeadzoneSq => _data.MoveInputDeadzoneSq;
-    /// <summary>
-    /// 攻击增益伤害倍率
-    /// </summary>
-     public float AtkBuffDamageMultiplier => _data.AtkBuffDamageMultiplier;
     /// <summary>
     /// 护盾减伤比例
     /// </summary>
@@ -185,37 +189,45 @@ public partial class TbGlobalConfig
     /// </summary>
      public float EnemySpawnGraceSec => _data.EnemySpawnGraceSec;
     /// <summary>
-    /// 普通敌人补给掉落概率
-    /// </summary>
-     public float NormalEnemyDropRate => _data.NormalEnemyDropRate;
-    /// <summary>
-    /// 精英敌人补给掉落概率
-    /// </summary>
-     public float EliteEnemyDropRate => _data.EliteEnemyDropRate;
-    /// <summary>
-    /// 精英掉落转为武器箱概率
-    /// </summary>
-     public float EliteWeaponDropChance => _data.EliteWeaponDropChance;
-    /// <summary>
-    /// 普通掉落血瓶权重
+    /// 药水掉落生命类权重
     /// </summary>
      public int PickupWeightHealth => _data.PickupWeightHealth;
     /// <summary>
-    /// 普通掉落护盾核心权重
+    /// 药水掉落能量类权重
     /// </summary>
-     public int PickupWeightShield => _data.PickupWeightShield;
+     public int PickupWeightEnergy => _data.PickupWeightEnergy;
     /// <summary>
-    /// 普通掉落攻击增益权重
+    /// 普通怪击杀最少掉落能量球数
     /// </summary>
-     public int PickupWeightAtkBuff => _data.PickupWeightAtkBuff;
+     public int NormalEnemyEnergyOrbMin => _data.NormalEnemyEnergyOrbMin;
     /// <summary>
-    /// 普通敌人掉落能量球数
+    /// 普通怪击杀最多掉落能量球数
     /// </summary>
-     public int NormalEnemyEnergyOrbCount => _data.NormalEnemyEnergyOrbCount;
+     public int NormalEnemyEnergyOrbMax => _data.NormalEnemyEnergyOrbMax;
     /// <summary>
-    /// 精英敌人掉落能量球数
+    /// 精英怪击杀最少掉落能量球数
     /// </summary>
-     public int EliteEnemyEnergyOrbCount => _data.EliteEnemyEnergyOrbCount;
+     public int EliteEnemyEnergyOrbMin => _data.EliteEnemyEnergyOrbMin;
+    /// <summary>
+    /// 精英怪击杀最多掉落能量球数
+    /// </summary>
+     public int EliteEnemyEnergyOrbMax => _data.EliteEnemyEnergyOrbMax;
+    /// <summary>
+    /// Boss击杀掉落能量球数
+    /// </summary>
+     public int BossEnergyOrbCount => _data.BossEnergyOrbCount;
+    /// <summary>
+    /// Boss击杀掉落大金币数
+    /// </summary>
+     public int BossLargeGoldCount => _data.BossLargeGoldCount;
+    /// <summary>
+    /// 商店2号槽刷新复原药水概率
+    /// </summary>
+     public float ShopRestorePotionChance => _data.ShopRestorePotionChance;
+    /// <summary>
+    /// Boss击杀掉落复原药水概率
+    /// </summary>
+     public float BossRestorePotionChance => _data.BossRestorePotionChance;
     /// <summary>
     /// 普通敌人资源散布半径
     /// </summary>
@@ -224,6 +236,54 @@ public partial class TbGlobalConfig
     /// 精英敌人资源散布半径
     /// </summary>
      public float EnemyDropScatterElite => _data.EnemyDropScatterElite;
+    /// <summary>
+    /// 普通怪击杀掉落能量球概率
+    /// </summary>
+     public float NormalEnemyEnergyDropChance => _data.NormalEnemyEnergyDropChance;
+    /// <summary>
+    /// 普通怪击杀掉落小金币概率
+    /// </summary>
+     public float NormalEnemyGoldDropChance => _data.NormalEnemyGoldDropChance;
+    /// <summary>
+    /// 精英怪击杀掉落能量球概率
+    /// </summary>
+     public float EliteEnemyEnergyDropChance => _data.EliteEnemyEnergyDropChance;
+    /// <summary>
+    /// 精英怪击杀掉落大金币概率
+    /// </summary>
+     public float EliteEnemyGoldDropChance => _data.EliteEnemyGoldDropChance;
+    /// <summary>
+    /// 清房奖励宝箱出资源（能量球+小金币）权重
+    /// </summary>
+     public int RewardChestWeightResource => _data.RewardChestWeightResource;
+    /// <summary>
+    /// 清房奖励宝箱出药水权重
+    /// </summary>
+     public int RewardChestWeightPotion => _data.RewardChestWeightPotion;
+    /// <summary>
+    /// 清房奖励宝箱出武器权重
+    /// </summary>
+     public int RewardChestWeightWeapon => _data.RewardChestWeightWeapon;
+    /// <summary>
+    /// 奖励宝箱资源档最少能量球数
+    /// </summary>
+     public int RewardChestEnergyMin => _data.RewardChestEnergyMin;
+    /// <summary>
+    /// 奖励宝箱资源档最多能量球数
+    /// </summary>
+     public int RewardChestEnergyMax => _data.RewardChestEnergyMax;
+    /// <summary>
+    /// 奖励宝箱资源档最少小金币数
+    /// </summary>
+     public int RewardChestGoldMin => _data.RewardChestGoldMin;
+    /// <summary>
+    /// 奖励宝箱资源档最多小金币数
+    /// </summary>
+     public int RewardChestGoldMax => _data.RewardChestGoldMax;
+    /// <summary>
+    /// 宝箱开启战利品散布半径（世界单位）
+    /// </summary>
+     public float ChestLootScatterRadius => _data.ChestLootScatterRadius;
     /// <summary>
     /// 局内金币默认全队共享
     /// </summary>

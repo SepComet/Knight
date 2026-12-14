@@ -440,7 +440,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		}
 		leftover := &PickupEntity{
 			EntityID: room.allocEntityID(),
-			ConfigID: PickupConfigHealthLarge,
+			ConfigID: PickupConfigLargeHealth,
 			Pos:      Vec2{X: 15, Y: 10},
 		}
 		leftoverPickupID = leftover.EntityID
@@ -498,7 +498,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		}
 		foundLeftover := false
 		for _, pk := range room.pickups {
-			if pk.EntityID == leftoverPickupID && pk.ConfigID == PickupConfigHealthLarge {
+			if pk.EntityID == leftoverPickupID && pk.ConfigID == PickupConfigLargeHealth {
 				foundLeftover = true
 			}
 		}
@@ -707,8 +707,8 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 
 	// 校验 3 槽位定价与类别约束
 	s0, s1, s2 := room.shopStands[0], room.shopStands[1], room.shopStands[2]
-	if s0.ItemConfigID != PickupConfigHealth && s0.ItemConfigID != PickupConfigHealthLarge &&
-		s0.ItemConfigID != PickupConfigEnergySmall && s0.ItemConfigID != PickupConfigEnergyLarge {
+	if s0.ItemConfigID != PickupConfigSmallHealth && s0.ItemConfigID != PickupConfigLargeHealth &&
+		s0.ItemConfigID != PickupConfigSmallEnergy && s0.ItemConfigID != PickupConfigLargeEnergy {
 		t.Fatalf("slot 0 must be a potion, got config_id=%d", s0.ItemConfigID)
 	}
 	if s2.ItemConfigID <= PickupConfigWeaponBase || !IsValidWeaponID(s2.ItemConfigID-PickupConfigWeaponBase) {
@@ -717,9 +717,9 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 	if s2.ItemConfigID-PickupConfigWeaponBase == room.byUID[101].WeaponID {
 		t.Fatalf("slot 2 weapon should not duplicate already-held weapon %d", room.byUID[101].WeaponID)
 	}
-	if ShopPriceForItem(PickupConfigHealth) != 15 || ShopPriceForItem(PickupConfigHealthLarge) != 35 ||
-		ShopPriceForItem(PickupConfigEnergySmall) != 15 || ShopPriceForItem(PickupConfigEnergyLarge) != 35 ||
-		ShopPriceForItem(PickupConfigAtkBuff) != 30 || ShopPriceForItem(PickupConfigShield) != 30 ||
+	if ShopPriceForItem(PickupConfigSmallHealth) != 15 || ShopPriceForItem(PickupConfigLargeHealth) != 35 ||
+		ShopPriceForItem(PickupConfigSmallEnergy) != 15 || ShopPriceForItem(PickupConfigLargeEnergy) != 35 ||
+		ShopPriceForItem(PickupConfigRestorePotion) != 45 ||
 		ShopPriceForItem(PickupConfigWeaponBase+WeaponConfigShotgun) != 30 ||
 		ShopPriceForItem(PickupConfigWeaponBase+WeaponConfigBurst) != 50 ||
 		ShopPriceForItem(PickupConfigWeaponBase+WeaponConfigSniper) != 80 {
@@ -727,10 +727,10 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 	}
 
 	// 固定槽位商品以便精确验证防误扣与购买效果
-	s0.ItemConfigID = PickupConfigHealthLarge
-	s0.Price = ShopPriceForItem(PickupConfigHealthLarge)
-	s1.ItemConfigID = PickupConfigEnergyLarge
-	s1.Price = ShopPriceForItem(PickupConfigEnergyLarge)
+	s0.ItemConfigID = PickupConfigLargeHealth
+	s0.Price = ShopPriceForItem(PickupConfigLargeHealth)
+	s1.ItemConfigID = PickupConfigLargeEnergy
+	s1.Price = ShopPriceForItem(PickupConfigLargeEnergy)
 	s2.ItemConfigID = PickupConfigWeaponBase + WeaponConfigPlasma
 	s2.Price = ShopPriceForItem(PickupConfigWeaponBase + WeaponConfigPlasma)
 
@@ -782,7 +782,7 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 	}
 	var gotItemPicked, gotDespawn bool
 	for _, m := range sender.drain(101) {
-		if ip := m.GetItemPicked(); ip != nil && ip.ItemEntityId == s0.EntityID && ip.HealedHp == 70 && ip.ItemConfigId == PickupConfigHealthLarge {
+		if ip := m.GetItemPicked(); ip != nil && ip.ItemEntityId == s0.EntityID && ip.HealedHp == 70 && ip.ItemConfigId == PickupConfigLargeHealth {
 			gotItemPicked = true
 		}
 		if ed := m.GetEntityDespawn(); ed != nil && ed.Reason == knight.DespawnReason_DESPAWN_CONSUMED {
@@ -939,7 +939,7 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 		t.Fatalf("should not drop before next 25%% threshold: %d -> %d", prevDropped, goldOre.DroppedCount)
 	}
 
-	// 3. 技能 AOE 命中并彻底击碎金币矿：总掉落必须在 [6, 10]（30~50 Gold）
+	// 3. 技能 AOE 命中并彻底击碎金币矿：总掉落必须在 [4, 8]（受击喷小金币 11，击碎爆大金币 12）
 	p1.Pos = Vec2{X: goldOre.Pos.X - 0.5, Y: goldOre.Pos.Y}
 	p1.SkillID = SkillConfigNovaBurst // 40 AOE 伤 -> HP 50 -> 10
 	p1.SkillCD = 0
@@ -947,12 +947,21 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 	if goldOre.HP != 10 || goldOre.TriggeredSteps != 3 {
 		t.Fatalf("expected goldOre HP=10 steps=3 after nova burst, got HP=%d steps=%d", goldOre.HP, goldOre.TriggeredSteps)
 	}
+	room.pickups = nil
 	room.damageDestructible(p1.EntityID, goldOre, 25, goldOre.Pos)
 	if goldOre.Alive || goldOre.HP != 0 {
 		t.Fatalf("expected goldOre destroyed, got alive=%v hp=%d", goldOre.Alive, goldOre.HP)
 	}
-	if goldOre.DroppedCount < 6 || goldOre.DroppedCount > 10 {
-		t.Fatalf("total gold ore drops=%d, want [6, 10] (30~50 Gold)", goldOre.DroppedCount)
+	if goldOre.DroppedCount < 4 || goldOre.DroppedCount > 8 {
+		t.Fatalf("total gold ore drops=%d, want [4, 8]", goldOre.DroppedCount)
+	}
+	if len(room.pickups) < 1 {
+		t.Fatal("expected large gold shatter drops from goldOre")
+	}
+	for _, pk := range room.pickups {
+		if pk.ConfigID != PickupConfigLargeGold {
+			t.Fatalf("goldOre shatter drop config=%d, want PickupConfigLargeGold(%d)", pk.ConfigID, PickupConfigLargeGold)
+		}
 	}
 
 	// 4. 一击秒杀能量矿：仍完整触发 3 段 + 击碎爆出，总掉落严格 [6, 10]（72~120 Energy）
@@ -1056,8 +1065,8 @@ func TestShopSecondaryDuplicateRejectedFullSlotsSwapAndSameTickRace(t *testing.T
 
 	// 1. 副武器槽已持有 Plasma：商店展台售卖 Plasma 必须拒收（不扣金币、不销毁展台）
 	s0, s1, s2 := room.shopStands[0], room.shopStands[1], room.shopStands[2]
-	s0.ItemConfigID = PickupConfigHealthLarge
-	s0.Price = ShopPriceForItem(PickupConfigHealthLarge)
+	s0.ItemConfigID = PickupConfigLargeHealth
+	s0.Price = ShopPriceForItem(PickupConfigLargeHealth)
 	s1.ItemConfigID = PickupConfigWeaponBase + WeaponConfigSniper
 	s1.Price = ShopPriceForItem(PickupConfigWeaponBase + WeaponConfigSniper)
 	s2.ItemConfigID = PickupConfigWeaponBase + WeaponConfigPlasma

@@ -21,6 +21,7 @@ public sealed partial class DestructibleConfig : BeanBase
         MaxHp = _buf.ReadInt();
         ColliderRadius = _buf.ReadFloat();
         DropItemId = _buf.ReadInt();
+        ShatterDropItemId = _buf.ReadInt();
         HitDropThresholds = _buf.ReadInt();
         HitDropMin = _buf.ReadInt();
         HitDropMax = _buf.ReadInt();
@@ -63,6 +64,10 @@ public sealed partial class DestructibleConfig : BeanBase
     /// 掉落拾取物ID
     /// </summary>
     public readonly int DropItemId;
+    /// <summary>
+    /// 破碎时额外掉落拾取物ID
+    /// </summary>
+    public readonly int ShatterDropItemId;
     /// <summary>
     /// 血量分段掉落次数
     /// </summary>
@@ -130,6 +135,7 @@ public sealed partial class DestructibleConfig : BeanBase
         
         
         
+        
     }
 
     public override string ToString()
@@ -141,6 +147,7 @@ public sealed partial class DestructibleConfig : BeanBase
         + "maxHp:" + MaxHp + ","
         + "colliderRadius:" + ColliderRadius + ","
         + "dropItemId:" + DropItemId + ","
+        + "shatterDropItemId:" + ShatterDropItemId + ","
         + "hitDropThresholds:" + HitDropThresholds + ","
         + "hitDropMin:" + HitDropMin + ","
         + "hitDropMax:" + HitDropMax + ","

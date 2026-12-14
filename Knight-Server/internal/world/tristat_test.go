@@ -521,17 +521,24 @@ func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 		t.Fatalf("heal aura on p2: hp=%d shield=%d, want 95/45", p2.HP, p2.Shield)
 	}
 
-	// 3. PickupConfigShield 立即回满护盾并赋予 5s 50% 减伤
-	p1.Shield = 5
-	p1.ShieldTimer = 0
+	// 3. 复原药水（5）同时恢复 HP(+40) 与 Energy(+80)，且圣盾守护技能仍正常赋予 ShieldTimer
+	p1.HP = 50
+	p1.Energy = 40
 	room.pickups = []*PickupEntity{{
 		EntityID: room.allocEntityID(),
-		ConfigID: PickupConfigShield,
+		ConfigID: PickupConfigRestorePotion,
 		Pos:      p1.Pos,
 	}}
 	room.tryPickupInteract(p1)
-	if p1.Shield != p1.MaxShield || p1.ShieldTimer != PickupShieldSec {
-		t.Fatalf("shield pickup failed: shield=%d/%d timer=%v", p1.Shield, p1.MaxShield, p1.ShieldTimer)
+	if p1.HP != 50+PickupRestoreHealthAmount || p1.Energy != 40+PickupRestoreEnergyAmount {
+		t.Fatalf("restore potion failed: hp=%d energy=%d, want %d/%d", p1.HP, p1.Energy, 50+PickupRestoreHealthAmount, 40+PickupRestoreEnergyAmount)
+	}
+	p1.SkillID = SkillConfigShield
+	p1.SkillCD = 0
+	p1.ShieldTimer = 0
+	room.triggerPlayerSkill(p1, &knight.InputCmd{Seq: 2})
+	if p1.ShieldTimer <= 0 || p1.statusFlags()&StatusFlagShield == 0 {
+		t.Fatalf("skillShield failed: timer=%v flags=%d", p1.ShieldTimer, p1.statusFlags())
 	}
 }
 

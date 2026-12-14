@@ -7,12 +7,8 @@ import (
 	knight "knight-server/protogen"
 )
 
-// 3.3 药水/商店与 3.4 矿石识别 ID 常量（数值与价格全部源自 TbItemConfig / TbWeaponConfig / TbDestructibleConfig）。
+// 3.4 矿石识别 ID 常量（数值与价格全部源自 TbItemConfig / TbWeaponConfig / TbDestructibleConfig）。
 const (
-	PickupConfigEnergySmall uint32 = 4 // 小能量药水
-	PickupConfigHealthLarge uint32 = 5 // 大生命药水
-	PickupConfigEnergyLarge uint32 = 6 // 大能量药水
-
 	DestructibleConfigGoldOre   uint32 = 201 // 金币矿
 	DestructibleConfigEnergyOre uint32 = 202 // 能量矿
 )
@@ -106,7 +102,7 @@ func ShopPriceForItem(itemConfigID uint32) uint32 {
 	if item, ok := itemConfigs[itemConfigID]; ok && item.ShopPrice > 0 {
 		return item.ShopPrice
 	}
-	return mustItem(PickupConfigAtkBuff).ShopPrice
+	return mustItem(PickupConfigSmallHealth).ShopPrice
 }
 
 // generateShopStands 基于 (seed, majorStage, minorStage, nodeID) 确定性生成 3 个商店展台。
@@ -115,61 +111,28 @@ func (r *Room) generateShopStands(majorStage, minorStage, nodeID uint32) []*Shop
 	rng := rand.New(rand.NewPCG(s1, s2))
 
 	slot1Pool := []uint32{
-		PickupConfigHealth,
-		PickupConfigHealthLarge,
-		PickupConfigEnergySmall,
-		PickupConfigEnergyLarge,
+		PickupConfigSmallHealth,
+		PickupConfigLargeHealth,
+		PickupConfigSmallEnergy,
+		PickupConfigLargeEnergy,
 	}
 	slot1Item := slot1Pool[rng.IntN(len(slot1Pool))]
 
-	var slot2Pool []uint32
-	if slot1Item == PickupConfigHealth || slot1Item == PickupConfigHealthLarge {
-		slot2Pool = []uint32{PickupConfigEnergySmall, PickupConfigEnergyLarge, PickupConfigAtkBuff, PickupConfigShield}
+	var slot2Item uint32
+	if rng.Float64() < globalCfg.ShopRestorePotionChance {
+		slot2Item = PickupConfigRestorePotion
 	} else {
-		slot2Pool = []uint32{PickupConfigHealth, PickupConfigHealthLarge, PickupConfigAtkBuff, PickupConfigShield}
+		var slot2Pool []uint32
+		if slot1Item == PickupConfigSmallHealth || slot1Item == PickupConfigLargeHealth {
+			slot2Pool = []uint32{PickupConfigSmallEnergy, PickupConfigLargeEnergy}
+		} else {
+			slot2Pool = []uint32{PickupConfigSmallHealth, PickupConfigLargeHealth}
+		}
+		slot2Item = slot2Pool[rng.IntN(len(slot2Pool))]
 	}
-	slot2Item := slot2Pool[rng.IntN(len(slot2Pool))]
 
-	// 槽位 3：按 TbWeaponConfig.Rarity 划分为中高阶（Rarity >= 3）与兜底（Rarity < 3）池。
-	held := make(map[uint32]bool, len(r.players)*2)
-	for _, p := range r.players {
-		if p.WeaponID != 0 {
-			held[p.WeaponID] = true
-		}
-		if p.SecondaryWeaponID != 0 {
-			held[p.SecondaryWeaponID] = true
-		}
-	}
-	var highTier, lowTier []uint32
-	for _, wID := range weaponOrder {
-		w := builtinWeapons[wID]
-		if w.Rarity >= 3 {
-			highTier = append(highTier, wID)
-		} else {
-			lowTier = append(lowTier, wID)
-		}
-	}
-	var weaponCandidates []uint32
-	for _, wID := range highTier {
-		if !held[wID] {
-			weaponCandidates = append(weaponCandidates, wID)
-		}
-	}
-	if len(weaponCandidates) == 0 {
-		for _, wID := range lowTier {
-			if !held[wID] {
-				weaponCandidates = append(weaponCandidates, wID)
-			}
-		}
-	}
-	if len(weaponCandidates) == 0 {
-		if len(highTier) > 0 {
-			weaponCandidates = highTier
-		} else {
-			weaponCandidates = weaponOrder
-		}
-	}
-	slot3Weapon := weaponCandidates[rng.IntN(len(weaponCandidates))]
+	// 槽位 3：按 TbWeaponConfig.Rarity 优先挑选全队未持有的中高阶武器（保持商店确定性种子逻辑不变）。
+	slot3Weapon := r.pickUnownedWeaponID(rng, true)
 	slot3Item := PickupConfigWeaponBase + slot3Weapon
 
 	items := []uint32{slot1Item, slot2Item, slot3Item}
@@ -186,6 +149,70 @@ func (r *Room) generateShopStands(majorStage, minorStage, nodeID uint32) []*Shop
 		})
 	}
 	return stands
+}
+
+func (r *Room) heldWeaponSet() map[uint32]bool {
+	held := make(map[uint32]bool, len(r.players)*2)
+	for _, p := range r.players {
+		if p.WeaponID != 0 {
+			held[p.WeaponID] = true
+		}
+		if p.SecondaryWeaponID != 0 {
+			held[p.SecondaryWeaponID] = true
+		}
+	}
+	return held
+}
+
+// pickRandomUnownedWeaponID 按全队当前主/副槽过滤未持有武器并随机抽取；全持有时从 weaponOrder 兜底。
+func (r *Room) pickRandomUnownedWeaponID(rng *rand.Rand) uint32 {
+	return r.pickUnownedWeaponID(rng, false)
+}
+
+func (r *Room) pickUnownedWeaponID(rng *rand.Rand, preferHighTier bool) uint32 {
+	if len(weaponOrder) == 0 {
+		return globalCfg.DefaultWeaponID
+	}
+	held := r.heldWeaponSet()
+	var candidates []uint32
+	if preferHighTier {
+		var highTier, lowTier []uint32
+		for _, wID := range weaponOrder {
+			if builtinWeapons[wID].Rarity >= 3 {
+				highTier = append(highTier, wID)
+			} else {
+				lowTier = append(lowTier, wID)
+			}
+		}
+		for _, wID := range highTier {
+			if !held[wID] {
+				candidates = append(candidates, wID)
+			}
+		}
+		if len(candidates) == 0 {
+			for _, wID := range lowTier {
+				if !held[wID] {
+					candidates = append(candidates, wID)
+				}
+			}
+		}
+		if len(candidates) == 0 && len(highTier) > 0 {
+			candidates = highTier
+		}
+	} else {
+		for _, wID := range weaponOrder {
+			if !held[wID] {
+				candidates = append(candidates, wID)
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		candidates = weaponOrder
+	}
+	if rng == nil {
+		return candidates[0]
+	}
+	return candidates[rng.IntN(len(candidates))]
 }
 
 // generateOreEntities 在矿石房（RoleOre）依据 TbDestructibleConfig 生成金币矿与能量矿。
@@ -206,44 +233,76 @@ func (r *Room) generateOreEntities() []*DestructibleEntity {
 	return ores
 }
 
-// canPlayerApplyItem 判断玩家当前是否允许消费指定道具/商品 config_id（含满血/满蓝防误扣校验）。
-func canPlayerApplyItem(p *PlayerEntity, configID uint32) bool {
+// evaluateItemApply 校验玩家当前是否允许消费指定道具/商品 config_id，
+// 拒绝时返回对应的防误拾轻提示原因（自动吸附资源或无效 ID 返回 PICKUP_REJECT_NONE）。
+func evaluateItemApply(p *PlayerEntity, configID uint32) (bool, knight.PickupRejectReason) {
 	if p == nil || !p.Alive || configID == 0 {
-		return false
+		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if IsAutoMagnetPickup(configID) {
-		return false
+		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if configID > PickupConfigWeaponBase {
 		newWeaponID := configID - PickupConfigWeaponBase
-		return IsValidWeaponID(newWeaponID) && newWeaponID != p.WeaponID && newWeaponID != p.SecondaryWeaponID
+		if !IsValidWeaponID(newWeaponID) {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
+		}
+		if newWeaponID == p.WeaponID || newWeaponID == p.SecondaryWeaponID {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_ALREADY_OWNED_WEAPON
+		}
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	item, ok := itemConfigs[configID]
 	if !ok {
-		return true
+		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	switch item.EffectType {
 	case ItemEffectHealth:
-		return p.HP < p.MaxHP
+		if p.HP >= p.MaxHP {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_HP_FULL
+		}
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	case ItemEffectEnergy:
-		return p.Energy < p.MaxEnergy
+		if p.Energy >= p.MaxEnergy {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_ENERGY_FULL
+		}
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
+	case ItemEffectRestore:
+		if p.HP >= p.MaxHP && p.Energy >= p.MaxEnergy {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_BOTH_FULL
+		}
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
+	case ItemEffectRewardChest, ItemEffectWeaponChest:
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	default:
-		return true
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
+}
+
+// canPlayerApplyItem 判断玩家当前是否允许消费指定道具/商品 config_id（含满血/满蓝防误扣校验）。
+func canPlayerApplyItem(p *PlayerEntity, configID uint32) bool {
+	ok, _ := evaluateItemApply(p, configID)
+	return ok
+}
+
+// evaluateShopBuy 校验玩家是否可以购买指定商店展台，拒绝时返回原因。
+func evaluateShopBuy(p *PlayerEntity, stand *ShopStandEntity) (bool, knight.PickupRejectReason) {
+	if p == nil || !p.Alive || stand == nil || stand.Sold || stand.ItemConfigID == 0 {
+		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
+	}
+	if p.Gold < stand.Price {
+		return false, knight.PickupRejectReason_PICKUP_REJECT_INSUFFICIENT_GOLD
+	}
+	return evaluateItemApply(p, stand.ItemConfigID)
 }
 
 // canPlayerBuyShopStand 校验玩家是否可以购买指定商店展台。
 func canPlayerBuyShopStand(p *PlayerEntity, stand *ShopStandEntity) bool {
-	if p == nil || !p.Alive || stand == nil || stand.Sold || stand.ItemConfigID == 0 {
-		return false
-	}
-	if p.Gold < stand.Price {
-		return false
-	}
-	return canPlayerApplyItem(p, stand.ItemConfigID)
+	ok, _ := evaluateShopBuy(p, stand)
+	return ok
 }
 
-// applyItemEffect 依据 TbItemConfig 权威生效道具/商品效果（药水/增益/双武器槽装备）。
+// applyItemEffect 依据 TbItemConfig 权威生效道具/商品效果（5 种药水与双武器槽装备）。
 func applyItemEffect(p *PlayerEntity, configID uint32) (healedHP, restoredEnergy int32, newWeaponID, droppedWeaponID uint32) {
 	if configID > PickupConfigWeaponBase && IsValidWeaponID(configID-PickupConfigWeaponBase) {
 		newWeaponID = configID - PickupConfigWeaponBase
@@ -270,11 +329,9 @@ func applyItemEffect(p *PlayerEntity, configID uint32) (healedHP, restoredEnergy
 		healedHP = p.RestoreHP(item.EffectValue)
 	case ItemEffectEnergy:
 		restoredEnergy = p.RestoreEnergy(item.EffectValue)
-	case ItemEffectAtkBuff:
-		p.AtkBuffTimer = item.DurationSec
-	case ItemEffectShieldBuff:
-		p.RestoreShield(p.MaxShield)
-		p.ShieldTimer = item.DurationSec
+	case ItemEffectRestore:
+		healedHP = p.RestoreHP(item.EffectValue)
+		restoredEnergy = p.RestoreEnergy(item.SecondaryEffectValue)
 	}
 	return healedHP, restoredEnergy, newWeaponID, droppedWeaponID
 }
@@ -312,14 +369,13 @@ func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawD
 		},
 	}})
 
-	dropCfg := cfg.DropItemID
 	thresholds := cfg.HitDropThresholds
 	if thresholds < 0 {
 		thresholds = 0
 	}
 	denom := int32(thresholds + 1)
 
-	var dropCount int
+	var hitDropCount int
 	lostHP := d.MaxHP - d.HP
 	for d.TriggeredSteps < thresholds && lostHP*denom >= d.MaxHP*(int32(d.TriggeredSteps)+1) {
 		d.TriggeredSteps++
@@ -327,11 +383,18 @@ func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawD
 		if span := cfg.HitDropMax - cfg.HitDropMin + 1; r.rng != nil && span > 1 {
 			n += r.rng.IntN(span)
 		}
-		dropCount += n
+		if maxRem := cfg.TotalDropMax - d.DroppedCount; n > maxRem {
+			n = maxRem
+		}
+		if n < 0 {
+			n = 0
+		}
+		hitDropCount += n
 		d.DroppedCount += n
 	}
 
 	shattered := false
+	var shatterDropCount int
 	if d.HP <= 0 {
 		d.HP = 0
 		d.Alive = false
@@ -340,38 +403,47 @@ func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawD
 		if span := cfg.ShatterDropMax - cfg.ShatterDropMin + 1; r.rng != nil && span > 1 {
 			burst += r.rng.IntN(span)
 		}
-		if maxRem := cfg.TotalDropMax - d.DroppedCount; burst > maxRem {
-			burst = maxRem
-		}
+		// 先应用 TotalDropMin / ShatterDropMin 保底，最后再受 TotalDropMax 与 >= 0 严格约束。
 		if minRem := cfg.TotalDropMin - d.DroppedCount; burst < minRem {
 			burst = minRem
 		}
 		if burst < cfg.ShatterDropMin {
 			burst = cfg.ShatterDropMin
 		}
-		dropCount += burst
+		if maxRem := cfg.TotalDropMax - d.DroppedCount; burst > maxRem {
+			burst = maxRem
+		}
+		if burst < 0 {
+			burst = 0
+		}
+		shatterDropCount = burst
 		d.DroppedCount += burst
 	}
 
-	if dropCount > 0 {
-		r.spawnOreDrops(d.Pos, dropCfg, dropCount, shattered, cfg)
+	if hitDropCount > 0 || shatterDropCount > 0 {
+		spawned := make([]*knight.EntityState, 0, hitDropCount+shatterDropCount)
+		if hitDropCount > 0 {
+			spawned = append(spawned, r.appendOreDrops(d.Pos, cfg.DropItemID, hitDropCount, cfg.HitScatterRadius)...)
+		}
+		if shatterDropCount > 0 {
+			spawned = append(spawned, r.appendOreDrops(d.Pos, cfg.ShatterDropItemID, shatterDropCount, cfg.ShatterScatterRadius)...)
+		}
+		if len(spawned) > 0 {
+			r.broadcastEntitySpawn(spawned)
+		}
 	}
 	if shattered {
 		r.broadcastEntityDespawn([]uint32{d.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
 	}
 }
 
-func (r *Room) spawnOreDrops(origin Vec2, configID uint32, count int, shattered bool, cfg DestructibleConfig) {
+func (r *Room) appendOreDrops(origin Vec2, configID uint32, count int, baseRadius float32) []*knight.EntityState {
 	if count <= 0 {
-		return
+		return nil
 	}
 	baseAngle := 0.0
 	if r.rng != nil {
 		baseAngle = r.rng.Float64() * 2 * math.Pi
-	}
-	baseRadius := cfg.HitScatterRadius
-	if shattered {
-		baseRadius = cfg.ShatterScatterRadius
 	}
 	placeR := globalCfg.PickupPlacementRadius
 	spawned := make([]*knight.EntityState, 0, count)
@@ -393,5 +465,5 @@ func (r *Room) spawnOreDrops(origin Vec2, configID uint32, count int, shattered 
 		r.pickups = append(r.pickups, pk)
 		spawned = append(spawned, pk.toProto())
 	}
-	r.broadcastEntitySpawn(spawned)
+	return spawned
 }

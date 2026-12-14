@@ -27,9 +27,11 @@ public abstract class UIController
     /// <summary>打开请求的落点:子类在此决定刷新已有视图还是 CreateView 重开。</summary>
     public abstract void OnOpenRequest(object? userData);
 
-    /// <summary>关闭请求的默认实现:销毁当前视图(未打开则空操作)。可覆写(如先确认再关)。</summary>
+    /// <summary>关闭请求的默认实现:销毁当前视图(未打开或未挂载 UI 时空操作)。可覆写(如先确认再关)。</summary>
     public virtual void OnCloseRequest()
     {
+        if (UI == null)
+            return;
         var view = UI.FindView(FormId);
         if (view != null)
             UI.DestroyView(view);
@@ -39,6 +41,6 @@ public abstract class UIController
 /// <summary>带类型化视图引用的控制器便捷基类(适合单实例界面)。</summary>
 public abstract class UIController<TView> : UIController where TView : UIForm
 {
-    /// <summary>当前视图实例;未打开时为 null。多实例界面请改用 UI.FindView 后自行筛选。</summary>
-    protected TView? View => UI.FindView(FormId) as TView;
+    /// <summary>当前视图实例;未打开或未挂载 UI 时为 null。多实例界面请改用 UI.FindView 后自行筛选。</summary>
+    protected TView? View => UI?.FindView(FormId) as TView;
 }

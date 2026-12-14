@@ -23,6 +23,7 @@ public sealed partial class ItemConfig : BeanBase
         PopupText = _buf.ReadString();
         EffectType = _buf.ReadInt();
         EffectValue = _buf.ReadInt();
+        SecondaryEffectValue = _buf.ReadInt();
         DurationSec = _buf.ReadFloat();
         AutoMagnet = _buf.ReadBool();
         ShopPrice = _buf.ReadInt();
@@ -61,13 +62,17 @@ public sealed partial class ItemConfig : BeanBase
     /// </summary>
     public readonly string PopupText;
     /// <summary>
-    /// 效果类型（1生命/2能量/3攻击增益/4护盾增益/5金币）
+    /// 效果类型（1生命/2能量/5金币/6双恢复/7奖励宝箱/8武器宝箱）
     /// </summary>
     public readonly int EffectType;
     /// <summary>
-    /// 效果数值（回血/回蓝/金币/增益百分比）
+    /// 效果数值（回血/回蓝/金币）
     /// </summary>
     public readonly int EffectValue;
+    /// <summary>
+    /// 第二效果数值（复原药水回蓝量，0=无）
+    /// </summary>
+    public readonly int SecondaryEffectValue;
     /// <summary>
     /// 持续时间（秒，0=瞬时）
     /// </summary>
@@ -112,6 +117,7 @@ public sealed partial class ItemConfig : BeanBase
         
         
         
+        
     }
 
     public override string ToString()
@@ -125,6 +131,7 @@ public sealed partial class ItemConfig : BeanBase
         + "popupText:" + PopupText + ","
         + "effectType:" + EffectType + ","
         + "effectValue:" + EffectValue + ","
+        + "secondaryEffectValue:" + SecondaryEffectValue + ","
         + "durationSec:" + DurationSec + ","
         + "autoMagnet:" + AutoMagnet + ","
         + "shopPrice:" + ShopPrice + ","

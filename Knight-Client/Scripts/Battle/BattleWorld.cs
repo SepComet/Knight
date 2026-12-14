@@ -113,6 +113,7 @@ public partial class BattleWorld : Node2D
     private SkillHudModel _lastSkillModel = SkillHudModel.Default;
     private bool _insufficientEnergyHint;
     private float _insufficientEnergyHintTimer;
+    private float _softHintTimer;
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private readonly List<AutoAimCandidate> _autoAimCandidates = new();
     private readonly GroundPromptTracker _groundPromptTracker = new();
@@ -124,6 +125,7 @@ public partial class BattleWorld : Node2D
     private bool _clearingEntities;
 
     private const float InsufficientEnergyHintDurationSeconds = 0.8f;
+    private const float SoftHintDurationSeconds = 1.5f;
 
     private BattleRoomKind EffectiveRoomRole => _session != null && (_session.CurrentFloorLayout != null || _session.CurrentNodeId > 0)
         ? (BattleRoomKind)_session.CurrentRoomRole
@@ -165,6 +167,12 @@ public partial class BattleWorld : Node2D
     public string GroundBubbleText => _groundPromptTracker.ActivePrompt?.CombinedText ?? "";
     public uint AutoAimTargetId => _localInput?.LastAutoAimResult.TargetEntityId ?? 0u;
     public string AutoAimTargetKindName => _localInput?.LastAutoAimResult.TargetKindName ?? "none";
+
+    public PickupRejectReason LastPickupRejectReason { get; private set; }
+    public string LastPickupRejectMessage { get; private set; } = "";
+    public uint LastPickupRejectItemConfigId { get; private set; }
+    public uint LastPickupRejectTargetEntityId { get; private set; }
+    public uint LastPickupRejectSeq { get; private set; }
 
     public bool PredictionEnabled
     {
@@ -260,6 +268,13 @@ public partial class BattleWorld : Node2D
                 }
             }
 
+            if (_softHintTimer > 0f)
+            {
+                _softHintTimer = Math.Max(0f, _softHintTimer - (float)clampedDelta);
+                if (_softHintTimer <= 0f)
+                    _hud.ClearSoftHint();
+            }
+
             _netDebugRefreshAccumulator += (float)delta;
             if (_netDebugRefreshAccumulator >= NetDebugRefreshIntervalSeconds)
             {
@@ -289,6 +304,7 @@ public partial class BattleWorld : Node2D
         _session.DamageEventReceived += OnDamageEvent;
         _session.DoorStateChanged += OnDoorStateChanged;
         _session.ItemPickedReceived += OnItemPicked;
+        _session.PickupRejectedReceived += OnPickupRejected;
         _session.SkillEventReceived += OnSkillEvent;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
@@ -321,6 +337,7 @@ public partial class BattleWorld : Node2D
             _session.DamageEventReceived -= OnDamageEvent;
             _session.DoorStateChanged -= OnDoorStateChanged;
             _session.ItemPickedReceived -= OnItemPicked;
+            _session.PickupRejectedReceived -= OnPickupRejected;
             _session.SkillEventReceived -= OnSkillEvent;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
@@ -331,6 +348,7 @@ public partial class BattleWorld : Node2D
             _hud.PredictionToggled -= OnHudPredictionToggled;
             _hud.InterpolationToggled -= OnHudInterpolationToggled;
             _hud.SetTouchControlsVisible(false);
+            _hud.ClearSoftHint();
         }
 
         ClearEntities();
@@ -338,6 +356,12 @@ public partial class BattleWorld : Node2D
         _localGold = 0;
         _localSecondaryWeaponId = 0;
         _lastSkillModel = SkillHudModel.Default;
+        _softHintTimer = 0f;
+        LastPickupRejectReason = PickupRejectReason.PickupRejectNone;
+        LastPickupRejectMessage = "";
+        LastPickupRejectItemConfigId = 0;
+        LastPickupRejectTargetEntityId = 0;
+        LastPickupRejectSeq = 0;
         _syncMetrics.Reset();
         _hud = null;
         _touch = null;
@@ -420,6 +444,13 @@ public partial class BattleWorld : Node2D
     public void SetInputEnabled(bool enabled)
     {
         _localInput?.SetEnabled(enabled);
+    }
+
+    /// <summary>清空当前 HUD 轻提示并归零倒计时（用于切房、结算弹窗与离场清理）。</summary>
+    public void ClearSoftHint()
+    {
+        _softHintTimer = 0f;
+        _hud?.ClearSoftHint();
     }
 
     public void PlayResultSfx(bool victory)
@@ -574,6 +605,7 @@ public partial class BattleWorld : Node2D
             GameCatalog.GetCharacter(_localCharacterId));
         _insufficientEnergyHint = false;
         _insufficientEnergyHintTimer = 0f;
+        ClearSoftHint();
         UpdateHud(transitionResources);
         _hud?.SetBossModel(BossHudModel.Hidden);
         PushDungeonProgressToHud();
@@ -994,7 +1026,14 @@ public partial class BattleWorld : Node2D
     private void OnItemPicked(ItemPicked picked)
     {
         Vector2 pos = _camera.GlobalPosition;
-        if (_session != null)
+        if (picked.ItemEntityId != 0
+            && GameCatalog.IsChestPickup(picked.ItemConfigId)
+            && _entityViews.TryGetValue(picked.ItemEntityId, out var chestView)
+            && IsInstanceValid(chestView.Node))
+        {
+            pos = chestView.Node.GlobalPosition;
+        }
+        else if (_session != null)
         {
             foreach (var entity in _session.Entities.Values)
             {
@@ -1040,6 +1079,22 @@ public partial class BattleWorld : Node2D
             }
         }
         _vfx.SpawnHealOrBuffPopup(pos, picked.HealedHp, picked.ItemConfigId, picked.NewWeaponId, picked.RestoredEnergy, picked.GoldGained);
+    }
+
+    private void OnPickupRejected(PickupRejected rejected)
+    {
+        if (!PickupRejectFormatter.TryFormat(rejected.Reason, out var hint))
+            return;
+
+        LastPickupRejectSeq++;
+        LastPickupRejectReason = rejected.Reason;
+        LastPickupRejectMessage = hint.Message;
+        LastPickupRejectItemConfigId = rejected.ItemConfigId;
+        LastPickupRejectTargetEntityId = rejected.TargetEntityId;
+
+        // 统一由 HUD 底部居中 %SoftHintPanel 展示拒绝文案，避免与角色头顶飘字同屏重复叠层
+        _softHintTimer = SoftHintDurationSeconds;
+        _hud?.SetSoftHint(new SoftHintHudModel(true, hint.Message, hint.ColorHex));
     }
 
     private void OnSkillEvent(SkillEvent skill)

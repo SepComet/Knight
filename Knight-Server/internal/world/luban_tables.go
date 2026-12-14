@@ -35,11 +35,12 @@ var destructibleTableJSON []byte
 
 // ItemEffectType 道具效果类型（对应 TbItemConfig.effectType）。
 const (
-	ItemEffectHealth     int32 = 1
-	ItemEffectEnergy     int32 = 2
-	ItemEffectAtkBuff    int32 = 3
-	ItemEffectShieldBuff int32 = 4
-	ItemEffectGold       int32 = 5
+	ItemEffectHealth      int32 = 1
+	ItemEffectEnergy      int32 = 2
+	ItemEffectGold        int32 = 5
+	ItemEffectRestore     int32 = 6
+	ItemEffectRewardChest int32 = 7
+	ItemEffectWeaponChest int32 = 8
 )
 
 // GlobalConfig 权威全局数值配置（由 Luban tbglobalconfig.json 驱动）。
@@ -64,36 +65,51 @@ type GlobalConfig struct {
 	MaxInputBatchSize       int     `json:"maxInputBatchSize"`
 	MaxInputsPerTick        int     `json:"maxInputsPerTick"`
 	CollisionMaxIterations  int     `json:"collisionMaxIterations"`
-	PickupInteractRadius    float32 `json:"pickupInteractRadius"`
-	ResourceMagnetRadius    float32 `json:"resourceMagnetRadius"`
-	ResourceMagnetSpeed     float32 `json:"resourceMagnetSpeed"`
-	ResourceCollectRadius   float32 `json:"resourceCollectRadius"`
-	PickupPlacementRadius   float32 `json:"pickupPlacementRadius"`
-	AutoAimMaxRange         float32 `json:"autoAimMaxRange"`
-	MoveInputDeadzoneSq     float32 `json:"moveInputDeadzoneSq"`
-	AtkBuffDamageMultiplier float32 `json:"atkBuffDamageMultiplier"`
-	ShieldDamageReduction   float32 `json:"shieldDamageReduction"`
-	RoomTransitionInvulnSec float32 `json:"roomTransitionInvulnSec"`
-	PlayerHitFlashSec       float32 `json:"playerHitFlashSec"`
-	EnemyHitFlashSec        float32 `json:"enemyHitFlashSec"`
-	WeaponSlotCount         int     `json:"weaponSlotCount"`
-	PickupWeaponConfigBase  uint32  `json:"pickupWeaponConfigBase"`
+	PickupInteractRadius     float32 `json:"pickupInteractRadius"`
+	ResourceMagnetRadius     float32 `json:"resourceMagnetRadius"`
+	ResourceMagnetSpeed      float32 `json:"resourceMagnetSpeed"`
+	ResourceMagnetStartSpeed float32 `json:"resourceMagnetStartSpeed"`
+	ResourceMagnetAccel      float32 `json:"resourceMagnetAccel"`
+	ResourceCollectRadius    float32 `json:"resourceCollectRadius"`
+	PickupPlacementRadius    float32 `json:"pickupPlacementRadius"`
+	AutoAimMaxRange          float32 `json:"autoAimMaxRange"`
+	MoveInputDeadzoneSq      float32 `json:"moveInputDeadzoneSq"`
+	ShieldDamageReduction    float32 `json:"shieldDamageReduction"`
+	RoomTransitionInvulnSec  float32 `json:"roomTransitionInvulnSec"`
+	PlayerHitFlashSec        float32 `json:"playerHitFlashSec"`
+	EnemyHitFlashSec         float32 `json:"enemyHitFlashSec"`
+	WeaponSlotCount          int     `json:"weaponSlotCount"`
+	PickupWeaponConfigBase   uint32  `json:"pickupWeaponConfigBase"`
 
-	MaxRoomEnemiesCap         int     `json:"maxRoomEnemiesCap"`
-	EliteHPMultiplier         float64 `json:"eliteHpMultiplier"`
-	EliteDamageMultiplier     float64 `json:"eliteDamageMultiplier"`
-	EnemySpawnGraceSec        float32 `json:"enemySpawnGraceSec"`
-	NormalEnemyDropRate       float64 `json:"normalEnemyDropRate"`
-	EliteEnemyDropRate        float64 `json:"eliteEnemyDropRate"`
-	EliteWeaponDropChance     float64 `json:"eliteWeaponDropChance"`
-	PickupWeightHealth        int     `json:"pickupWeightHealth"`
-	PickupWeightShield        int     `json:"pickupWeightShield"`
-	PickupWeightAtkBuff       int     `json:"pickupWeightAtkBuff"`
-	NormalEnemyEnergyOrbCount int     `json:"normalEnemyEnergyOrbCount"`
-	EliteEnemyEnergyOrbCount  int     `json:"eliteEnemyEnergyOrbCount"`
-	EnemyDropScatterNormal    float32 `json:"enemyDropScatterNormal"`
-	EnemyDropScatterElite     float32 `json:"enemyDropScatterElite"`
-	SharedGoldDropDefault     bool    `json:"sharedGoldDropDefault"`
+	MaxRoomEnemiesCap           int     `json:"maxRoomEnemiesCap"`
+	EliteHPMultiplier           float64 `json:"eliteHpMultiplier"`
+	EliteDamageMultiplier       float64 `json:"eliteDamageMultiplier"`
+	EnemySpawnGraceSec          float32 `json:"enemySpawnGraceSec"`
+	PickupWeightHealth          int     `json:"pickupWeightHealth"`
+	PickupWeightEnergy          int     `json:"pickupWeightEnergy"`
+	NormalEnemyEnergyOrbMin     int     `json:"normalEnemyEnergyOrbMin"`
+	NormalEnemyEnergyOrbMax     int     `json:"normalEnemyEnergyOrbMax"`
+	EliteEnemyEnergyOrbMin      int     `json:"eliteEnemyEnergyOrbMin"`
+	EliteEnemyEnergyOrbMax      int     `json:"eliteEnemyEnergyOrbMax"`
+	BossEnergyOrbCount          int     `json:"bossEnergyOrbCount"`
+	BossLargeGoldCount          int     `json:"bossLargeGoldCount"`
+	ShopRestorePotionChance     float64 `json:"shopRestorePotionChance"`
+	BossRestorePotionChance     float64 `json:"bossRestorePotionChance"`
+	EnemyDropScatterNormal      float32 `json:"enemyDropScatterNormal"`
+	EnemyDropScatterElite       float32 `json:"enemyDropScatterElite"`
+	NormalEnemyEnergyDropChance float64 `json:"normalEnemyEnergyDropChance"`
+	NormalEnemyGoldDropChance   float64 `json:"normalEnemyGoldDropChance"`
+	EliteEnemyEnergyDropChance  float64 `json:"eliteEnemyEnergyDropChance"`
+	EliteEnemyGoldDropChance    float64 `json:"eliteEnemyGoldDropChance"`
+	RewardChestWeightResource   int     `json:"rewardChestWeightResource"`
+	RewardChestWeightPotion     int     `json:"rewardChestWeightPotion"`
+	RewardChestWeightWeapon     int     `json:"rewardChestWeightWeapon"`
+	RewardChestEnergyMin        int     `json:"rewardChestEnergyMin"`
+	RewardChestEnergyMax        int     `json:"rewardChestEnergyMax"`
+	RewardChestGoldMin          int     `json:"rewardChestGoldMin"`
+	RewardChestGoldMax          int     `json:"rewardChestGoldMax"`
+	ChestLootScatterRadius      float32 `json:"chestLootScatterRadius"`
+	SharedGoldDropDefault       bool    `json:"sharedGoldDropDefault"`
 	BossChargeSpeedMult       float32 `json:"bossChargeSpeedMult"`
 	BossChargeDurationSec     float32 `json:"bossChargeDurationSec"`
 	BossLordRingShotCount     int     `json:"bossLordRingShotCount"`
@@ -151,14 +167,15 @@ type SkillConfig struct {
 
 // ItemConfig 权威拾取物/消耗品/资源球配置（由 Luban tbitemconfig.json 驱动）。
 type ItemConfig struct {
-	ID          uint32  `json:"id"`
-	CodeName    string  `json:"codeName"`
-	DisplayName string  `json:"displayName"`
-	EffectType  int32   `json:"effectType"`
-	EffectValue int32   `json:"effectValue"`
-	DurationSec float32 `json:"durationSec"`
-	AutoMagnet  bool    `json:"autoMagnet"`
-	ShopPrice   uint32  `json:"shopPrice"`
+	ID                   uint32  `json:"id"`
+	CodeName             string  `json:"codeName"`
+	DisplayName          string  `json:"displayName"`
+	EffectType           int32   `json:"effectType"`
+	EffectValue          int32   `json:"effectValue"`
+	SecondaryEffectValue int32   `json:"secondaryEffectValue"`
+	DurationSec          float32 `json:"durationSec"`
+	AutoMagnet           bool    `json:"autoMagnet"`
+	ShopPrice            uint32  `json:"shopPrice"`
 }
 
 // DestructibleConfig 权威可破坏物/矿石配置（由 Luban tbdestructibleconfig.json 驱动）。
@@ -169,6 +186,7 @@ type DestructibleConfig struct {
 	MaxHP                int32   `json:"maxHp"`
 	ColliderRadius       float32 `json:"colliderRadius"`
 	DropItemID           uint32  `json:"dropItemId"`
+	ShatterDropItemID    uint32  `json:"shatterDropItemId"`
 	HitDropThresholds    int     `json:"hitDropThresholds"`
 	HitDropMin           int     `json:"hitDropMin"`
 	HitDropMax           int     `json:"hitDropMax"`
@@ -254,20 +272,22 @@ var (
 	HPPerCharacterLevel      int32
 	DamageBonusPerLevel      float64
 	UpgradeCostPerLevel      uint64
-	PickupConfigWeaponBase   uint32
-	PickupInteractRadius     float32
-	PickupHealthAmount       int32
-	PickupHealthLargeAmount  int32
-	PickupEnergySmallAmount  int32
-	PickupEnergyLargeAmount  int32
-	PickupAtkBuffSec         float32
-	PickupShieldSec          float32
-	PickupSmallGoldAmount    uint32
-	PickupLargeGoldAmount    uint32
-	PickupEnergyOrbAmount    int32
-	ResourceMagnetRadius     float32
-	ResourceMagnetSpeed      float32
-	ResourceCollectRadius    float32
+	PickupConfigWeaponBase    uint32
+	PickupInteractRadius      float32
+	PickupHealthAmount        int32
+	PickupHealthLargeAmount   int32
+	PickupEnergySmallAmount   int32
+	PickupEnergyLargeAmount   int32
+	PickupRestoreHealthAmount int32
+	PickupRestoreEnergyAmount int32
+	PickupSmallGoldAmount     uint32
+	PickupLargeGoldAmount     uint32
+	PickupEnergyOrbAmount     int32
+	ResourceMagnetRadius      float32
+	ResourceMagnetSpeed       float32
+	ResourceMagnetStartSpeed  float32
+	ResourceMagnetAccel       float32
+	ResourceCollectRadius     float32
 	DefaultOreMaxHP          int32
 	DefaultOreRadius         float32
 	MaxInputBatchSize        int
@@ -358,6 +378,15 @@ func init() {
 	if _, ok := skillConfigs[g.DefaultSkillID]; !ok {
 		panic(fmt.Sprintf("world: defaultSkillId=%d not found in tbskillconfig.json", g.DefaultSkillID))
 	}
+	for _, id := range dOrder {
+		d := dests[id]
+		if _, ok := itemConfigs[d.DropItemID]; !ok {
+			panic(fmt.Sprintf("world: destructible id=%d dropItemId=%d not found in tbitemconfig.json", d.ID, d.DropItemID))
+		}
+		if _, ok := itemConfigs[d.ShatterDropItemID]; !ok {
+			panic(fmt.Sprintf("world: destructible id=%d shatterDropItemId=%d not found in tbitemconfig.json", d.ID, d.ShatterDropItemID))
+		}
+	}
 
 	// 同步对外只读业务变量（全部源自 Luban 表）。
 	MaxCharacterLevel = g.MaxCharacterLevel
@@ -368,6 +397,8 @@ func init() {
 	PickupInteractRadius = g.PickupInteractRadius
 	ResourceMagnetRadius = g.ResourceMagnetRadius
 	ResourceMagnetSpeed = g.ResourceMagnetSpeed
+	ResourceMagnetStartSpeed = g.ResourceMagnetStartSpeed
+	ResourceMagnetAccel = g.ResourceMagnetAccel
 	ResourceCollectRadius = g.ResourceCollectRadius
 	MaxInputBatchSize = g.MaxInputBatchSize
 	DefaultTickRate = g.TickRateHz
@@ -383,19 +414,28 @@ func init() {
 	maxInputBudget = g.MaxInputsPerTick
 	maxRoomEnemiesCap = g.MaxRoomEnemiesCap
 
-	PickupHealthAmount = mustItem(PickupConfigHealth).EffectValue
-	PickupHealthLargeAmount = mustItem(PickupConfigHealthLarge).EffectValue
-	PickupEnergySmallAmount = mustItem(PickupConfigEnergySmall).EffectValue
-	PickupEnergyLargeAmount = mustItem(PickupConfigEnergyLarge).EffectValue
-	PickupAtkBuffSec = mustItem(PickupConfigAtkBuff).DurationSec
-	PickupShieldSec = mustItem(PickupConfigShield).DurationSec
+	PickupHealthAmount = mustItem(PickupConfigSmallHealth).EffectValue
+	PickupHealthLargeAmount = mustItem(PickupConfigLargeHealth).EffectValue
+	PickupEnergySmallAmount = mustItem(PickupConfigSmallEnergy).EffectValue
+	PickupEnergyLargeAmount = mustItem(PickupConfigLargeEnergy).EffectValue
+	PickupRestoreHealthAmount = mustItem(PickupConfigRestorePotion).EffectValue
+	PickupRestoreEnergyAmount = mustItem(PickupConfigRestorePotion).SecondaryEffectValue
 	PickupSmallGoldAmount = uint32(mustItem(PickupConfigSmallGold).EffectValue)
 	PickupLargeGoldAmount = uint32(mustItem(PickupConfigLargeGold).EffectValue)
 	PickupEnergyOrbAmount = mustItem(PickupConfigEnergyOrb).EffectValue
+	if rc := mustItem(PickupConfigRewardChest); rc.EffectType != ItemEffectRewardChest {
+		panic(fmt.Sprintf("world: item id=%d effectType=%d, want %d", rc.ID, rc.EffectType, ItemEffectRewardChest))
+	}
+	if wc := mustItem(PickupConfigWeaponChest); wc.EffectType != ItemEffectWeaponChest {
+		panic(fmt.Sprintf("world: item id=%d effectType=%d, want %d", wc.ID, wc.EffectType, ItemEffectWeaponChest))
+	}
 
 	goldOre := mustDestructible(DestructibleConfigGoldOre)
 	DefaultOreMaxHP = goldOre.MaxHP
 	DefaultOreRadius = goldOre.ColliderRadius
+
+	// 在 Luban 全局变量（尤其是 PickupConfigWeaponBase）装载完成后构建内置地图表。
+	initBuiltinMaps()
 }
 
 func mustItem(id uint32) ItemConfig {
@@ -496,6 +536,10 @@ func isValidNonNegFloat32(v float32) bool {
 	return v >= 0 && !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
 }
 
+func isValidProbFloat64(v float64) bool {
+	return v >= 0 && v <= 1 && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
 func parseGlobalTable(raw []byte) (GlobalConfig, error) {
 	var rows []GlobalConfig
 	if err := json.Unmarshal(raw, &rows); err != nil {
@@ -511,8 +555,37 @@ func parseGlobalTable(raw []byte) (GlobalConfig, error) {
 	if !isValidPositiveFloat32(g.DefaultPlayerMoveSpeed) || !isValidPositiveFloat32(g.DefaultPlayerColliderRadius) {
 		return GlobalConfig{}, fmt.Errorf("invalid global player speed/radius")
 	}
-	if !isValidPositiveFloat32(g.PickupInteractRadius) || !isValidPositiveFloat32(g.ResourceMagnetRadius) || !isValidPositiveFloat32(g.ResourceMagnetSpeed) {
-		return GlobalConfig{}, fmt.Errorf("invalid global pickup/magnet radii")
+	if !isValidPositiveFloat32(g.PickupInteractRadius) || !isValidPositiveFloat32(g.ResourceMagnetRadius) ||
+		!isValidPositiveFloat32(g.ResourceMagnetSpeed) || !isValidPositiveFloat32(g.ResourceMagnetStartSpeed) ||
+		g.ResourceMagnetStartSpeed > g.ResourceMagnetSpeed || !isValidPositiveFloat32(g.ResourceMagnetAccel) ||
+		!isValidPositiveFloat32(g.ResourceCollectRadius) || g.ResourceCollectRadius > g.ResourceMagnetRadius {
+		return GlobalConfig{}, fmt.Errorf("invalid global pickup/magnet bounds")
+	}
+	if g.PickupWeightHealth < 0 || g.PickupWeightEnergy < 0 || g.PickupWeightHealth+g.PickupWeightEnergy <= 0 {
+		return GlobalConfig{}, fmt.Errorf("invalid pickup weights: health=%d energy=%d", g.PickupWeightHealth, g.PickupWeightEnergy)
+	}
+	if g.NormalEnemyEnergyOrbMin < 0 || g.NormalEnemyEnergyOrbMax < g.NormalEnemyEnergyOrbMin ||
+		g.EliteEnemyEnergyOrbMin < 0 || g.EliteEnemyEnergyOrbMax < g.EliteEnemyEnergyOrbMin ||
+		g.BossEnergyOrbCount < 0 || g.BossLargeGoldCount < 0 {
+		return GlobalConfig{}, fmt.Errorf("invalid enemy/boss drop count bounds")
+	}
+	if !isValidProbFloat64(g.NormalEnemyEnergyDropChance) || !isValidProbFloat64(g.NormalEnemyGoldDropChance) ||
+		!isValidProbFloat64(g.EliteEnemyEnergyDropChance) || !isValidProbFloat64(g.EliteEnemyGoldDropChance) ||
+		!isValidProbFloat64(g.ShopRestorePotionChance) || !isValidProbFloat64(g.BossRestorePotionChance) {
+		return GlobalConfig{}, fmt.Errorf("invalid drop/shop chance bounds")
+	}
+	if g.RewardChestWeightResource < 0 || g.RewardChestWeightPotion < 0 || g.RewardChestWeightWeapon < 0 ||
+		g.RewardChestWeightResource+g.RewardChestWeightPotion+g.RewardChestWeightWeapon <= 0 {
+		return GlobalConfig{}, fmt.Errorf("invalid reward chest weights: resource=%d potion=%d weapon=%d",
+			g.RewardChestWeightResource, g.RewardChestWeightPotion, g.RewardChestWeightWeapon)
+	}
+	if g.RewardChestEnergyMin < 0 || g.RewardChestEnergyMax < g.RewardChestEnergyMin ||
+		g.RewardChestGoldMin < 0 || g.RewardChestGoldMax < g.RewardChestGoldMin {
+		return GlobalConfig{}, fmt.Errorf("invalid reward chest drop count bounds: energy=[%d,%d] gold=[%d,%d]",
+			g.RewardChestEnergyMin, g.RewardChestEnergyMax, g.RewardChestGoldMin, g.RewardChestGoldMax)
+	}
+	if !isValidNonNegFloat32(g.ChestLootScatterRadius) {
+		return GlobalConfig{}, fmt.Errorf("invalid chestLootScatterRadius=%v", g.ChestLootScatterRadius)
 	}
 	if g.CoinsGoldConvertDivisor == 0 {
 		return GlobalConfig{}, fmt.Errorf("coinsGoldConvertDivisor must be > 0")
@@ -698,6 +771,25 @@ func parseItemTable(raw []byte) (map[uint32]ItemConfig, []uint32, error) {
 		if _, dup := out[r.ID]; dup {
 			return nil, nil, fmt.Errorf("duplicate item id=%d", r.ID)
 		}
+		switch r.EffectType {
+		case ItemEffectHealth, ItemEffectEnergy, ItemEffectGold:
+			if r.EffectValue <= 0 || r.SecondaryEffectValue < 0 {
+				return nil, nil, fmt.Errorf("item id=%d: invalid effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
+			}
+		case ItemEffectRestore:
+			if r.EffectValue <= 0 || r.SecondaryEffectValue <= 0 {
+				return nil, nil, fmt.Errorf("item id=%d: restore item requires positive primary & secondary effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
+			}
+		case ItemEffectRewardChest, ItemEffectWeaponChest:
+			if r.AutoMagnet {
+				return nil, nil, fmt.Errorf("item id=%d: chest item must not have autoMagnet=true", r.ID)
+			}
+			if r.EffectValue < 0 || r.SecondaryEffectValue < 0 {
+				return nil, nil, fmt.Errorf("item id=%d: invalid chest effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
+			}
+		default:
+			return nil, nil, fmt.Errorf("item id=%d: unsupported effectType=%d", r.ID, r.EffectType)
+		}
 		out[r.ID] = r
 		order = append(order, r.ID)
 	}
@@ -724,6 +816,24 @@ func parseDestructibleTable(raw []byte) (map[uint32]DestructibleConfig, []uint32
 		}
 		if r.MaxHP <= 0 || !isValidPositiveFloat32(r.ColliderRadius) {
 			return nil, nil, fmt.Errorf("destructible id=%d: invalid maxHp/radius", r.ID)
+		}
+		if r.DropItemID == 0 || r.ShatterDropItemID == 0 {
+			return nil, nil, fmt.Errorf("destructible id=%d: dropItemId and shatterDropItemId must be non-zero", r.ID)
+		}
+		if r.HitDropThresholds < 0 {
+			return nil, nil, fmt.Errorf("destructible id=%d: invalid hitDropThresholds=%d", r.ID, r.HitDropThresholds)
+		}
+		if r.HitDropMin < 0 || r.HitDropMax < r.HitDropMin {
+			return nil, nil, fmt.Errorf("destructible id=%d: invalid hit drop range [%d, %d]", r.ID, r.HitDropMin, r.HitDropMax)
+		}
+		if r.ShatterDropMin < 0 || r.ShatterDropMax < r.ShatterDropMin {
+			return nil, nil, fmt.Errorf("destructible id=%d: invalid shatter drop range [%d, %d]", r.ID, r.ShatterDropMin, r.ShatterDropMax)
+		}
+		if r.TotalDropMin < 0 || r.TotalDropMax < r.TotalDropMin || r.TotalDropMax < r.ShatterDropMin {
+			return nil, nil, fmt.Errorf("destructible id=%d: invalid total drop bounds [%d, %d] (shatterMin=%d)", r.ID, r.TotalDropMin, r.TotalDropMax, r.ShatterDropMin)
+		}
+		if !isValidNonNegFloat32(r.HitScatterRadius) || !isValidNonNegFloat32(r.ShatterScatterRadius) {
+			return nil, nil, fmt.Errorf("destructible id=%d: invalid scatter radii (%v, %v)", r.ID, r.HitScatterRadius, r.ShatterScatterRadius)
 		}
 		out[r.ID] = r
 		order = append(order, r.ID)

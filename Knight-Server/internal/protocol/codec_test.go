@@ -134,6 +134,11 @@ func TestEncodeDecodeM4Messages(t *testing.T) {
 			MajorStage: 1, MinorStage: 3, RoomRole: 5, TransitionSeq: 4,
 		}}},
 		{Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 10, TransitionSeq: 4}}},
+		{Payload: &knight.Envelope_PickupRejected{PickupRejected: &knight.PickupRejected{
+			TargetEntityId: 42,
+			ItemConfigId:   5,
+			Reason:         knight.PickupRejectReason_PICKUP_REJECT_BOTH_FULL,
+		}}},
 	}
 	for _, c := range cases {
 		data, err := Encode(c)

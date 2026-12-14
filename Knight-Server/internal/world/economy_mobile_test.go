@@ -119,49 +119,103 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 		return
 	}
 
-	// 1. 普通怪死亡：必掉 1x 小金币(11) + 1x 能量球(13)
+	// 1. 普通怪死亡：独立低概率掉落（仅能量球 13 / 小金币 11，绝不直掉药水或武器），首次击杀校验击杀统计
+	g := Global()
 	normal := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigMelee})
 	room.damageEnemy(p1.EntityID, p1.UID, normal, normal.HP, normal.Pos)
-	sg, lg, eo := countResourcePickups()
-	if sg != 1 || lg != 0 || eo != 1 {
-		t.Fatalf("normal enemy drops = (%d,%d,%d), want (1,0,1)", sg, lg, eo)
-	}
 	if p1.NormalKills != 1 || p1.EliteKills != 0 || p1.BossKills != 0 {
 		t.Fatalf("normal kill count wrong: %+v", p1)
 	}
+	var normalSawZero, normalSawGold, normalSawOrb bool
+	for i := 0; i < 120; i++ {
+		room.pickups = nil
+		e := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigMelee})
+		room.damageEnemy(p1.EntityID, p1.UID, e, e.HP, e.Pos)
+		sg, lg, eo := countResourcePickups()
+		if lg != 0 || sg > 1 || (eo != 0 && (eo < g.NormalEnemyEnergyOrbMin || eo > g.NormalEnemyEnergyOrbMax)) || len(room.pickups) != sg+eo {
+			t.Fatalf("normal enemy invalid drops: sg=%d lg=%d eo=%d total=%d", sg, lg, eo, len(room.pickups))
+		}
+		if len(room.pickups) == 0 {
+			normalSawZero = true
+		}
+		if sg == 1 {
+			normalSawGold = true
+		}
+		if eo > 0 {
+			normalSawOrb = true
+		}
+	}
+	if !normalSawZero || !normalSawGold || !normalSawOrb {
+		t.Fatalf("normal enemy probabilistic drops incomplete: zero=%v gold=%v orb=%v", normalSawZero, normalSawGold, normalSawOrb)
+	}
 
-	// 2. 精英怪死亡：必掉 1x 大金币(12) + 2x 能量球(13)
+	// 2. 精英怪死亡：独立概率掉落（仅能量球 13 / 大金币 12，绝不直掉药水或武器）
 	room.pickups = nil
 	elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
 	room.damageEnemy(p1.EntityID, p1.UID, elite, elite.HP, elite.Pos)
-	sg, lg, eo = countResourcePickups()
-	if sg != 0 || lg != 1 || eo != 2 {
-		t.Fatalf("elite enemy drops = (%d,%d,%d), want (0,1,2)", sg, lg, eo)
-	}
 	if p1.EliteKills != 1 {
 		t.Fatalf("elite kill count = %d, want 1", p1.EliteKills)
 	}
+	var eliteSawZero, eliteSawGold, eliteSawOrb bool
+	for i := 0; i < 120; i++ {
+		room.pickups = nil
+		e := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
+		room.damageEnemy(p1.EntityID, p1.UID, e, e.HP, e.Pos)
+		sg, lg, eo := countResourcePickups()
+		if sg != 0 || lg > 1 || (eo != 0 && (eo < g.EliteEnemyEnergyOrbMin || eo > g.EliteEnemyEnergyOrbMax)) || len(room.pickups) != lg+eo {
+			t.Fatalf("elite enemy invalid drops: sg=%d lg=%d eo=%d total=%d", sg, lg, eo, len(room.pickups))
+		}
+		if len(room.pickups) == 0 {
+			eliteSawZero = true
+		}
+		if lg == 1 {
+			eliteSawGold = true
+		}
+		if eo > 0 {
+			eliteSawOrb = true
+		}
+	}
+	if !eliteSawZero || !eliteSawGold || !eliteSawOrb {
+		t.Fatalf("elite enemy probabilistic drops incomplete: zero=%v gold=%v orb=%v", eliteSawZero, eliteSawGold, eliteSawOrb)
+	}
 
-	// 3. Boss 死亡：不刷无效瞬结资源掉落（收益由 BossKills*40 蓝币结算体现），且在场存活玩家全员 BossKills++
+	// 3. Boss 死亡：必掉 bossLargeGoldCount 枚大金币 + bossEnergyOrbCount 颗能量球 + 1 瓶大药水/复原药水 + 1 个武器箱，且在场存活玩家全员 BossKills++
+	prevP1Kills := p1.Kills
 	room.pickups = nil
 	sender.drain(101)
 	boss := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 22, Y: 10}, ConfigID: BossConfigLord, IsBoss: true})
 	sender.drain(101)
 	room.damageEnemy(p1.EntityID, p1.UID, boss, boss.HP, boss.Pos)
-	sg, lg, eo = countResourcePickups()
-	if sg != 0 || lg != 0 || eo != 0 || len(room.pickups) != 0 {
-		t.Fatalf("boss death should not drop resources: (%d,%d,%d) total=%d", sg, lg, eo, len(room.pickups))
-	}
-	for _, env := range sender.drain(101) {
-		if sp := env.GetEntitySpawn(); sp != nil {
-			t.Fatalf("boss death should not broadcast EntitySpawn, got %d entities", len(sp.Entities))
+	sg, lg, eo := countResourcePickups()
+	var bossPotions, bossWeapons int
+	for _, pk := range room.pickups {
+		switch pk.ConfigID {
+		case PickupConfigLargeHealth, PickupConfigLargeEnergy, PickupConfigRestorePotion:
+			bossPotions++
+		default:
+			if pk.ConfigID > PickupConfigWeaponBase && IsValidWeaponID(pk.ConfigID-PickupConfigWeaponBase) {
+				bossWeapons++
+			}
 		}
 	}
-	if p1.BossKills != 1 || p2.BossKills != 1 || p1.Kills != 3 || p2.Kills != 0 {
+	if sg != 0 || lg != g.BossLargeGoldCount || eo != g.BossEnergyOrbCount || bossPotions != 1 || bossWeapons != 1 {
+		t.Fatalf("boss drops = (sg=%d lg=%d eo=%d potions=%d weapons=%d), want (0,%d,%d,1,1)",
+			sg, lg, eo, bossPotions, bossWeapons, g.BossLargeGoldCount, g.BossEnergyOrbCount)
+	}
+	var gotBossSpawn bool
+	for _, env := range sender.drain(101) {
+		if sp := env.GetEntitySpawn(); sp != nil && len(sp.Entities) == len(room.pickups) {
+			gotBossSpawn = true
+		}
+	}
+	if !gotBossSpawn {
+		t.Fatal("boss death should broadcast EntitySpawn for boss loot")
+	}
+	if p1.BossKills != 1 || p2.BossKills != 1 || p1.Kills != prevP1Kills+1 || p2.Kills != 0 {
 		t.Fatalf("boss kill credit wrong: p1=(kills=%d boss=%d) p2=(kills=%d boss=%d)", p1.Kills, p1.BossKills, p2.Kills, p2.BossKills)
 	}
 
-	// 4. 自动吸附：范围外(4.5u)不动，范围内(3.0u)向最近存活玩家飞行并收集入账
+	// 4. 自动吸附：范围外(4.5u)不动且 ANIM_IDLE，范围内(3.0u)以 StartSpeed 起步按 Accel 加速飞行（ANIM_MOVING）并收集入账
 	room.pickups = nil
 	p1.Pos = Vec2{X: 10, Y: 10}
 	p2.Pos = Vec2{X: 11, Y: 10}
@@ -176,19 +230,28 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 	room.pickups = []*PickupEntity{farGold, nearSmallGold, nearLargeGold, nearEnergy}
 	sender.drain(101)
 
-	// 推进 1 tick：nearSmallGold 应朝 p1 移动约 12 * (1/30) = 0.4u，farGold 保持不动
+	// 推进 1 tick：nearSmallGold 起步速度为 ResourceMagnetStartSpeed (4.0 * 1/30 ≈ 0.133u)，farGold 保持不动
 	dt := time.Second / 30
-	room.stepPickups(float32(dt.Seconds()))
-	if farGold.Pos.X != 14.5 {
-		t.Fatalf("far resource outside 3.5u should not move: x=%v", farGold.Pos.X)
+	dtSec := float32(dt.Seconds())
+	room.stepPickups(dtSec)
+	if farGold.Pos.X != 14.5 || farGold.Magnetizing || farGold.toProto().State != knight.EntityAnimState_ANIM_IDLE {
+		t.Fatalf("far resource outside 3.5u should stay idle: x=%v mag=%v state=%v", farGold.Pos.X, farGold.Magnetizing, farGold.toProto().State)
 	}
-	if nearSmallGold.Pos.X >= 13.0 || math.Abs(float64(nearSmallGold.Pos.X-12.6)) > 0.05 {
-		t.Fatalf("expected nearSmallGold to fly ~0.4u toward p1, got x=%v", nearSmallGold.Pos.X)
+	wantX1 := 13.0 - ResourceMagnetStartSpeed*dtSec
+	if math.Abs(float64(nearSmallGold.Pos.X-wantX1)) > 0.02 || !nearSmallGold.Magnetizing || nearSmallGold.toProto().State != knight.EntityAnimState_ANIM_MOVING {
+		t.Fatalf("tick1 nearSmallGold pos=%v want=%v mag=%v state=%v", nearSmallGold.Pos.X, wantX1, nearSmallGold.Magnetizing, nearSmallGold.toProto().State)
+	}
+	step1 := 13.0 - nearSmallGold.Pos.X
+	prevX := nearSmallGold.Pos.X
+	room.stepPickups(dtSec)
+	step2 := prevX - nearSmallGold.Pos.X
+	if step2 <= step1 {
+		t.Fatalf("expected magnet acceleration: step1=%v step2=%v", step1, step2)
 	}
 
 	// 继续推进若干 tick，三个范围内资源应全部被 p1 收集
-	for i := 0; i < 12; i++ {
-		room.stepPickups(float32(dt.Seconds()))
+	for i := 0; i < 20; i++ {
+		room.stepPickups(dtSec)
 	}
 	if len(room.pickups) != 1 || room.pickups[0] != farGold {
 		t.Fatalf("expected only farGold remaining, got %d pickups", len(room.pickups))
@@ -719,7 +782,11 @@ func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 
 	// 加载进入新房，在首帧立即按 BTN_SWAP_WEAPON 和 BTN_INTERACT，验证上升沿不被吞
 	room.handleRoomLoaded(101, 6)
-	p.Pos = room.pickups[0].Pos // 补给房第 0 个道具为回血药水
+	if len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponChest {
+		t.Fatalf("expected Map 6 to spawn 1 WeaponChest(32), got %+v", room.pickups)
+	}
+	chestID := room.pickups[0].EntityID
+	p.Pos = room.pickups[0].Pos // 宝箱房中心武器宝箱
 	room.applyInput(p, &knight.InputCmd{
 		Seq:     10,
 		Buttons: uint32(knight.InputButtons_BTN_SWAP_WEAPON) | uint32(knight.InputButtons_BTN_INTERACT),
@@ -728,8 +795,8 @@ func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 	if p.WeaponID != WeaponConfigShotgun || p.SecondaryWeaponID != WeaponConfigRifle {
 		t.Fatalf("first-frame BTN_SWAP_WEAPON after transition was swallowed: primary=%d secondary=%d", p.WeaponID, p.SecondaryWeaponID)
 	}
-	if p.HP != p.MaxHP {
-		t.Fatalf("first-frame BTN_INTERACT after transition was swallowed: hp=%d/%d", p.HP, p.MaxHP)
+	if len(room.pickups) != 1 || room.pickups[0].EntityID == chestID || room.pickups[0].ConfigID <= PickupConfigWeaponBase {
+		t.Fatalf("first-frame BTN_INTERACT after transition was swallowed: pickups=%+v", room.pickups)
 	}
 }
 
@@ -763,15 +830,17 @@ func TestBossKillSpawnsNoInvalidDropsAndTriggersVictory(t *testing.T) {
 		t.Fatal("boss room missing")
 	}
 
-	// 玩家贴脸击杀 Boss：不应产生任何 Boss 资源掉落，也不应凭空吸到 45 金币，正常触发 Victory 结算
+	// 玩家贴脸击杀 Boss：掉落 Boss 全矩阵战利品（2 大金币 + 3 能量球 + 1 大药水/复原药水 + 1 武器箱）并正常触发 Victory 结算
+	g := Global()
+	wantBossLootCount := g.BossLargeGoldCount + g.BossEnergyOrbCount + 2
 	runner.Post(func() {
 		sender.drain(101)
 		boss := room.enemies[0]
 		p := room.byUID[101]
 		p.Pos = boss.Pos
 		room.damageEnemy(p.EntityID, p.UID, boss, boss.HP+100, boss.Pos)
-		if len(room.pickups) != 0 {
-			t.Errorf("boss kill spawned %d invalid pickups", len(room.pickups))
+		if len(room.pickups) != wantBossLootCount {
+			t.Errorf("boss kill spawned %d pickups, want %d", len(room.pickups), wantBossLootCount)
 		}
 	})
 	runner.Step(2)
@@ -781,11 +850,12 @@ func TestBossKillSpawnsNoInvalidDropsAndTriggersVictory(t *testing.T) {
 	}
 
 	var gr *knight.GameResult
+	var gotBossSpawn bool
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
 		for _, env := range sender.drain(101) {
-			if sp := env.GetEntitySpawn(); sp != nil {
-				t.Fatalf("boss kill must not broadcast EntitySpawn, got %d entities", len(sp.Entities))
+			if sp := env.GetEntitySpawn(); sp != nil && len(sp.Entities) == wantBossLootCount {
+				gotBossSpawn = true
 			}
 			if r := env.GetGameResult(); r != nil {
 				gr = r
@@ -796,13 +866,16 @@ func TestBossKillSpawnsNoInvalidDropsAndTriggersVictory(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	if !gotBossSpawn {
+		t.Fatalf("expected EntitySpawn with %d boss loot pickups", wantBossLootCount)
+	}
 	if gr == nil {
 		t.Fatal("expected GameResult on boss kill")
 	}
 	if gr.Outcome != knight.GameOutcome_OUTCOME_VICTORY {
 		t.Fatalf("Outcome = %v, want OUTCOME_VICTORY", gr.Outcome)
 	}
-	if len(gr.Results) != 1 || gr.Results[0].GoldRemaining != 0 || gr.Results[0].CoinsKills != 40 {
+	if len(gr.Results) != 1 || gr.Results[0].CoinsKills != 40 {
 		t.Fatalf("unexpected boss victory player result: %+v", gr.Results)
 	}
 }

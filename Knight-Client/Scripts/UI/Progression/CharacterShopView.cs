@@ -155,7 +155,6 @@ public partial class CharacterShopView : PanelContainer
         {
             Text = entry.SkillName,
             VerticalAlignment = VerticalAlignment.Center,
-            ClipText = true,
         };
         skillLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
         skillLabel.Modulate = UiPalette.TextSecondary;

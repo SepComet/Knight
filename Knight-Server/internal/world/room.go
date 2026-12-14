@@ -111,7 +111,6 @@ type PlayerEntity struct {
 	// 增益/状态计时器
 	InvulnTimer  float32
 	ShieldTimer  float32
-	AtkBuffTimer float32
 	DamagedTimer float32
 
 	// 结算统计
@@ -130,9 +129,6 @@ func (p *PlayerEntity) statusFlags() uint32 {
 	}
 	if p.ShieldTimer > 0 {
 		flags |= StatusFlagShield
-	}
-	if p.AtkBuffTimer > 0 {
-		flags |= StatusFlagAtkBuff
 	}
 	return flags
 }
@@ -497,7 +493,6 @@ func (r *Room) tickActive(dt time.Duration) {
 		tickTimer(&p.SkillCD, stepSec)
 		tickTimer(&p.InvulnTimer, stepSec)
 		tickTimer(&p.ShieldTimer, stepSec)
-		tickTimer(&p.AtkBuffTimer, stepSec)
 		tickTimer(&p.DamagedTimer, stepSec)
 		r.tickPlayerShieldRegen(p, stepSec)
 
@@ -568,11 +563,13 @@ func (r *Room) tickActive(dt time.Duration) {
 	// 6. 清怪解锁出口
 	if !r.doorOpen && !r.roomHadBoss && r.aliveEnemyCount() == 0 {
 		r.doorOpen = true
+		justCleared := false
 		if r.gridMode && r.floor != nil {
 			if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
 				cur.Cleared = true
 				r.currentRoomCleared = true
 				r.roomsCleared++
+				justCleared = true
 			}
 			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 			r.broadcastFloorLayout()
@@ -580,8 +577,12 @@ func (r *Room) tickActive(dt time.Duration) {
 			if !r.currentRoomCleared {
 				r.currentRoomCleared = true
 				r.roomsCleared++
+				justCleared = true
 			}
 			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+		}
+		if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
+			r.spawnRoomClearRewardChest()
 		}
 	}
 
@@ -884,11 +885,16 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 	layoutChanged := false
 
 	if node.Initialized {
-		// 回溯已访问房间：原样恢复存活怪物/未拾取掉落/未售展台/剩余矿石，绝不重复刷怪
+		// 回溯已访问房间：原样恢复存活怪物/未拾取掉落/未售展台/剩余矿石，绝不重复刷怪；
+		// 立即清空 node 切片引用以移交所有权，避免活跃态原地复用切片（clear 写尾部 nil）污染节点持久化状态。
 		r.enemies = node.Enemies
 		r.pickups = node.Pickups
 		r.shopStands = node.ShopStands
 		r.destructibles = node.Destructibles
+		node.Enemies = nil
+		node.Pickups = nil
+		node.ShopStands = nil
+		node.Destructibles = nil
 		for _, e := range r.enemies {
 			if e.Alive {
 				if e.IsBoss {
@@ -945,7 +951,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				pk := &PickupEntity{
 					EntityID: r.allocEntityID(),
 					ConfigID: spec.ConfigID,
-					Pos:      resolveCollisions(spec.Pos, 0.35, r.mapDef),
+					Pos:      resolveCollisions(spec.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
 				}
 				r.pickups = append(r.pickups, pk)
 				spawned = append(spawned, pk.toProto())
@@ -975,7 +981,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				pk := &PickupEntity{
 					EntityID: r.allocEntityID(),
 					ConfigID: spec.ConfigID,
-					Pos:      resolveCollisions(spec.Pos, 0.35, r.mapDef),
+					Pos:      resolveCollisions(spec.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
 				}
 				r.pickups = append(r.pickups, pk)
 				spawned = append(spawned, pk.toProto())
@@ -1032,6 +1038,11 @@ func (r *Room) saveCurrentNodeState() {
 		}
 	}
 	cur.Enemies = aliveEnemies
+	for _, pk := range r.pickups {
+		pk.Magnetizing = false
+		pk.MagnetSpeed = 0
+		pk.SpawnTick = 0
+	}
 	cur.Pickups = append([]*PickupEntity(nil), r.pickups...)
 	cur.ShopStands = unsoldStands
 	cur.Destructibles = aliveOres

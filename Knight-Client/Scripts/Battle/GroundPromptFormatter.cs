@@ -18,7 +18,7 @@ public readonly record struct GroundPromptInfo(
 }
 
 /// <summary>
-/// 地面手动可交互物（药水/增益/武器箱/商店展台）大字号信息气泡格式化器（纯 C#）。
+/// 地面手动可交互物（5 种药水/奖励宝箱/武器宝箱/武器箱/商店展台）大字号信息气泡格式化器（纯 C#）。
 /// 自动吸附资源掉落（config_id 11/12/13）严禁触发手动拾取切换或地面信息气泡。
 /// </summary>
 public static class GroundPromptFormatter

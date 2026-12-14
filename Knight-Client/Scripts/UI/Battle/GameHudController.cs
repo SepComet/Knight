@@ -12,6 +12,7 @@ public sealed class GameHudController : UIController<GameHudView>
     public SkillHudModel SkillModel { get; private set; } = SkillHudModel.Default;
     public BossHudModel BossModel { get; private set; } = BossHudModel.Hidden;
     public DungeonProgressModel DungeonModel { get; private set; } = DungeonProgressModel.Empty;
+    public SoftHintHudModel SoftHintModel { get; private set; } = SoftHintHudModel.Hidden;
     public NetSyncDebugModel NetDebugModel { get; private set; } = NetSyncDebugModel.Default;
     public bool TouchControlsVisible { get; private set; }
 
@@ -29,6 +30,7 @@ public sealed class GameHudController : UIController<GameHudView>
             existing.RenderSkill(SkillModel);
             existing.RenderBoss(BossModel);
             existing.RenderDungeonProgress(DungeonModel);
+            existing.RenderSoftHint(SoftHintModel);
             existing.RenderNetDebug(NetDebugModel);
             existing.SetTouchControlsVisible(TouchControlsVisible);
             UI.BringToTop(existing);
@@ -42,6 +44,7 @@ public sealed class GameHudController : UIController<GameHudView>
                 created.RenderSkill(SkillModel);
                 created.RenderBoss(BossModel);
                 created.RenderDungeonProgress(DungeonModel);
+                created.RenderSoftHint(SoftHintModel);
                 created.RenderNetDebug(NetDebugModel);
                 created.SetTouchControlsVisible(TouchControlsVisible);
             }
@@ -54,6 +57,7 @@ public sealed class GameHudController : UIController<GameHudView>
         SkillModel = SkillHudModel.Default;
         BossModel = BossHudModel.Hidden;
         DungeonModel = DungeonProgressModel.Empty;
+        SoftHintModel = SoftHintHudModel.Hidden;
         NetDebugModel = NetSyncDebugModel.Default;
         TouchControlsVisible = false;
         base.OnCloseRequest();
@@ -88,6 +92,14 @@ public sealed class GameHudController : UIController<GameHudView>
         DungeonModel = model;
         View?.RenderDungeonProgress(model);
     }
+
+    public void SetSoftHint(SoftHintHudModel model)
+    {
+        SoftHintModel = model;
+        View?.RenderSoftHint(model);
+    }
+
+    public void ClearSoftHint() => SetSoftHint(SoftHintHudModel.Hidden);
 
     public void SetNetDebugModel(NetSyncDebugModel model)
     {

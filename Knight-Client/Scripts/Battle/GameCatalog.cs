@@ -151,6 +151,7 @@ public sealed record ItemCatalogEntry(
     string PopupText,
     int EffectType,
     int EffectValue,
+    int SecondaryEffectValue,
     float DurationSec,
     bool AutoMagnet,
     int ShopPrice,
@@ -166,6 +167,7 @@ public sealed record DestructibleCatalogEntry(
     int MaxHp,
     float ColliderRadius,
     uint DropItemId,
+    uint ShatterDropItemId,
     string PrimaryColorHex,
     string HighlightColorHex);
 
@@ -179,14 +181,17 @@ public static class GameCatalog
     // 实体/状态协议逻辑识别键（仅用于按协议 ID 分发查表，数值均在 Luban 表中）。
     public const uint PickupConfigHealth = 1u;
     public const uint PickupConfigSmallHealth = 1u;
-    public const uint PickupConfigAtkBuff = 2u;
-    public const uint PickupConfigShield = 3u;
-    public const uint PickupConfigSmallEnergy = 4u;
-    public const uint PickupConfigLargeHealth = 5u;
-    public const uint PickupConfigLargeEnergy = 6u;
+    public const uint PickupConfigLargeHealth = 2u;
+    public const uint PickupConfigSmallEnergy = 3u;
+    public const uint PickupConfigLargeEnergy = 4u;
+    public const uint PickupConfigRestorePotion = 5u;
     public const uint PickupConfigSmallGold = 11u;
     public const uint PickupConfigLargeGold = 12u;
     public const uint PickupConfigEnergyOrb = 13u;
+    public const uint PickupConfigRewardChest = 31u;
+    public const uint PickupConfigWeaponChest = 32u;
+    public const int ItemEffectRewardChest = 7;
+    public const int ItemEffectWeaponChest = 8;
     public const uint DestructibleConfigGoldOre = 201u;
     public const uint DestructibleConfigEnergyOre = 202u;
 
@@ -522,6 +527,7 @@ public static class GameCatalog
                 PopupText: row.PopupText,
                 EffectType: row.EffectType,
                 EffectValue: row.EffectValue,
+                SecondaryEffectValue: row.SecondaryEffectValue,
                 DurationSec: row.DurationSec,
                 AutoMagnet: row.AutoMagnet,
                 ShopPrice: row.ShopPrice,
@@ -557,6 +563,7 @@ public static class GameCatalog
                 MaxHp: row.MaxHp,
                 ColliderRadius: row.ColliderRadius,
                 DropItemId: (uint)Math.Max(0, row.DropItemId),
+                ShatterDropItemId: (uint)Math.Max(0, row.ShatterDropItemId),
                 PrimaryColorHex: row.PrimaryColorHex,
                 HighlightColorHex: row.HighlightColorHex);
         }
@@ -671,6 +678,10 @@ public static class GameCatalog
 
     public static bool IsAutoMagnetResourcePickup(uint pickupConfigId)
         => TryGetItem(pickupConfigId, out var item) && item.AutoMagnet;
+
+    public static bool IsChestPickup(uint configId)
+        => TryGetItem(configId, out var item)
+           && (item.EffectType == ItemEffectRewardChest || item.EffectType == ItemEffectWeaponChest);
 
     public static bool IsWeaponPickup(uint pickupConfigId)
     {

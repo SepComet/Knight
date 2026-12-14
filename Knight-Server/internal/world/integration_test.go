@@ -632,7 +632,7 @@ func TestGridDungeonGameStartMapIDsMatchFloorLayout(t *testing.T) {
 	t.Cleanup(runner.Stop)
 
 	mgr = session.NewManager(
-		session.Config{ProtoVersion: 10, SessionLimit: 64, HeartbeatTimeout: 10 * time.Second, DisconnectDelay: 5 * time.Millisecond},
+		session.Config{ProtoVersion: 11, SessionLimit: 64, HeartbeatTimeout: 10 * time.Second, DisconnectDelay: 5 * time.Millisecond},
 		mapValidator{"tok-a": 1},
 		gate,
 		bus,
@@ -693,7 +693,7 @@ func TestGridDungeonGameStartMapIDsMatchFloorLayout(t *testing.T) {
 
 	pumpUntil(func() bool { return cli.State() == kcp2k.PeerAuthenticated }, "kcp auth")
 	send(&knight.Envelope{Payload: &knight.Envelope_HandshakeReq{
-		HandshakeReq: &knight.HandshakeReq{ProtoVersion: 10, Token: "tok-a"},
+		HandshakeReq: &knight.HandshakeReq{ProtoVersion: 11, Token: "tok-a"},
 	}})
 	pumpUntil(func() bool { return len(inbox) > 0 && inbox[0].GetHandshakeAck() != nil }, "handshake ack")
 	inbox = nil

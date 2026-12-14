@@ -16,9 +16,9 @@ namespace SepCore.Tests;
 public sealed class DualCurrencyAndMobileTests
 {
     [Fact]
-    public void ProtoVersion10_DualCurrencyAndMobileFields_RoundTrip()
+    public void ProtoVersion12_DualCurrencyAndMobileFields_RoundTrip()
     {
-        Assert.Equal(10u, NetworkClient.ProtoVersion);
+        Assert.Equal(12u, NetworkClient.ProtoVersion);
         Assert.Equal(6, (int)EntityType.EntityDestructible);
         Assert.Equal(7, (int)EntityType.EntityShopStand);
         Assert.Equal(8, (int)InputButtons.BtnSwapWeapon);
@@ -231,18 +231,20 @@ public sealed class DualCurrencyAndMobileTests
             Assert.False(GroundPromptFormatter.TryFormat(drop, out _));
         }
 
-        // Health potion
-        var potion = new EntityState { EntityId = 10, Type = EntityType.EntityPickup, ConfigId = GameCatalog.PickupConfigHealth };
+        // Small health potion (1)
+        var potion = new EntityState { EntityId = 10, Type = EntityType.EntityPickup, ConfigId = GameCatalog.PickupConfigSmallHealth };
         Assert.True(GroundPromptFormatter.TryFormat(potion, out var potionPrompt));
         Assert.Equal(PrimaryInteractKind.Pickup, potionPrompt.InteractKind);
-        Assert.Equal("回血药水", potionPrompt.Title);
-        Assert.Contains("+35 HP", potionPrompt.Detail);
+        Assert.Equal("小生命药水", potionPrompt.Title);
+        Assert.Contains("+30 HP", potionPrompt.Detail);
 
-        // Attack buff
-        var buff = new EntityState { EntityId = 11, Type = EntityType.EntityPickup, ConfigId = GameCatalog.PickupConfigAtkBuff };
-        Assert.True(GroundPromptFormatter.TryFormat(buff, out var buffPrompt));
-        Assert.Equal(PrimaryInteractKind.Pickup, buffPrompt.InteractKind);
-        Assert.Contains("攻击增益", buffPrompt.Title);
+        // Restore potion (5)
+        var restore = new EntityState { EntityId = 11, Type = EntityType.EntityPickup, ConfigId = GameCatalog.PickupConfigRestorePotion };
+        Assert.True(GroundPromptFormatter.TryFormat(restore, out var restorePrompt));
+        Assert.Equal(PrimaryInteractKind.Pickup, restorePrompt.InteractKind);
+        Assert.Equal("复原药水", restorePrompt.Title);
+        Assert.Equal("恢复 +40 HP · +80 能量", restorePrompt.Detail);
+        Assert.Equal("c084fc", restorePrompt.AccentColorHex);
 
         // Weapon box: Shotgun (102)
         var weaponBox = new EntityState { EntityId = 12, Type = EntityType.EntityPickup, ConfigId = 102 };
@@ -516,16 +518,22 @@ public sealed class DualCurrencyAndMobileTests
     }
 
     [Fact]
-    public void PickupPopupResolver_SuppressesZeroDeltaResourcePickups_AndPreservesBuffAndDeltaPopups()
+    public void PickupPopupResolver_SuppressesZeroDeltaResourcePickups_AndResolvesDualRestorePopups()
     {
-        // Zero-delta health potion (1), small gold (11), large gold (12), energy orb (13) must emit NO popup
+        // Zero-delta 5 potions (1..5), small gold (11), large gold (12), energy orb (13) must emit NO popup
         foreach (var suppressedId in new[]
         {
-            GameCatalog.PickupConfigHealth,
+            GameCatalog.PickupConfigSmallHealth,
+            GameCatalog.PickupConfigLargeHealth,
+            GameCatalog.PickupConfigSmallEnergy,
+            GameCatalog.PickupConfigLargeEnergy,
+            GameCatalog.PickupConfigRestorePotion,
             GameCatalog.PickupConfigSmallGold,
             GameCatalog.PickupConfigLargeGold,
             GameCatalog.PickupConfigEnergyOrb,
             0u,
+            21u,
+            22u,
             99u,
             102u,
         })
@@ -539,25 +547,27 @@ public sealed class DualCurrencyAndMobileTests
             Assert.Empty(entries);
         }
 
-        // Attack buff (2) and shield core (3) still emit buff popups
-        var atkEntries = PickupPopupResolver.Resolve(0, GameCatalog.PickupConfigAtkBuff);
-        var atk = Assert.Single(atkEntries);
-        Assert.Equal(PickupPopupKind.Buff, atk.Kind);
-        Assert.Equal("攻击 +50%", atk.Text);
-
-        var shieldEntries = PickupPopupResolver.Resolve(0, GameCatalog.PickupConfigShield);
-        var shield = Assert.Single(shieldEntries);
-        Assert.Equal(PickupPopupKind.Buff, shield.Kind);
-        Assert.Equal("护盾激活", shield.Text);
+        // Restore potion (5) emits dual stacked popups: Heal (+40 HP green) then Energy (+80 能量 blue)
+        var dualEntries = PickupPopupResolver.Resolve(
+            healedHp: 40,
+            itemConfigId: GameCatalog.PickupConfigRestorePotion,
+            restoredEnergy: 80);
+        Assert.Equal(2, dualEntries.Count);
+        Assert.Equal(PickupPopupKind.Heal, dualEntries[0].Kind);
+        Assert.Equal("+40 HP", dualEntries[0].Text);
+        Assert.Equal("4ade80", dualEntries[0].ColorHex);
+        Assert.Equal(PickupPopupKind.Energy, dualEntries[1].Kind);
+        Assert.Equal("+80 能量", dualEntries[1].Text);
+        Assert.Equal("38bdf8", dualEntries[1].ColorHex);
 
         // Non-zero resource/weapon deltas emit their exact popups
-        var heal = Assert.Single(PickupPopupResolver.Resolve(healedHp: 35, itemConfigId: GameCatalog.PickupConfigHealth));
+        var heal = Assert.Single(PickupPopupResolver.Resolve(healedHp: 30, itemConfigId: GameCatalog.PickupConfigSmallHealth));
         Assert.Equal(PickupPopupKind.Heal, heal.Kind);
-        Assert.Equal("+35 HP", heal.Text);
+        Assert.Equal("+30 HP", heal.Text);
 
-        var energy = Assert.Single(PickupPopupResolver.Resolve(0, GameCatalog.PickupConfigEnergyOrb, restoredEnergy: 20));
+        var energy = Assert.Single(PickupPopupResolver.Resolve(0, GameCatalog.PickupConfigEnergyOrb, restoredEnergy: 12));
         Assert.Equal(PickupPopupKind.Energy, energy.Kind);
-        Assert.Equal("+20 能量", energy.Text);
+        Assert.Equal("+12 能量", energy.Text);
 
         var gold = Assert.Single(PickupPopupResolver.Resolve(0, GameCatalog.PickupConfigLargeGold, goldGained: 15));
         Assert.Equal(PickupPopupKind.Gold, gold.Kind);

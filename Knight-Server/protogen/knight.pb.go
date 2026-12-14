@@ -74,6 +74,7 @@ const (
 	MsgId_MSG_GAME_RESULT     MsgId = 72 // S→C 结算
 	MsgId_MSG_SKILL_EVENT     MsgId = 73 // S→C 主动技能触发事件
 	MsgId_MSG_FLOOR_LAYOUT    MsgId = 75 // S→C 本小关 2D 网格房间拓扑与探索状态
+	MsgId_MSG_PICKUP_REJECTED MsgId = 76 // S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
 	// —— 96~127 高频通道 ——
 	MsgId_MSG_SNAPSHOT    MsgId = 96 // S→C 单播快照
 	MsgId_MSG_INPUT_BATCH MsgId = 97 // C→S 批量输入
@@ -110,6 +111,7 @@ var (
 		72: "MSG_GAME_RESULT",
 		73: "MSG_SKILL_EVENT",
 		75: "MSG_FLOOR_LAYOUT",
+		76: "MSG_PICKUP_REJECTED",
 		96: "MSG_SNAPSHOT",
 		97: "MSG_INPUT_BATCH",
 	}
@@ -142,6 +144,7 @@ var (
 		"MSG_GAME_RESULT":        72,
 		"MSG_SKILL_EVENT":        73,
 		"MSG_FLOOR_LAYOUT":       75,
+		"MSG_PICKUP_REJECTED":    76,
 		"MSG_SNAPSHOT":           96,
 		"MSG_INPUT_BATCH":        97,
 	}
@@ -408,6 +411,64 @@ func (DoorStateValue) EnumDescriptor() ([]byte, []int) {
 	return file_knight_proto_rawDescGZIP(), []int{4}
 }
 
+type PickupRejectReason int32
+
+const (
+	PickupRejectReason_PICKUP_REJECT_NONE                 PickupRejectReason = 0
+	PickupRejectReason_PICKUP_REJECT_HP_FULL              PickupRejectReason = 1 // 生命值已满
+	PickupRejectReason_PICKUP_REJECT_ENERGY_FULL          PickupRejectReason = 2 // 能量已满
+	PickupRejectReason_PICKUP_REJECT_BOTH_FULL            PickupRejectReason = 3 // 生命与能量均已满
+	PickupRejectReason_PICKUP_REJECT_INSUFFICIENT_GOLD    PickupRejectReason = 4 // 金币不足
+	PickupRejectReason_PICKUP_REJECT_ALREADY_OWNED_WEAPON PickupRejectReason = 5 // 已持有该武器
+)
+
+// Enum value maps for PickupRejectReason.
+var (
+	PickupRejectReason_name = map[int32]string{
+		0: "PICKUP_REJECT_NONE",
+		1: "PICKUP_REJECT_HP_FULL",
+		2: "PICKUP_REJECT_ENERGY_FULL",
+		3: "PICKUP_REJECT_BOTH_FULL",
+		4: "PICKUP_REJECT_INSUFFICIENT_GOLD",
+		5: "PICKUP_REJECT_ALREADY_OWNED_WEAPON",
+	}
+	PickupRejectReason_value = map[string]int32{
+		"PICKUP_REJECT_NONE":                 0,
+		"PICKUP_REJECT_HP_FULL":              1,
+		"PICKUP_REJECT_ENERGY_FULL":          2,
+		"PICKUP_REJECT_BOTH_FULL":            3,
+		"PICKUP_REJECT_INSUFFICIENT_GOLD":    4,
+		"PICKUP_REJECT_ALREADY_OWNED_WEAPON": 5,
+	}
+)
+
+func (x PickupRejectReason) Enum() *PickupRejectReason {
+	p := new(PickupRejectReason)
+	*p = x
+	return p
+}
+
+func (x PickupRejectReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PickupRejectReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_knight_proto_enumTypes[5].Descriptor()
+}
+
+func (PickupRejectReason) Type() protoreflect.EnumType {
+	return &file_knight_proto_enumTypes[5]
+}
+
+func (x PickupRejectReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PickupRejectReason.Descriptor instead.
+func (PickupRejectReason) EnumDescriptor() ([]byte, []int) {
+	return file_knight_proto_rawDescGZIP(), []int{5}
+}
+
 type LeftReason int32
 
 const (
@@ -435,11 +496,11 @@ func (x LeftReason) String() string {
 }
 
 func (LeftReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[5].Descriptor()
+	return file_knight_proto_enumTypes[6].Descriptor()
 }
 
 func (LeftReason) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[5]
+	return &file_knight_proto_enumTypes[6]
 }
 
 func (x LeftReason) Number() protoreflect.EnumNumber {
@@ -448,7 +509,7 @@ func (x LeftReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LeftReason.Descriptor instead.
 func (LeftReason) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{5}
+	return file_knight_proto_rawDescGZIP(), []int{6}
 }
 
 type GameOutcome int32
@@ -484,11 +545,11 @@ func (x GameOutcome) String() string {
 }
 
 func (GameOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[6].Descriptor()
+	return file_knight_proto_enumTypes[7].Descriptor()
 }
 
 func (GameOutcome) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[6]
+	return &file_knight_proto_enumTypes[7]
 }
 
 func (x GameOutcome) Number() protoreflect.EnumNumber {
@@ -497,7 +558,7 @@ func (x GameOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GameOutcome.Descriptor instead.
 func (GameOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{6}
+	return file_knight_proto_rawDescGZIP(), []int{7}
 }
 
 type EntityType int32
@@ -548,11 +609,11 @@ func (x EntityType) String() string {
 }
 
 func (EntityType) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[7].Descriptor()
+	return file_knight_proto_enumTypes[8].Descriptor()
 }
 
 func (EntityType) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[7]
+	return &file_knight_proto_enumTypes[8]
 }
 
 func (x EntityType) Number() protoreflect.EnumNumber {
@@ -561,7 +622,7 @@ func (x EntityType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EntityType.Descriptor instead.
 func (EntityType) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{7}
+	return file_knight_proto_rawDescGZIP(), []int{8}
 }
 
 // 对齐 SRS §3.4 玩家状态；怪物/Boss 复用同一动画状态集
@@ -607,11 +668,11 @@ func (x EntityAnimState) String() string {
 }
 
 func (EntityAnimState) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[8].Descriptor()
+	return file_knight_proto_enumTypes[9].Descriptor()
 }
 
 func (EntityAnimState) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[8]
+	return &file_knight_proto_enumTypes[9]
 }
 
 func (x EntityAnimState) Number() protoreflect.EnumNumber {
@@ -620,7 +681,7 @@ func (x EntityAnimState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EntityAnimState.Descriptor instead.
 func (EntityAnimState) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{8}
+	return file_knight_proto_rawDescGZIP(), []int{9}
 }
 
 type InputButtons int32
@@ -662,11 +723,11 @@ func (x InputButtons) String() string {
 }
 
 func (InputButtons) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[9].Descriptor()
+	return file_knight_proto_enumTypes[10].Descriptor()
 }
 
 func (InputButtons) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[9]
+	return &file_knight_proto_enumTypes[10]
 }
 
 func (x InputButtons) Number() protoreflect.EnumNumber {
@@ -675,10 +736,10 @@ func (x InputButtons) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InputButtons.Descriptor instead.
 func (InputButtons) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{9}
+	return file_knight_proto_rawDescGZIP(), []int{10}
 }
 
-// PROTO_VERSION = 10（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 12（任何改动 +1，见文件头规则 2）
 type HandshakeReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProtoVersion  uint32                 `protobuf:"varint,1,opt,name=proto_version,json=protoVersion,proto3" json:"proto_version,omitempty"`
@@ -2278,7 +2339,7 @@ type ItemPicked struct {
 	ItemEntityId   uint32                 `protobuf:"varint,1,opt,name=item_entity_id,json=itemEntityId,proto3" json:"item_entity_id,omitempty"`
 	Uid            uint64                 `protobuf:"varint,2,opt,name=uid,proto3" json:"uid,omitempty"`                                             // 拾取者
 	HealedHp       int32                  `protobuf:"varint,3,opt,name=healed_hp,json=healedHp,proto3" json:"healed_hp,omitempty"`                   // 实际恢复量（可被最大生命值截断）
-	ItemConfigId   uint32                 `protobuf:"varint,4,opt,name=item_config_id,json=itemConfigId,proto3" json:"item_config_id,omitempty"`     // 道具 config_id（1=小生命药水, 2=攻击增益, 3=护盾核心, 4=小能量药水, 5=大生命药水, 6=大能量药水, 11=小金币, 12=大金币, 13=能量球, 101..107=武器箱 100+weapon_id）
+	ItemConfigId   uint32                 `protobuf:"varint,4,opt,name=item_config_id,json=itemConfigId,proto3" json:"item_config_id,omitempty"`     // 道具 config_id（1=小生命药水, 2=大生命药水, 3=小能量药水, 4=大能量药水, 5=复原药水, 11=小金币, 12=大金币, 13=能量球, 31=奖励宝箱, 32=武器宝箱, 101..107=武器箱 100+weapon_id）
 	NewWeaponId    uint32                 `protobuf:"varint,5,opt,name=new_weapon_id,json=newWeaponId,proto3" json:"new_weapon_id,omitempty"`        // 拾取武器箱时的新武器 ID（非武器拾取为 0）
 	RestoredEnergy int32                  `protobuf:"varint,6,opt,name=restored_energy,json=restoredEnergy,proto3" json:"restored_energy,omitempty"` // 实际恢复的能量值（可被最大能量值截断）
 	GoldGained     uint32                 `protobuf:"varint,7,opt,name=gold_gained,json=goldGained,proto3" json:"gold_gained,omitempty"`             // 本次拾取获得的局内金币数
@@ -2365,6 +2426,67 @@ func (x *ItemPicked) GetGoldGained() uint32 {
 	return 0
 }
 
+// S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
+type PickupRejected struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TargetEntityId uint32                 `protobuf:"varint,1,opt,name=target_entity_id,json=targetEntityId,proto3" json:"target_entity_id,omitempty"`
+	ItemConfigId   uint32                 `protobuf:"varint,2,opt,name=item_config_id,json=itemConfigId,proto3" json:"item_config_id,omitempty"`
+	Reason         PickupRejectReason     `protobuf:"varint,3,opt,name=reason,proto3,enum=knight.PickupRejectReason" json:"reason,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *PickupRejected) Reset() {
+	*x = PickupRejected{}
+	mi := &file_knight_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PickupRejected) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PickupRejected) ProtoMessage() {}
+
+func (x *PickupRejected) ProtoReflect() protoreflect.Message {
+	mi := &file_knight_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PickupRejected.ProtoReflect.Descriptor instead.
+func (*PickupRejected) Descriptor() ([]byte, []int) {
+	return file_knight_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *PickupRejected) GetTargetEntityId() uint32 {
+	if x != nil {
+		return x.TargetEntityId
+	}
+	return 0
+}
+
+func (x *PickupRejected) GetItemConfigId() uint32 {
+	if x != nil {
+		return x.ItemConfigId
+	}
+	return 0
+}
+
+func (x *PickupRejected) GetReason() PickupRejectReason {
+	if x != nil {
+		return x.Reason
+	}
+	return PickupRejectReason_PICKUP_REJECT_NONE
+}
+
 // 主动技能触发事件（S→C，驱动客户端技能特效/音效与冷却同步）
 type SkillEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2380,7 +2502,7 @@ type SkillEvent struct {
 
 func (x *SkillEvent) Reset() {
 	*x = SkillEvent{}
-	mi := &file_knight_proto_msgTypes[28]
+	mi := &file_knight_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2392,7 +2514,7 @@ func (x *SkillEvent) String() string {
 func (*SkillEvent) ProtoMessage() {}
 
 func (x *SkillEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[28]
+	mi := &file_knight_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2405,7 +2527,7 @@ func (x *SkillEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkillEvent.ProtoReflect.Descriptor instead.
 func (*SkillEvent) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{28}
+	return file_knight_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SkillEvent) GetCasterId() uint32 {
@@ -2462,7 +2584,7 @@ type PlayerLeft struct {
 
 func (x *PlayerLeft) Reset() {
 	*x = PlayerLeft{}
-	mi := &file_knight_proto_msgTypes[29]
+	mi := &file_knight_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2474,7 +2596,7 @@ func (x *PlayerLeft) String() string {
 func (*PlayerLeft) ProtoMessage() {}
 
 func (x *PlayerLeft) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[29]
+	mi := &file_knight_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2487,7 +2609,7 @@ func (x *PlayerLeft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerLeft.ProtoReflect.Descriptor instead.
 func (*PlayerLeft) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{29}
+	return file_knight_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PlayerLeft) GetUid() uint64 {
@@ -2516,7 +2638,7 @@ type GameResult struct {
 
 func (x *GameResult) Reset() {
 	*x = GameResult{}
-	mi := &file_knight_proto_msgTypes[30]
+	mi := &file_knight_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2528,7 +2650,7 @@ func (x *GameResult) String() string {
 func (*GameResult) ProtoMessage() {}
 
 func (x *GameResult) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[30]
+	mi := &file_knight_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2541,7 +2663,7 @@ func (x *GameResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameResult.ProtoReflect.Descriptor instead.
 func (*GameResult) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{30}
+	return file_knight_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GameResult) GetMatchId() uint64 {
@@ -2591,7 +2713,7 @@ type PlayerResult struct {
 
 func (x *PlayerResult) Reset() {
 	*x = PlayerResult{}
-	mi := &file_knight_proto_msgTypes[31]
+	mi := &file_knight_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2603,7 +2725,7 @@ func (x *PlayerResult) String() string {
 func (*PlayerResult) ProtoMessage() {}
 
 func (x *PlayerResult) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[31]
+	mi := &file_knight_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2616,7 +2738,7 @@ func (x *PlayerResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayerResult.ProtoReflect.Descriptor instead.
 func (*PlayerResult) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{31}
+	return file_knight_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PlayerResult) GetUid() uint64 {
@@ -2713,7 +2835,7 @@ type EntityState struct {
 	MaxHp             int32                  `protobuf:"varint,10,opt,name=max_hp,json=maxHp,proto3" json:"max_hp,omitempty"`                                       // 最大生命值
 	SkillCdRemaining  float32                `protobuf:"fixed32,11,opt,name=skill_cd_remaining,json=skillCdRemaining,proto3" json:"skill_cd_remaining,omitempty"`   // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
 	SkillCdTotal      float32                `protobuf:"fixed32,12,opt,name=skill_cd_total,json=skillCdTotal,proto3" json:"skill_cd_total,omitempty"`               // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
-	StatusFlags       uint32                 `protobuf:"varint,13,opt,name=status_flags,json=statusFlags,proto3" json:"status_flags,omitempty"`                     // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=攻击增益, 8=Boss二阶段, 16=精英词条
+	StatusFlags       uint32                 `protobuf:"varint,13,opt,name=status_flags,json=statusFlags,proto3" json:"status_flags,omitempty"`                     // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=保留位, 8=Boss二阶段, 16=精英词条
 	WeaponId          uint32                 `protobuf:"varint,14,opt,name=weapon_id,json=weaponId,proto3" json:"weapon_id,omitempty"`                              // 仅 ENTITY_PLAYER：当前持有武器 ID（1..7）
 	Shield            int32                  `protobuf:"varint,15,opt,name=shield,proto3" json:"shield,omitempty"`                                                  // 仅 ENTITY_PLAYER：当前护盾值
 	MaxShield         int32                  `protobuf:"varint,16,opt,name=max_shield,json=maxShield,proto3" json:"max_shield,omitempty"`                           // 仅 ENTITY_PLAYER：最大护盾值
@@ -2729,7 +2851,7 @@ type EntityState struct {
 
 func (x *EntityState) Reset() {
 	*x = EntityState{}
-	mi := &file_knight_proto_msgTypes[32]
+	mi := &file_knight_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2741,7 +2863,7 @@ func (x *EntityState) String() string {
 func (*EntityState) ProtoMessage() {}
 
 func (x *EntityState) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[32]
+	mi := &file_knight_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2754,7 +2876,7 @@ func (x *EntityState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntityState.ProtoReflect.Descriptor instead.
 func (*EntityState) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{32}
+	return file_knight_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *EntityState) GetEntityId() uint32 {
@@ -2924,7 +3046,7 @@ type Snapshot struct {
 
 func (x *Snapshot) Reset() {
 	*x = Snapshot{}
-	mi := &file_knight_proto_msgTypes[33]
+	mi := &file_knight_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2936,7 +3058,7 @@ func (x *Snapshot) String() string {
 func (*Snapshot) ProtoMessage() {}
 
 func (x *Snapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[33]
+	mi := &file_knight_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2949,7 +3071,7 @@ func (x *Snapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Snapshot.ProtoReflect.Descriptor instead.
 func (*Snapshot) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{33}
+	return file_knight_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Snapshot) GetTick() uint32 {
@@ -2993,7 +3115,7 @@ type InputCmd struct {
 
 func (x *InputCmd) Reset() {
 	*x = InputCmd{}
-	mi := &file_knight_proto_msgTypes[34]
+	mi := &file_knight_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3005,7 +3127,7 @@ func (x *InputCmd) String() string {
 func (*InputCmd) ProtoMessage() {}
 
 func (x *InputCmd) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[34]
+	mi := &file_knight_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3018,7 +3140,7 @@ func (x *InputCmd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InputCmd.ProtoReflect.Descriptor instead.
 func (*InputCmd) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{34}
+	return file_knight_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *InputCmd) GetSeq() uint32 {
@@ -3069,7 +3191,7 @@ type InputBatch struct {
 
 func (x *InputBatch) Reset() {
 	*x = InputBatch{}
-	mi := &file_knight_proto_msgTypes[35]
+	mi := &file_knight_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3081,7 +3203,7 @@ func (x *InputBatch) String() string {
 func (*InputBatch) ProtoMessage() {}
 
 func (x *InputBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[35]
+	mi := &file_knight_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3094,7 +3216,7 @@ func (x *InputBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InputBatch.ProtoReflect.Descriptor instead.
 func (*InputBatch) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{35}
+	return file_knight_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *InputBatch) GetFirstSeq() uint32 {
@@ -3145,6 +3267,7 @@ type Envelope struct {
 	//	*Envelope_GameResult
 	//	*Envelope_SkillEvent
 	//	*Envelope_FloorLayout
+	//	*Envelope_PickupRejected
 	//	*Envelope_Snapshot
 	//	*Envelope_InputBatch
 	Payload       isEnvelope_Payload `protobuf_oneof:"payload"`
@@ -3154,7 +3277,7 @@ type Envelope struct {
 
 func (x *Envelope) Reset() {
 	*x = Envelope{}
-	mi := &file_knight_proto_msgTypes[36]
+	mi := &file_knight_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3166,7 +3289,7 @@ func (x *Envelope) String() string {
 func (*Envelope) ProtoMessage() {}
 
 func (x *Envelope) ProtoReflect() protoreflect.Message {
-	mi := &file_knight_proto_msgTypes[36]
+	mi := &file_knight_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3179,7 +3302,7 @@ func (x *Envelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Envelope.ProtoReflect.Descriptor instead.
 func (*Envelope) Descriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{36}
+	return file_knight_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Envelope) GetMsgId() MsgId {
@@ -3439,6 +3562,15 @@ func (x *Envelope) GetFloorLayout() *FloorLayout {
 	return nil
 }
 
+func (x *Envelope) GetPickupRejected() *PickupRejected {
+	if x != nil {
+		if x, ok := x.Payload.(*Envelope_PickupRejected); ok {
+			return x.PickupRejected
+		}
+	}
+	return nil
+}
+
 func (x *Envelope) GetSnapshot() *Snapshot {
 	if x != nil {
 		if x, ok := x.Payload.(*Envelope_Snapshot); ok {
@@ -3572,6 +3704,10 @@ type Envelope_FloorLayout struct {
 	FloorLayout *FloorLayout `protobuf:"bytes,44,opt,name=floor_layout,json=floorLayout,proto3,oneof"`
 }
 
+type Envelope_PickupRejected struct {
+	PickupRejected *PickupRejected `protobuf:"bytes,45,opt,name=pickup_rejected,json=pickupRejected,proto3,oneof"`
+}
+
 type Envelope_Snapshot struct {
 	// 96~127 高频通道
 	Snapshot *Snapshot `protobuf:"bytes,40,opt,name=snapshot,proto3,oneof"`
@@ -3634,6 +3770,8 @@ func (*Envelope_GameResult) isEnvelope_Payload() {}
 func (*Envelope_SkillEvent) isEnvelope_Payload() {}
 
 func (*Envelope_FloorLayout) isEnvelope_Payload() {}
+
+func (*Envelope_PickupRejected) isEnvelope_Payload() {}
 
 func (*Envelope_Snapshot) isEnvelope_Payload() {}
 
@@ -3771,7 +3909,11 @@ const file_knight_proto_rawDesc = "" +
 	"\rnew_weapon_id\x18\x05 \x01(\rR\vnewWeaponId\x12'\n" +
 	"\x0frestored_energy\x18\x06 \x01(\x05R\x0erestoredEnergy\x12\x1f\n" +
 	"\vgold_gained\x18\a \x01(\rR\n" +
-	"goldGained\"\xae\x01\n" +
+	"goldGained\"\x94\x01\n" +
+	"\x0ePickupRejected\x12(\n" +
+	"\x10target_entity_id\x18\x01 \x01(\rR\x0etargetEntityId\x12$\n" +
+	"\x0eitem_config_id\x18\x02 \x01(\rR\fitemConfigId\x122\n" +
+	"\x06reason\x18\x03 \x01(\x0e2\x1a.knight.PickupRejectReasonR\x06reason\"\xae\x01\n" +
 	"\n" +
 	"SkillEvent\x12\x1b\n" +
 	"\tcaster_id\x18\x01 \x01(\rR\bcasterId\x12\x19\n" +
@@ -3847,7 +3989,7 @@ const file_knight_proto_rawDesc = "" +
 	"\n" +
 	"InputBatch\x12\x1b\n" +
 	"\tfirst_seq\x18\x01 \x01(\rR\bfirstSeq\x12(\n" +
-	"\x06inputs\x18\x02 \x03(\v2\x10.knight.InputCmdR\x06inputs\"\xb5\r\n" +
+	"\x06inputs\x18\x02 \x03(\v2\x10.knight.InputCmdR\x06inputs\"\xf8\r\n" +
 	"\bEnvelope\x12$\n" +
 	"\x06msg_id\x18\x01 \x01(\x0e2\r.knight.MsgIdR\x05msgId\x12;\n" +
 	"\rhandshake_req\x18\n" +
@@ -3887,11 +4029,12 @@ const file_knight_proto_rawDesc = "" +
 	"gameResult\x125\n" +
 	"\vskill_event\x18' \x01(\v2\x12.knight.SkillEventH\x00R\n" +
 	"skillEvent\x128\n" +
-	"\ffloor_layout\x18, \x01(\v2\x13.knight.FloorLayoutH\x00R\vfloorLayout\x12.\n" +
+	"\ffloor_layout\x18, \x01(\v2\x13.knight.FloorLayoutH\x00R\vfloorLayout\x12A\n" +
+	"\x0fpickup_rejected\x18- \x01(\v2\x16.knight.PickupRejectedH\x00R\x0epickupRejected\x12.\n" +
 	"\bsnapshot\x18( \x01(\v2\x10.knight.SnapshotH\x00R\bsnapshot\x125\n" +
 	"\vinput_batch\x18) \x01(\v2\x12.knight.InputBatchH\x00R\n" +
 	"inputBatchB\t\n" +
-	"\apayload*\x8f\x05\n" +
+	"\apayload*\xa8\x05\n" +
 	"\x05MsgId\x12\f\n" +
 	"\bMSG_NONE\x10\x00\x12\x15\n" +
 	"\x11MSG_HANDSHAKE_REQ\x10\x01\x12\x15\n" +
@@ -3920,7 +4063,8 @@ const file_knight_proto_rawDesc = "" +
 	"\x0fMSG_PLAYER_LEFT\x10G\x12\x13\n" +
 	"\x0fMSG_GAME_RESULT\x10H\x12\x13\n" +
 	"\x0fMSG_SKILL_EVENT\x10I\x12\x14\n" +
-	"\x10MSG_FLOOR_LAYOUT\x10K\x12\x10\n" +
+	"\x10MSG_FLOOR_LAYOUT\x10K\x12\x17\n" +
+	"\x13MSG_PICKUP_REJECTED\x10L\x12\x10\n" +
 	"\fMSG_SNAPSHOT\x10`\x12\x13\n" +
 	"\x0fMSG_INPUT_BATCH\x10a*\xa7\x02\n" +
 	"\tErrorCode\x12\n" +
@@ -3952,7 +4096,14 @@ const file_knight_proto_rawDesc = "" +
 	"\x14DESPAWN_ROOM_CLEANUP\x10\x03*0\n" +
 	"\x0eDoorStateValue\x12\x0f\n" +
 	"\vDOOR_LOCKED\x10\x00\x12\r\n" +
-	"\tDOOR_OPEN\x10\x01*!\n" +
+	"\tDOOR_OPEN\x10\x01*\xd0\x01\n" +
+	"\x12PickupRejectReason\x12\x16\n" +
+	"\x12PICKUP_REJECT_NONE\x10\x00\x12\x19\n" +
+	"\x15PICKUP_REJECT_HP_FULL\x10\x01\x12\x1d\n" +
+	"\x19PICKUP_REJECT_ENERGY_FULL\x10\x02\x12\x1b\n" +
+	"\x17PICKUP_REJECT_BOTH_FULL\x10\x03\x12#\n" +
+	"\x1fPICKUP_REJECT_INSUFFICIENT_GOLD\x10\x04\x12&\n" +
+	"\"PICKUP_REJECT_ALREADY_OWNED_WEAPON\x10\x05*!\n" +
 	"\n" +
 	"LeftReason\x12\x13\n" +
 	"\x0fLEFT_DISCONNECT\x10\x00*H\n" +
@@ -3997,110 +4148,114 @@ func file_knight_proto_rawDescGZIP() []byte {
 	return file_knight_proto_rawDescData
 }
 
-var file_knight_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_knight_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_knight_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
+var file_knight_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_knight_proto_goTypes = []any{
 	(MsgId)(0),              // 0: knight.MsgId
 	(ErrorCode)(0),          // 1: knight.ErrorCode
 	(RoomSessionState)(0),   // 2: knight.RoomSessionState
 	(DespawnReason)(0),      // 3: knight.DespawnReason
 	(DoorStateValue)(0),     // 4: knight.DoorStateValue
-	(LeftReason)(0),         // 5: knight.LeftReason
-	(GameOutcome)(0),        // 6: knight.GameOutcome
-	(EntityType)(0),         // 7: knight.EntityType
-	(EntityAnimState)(0),    // 8: knight.EntityAnimState
-	(InputButtons)(0),       // 9: knight.InputButtons
-	(*HandshakeReq)(nil),    // 10: knight.HandshakeReq
-	(*HandshakeAck)(nil),    // 11: knight.HandshakeAck
-	(*Heartbeat)(nil),       // 12: knight.Heartbeat
-	(*Error)(nil),           // 13: knight.Error
-	(*CreateRoomReq)(nil),   // 14: knight.CreateRoomReq
-	(*JoinRoomReq)(nil),     // 15: knight.JoinRoomReq
-	(*LeaveRoom)(nil),       // 16: knight.LeaveRoom
-	(*SetReady)(nil),        // 17: knight.SetReady
-	(*SetLoadout)(nil),      // 18: knight.SetLoadout
-	(*RoomChatReq)(nil),     // 19: knight.RoomChatReq
-	(*RoomChatPush)(nil),    // 20: knight.RoomChatPush
-	(*StartGame)(nil),       // 21: knight.StartGame
-	(*GetRoomListReq)(nil),  // 22: knight.GetRoomListReq
-	(*RoomSummary)(nil),     // 23: knight.RoomSummary
-	(*GetRoomListResp)(nil), // 24: knight.GetRoomListResp
-	(*RoomStatePush)(nil),   // 25: knight.RoomStatePush
-	(*RoomMember)(nil),      // 26: knight.RoomMember
-	(*GameStart)(nil),       // 27: knight.GameStart
-	(*EntitySpawn)(nil),     // 28: knight.EntitySpawn
-	(*EntityDespawn)(nil),   // 29: knight.EntityDespawn
-	(*DamageEvent)(nil),     // 30: knight.DamageEvent
-	(*DoorState)(nil),       // 31: knight.DoorState
-	(*RoomTransition)(nil),  // 32: knight.RoomTransition
-	(*SpawnAssignment)(nil), // 33: knight.SpawnAssignment
-	(*RoomLoaded)(nil),      // 34: knight.RoomLoaded
-	(*FloorNodeMeta)(nil),   // 35: knight.FloorNodeMeta
-	(*FloorLayout)(nil),     // 36: knight.FloorLayout
-	(*ItemPicked)(nil),      // 37: knight.ItemPicked
-	(*SkillEvent)(nil),      // 38: knight.SkillEvent
-	(*PlayerLeft)(nil),      // 39: knight.PlayerLeft
-	(*GameResult)(nil),      // 40: knight.GameResult
-	(*PlayerResult)(nil),    // 41: knight.PlayerResult
-	(*EntityState)(nil),     // 42: knight.EntityState
-	(*Snapshot)(nil),        // 43: knight.Snapshot
-	(*InputCmd)(nil),        // 44: knight.InputCmd
-	(*InputBatch)(nil),      // 45: knight.InputBatch
-	(*Envelope)(nil),        // 46: knight.Envelope
+	(PickupRejectReason)(0), // 5: knight.PickupRejectReason
+	(LeftReason)(0),         // 6: knight.LeftReason
+	(GameOutcome)(0),        // 7: knight.GameOutcome
+	(EntityType)(0),         // 8: knight.EntityType
+	(EntityAnimState)(0),    // 9: knight.EntityAnimState
+	(InputButtons)(0),       // 10: knight.InputButtons
+	(*HandshakeReq)(nil),    // 11: knight.HandshakeReq
+	(*HandshakeAck)(nil),    // 12: knight.HandshakeAck
+	(*Heartbeat)(nil),       // 13: knight.Heartbeat
+	(*Error)(nil),           // 14: knight.Error
+	(*CreateRoomReq)(nil),   // 15: knight.CreateRoomReq
+	(*JoinRoomReq)(nil),     // 16: knight.JoinRoomReq
+	(*LeaveRoom)(nil),       // 17: knight.LeaveRoom
+	(*SetReady)(nil),        // 18: knight.SetReady
+	(*SetLoadout)(nil),      // 19: knight.SetLoadout
+	(*RoomChatReq)(nil),     // 20: knight.RoomChatReq
+	(*RoomChatPush)(nil),    // 21: knight.RoomChatPush
+	(*StartGame)(nil),       // 22: knight.StartGame
+	(*GetRoomListReq)(nil),  // 23: knight.GetRoomListReq
+	(*RoomSummary)(nil),     // 24: knight.RoomSummary
+	(*GetRoomListResp)(nil), // 25: knight.GetRoomListResp
+	(*RoomStatePush)(nil),   // 26: knight.RoomStatePush
+	(*RoomMember)(nil),      // 27: knight.RoomMember
+	(*GameStart)(nil),       // 28: knight.GameStart
+	(*EntitySpawn)(nil),     // 29: knight.EntitySpawn
+	(*EntityDespawn)(nil),   // 30: knight.EntityDespawn
+	(*DamageEvent)(nil),     // 31: knight.DamageEvent
+	(*DoorState)(nil),       // 32: knight.DoorState
+	(*RoomTransition)(nil),  // 33: knight.RoomTransition
+	(*SpawnAssignment)(nil), // 34: knight.SpawnAssignment
+	(*RoomLoaded)(nil),      // 35: knight.RoomLoaded
+	(*FloorNodeMeta)(nil),   // 36: knight.FloorNodeMeta
+	(*FloorLayout)(nil),     // 37: knight.FloorLayout
+	(*ItemPicked)(nil),      // 38: knight.ItemPicked
+	(*PickupRejected)(nil),  // 39: knight.PickupRejected
+	(*SkillEvent)(nil),      // 40: knight.SkillEvent
+	(*PlayerLeft)(nil),      // 41: knight.PlayerLeft
+	(*GameResult)(nil),      // 42: knight.GameResult
+	(*PlayerResult)(nil),    // 43: knight.PlayerResult
+	(*EntityState)(nil),     // 44: knight.EntityState
+	(*Snapshot)(nil),        // 45: knight.Snapshot
+	(*InputCmd)(nil),        // 46: knight.InputCmd
+	(*InputBatch)(nil),      // 47: knight.InputBatch
+	(*Envelope)(nil),        // 48: knight.Envelope
 }
 var file_knight_proto_depIdxs = []int32{
 	1,  // 0: knight.Error.code:type_name -> knight.ErrorCode
 	2,  // 1: knight.RoomSummary.state:type_name -> knight.RoomSessionState
-	23, // 2: knight.GetRoomListResp.rooms:type_name -> knight.RoomSummary
+	24, // 2: knight.GetRoomListResp.rooms:type_name -> knight.RoomSummary
 	2,  // 3: knight.RoomStatePush.state:type_name -> knight.RoomSessionState
-	26, // 4: knight.RoomStatePush.members:type_name -> knight.RoomMember
-	42, // 5: knight.EntitySpawn.entities:type_name -> knight.EntityState
+	27, // 4: knight.RoomStatePush.members:type_name -> knight.RoomMember
+	44, // 5: knight.EntitySpawn.entities:type_name -> knight.EntityState
 	3,  // 6: knight.EntityDespawn.reason:type_name -> knight.DespawnReason
 	4,  // 7: knight.DoorState.state:type_name -> knight.DoorStateValue
-	33, // 8: knight.RoomTransition.spawns:type_name -> knight.SpawnAssignment
-	35, // 9: knight.FloorLayout.nodes:type_name -> knight.FloorNodeMeta
-	5,  // 10: knight.PlayerLeft.reason:type_name -> knight.LeftReason
-	6,  // 11: knight.GameResult.outcome:type_name -> knight.GameOutcome
-	41, // 12: knight.GameResult.results:type_name -> knight.PlayerResult
-	7,  // 13: knight.EntityState.type:type_name -> knight.EntityType
-	8,  // 14: knight.EntityState.state:type_name -> knight.EntityAnimState
-	42, // 15: knight.Snapshot.entities:type_name -> knight.EntityState
-	44, // 16: knight.InputBatch.inputs:type_name -> knight.InputCmd
-	0,  // 17: knight.Envelope.msg_id:type_name -> knight.MsgId
-	10, // 18: knight.Envelope.handshake_req:type_name -> knight.HandshakeReq
-	11, // 19: knight.Envelope.handshake_ack:type_name -> knight.HandshakeAck
-	12, // 20: knight.Envelope.heartbeat:type_name -> knight.Heartbeat
-	13, // 21: knight.Envelope.error:type_name -> knight.Error
-	14, // 22: knight.Envelope.create_room_req:type_name -> knight.CreateRoomReq
-	15, // 23: knight.Envelope.join_room_req:type_name -> knight.JoinRoomReq
-	16, // 24: knight.Envelope.leave_room:type_name -> knight.LeaveRoom
-	17, // 25: knight.Envelope.set_ready:type_name -> knight.SetReady
-	21, // 26: knight.Envelope.start_game:type_name -> knight.StartGame
-	25, // 27: knight.Envelope.room_state_push:type_name -> knight.RoomStatePush
-	27, // 28: knight.Envelope.game_start:type_name -> knight.GameStart
-	22, // 29: knight.Envelope.get_room_list_req:type_name -> knight.GetRoomListReq
-	24, // 30: knight.Envelope.get_room_list_resp:type_name -> knight.GetRoomListResp
-	18, // 31: knight.Envelope.set_loadout:type_name -> knight.SetLoadout
-	19, // 32: knight.Envelope.room_chat_req:type_name -> knight.RoomChatReq
-	20, // 33: knight.Envelope.room_chat_push:type_name -> knight.RoomChatPush
-	28, // 34: knight.Envelope.entity_spawn:type_name -> knight.EntitySpawn
-	29, // 35: knight.Envelope.entity_despawn:type_name -> knight.EntityDespawn
-	30, // 36: knight.Envelope.damage_event:type_name -> knight.DamageEvent
-	31, // 37: knight.Envelope.door_state:type_name -> knight.DoorState
-	32, // 38: knight.Envelope.room_transition:type_name -> knight.RoomTransition
-	34, // 39: knight.Envelope.room_loaded:type_name -> knight.RoomLoaded
-	37, // 40: knight.Envelope.item_picked:type_name -> knight.ItemPicked
-	39, // 41: knight.Envelope.player_left:type_name -> knight.PlayerLeft
-	40, // 42: knight.Envelope.game_result:type_name -> knight.GameResult
-	38, // 43: knight.Envelope.skill_event:type_name -> knight.SkillEvent
-	36, // 44: knight.Envelope.floor_layout:type_name -> knight.FloorLayout
-	43, // 45: knight.Envelope.snapshot:type_name -> knight.Snapshot
-	45, // 46: knight.Envelope.input_batch:type_name -> knight.InputBatch
-	47, // [47:47] is the sub-list for method output_type
-	47, // [47:47] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	34, // 8: knight.RoomTransition.spawns:type_name -> knight.SpawnAssignment
+	36, // 9: knight.FloorLayout.nodes:type_name -> knight.FloorNodeMeta
+	5,  // 10: knight.PickupRejected.reason:type_name -> knight.PickupRejectReason
+	6,  // 11: knight.PlayerLeft.reason:type_name -> knight.LeftReason
+	7,  // 12: knight.GameResult.outcome:type_name -> knight.GameOutcome
+	43, // 13: knight.GameResult.results:type_name -> knight.PlayerResult
+	8,  // 14: knight.EntityState.type:type_name -> knight.EntityType
+	9,  // 15: knight.EntityState.state:type_name -> knight.EntityAnimState
+	44, // 16: knight.Snapshot.entities:type_name -> knight.EntityState
+	46, // 17: knight.InputBatch.inputs:type_name -> knight.InputCmd
+	0,  // 18: knight.Envelope.msg_id:type_name -> knight.MsgId
+	11, // 19: knight.Envelope.handshake_req:type_name -> knight.HandshakeReq
+	12, // 20: knight.Envelope.handshake_ack:type_name -> knight.HandshakeAck
+	13, // 21: knight.Envelope.heartbeat:type_name -> knight.Heartbeat
+	14, // 22: knight.Envelope.error:type_name -> knight.Error
+	15, // 23: knight.Envelope.create_room_req:type_name -> knight.CreateRoomReq
+	16, // 24: knight.Envelope.join_room_req:type_name -> knight.JoinRoomReq
+	17, // 25: knight.Envelope.leave_room:type_name -> knight.LeaveRoom
+	18, // 26: knight.Envelope.set_ready:type_name -> knight.SetReady
+	22, // 27: knight.Envelope.start_game:type_name -> knight.StartGame
+	26, // 28: knight.Envelope.room_state_push:type_name -> knight.RoomStatePush
+	28, // 29: knight.Envelope.game_start:type_name -> knight.GameStart
+	23, // 30: knight.Envelope.get_room_list_req:type_name -> knight.GetRoomListReq
+	25, // 31: knight.Envelope.get_room_list_resp:type_name -> knight.GetRoomListResp
+	19, // 32: knight.Envelope.set_loadout:type_name -> knight.SetLoadout
+	20, // 33: knight.Envelope.room_chat_req:type_name -> knight.RoomChatReq
+	21, // 34: knight.Envelope.room_chat_push:type_name -> knight.RoomChatPush
+	29, // 35: knight.Envelope.entity_spawn:type_name -> knight.EntitySpawn
+	30, // 36: knight.Envelope.entity_despawn:type_name -> knight.EntityDespawn
+	31, // 37: knight.Envelope.damage_event:type_name -> knight.DamageEvent
+	32, // 38: knight.Envelope.door_state:type_name -> knight.DoorState
+	33, // 39: knight.Envelope.room_transition:type_name -> knight.RoomTransition
+	35, // 40: knight.Envelope.room_loaded:type_name -> knight.RoomLoaded
+	38, // 41: knight.Envelope.item_picked:type_name -> knight.ItemPicked
+	41, // 42: knight.Envelope.player_left:type_name -> knight.PlayerLeft
+	42, // 43: knight.Envelope.game_result:type_name -> knight.GameResult
+	40, // 44: knight.Envelope.skill_event:type_name -> knight.SkillEvent
+	37, // 45: knight.Envelope.floor_layout:type_name -> knight.FloorLayout
+	39, // 46: knight.Envelope.pickup_rejected:type_name -> knight.PickupRejected
+	45, // 47: knight.Envelope.snapshot:type_name -> knight.Snapshot
+	47, // 48: knight.Envelope.input_batch:type_name -> knight.InputBatch
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_knight_proto_init() }
@@ -4108,7 +4263,7 @@ func file_knight_proto_init() {
 	if File_knight_proto != nil {
 		return
 	}
-	file_knight_proto_msgTypes[36].OneofWrappers = []any{
+	file_knight_proto_msgTypes[37].OneofWrappers = []any{
 		(*Envelope_HandshakeReq)(nil),
 		(*Envelope_HandshakeAck)(nil),
 		(*Envelope_Heartbeat)(nil),
@@ -4136,6 +4291,7 @@ func file_knight_proto_init() {
 		(*Envelope_GameResult)(nil),
 		(*Envelope_SkillEvent)(nil),
 		(*Envelope_FloorLayout)(nil),
+		(*Envelope_PickupRejected)(nil),
 		(*Envelope_Snapshot)(nil),
 		(*Envelope_InputBatch)(nil),
 	}
@@ -4144,8 +4300,8 @@ func file_knight_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_knight_proto_rawDesc), len(file_knight_proto_rawDesc)),
-			NumEnums:      10,
-			NumMessages:   37,
+			NumEnums:      11,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -89,6 +89,20 @@ public class LubanBinTests
             Assert.Equal((float)s.GetProperty("pickupInteractRadius").GetDouble(), c.PickupInteractRadius, precision: 4);
             Assert.Equal((float)s.GetProperty("defaultPlayerColliderRadius").GetDouble(), c.DefaultPlayerColliderRadius, precision: 5);
             Assert.Equal(s.GetProperty("maxPlayerPartySize").GetInt32(), c.MaxPlayerPartySize);
+            Assert.Equal(s.GetProperty("eliteEnemyEnergyOrbMin").GetInt32(), c.EliteEnemyEnergyOrbMin);
+            Assert.Equal(s.GetProperty("eliteEnemyEnergyOrbMax").GetInt32(), c.EliteEnemyEnergyOrbMax);
+            Assert.Equal((float)s.GetProperty("normalEnemyEnergyDropChance").GetDouble(), c.NormalEnemyEnergyDropChance, precision: 4);
+            Assert.Equal((float)s.GetProperty("normalEnemyGoldDropChance").GetDouble(), c.NormalEnemyGoldDropChance, precision: 4);
+            Assert.Equal((float)s.GetProperty("eliteEnemyEnergyDropChance").GetDouble(), c.EliteEnemyEnergyDropChance, precision: 4);
+            Assert.Equal((float)s.GetProperty("eliteEnemyGoldDropChance").GetDouble(), c.EliteEnemyGoldDropChance, precision: 4);
+            Assert.Equal(s.GetProperty("rewardChestWeightResource").GetInt32(), c.RewardChestWeightResource);
+            Assert.Equal(s.GetProperty("rewardChestWeightPotion").GetInt32(), c.RewardChestWeightPotion);
+            Assert.Equal(s.GetProperty("rewardChestWeightWeapon").GetInt32(), c.RewardChestWeightWeapon);
+            Assert.Equal(s.GetProperty("rewardChestEnergyMin").GetInt32(), c.RewardChestEnergyMin);
+            Assert.Equal(s.GetProperty("rewardChestEnergyMax").GetInt32(), c.RewardChestEnergyMax);
+            Assert.Equal(s.GetProperty("rewardChestGoldMin").GetInt32(), c.RewardChestGoldMin);
+            Assert.Equal(s.GetProperty("rewardChestGoldMax").GetInt32(), c.RewardChestGoldMax);
+            Assert.Equal((float)s.GetProperty("chestLootScatterRadius").GetDouble(), c.ChestLootScatterRadius, precision: 4);
         }
 
         // 2. TbWeaponConfig
@@ -162,12 +176,14 @@ public class LubanBinTests
         using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbitemconfig.json"))))
         {
             var serverMap = IndexById(doc.RootElement);
+            Assert.Equal(10, tables.TbItemConfig.DataList.Count);
             Assert.Equal(serverMap.Count, tables.TbItemConfig.DataList.Count);
             foreach (var c in tables.TbItemConfig.DataList)
             {
                 var s = serverMap[c.Id];
                 Assert.Equal(s.GetProperty("effectType").GetInt32(), c.EffectType);
                 Assert.Equal(s.GetProperty("effectValue").GetInt32(), c.EffectValue);
+                Assert.Equal(s.GetProperty("secondaryEffectValue").GetInt32(), c.SecondaryEffectValue);
                 Assert.Equal(s.GetProperty("autoMagnet").GetBoolean(), c.AutoMagnet);
                 Assert.Equal(s.GetProperty("shopPrice").GetInt32(), c.ShopPrice);
             }
@@ -184,6 +200,7 @@ public class LubanBinTests
                 Assert.Equal(s.GetProperty("maxHp").GetInt32(), c.MaxHp);
                 Assert.Equal((float)s.GetProperty("colliderRadius").GetDouble(), c.ColliderRadius, precision: 3);
                 Assert.Equal(s.GetProperty("dropItemId").GetInt32(), c.DropItemId);
+                Assert.Equal(s.GetProperty("shatterDropItemId").GetInt32(), c.ShatterDropItemId);
             }
         }
     }

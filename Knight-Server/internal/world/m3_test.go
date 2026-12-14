@@ -324,29 +324,28 @@ func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 		t.Fatal("expected RoomTransition(map=6, idx=1, total=3)")
 	}
 
-	// 加载 Map 6 补给房：0 怪 → 立即开门且含 3 个道具（回血+护盾+武器箱）
+	// 加载 Map 6 宝箱房：0 怪 → 立即开门且含 1 个武器宝箱（32）
 	room.handleRoomLoaded(101, 6)
-	if !room.doorOpen || len(room.pickups) != 3 {
-		t.Fatalf("supply room should open door immediately with 3 pickups: open=%v pickups=%d", room.doorOpen, len(room.pickups))
+	if !room.doorOpen || len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponChest {
+		t.Fatalf("supply room should open door immediately with 1 weapon chest: open=%v pickups=%+v", room.doorOpen, room.pickups)
 	}
 	sender.drain(101)
 
-	// 拾取回血药水
+	// 交互开启武器宝箱 → 销毁宝箱并掉出 1 个随机武器箱，单次按键不会自动装备
 	p := room.byUID[101]
-	p.HP = p.MaxHP - 30
 	p.Pos = room.pickups[0].Pos
 	room.applyInput(p, &knight.InputCmd{Seq: 10, Buttons: uint32(knight.InputButtons_BTN_INTERACT)}, 1.0/30.0)
-	if p.HP != p.MaxHP {
-		t.Fatalf("expected healed to %d, got %d", p.MaxHP, p.HP)
+	if len(room.pickups) != 1 || room.pickups[0].ConfigID <= PickupConfigWeaponBase || !IsValidWeaponID(room.pickups[0].ConfigID-PickupConfigWeaponBase) {
+		t.Fatalf("opening WeaponChest should drop 1 weapon crate, got %+v", room.pickups)
 	}
 	gotPicked := false
 	for _, m := range sender.drain(101) {
-		if ip := m.GetItemPicked(); ip != nil && ip.Uid == 101 && ip.HealedHp == 30 && ip.ItemConfigId == PickupConfigHealth {
+		if ip := m.GetItemPicked(); ip != nil && ip.Uid == 101 && ip.ItemConfigId == PickupConfigWeaponChest {
 			gotPicked = true
 		}
 	}
 	if !gotPicked {
-		t.Fatal("expected ItemPicked(healed=30, config=1)")
+		t.Fatal("expected ItemPicked(config=32) when opening WeaponChest")
 	}
 }
 

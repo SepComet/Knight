@@ -58,12 +58,12 @@ public sealed class DungeonGridAndEventsTests
         }
     }
 
-    // ---------------------------------------------------------------- Proto v10 Round-Trip
+    // ---------------------------------------------------------------- Proto v11 Round-Trip
 
     [Fact]
-    public void ProtoVersion10_FloorLayoutAndTransitionExtensions_RoundTrip()
+    public void ProtoVersion12_FloorLayoutAndTransitionExtensions_RoundTrip()
     {
-        Assert.Equal(10u, NetworkClient.ProtoVersion);
+        Assert.Equal(12u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgFloorLayout, EnvelopeCodec.MsgIdFor<FloorLayout>());
 
         var layout = new FloorLayout
@@ -646,13 +646,12 @@ public sealed class DungeonGridAndEventsTests
     // ---------------------------------------------------------------- Shop Potions & Ore Prompt Formatting
 
     [Theory]
-    [InlineData(GameCatalog.PickupConfigSmallHealth, 15u, "小生命药水", "+35 HP")]
+    [InlineData(GameCatalog.PickupConfigSmallHealth, 15u, "小生命药水", "+30 HP")]
     [InlineData(GameCatalog.PickupConfigLargeHealth, 35u, "大生命药水", "+70 HP")]
     [InlineData(GameCatalog.PickupConfigSmallEnergy, 15u, "小能量药水", "+60 能量")]
     [InlineData(GameCatalog.PickupConfigLargeEnergy, 35u, "大能量药水", "+150 能量")]
-    [InlineData(GameCatalog.PickupConfigAtkBuff, 30u, "攻击增益核心", "伤害 +50%")]
-    [InlineData(GameCatalog.PickupConfigShield, 30u, "护盾强化核心", "减伤 50%")]
-    public void GroundPromptFormatter_FormatsAllDungeonShopPotionsAndBuffs(
+    [InlineData(GameCatalog.PickupConfigRestorePotion, 45u, "复原药水", "恢复 +40 HP · +80 能量")]
+    public void GroundPromptFormatter_FormatsAllDungeonShopPotions(
         uint itemConfigId, uint price, string expectedTitle, string expectedEffect)
     {
         var stand = new EntityState
@@ -676,9 +675,11 @@ public sealed class DungeonGridAndEventsTests
     {
         foreach (var id in new[]
         {
-            GameCatalog.PickupConfigSmallEnergy,
+            GameCatalog.PickupConfigSmallHealth,
             GameCatalog.PickupConfigLargeHealth,
+            GameCatalog.PickupConfigSmallEnergy,
             GameCatalog.PickupConfigLargeEnergy,
+            GameCatalog.PickupConfigRestorePotion,
         })
         {
             var drop = new EntityState { EntityId = 300 + id, Type = EntityType.EntityPickup, ConfigId = id };

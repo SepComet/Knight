@@ -4,21 +4,47 @@ using Godot;
 
 namespace SepCore.Battle;
 
+/// <summary>拾取物/商店展台精灵切片规格（纯 C#，可直接单元测试）。</summary>
+public readonly record struct PickupSpriteFrameSpec(int Hframes, int Vframes, int Frame);
+
 /// <summary>
-/// 场景道具、自动吸附资源、武器掉落箱与地牢商店展台实体视图（实现 <see cref="IBattleEntityView"/>）：
-/// - config_id = 1/2/3: 手动拾取药水与增益
-/// - config_id = 11/12/13: 自动吸附小金币/大金币/能量球（无 [E] 标签，不弹地面气泡）
-/// - config_id = 101..107: 武器掉落箱（100 + weapon_id）
-/// - EntityShopStand: 商店展台（商品图标 + 价格标签 + 靠近大字号气泡）
+/// 场景道具、自动吸附资源、未开启宝箱、武器掉落箱与地牢商店展台实体视图（实现 <see cref="IBattleEntityView"/>）：
+/// - config_id = 1..5: 5 种手动拾取药水（小/大生命药水、小/大能量药水、复原药水）
+/// - config_id = 11/12/13: 自动吸附小金币/大金币/能量球（无 [E] 标签，不弹地面气泡，吸附飞行时呈现高亮拖尾脉冲）
+/// - config_id = 31/32: 奖励宝箱/武器宝箱（2 帧水平精灵表 Frame 0 合盖未开 + 视觉分级光环）
+/// - config_id = 101..107: 武器掉落箱（100 + weapon_id，2 帧水平精灵表 Frame 1 开盖展示）
+/// - EntityShopStand: 商店展台（商品图标 + 价格标签 + 靠近大字号气泡；武器展台同样采用 Frame 1 开盖态）
 /// </summary>
 public partial class BattlePickupView : Node2D, IBattleEntityView
 {
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
     public bool IsWeaponBox { get; private set; }
+    public bool IsChest { get; private set; }
     public bool IsAutoMagnetResource { get; private set; }
+    public bool IsMagnetizing { get; private set; }
     public bool IsShopStand { get; private set; }
     public uint ShopPrice { get; private set; }
+
+    /// <summary>
+    /// 纯 C# 精灵表切片选型：
+    /// - 地面武器掉落（100 + weapon_id）与商店武器展台：BigTreasureChest 2 帧水平表取 Frame 1（开盖态）；
+    /// - 未开启宝箱（RewardChest=31 / WeaponChest=32）：Little/BigTreasureChest 2 帧水平表取 Frame 0（合盖未开）；
+    /// - 其余单帧贴图（药水/金币/能量球/已售罄等）：重置为 Hframes=1, Frame=0，避免对象复用残留。
+    /// </summary>
+    public static PickupSpriteFrameSpec ResolveSpriteFrame(uint configId, bool isShopStand)
+    {
+        if (isShopStand && configId == 0)
+            return new PickupSpriteFrameSpec(1, 1, 0);
+
+        if (GameCatalog.IsWeaponPickup(configId))
+            return new PickupSpriteFrameSpec(2, 1, 1);
+
+        if (GameCatalog.IsChestPickup(configId))
+            return new PickupSpriteFrameSpec(2, 1, 0);
+
+        return new PickupSpriteFrameSpec(1, 1, 0);
+    }
 
     private Sprite2D? _sprite;
     private Label? _label;
@@ -29,17 +55,26 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     private bool _groundPromptVisible;
     private GroundPromptInfo _lastGroundPrompt;
     private Color _ringColor = new("2ecc71");
+    private int _chestEffectType;
     private float _bobTime;
+    private bool _hasPrevPos;
+    private Vector2 _prevGlobalPos;
+    private Vector2 _flightVelocityDir;
 
     public void Configure(uint configId)
     {
         _groundPromptVisible = false;
         _lastGroundPrompt = default;
         IsShopStand = false;
+        IsMagnetizing = false;
+        _hasPrevPos = false;
+        _flightVelocityDir = Vector2.Zero;
         ShopPrice = 0;
         ConfigId = configId;
         IsAutoMagnetResource = GameCatalog.IsAutoMagnetResourcePickup(configId);
         IsWeaponBox = GameCatalog.TryGetWeaponIdFromPickup(configId, out var weaponId);
+        IsChest = GameCatalog.IsChestPickup(configId);
+        _chestEffectType = 0;
 
         string title;
         Color color;
@@ -59,6 +94,8 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             color = new Color(item.AccentColorHex);
             texturePath = item.TexturePath;
             spriteScale = item.SpriteScale;
+            if (IsChest)
+                _chestEffectType = item.EffectType;
         }
         else
         {
@@ -67,7 +104,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
         }
 
-        ApplyVisual(title, color, texturePath, spriteScale);
+        ApplyVisual(title, color, texturePath, spriteScale, ResolveSpriteFrame(configId, isShopStand: false));
     }
 
     public void ConfigureShopStand(uint shopItemConfigId, uint shopPrice)
@@ -76,9 +113,14 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         _lastGroundPrompt = default;
         IsShopStand = true;
         IsAutoMagnetResource = false;
+        IsMagnetizing = false;
+        _hasPrevPos = false;
+        _flightVelocityDir = Vector2.Zero;
         ShopPrice = shopPrice;
         ConfigId = shopItemConfigId;
         IsWeaponBox = GameCatalog.TryGetWeaponIdFromPickup(shopItemConfigId, out var weaponId);
+        IsChest = false;
+        _chestEffectType = 0;
 
         string title;
         Color color = new("fbbf24");
@@ -113,7 +155,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             }
         }
 
-        ApplyVisual(title, color, texturePath, spriteScale);
+        ApplyVisual(title, color, texturePath, spriteScale, ResolveSpriteFrame(shopItemConfigId, isShopStand: true));
     }
 
     /// <summary>靠近手动可交互物时弹出大字号地面信息气泡，远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>
@@ -167,7 +209,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             _label.Visible = false;
     }
 
-    private void ApplyVisual(string title, Color color, string texturePath, float spriteScale)
+    private void ApplyVisual(string title, Color color, string texturePath, float spriteScale, PickupSpriteFrameSpec frameSpec)
     {
         _ringColor = color;
 
@@ -177,6 +219,11 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             AddChild(_sprite);
         }
 
+        // 先重置 Frame=0 再设置 Hframes/Vframes 与目标 Frame，避免对象复用切换帧数时产生越界警告
+        _sprite.Frame = 0;
+        _sprite.Hframes = Math.Max(1, frameSpec.Hframes);
+        _sprite.Vframes = Math.Max(1, frameSpec.Vframes);
+        _sprite.Frame = Math.Clamp(frameSpec.Frame, 0, _sprite.Hframes * _sprite.Vframes - 1);
         _sprite.Scale = new Vector2(spriteScale, spriteScale);
         if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
         {
@@ -274,43 +321,87 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     public void ApplyWorldState(Vector2 godotPosition, float facingRadians, bool moving, bool alive)
     {
         if (godotPosition.IsFinite())
+        {
+            if (_hasPrevPos)
+            {
+                var delta = godotPosition - _prevGlobalPos;
+                if (delta.LengthSquared() > 0.25f)
+                    _flightVelocityDir = delta.Normalized();
+            }
+            _prevGlobalPos = godotPosition;
+            _hasPrevPos = true;
             GlobalPosition = godotPosition;
+        }
         Visible = alive;
+        IsMagnetizing = IsAutoMagnetResource && alive && moving;
+        if (!IsMagnetizing)
+            _flightVelocityDir = Vector2.Zero;
         if (!alive)
             SetGroundPrompt(null);
     }
 
     public override void _Process(double delta)
     {
-        _bobTime += (float)Math.Clamp(delta, 0.0, 0.1) * (IsAutoMagnetResource ? 5.2f : 3.5f);
+        var bobSpeed = IsMagnetizing ? 10.5f : (IsAutoMagnetResource ? 5.2f : 3.5f);
+        _bobTime += (float)Math.Clamp(delta, 0.0, 0.1) * bobSpeed;
         if (_sprite != null)
-            _sprite.Position = new Vector2(0, MathF.Sin(_bobTime) * (IsAutoMagnetResource ? 2.2f : 3f));
+        {
+            var bobAmp = IsMagnetizing ? 0.8f : (IsAutoMagnetResource ? 2.2f : (IsChest ? 1.8f : 3f));
+            _sprite.Position = new Vector2(0, MathF.Sin(_bobTime) * bobAmp);
+        }
         QueueRedraw();
     }
 
     public override void _Draw()
     {
-        var pulse = 1.0f + 0.12f * MathF.Sin(_bobTime);
+        var pulse = 1.0f + (IsMagnetizing ? 0.20f : 0.12f) * MathF.Sin(_bobTime);
 
         if (IsAutoMagnetResource)
         {
-            if (ConfigId == GameCatalog.PickupConfigEnergyOrb)
+            var isEnergyOrb = ConfigId == GameCatalog.PickupConfigEnergyOrb;
+            var isLargeGold = ConfigId == GameCatalog.PickupConfigLargeGold;
+            var flightGlowColor = isEnergyOrb
+                ? new Color("7dd3fc")
+                : (isLargeGold ? new Color("fde047") : new Color("fbbf24"));
+
+            if (IsMagnetizing)
+            {
+                // 自动吸附飞行态：明亮外光晕 + 脉冲环 + 方向拖尾光点
+                var trailRadius = isLargeGold ? 16.5f : 12.8f;
+                DrawCircle(Vector2.Zero, trailRadius * pulse, new Color(flightGlowColor.R, flightGlowColor.G, flightGlowColor.B, 0.34f));
+                DrawArc(Vector2.Zero, (trailRadius + 2f) * pulse, 0f, Mathf.Tau, 22, new Color(1f, 1f, 1f, 0.55f), 1.8f);
+                if (_flightVelocityDir.LengthSquared() > 0.01f)
+                {
+                    var tailDir = -_flightVelocityDir;
+                    var baseSize = isLargeGold ? 6.2f : 4.6f;
+                    for (var i = 1; i <= 3; i++)
+                    {
+                        var offset = tailDir * (i * 6.5f);
+                        var r = baseSize * (1f - i * 0.22f);
+                        var alpha = 0.55f - i * 0.14f;
+                        DrawCircle(offset, r, new Color(flightGlowColor.R, flightGlowColor.G, flightGlowColor.B, alpha));
+                    }
+                }
+            }
+
+            if (isEnergyOrb)
             {
                 // 蓝光能量球
-                DrawCircle(Vector2.Zero, 9.5f * pulse, new Color(0.22f, 0.74f, 0.97f, 0.28f));
+                DrawCircle(Vector2.Zero, (IsMagnetizing ? 11.2f : 9.5f) * pulse, new Color(0.22f, 0.74f, 0.97f, IsMagnetizing ? 0.42f : 0.28f));
                 DrawCircle(Vector2.Zero, 5.8f * pulse, new Color("38bdf8"));
                 DrawCircle(new Vector2(-1.5f, -1.5f), 2.5f, new Color("e0f2fe"));
-                DrawArc(Vector2.Zero, 8.5f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), 1.6f);
+                DrawArc(Vector2.Zero, 8.5f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), IsMagnetizing ? 2.1f : 1.6f);
             }
             else
             {
-                var isLarge = ConfigId == GameCatalog.PickupConfigLargeGold;
-                var outerR = isLarge ? 12.5f : 8.5f;
-                DrawCircle(new Vector2(0, 3f), outerR * pulse, new Color(0.98f, 0.75f, 0.14f, isLarge ? 0.34f : 0.25f));
-                DrawArc(new Vector2(0, 3f), outerR * pulse, 0f, Mathf.Tau, 20, _ringColor, isLarge ? 2.2f : 1.5f);
+                var outerR = isLargeGold ? 12.5f : 8.5f;
+                DrawCircle(new Vector2(0, 3f), outerR * pulse, new Color(0.98f, 0.75f, 0.14f, IsMagnetizing ? 0.46f : (isLargeGold ? 0.34f : 0.25f)));
+                DrawArc(new Vector2(0, 3f), outerR * pulse, 0f, Mathf.Tau, 20, _ringColor, isLargeGold ? 2.2f : 1.5f);
+                if (isLargeGold)
+                    DrawArc(new Vector2(0, 3f), (outerR - 3.2f) * pulse, 0f, Mathf.Tau, 18, new Color("fef08a"), 1.3f);
                 if (_sprite == null || !_sprite.Visible)
                 {
-                    var coreR = isLarge ? 7.5f : 5.2f;
+                    var coreR = isLargeGold ? 7.5f : 5.2f;
                     DrawCircle(Vector2.Zero, coreR, new Color("fbbf24"));
                     DrawCircle(Vector2.Zero, coreR * 0.55f, new Color("fef08a"));
                 }
@@ -324,12 +415,93 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             DrawRect(new Rect2(-16f, 2f, 32f, 12f), new Color("334155"));
             DrawRect(new Rect2(-16f, 2f, 32f, 12f), _ringColor, false, 2.0f);
             DrawCircle(new Vector2(0, 5f), 15f * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.18f));
+            if (ConfigId == GameCatalog.PickupConfigRestorePotion)
+                DrawArc(new Vector2(0, 5f), 12f * pulse, 0f, Mathf.Tau, 22, new Color("f472b6"), 1.6f);
             return;
         }
 
-        var radius = IsWeaponBox ? 14f : 11f;
-        DrawCircle(new Vector2(0, 6f), radius * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.25f));
-        DrawArc(new Vector2(0, 6f), radius * pulse, 0f, Mathf.Tau, 20, _ringColor, IsWeaponBox ? 2.2f : 1.5f);
+        if (_chestEffectType == GameCatalog.ItemEffectRewardChest)
+        {
+            // 奖励宝箱（31）：温暖琥珀金色底环 + 柔和脉冲
+            var softPulse = 1.0f + 0.08f * MathF.Sin(_bobTime * 0.85f);
+            var amber = new Color("fbbf24");
+            var warmHighlight = new Color("fde68a");
+            DrawCircle(new Vector2(0, 6f), 14.5f * softPulse, new Color(amber.R, amber.G, amber.B, 0.26f));
+            DrawArc(new Vector2(0, 6f), 14.5f * softPulse, 0f, Mathf.Tau, 24, amber, 2.2f);
+            DrawArc(new Vector2(0, 6f), 11.2f * softPulse, 0f, Mathf.Tau, 20, new Color(warmHighlight.R, warmHighlight.G, warmHighlight.B, 0.72f), 1.3f);
+            if (_sprite == null || !_sprite.Visible)
+            {
+                DrawRect(new Rect2(-9, -7, 18, 14), amber);
+                DrawRect(new Rect2(-9, -7, 18, 14), warmHighlight, false, 1.5f);
+                DrawLine(new Vector2(-9, -1), new Vector2(9, -1), new Color("92400e"), 1.5f);
+            }
+            return;
+        }
+
+        if (_chestEffectType == GameCatalog.ItemEffectWeaponChest)
+        {
+            // 武器宝箱（32）：耀眼双层金光环 + 四角闪光微粒点
+            var outerGold = new Color("f59e0b");
+            var brightGold = new Color("fef08a");
+            var innerPulse = 1.0f + 0.10f * MathF.Cos(_bobTime * 1.3f);
+            DrawCircle(new Vector2(0, 6f), 17.5f * pulse, new Color(outerGold.R, outerGold.G, outerGold.B, 0.32f));
+            DrawArc(new Vector2(0, 6f), 17.0f * pulse, 0f, Mathf.Tau, 28, outerGold, 2.6f);
+            DrawArc(new Vector2(0, 6f), 12.6f * innerPulse, 0f, Mathf.Tau, 24, brightGold, 1.9f);
+            for (var i = 0; i < 4; i++)
+            {
+                var angle = Mathf.Pi * 0.25f + i * (Mathf.Pi * 0.5f);
+                var twinkle = 0.55f + 0.45f * MathF.Sin(_bobTime * 2.2f + i * (Mathf.Pi * 0.5f));
+                var dist = (15.5f + 2.0f * twinkle) * pulse;
+                var dotPos = new Vector2(0, 3f) + Vector2.FromAngle(angle) * dist;
+                var alpha = 0.65f + 0.35f * twinkle;
+                var dotColor = (i & 1) == 0
+                    ? new Color(1f, 0.98f, 0.78f, alpha)
+                    : new Color(0.99f, 0.88f, 0.28f, alpha);
+                var r = 1.6f + 1.1f * twinkle;
+                DrawCircle(dotPos, r, dotColor);
+                var arm = r * 1.9f;
+                DrawLine(dotPos + new Vector2(-arm, 0), dotPos + new Vector2(arm, 0), dotColor, 1.0f);
+                DrawLine(dotPos + new Vector2(0, -arm), dotPos + new Vector2(0, arm), dotColor, 1.0f);
+            }
+            if (_sprite == null || !_sprite.Visible)
+            {
+                DrawRect(new Rect2(-11, -8, 22, 16), outerGold);
+                DrawRect(new Rect2(-11, -8, 22, 16), brightGold, false, 1.8f);
+                DrawLine(new Vector2(-11, -1), new Vector2(11, -1), new Color("78350f"), 1.6f);
+            }
+            return;
+        }
+
+        if (ConfigId == GameCatalog.PickupConfigRestorePotion)
+        {
+            // 复原药水（5）：紫粉双环高光 + 环绕微光点
+            var violet = new Color("c084fc");
+            var pink = new Color("f472b6");
+            var innerPulse = 1.0f + 0.08f * MathF.Cos(_bobTime * 1.35f);
+            DrawCircle(new Vector2(0, 6f), 14.5f * pulse, new Color(violet.R, violet.G, violet.B, 0.30f));
+            DrawArc(new Vector2(0, 6f), 14.0f * pulse, 0f, Mathf.Tau, 24, violet, 2.2f);
+            DrawArc(new Vector2(0, 6f), 10.0f * innerPulse, 0f, Mathf.Tau, 20, pink, 1.8f);
+            for (var i = 0; i < 4; i++)
+            {
+                var angle = _bobTime * 0.85f + i * (Mathf.Pi * 0.5f);
+                var dotPos = new Vector2(0, 5f) + Vector2.FromAngle(angle) * (12.2f * pulse);
+                DrawCircle(dotPos, 1.8f, (i & 1) == 0 ? new Color("f5d0fe") : new Color("fbcfe8"));
+            }
+            if (_sprite == null || !_sprite.Visible)
+            {
+                DrawCircle(Vector2.Zero, 7.5f, violet);
+                DrawCircle(Vector2.Zero, 4.2f, pink);
+            }
+            return;
+        }
+
+        var isLargePotion = ConfigId == GameCatalog.PickupConfigLargeHealth
+            || ConfigId == GameCatalog.PickupConfigLargeEnergy;
+        var radius = IsWeaponBox ? 14f : (isLargePotion ? 13f : 10.5f);
+        DrawCircle(new Vector2(0, 6f), radius * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, isLargePotion ? 0.32f : 0.24f));
+        DrawArc(new Vector2(0, 6f), radius * pulse, 0f, Mathf.Tau, 20, _ringColor, IsWeaponBox ? 2.2f : (isLargePotion ? 2.0f : 1.5f));
+        if (isLargePotion)
+            DrawArc(new Vector2(0, 6f), (radius - 3.2f) * pulse, 0f, Mathf.Tau, 18, _ringColor.Lightened(0.35f), 1.2f);
         if (_sprite == null || !_sprite.Visible)
         {
             if (IsWeaponBox)
@@ -339,7 +511,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             }
             else
             {
-                DrawCircle(Vector2.Zero, 7f, _ringColor);
+                DrawCircle(Vector2.Zero, isLargePotion ? 7.5f : 6.2f, _ringColor);
             }
         }
     }

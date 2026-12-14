@@ -50,9 +50,9 @@ public sealed class BattleM3Tests
     }
 
     [Fact]
-    public void ProtoVersionIsTenAndSkillEventRoundTrips()
+    public void ProtoVersionIsTwelveAndSkillEventRoundTrips()
     {
-        Assert.Equal(10u, NetworkClient.ProtoVersion);
+        Assert.Equal(12u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
 
         var original = new SkillEvent
@@ -158,7 +158,7 @@ public sealed class BattleM3Tests
 
         fakeNet.Deliver(new DamageEvent { AttackerId = 1, TargetId = 2, Damage = 20, NewHp = 40 });
         fakeNet.Deliver(new DoorState { State = DoorStateValue.DoorOpen });
-        fakeNet.Deliver(new ItemPicked { ItemEntityId = 9, Uid = 10001, HealedHp = 35, ItemConfigId = 1 });
+        fakeNet.Deliver(new ItemPicked { ItemEntityId = 9, Uid = 10001, HealedHp = 30, ItemConfigId = 1 });
         fakeNet.Deliver(new SkillEvent { CasterId = 1, SkillId = 1, CooldownSec = 5f });
 
         Assert.Equal(20, gotDamage?.Damage);

@@ -243,7 +243,10 @@ var map1Def = MapDef{
 	},
 }
 
-var builtinMaps = map[uint32]MapDef{
+var builtinMaps map[uint32]MapDef
+
+func initBuiltinMaps() {
+	builtinMaps = map[uint32]MapDef{
 	1: map1Def,
 	2: {
 		ID:       2,
@@ -338,9 +341,7 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		PickupSpawns: []PickupSpawnSpec{
-			{Pos: Vec2{X: 15, Y: 11.5}, ConfigID: PickupConfigHealth},
-			{Pos: Vec2{X: 15, Y: 8.5}, ConfigID: PickupConfigShield},
-			{Pos: Vec2{X: 18, Y: 10}, ConfigID: PickupConfigWeaponBase + WeaponConfigPlasma},
+			{Pos: Vec2{X: 15, Y: 10}, ConfigID: PickupConfigWeaponChest},
 		},
 	},
 	7: {
@@ -358,9 +359,7 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 		PickupSpawns: []PickupSpawnSpec{
-			{Pos: Vec2{X: 14, Y: 10}, ConfigID: PickupConfigAtkBuff},
-			{Pos: Vec2{X: 17, Y: 10}, ConfigID: PickupConfigHealth},
-			{Pos: Vec2{X: 20, Y: 10}, ConfigID: PickupConfigWeaponBase + WeaponConfigSniper},
+			{Pos: Vec2{X: 15, Y: 10}, ConfigID: PickupConfigWeaponChest},
 		},
 	},
 	8: {
@@ -449,6 +448,7 @@ var builtinMaps = map[uint32]MapDef{
 		Spawns:   defaultSpawns,
 		ExitZone: defaultExitZone,
 	},
+	}
 }
 
 // GetMap 按 map_id 查找内置地图定义；未命中时返回 false。

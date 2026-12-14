@@ -242,6 +242,15 @@ public sealed record DungeonProgressModel(
 
 public readonly record struct TouchInputState(Vector2 Movement, bool AttackHeld);
 
+/// <summary>战斗 HUD 底部居中防误拾/操作轻提示数据模型（短时展示后自动隐藏）。</summary>
+public readonly record struct SoftHintHudModel(
+    bool Visible,
+    string Message,
+    string ColorHex)
+{
+    public static SoftHintHudModel Hidden { get; } = new(false, "", "e2e8f0");
+}
+
 /// <summary>战斗 HUD 网络同步调试悬浮窗数据模型。</summary>
 public readonly record struct NetSyncDebugModel(
     float Fps,

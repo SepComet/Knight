@@ -125,6 +125,7 @@ public class EnvelopeCodecTests
         Assert.Equal(MsgId.MsgGameResult, EnvelopeCodec.MsgIdFor<GameResult>());
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
         Assert.Equal(MsgId.MsgFloorLayout, EnvelopeCodec.MsgIdFor<FloorLayout>());
+        Assert.Equal(MsgId.MsgPickupRejected, EnvelopeCodec.MsgIdFor<PickupRejected>());
         Assert.Equal(MsgId.MsgSnapshot, EnvelopeCodec.MsgIdFor<Snapshot>());
         Assert.Equal(MsgId.MsgInputBatch, EnvelopeCodec.MsgIdFor<InputBatch>());
     }
@@ -189,6 +190,7 @@ public class EnvelopeCodecTests
             case Envelope.PayloadOneofCase.GameResult: envelope.GameResult = new GameResult(); break;
             case Envelope.PayloadOneofCase.SkillEvent: envelope.SkillEvent = new SkillEvent(); break;
             case Envelope.PayloadOneofCase.FloorLayout: envelope.FloorLayout = new FloorLayout(); break;
+            case Envelope.PayloadOneofCase.PickupRejected: envelope.PickupRejected = new PickupRejected(); break;
             case Envelope.PayloadOneofCase.Snapshot: envelope.Snapshot = new Snapshot(); break;
             case Envelope.PayloadOneofCase.InputBatch: envelope.InputBatch = new InputBatch(); break;
         }

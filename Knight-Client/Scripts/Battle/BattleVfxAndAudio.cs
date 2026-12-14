@@ -13,6 +13,7 @@ public enum PickupPopupKind
     Heal,
     Energy,
     Buff,
+    Chest,
 }
 
 /// <summary>道具拾取飘字条目（纯 C#，可直接单元测试）。</summary>
@@ -25,8 +26,9 @@ public readonly record struct PickupPopupEntry(
 /// <summary>
 /// 道具拾取飘字/音效决策器（纯 C#，可脱离 Godot 单元测试）：
 /// - 武器/金币/回血/回蓝按实际正增量生成对应条目；
-/// - 当上述增量均为 0 时，仅攻击增益（2）与护盾核心（3）生成增益飘字与音效；
-/// - 回血药水（1）、小/大金币（11/12）、能量球（13）及其他 0 增量事件直接跳过，不弹出误导性“道具拾取”。
+/// - 复原药水（5）同时携带正回血与正回蓝时，依次产出两条叠层飘字（<c>+HP</c> 绿色 + <c>+能量</c> 蓝色）；
+/// - 当增量均为 0 时仅在 Luban 配置显式提供 <c>PopupText</c> 时生成增益飘字，
+///   5 种药水（1~5）与自动吸附资源（11/12/13）的 0 增量事件一律跳过，不弹出误导性“道具拾取”。
 /// </summary>
 public static class PickupPopupResolver
 {
@@ -63,10 +65,33 @@ public static class PickupPopupResolver
         if (entries.Count > 0)
             return entries;
 
+        if (TryResolveChestPopup(itemConfigId, out var chestEntry))
+        {
+            entries.Add(chestEntry);
+            return entries;
+        }
+
         if (TryResolveBuffPopup(itemConfigId, out var buffEntry))
             entries.Add(buffEntry);
 
         return entries;
+    }
+
+    public static bool TryResolveChestPopup(uint itemConfigId, out PickupPopupEntry entry)
+    {
+        if (GameCatalog.IsChestPickup(itemConfigId) && GameCatalog.TryGetItem(itemConfigId, out var item))
+        {
+            var text = !string.IsNullOrWhiteSpace(item.PopupText)
+                ? item.PopupText
+                : (item.EffectType == GameCatalog.ItemEffectWeaponChest ? "开启武器宝箱!" : "开启奖励宝箱!");
+            var colorHex = !string.IsNullOrWhiteSpace(item.AccentColorHex) ? item.AccentColorHex : "fbbf24";
+            var scale = item.EffectType == GameCatalog.ItemEffectWeaponChest ? 1.22f : 1.15f;
+            entry = new PickupPopupEntry(PickupPopupKind.Chest, text, colorHex, scale);
+            return true;
+        }
+
+        entry = default;
+        return false;
     }
 
     public static bool TryResolveBuffPopup(uint itemConfigId, out PickupPopupEntry entry)
@@ -183,6 +208,27 @@ public partial class BattleVfxAndAudio : Node2D
         PlaySfx(SfxBuff);
     }
 
+    /// <summary>
+    /// 轻量世界空间提示飘字公共能力（无伤害音效、轻柔上浮）。
+    /// 注：防误拾/购买拒绝文案统一由 HUD 底部居中 <c>%SoftHintPanel</c> 承载，不在 <c>OnPickupRejected</c> 中重复调用本方法。
+    /// </summary>
+    public void SpawnSoftHintPopup(Vector2 godotPos, string text, string colorHex)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+
+        var color = string.IsNullOrWhiteSpace(colorHex)
+            ? new Color("e2e8f0")
+            : new Color(colorHex);
+        SpawnFloatingText(
+            godotPos + new Vector2(0, -28f),
+            text,
+            color,
+            scale: 1.0f,
+            lifetime: 1.05f,
+            driftRange: 0f);
+    }
+
     public void SpawnHealOrBuffPopup(
         Vector2 godotPos,
         int healedHp,
@@ -195,6 +241,10 @@ public partial class BattleVfxAndAudio : Node2D
         if (entries.Count == 0)
             return;
 
+        if (itemConfigId == GameCatalog.PickupConfigRestorePotion && healedHp > 0 && restoredEnergy > 0)
+            SpawnRingEffect(godotPos, 28f, new Color("c084fc"), 0.32f);
+
+        var playedHealSfx = false;
         var yOffset = -18f;
         foreach (var entry in entries)
         {
@@ -217,13 +267,21 @@ public partial class BattleVfxAndAudio : Node2D
                 case PickupPopupKind.Heal:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
-                    PlaySfx(SfxHeal);
+                    if (!playedHealSfx)
+                    {
+                        PlaySfx(SfxHeal);
+                        playedHealSfx = true;
+                    }
                     yOffset -= 16f;
                     break;
                 case PickupPopupKind.Energy:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
-                    PlaySfx(SfxHeal);
+                    if (!playedHealSfx)
+                    {
+                        PlaySfx(SfxHeal);
+                        playedHealSfx = true;
+                    }
                     yOffset -= 16f;
                     break;
                 case PickupPopupKind.Buff:
@@ -231,6 +289,14 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
                     PlaySfx(SfxBuff);
                     yOffset -= 16f;
+                    break;
+                case PickupPopupKind.Chest:
+                    SpawnFloatingText(godotPos + new Vector2(0, yOffset - 4f), entry.Text, color, entry.Scale, lifetime: 0.92f);
+                    SpawnRingEffect(godotPos, 36f, color, 0.40f);
+                    SpawnSparkBurst(godotPos, color, 12, 30f);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.45f, 0f, color);
+                    PlaySfx(SfxBuff);
+                    yOffset -= 18f;
                     break;
             }
         }
@@ -288,9 +354,9 @@ public partial class BattleVfxAndAudio : Node2D
         }
     }
 
-    private void SpawnFloatingText(Vector2 pos, string text, Color color, float scale = 1f)
+    private void SpawnFloatingText(Vector2 pos, string text, Color color, float scale = 1f, float lifetime = 0.72f, float driftRange = 14f)
     {
-        var popup = new FloatingTextNode(text, color, scale) { Position = pos };
+        var popup = new FloatingTextNode(text, color, scale, lifetime, driftRange) { Position = pos };
         AddChild(popup);
     }
 
@@ -428,19 +494,20 @@ public partial class BattleVfxAndAudio : Node2D
         private readonly Label _label;
         private readonly float _baseScale;
         private readonly float _driftX;
+        private readonly float _lifetime;
         private float _elapsed;
-        private const float Lifetime = 0.72f;
 
-        public FloatingTextNode(string text, Color color, float baseScale)
+        public FloatingTextNode(string text, Color color, float baseScale, float lifetime = 0.72f, float driftRange = 14f)
         {
             _baseScale = baseScale;
-            _driftX = (float)GD.RandRange(-14.0, 14.0);
+            _lifetime = Math.Max(0.25f, lifetime);
+            _driftX = driftRange > 0f ? (float)GD.RandRange(-driftRange, driftRange) : 0f;
             _label = new Label
             {
                 Text = text,
-                Position = new Vector2(-42, -10),
-                Size = new Vector2(84, 22),
-                PivotOffset = new Vector2(42, 11),
+                Position = new Vector2(-90, -12),
+                Size = new Vector2(180, 24),
+                PivotOffset = new Vector2(90, 12),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             };
@@ -475,11 +542,14 @@ public partial class BattleVfxAndAudio : Node2D
             }
             Scale = Vector2.One * (_baseScale * s);
 
-            var riseSpeed = _elapsed < 0.2f ? 48f : 26f;
+            var riseSpeed = _elapsed < 0.2f ? 42f : 22f;
             Position += new Vector2(_driftX * dt, -riseSpeed * dt);
-            var alpha = _elapsed < 0.4f ? 1f : Math.Clamp(1f - (_elapsed - 0.4f) / (Lifetime - 0.4f), 0f, 1f);
+            var fadeStart = _lifetime * 0.55f;
+            var alpha = _elapsed < fadeStart
+                ? 1f
+                : Math.Clamp(1f - (_elapsed - fadeStart) / Math.Max(0.05f, _lifetime - fadeStart), 0f, 1f);
             Modulate = new Color(1f, 1f, 1f, alpha);
-            if (_elapsed >= Lifetime)
+            if (_elapsed >= _lifetime)
                 QueueFree();
         }
     }

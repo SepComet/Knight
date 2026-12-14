@@ -43,6 +43,8 @@ public partial class GameHudView : UIForm
     private Label? _doorStateLabel;
     private Label? _minimapLabel;
     private DungeonMinimapControl? _minimapCanvas;
+    private PanelContainer? _softHintPanel;
+    private Label? _softHintLabel;
     private PanelContainer? _netDebugPanel;
     private StyleBoxFlat? _netDebugCollapsedStyle;
     private HBoxContainer? _buffChipsRow;
@@ -73,6 +75,7 @@ public partial class GameHudView : UIForm
         RenderSkill(SkillHudModel.Default);
         RenderBoss(BossHudModel.Hidden);
         RenderDungeonProgress(DungeonProgressModel.Empty);
+        RenderSoftHint(SoftHintHudModel.Hidden);
         RenderNetDebug(NetSyncDebugModel.Default);
     }
 
@@ -162,11 +165,6 @@ public partial class GameHudView : UIForm
             var buffText = "";
             if ((flags & GameCatalog.StatusFlagInvulnerable) != 0) buffText += "[无敌] ";
             if ((flags & GameCatalog.StatusFlagShield) != 0) buffText += "[护盾] ";
-            if ((flags & GameCatalog.StatusFlagDamageBuff) != 0)
-            {
-                var atkPct = (int)MathF.Round((GameCatalog.Global.AtkBuffDamageMultiplier - 1f) * 100f);
-                buffText += $"[攻击+{atkPct}%] ";
-            }
             _buffStatusLabel.Text = buffText.Trim();
             _buffStatusLabel.Visible = false;
         }
@@ -188,11 +186,6 @@ public partial class GameHudView : UIForm
             _buffChipsRow.AddChild(new StatBadge(UiStatKind.TrophyGold, "无敌", 16, UiPalette.FontCaption));
         if ((flags & GameCatalog.StatusFlagShield) != 0)
             _buffChipsRow.AddChild(new StatBadge(UiStatKind.Shield, "护盾", 16, UiPalette.FontCaption));
-        if ((flags & GameCatalog.StatusFlagDamageBuff) != 0)
-        {
-            var atkPct = (int)MathF.Round((GameCatalog.Global.AtkBuffDamageMultiplier - 1f) * 100f);
-            _buffChipsRow.AddChild(new StatBadge(UiStatKind.Attack, $"+{atkPct}%", 16, UiPalette.FontCaption));
-        }
 
         _buffChipsRow.Visible = _buffChipsRow.GetChildCount() > 0;
     }
@@ -256,6 +249,27 @@ public partial class GameHudView : UIForm
                 ? model.Minimap
                 : BuildLinearMinimapFallback(model));
         }
+    }
+
+    public void RenderSoftHint(SoftHintHudModel model)
+    {
+        WireControls();
+        if (_softHintPanel == null || _softHintLabel == null)
+            return;
+
+        var show = model.Visible && !string.IsNullOrWhiteSpace(model.Message);
+        _softHintPanel.Visible = show;
+        if (!show)
+        {
+            _softHintLabel.Text = "";
+            return;
+        }
+
+        _softHintLabel.Text = model.Message;
+        var tint = string.IsNullOrWhiteSpace(model.ColorHex)
+            ? new Color("e2e8f0")
+            : new Color(model.ColorHex);
+        _softHintLabel.Modulate = tint;
     }
 
     private static DungeonMinimapModel BuildLinearMinimapFallback(DungeonProgressModel model)
@@ -389,6 +403,8 @@ public partial class GameHudView : UIForm
         _doorStateLabel = GetNodeOrNull<Label>("%DoorStateLabel");
         _minimapLabel = GetNodeOrNull<Label>("%MinimapLabel");
         _minimapCanvas = GetNodeOrNull<DungeonMinimapControl>("%MinimapCanvas");
+        _softHintPanel = GetNodeOrNull<PanelContainer>("%SoftHintPanel");
+        _softHintLabel = GetNodeOrNull<Label>("%SoftHintLabel");
 
         if (_netDebugToggleButton != null)
             _netDebugToggleButton.Pressed += OnNetDebugTogglePressed;
