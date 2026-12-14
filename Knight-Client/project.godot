@@ -77,6 +77,6 @@ player_skill={
 
 [network]
 
-http_base_url="http://127.0.0.1:37780/"
-kcp_host="127.0.0.1"
+http_base_url="http://106.12.111.150:37780/"
+kcp_host="106.12.111.150"
 kcp_port=37777
