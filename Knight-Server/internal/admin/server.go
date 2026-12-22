@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"knight-server/internal/kcp2k"
 )
 
 const (
@@ -54,9 +56,10 @@ func DefaultConfig() Config {
 
 // Server serves the /api/admin/* REST and SSE endpoints.
 type Server struct {
-	cfg    Config
-	deps   Deps
-	tokens *AdminTokenStore
+	cfg       Config
+	deps      Deps
+	tokens    *AdminTokenStore
+	telemetry *TelemetryRingBuffer
 
 	configMu      sync.Mutex
 	configVersion atomic.Uint64
@@ -93,10 +96,25 @@ func NewServer(cfg Config, deps Deps) *Server {
 		cfg.BaseCoinMultiplier = 1.0
 	}
 
+	telemetryBuf := deps.Telemetry
+	if telemetryBuf == nil {
+		telemetryBuf = NewTelemetryRingBuffer(defaultTelemetryCapacity)
+	}
+	var netemFn func() kcp2k.NetEmSnapshot
+	if deps.NetEm != nil {
+		netemFn = deps.NetEm.Snapshot
+	}
+	var tickFn func() TickStats
+	if deps.Runtime != nil {
+		tickFn = deps.Runtime.TickStats
+	}
+	telemetryBuf.setDefaultEnrichers(netemFn, tickFn)
+
 	s := &Server{
 		cfg:        cfg,
 		deps:       deps,
 		tokens:     NewAdminTokenStore(cfg.TokenTTL),
+		telemetry:  telemetryBuf,
 		sseClients: make(map[chan LiveEvent]struct{}),
 		done:       make(chan struct{}),
 	}
@@ -111,6 +129,18 @@ func NewServer(cfg Config, deps Deps) *Server {
 // TokenStore exposes the admin token pool for tests or diagnostics.
 func (s *Server) TokenStore() *AdminTokenStore {
 	return s.tokens
+}
+
+// Telemetry exposes the in-memory client telemetry ring buffer.
+func (s *Server) Telemetry() *TelemetryRingBuffer {
+	return s.telemetry
+}
+
+// RecordClientTelemetry records a client synchronization telemetry sample into
+// the server's ring buffer, automatically attaching UTC timestamp, live NetEm
+// config, and live tick latency stats. Returns the current buffered sample count.
+func (s *Server) RecordClientTelemetry(sample TelemetrySample) int {
+	return s.telemetry.Record(sample)
 }
 
 // Close shuts down all active SSE streams and unsubscribes from event sources (idempotent).
@@ -158,9 +188,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/seed/inspect", s.requireAuth(s.handleSeedInspect))
 	mux.HandleFunc("POST /api/admin/seed/benchmark", s.requireAuth(s.handleSeedBenchmark))
 
-	// NetEm
+	// NetEm & Client Telemetry (P0 + P2)
 	mux.HandleFunc("GET /api/admin/netem", s.requireAuth(s.handleGetNetEm))
 	mux.HandleFunc("POST /api/admin/netem", s.requireAuth(s.handleSetNetEm))
+	mux.HandleFunc("GET /api/admin/netem/metrics", s.requireAuth(s.handleGetNetEmMetrics))
+	mux.HandleFunc("DELETE /api/admin/netem/metrics", s.requireAuth(s.handleClearNetEmMetrics))
 
 	// Runtime & 5-Scope Config Hot-Reload (P0 + P1)
 	mux.HandleFunc("GET /api/admin/config", s.requireAuth(s.handleGetConfig))
@@ -170,8 +202,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/admin/config/{scope}/{key}", s.requireAuth(s.handleDeleteConfig))
 	mux.HandleFunc("POST /api/admin/config/sync-excel", s.requireAuth(s.handleSyncExcelGuard))
 
-	// Audit Logs
+	// Audit Logs & Virtual Room Load Tester (P0 + P2)
 	mux.HandleFunc("GET /api/admin/audit-logs", s.requireAuth(s.handleListAuditLogs))
+	mux.HandleFunc("GET /api/admin/loadtest/status", s.requireAuth(s.handleGetLoadTestStatus))
+	mux.HandleFunc("POST /api/admin/loadtest/start", s.requireAuth(s.handleStartLoadTest))
+	mux.HandleFunc("POST /api/admin/loadtest/stop", s.requireAuth(s.handleStopLoadTest))
 
 	// JSON 404 fallback for unknown /api/admin/* paths (still auth-protected)
 	mux.HandleFunc("/api/admin/", s.requireAuth(func(w http.ResponseWriter, _ *http.Request) {

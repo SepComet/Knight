@@ -65,8 +65,13 @@ func TestAuthEndpoints_LoginMeLogoutAndGuards(t *testing.T) {
 		{http.MethodGet, "/api/admin/rooms"},
 		{http.MethodGet, "/api/admin/matches"},
 		{http.MethodGet, "/api/admin/netem"},
+		{http.MethodGet, "/api/admin/netem/metrics"},
+		{http.MethodDelete, "/api/admin/netem/metrics"},
 		{http.MethodGet, "/api/admin/config"},
 		{http.MethodGet, "/api/admin/audit-logs"},
+		{http.MethodGet, "/api/admin/loadtest/status"},
+		{http.MethodPost, "/api/admin/loadtest/start"},
+		{http.MethodPost, "/api/admin/loadtest/stop"},
 		{http.MethodGet, "/api/admin/stream/events"},
 	}
 	for _, tc := range protected {
@@ -118,10 +123,10 @@ func TestAuthEndpoints_LoginMeLogoutAndGuards(t *testing.T) {
 		t.Fatalf("expected config_version=1, got %v", me["config_version"])
 	}
 
-	// POST /api/admin/config/sync-excel when DevDesignSync=false -> 403 Forbidden.
+	// POST /api/admin/config/sync-excel is permanently retired -> 410 Gone (SSOT).
 	rec = doReq(t, h, http.MethodPost, "/api/admin/config/sync-excel", tok, nil)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("sync-excel disabled: expected 403, got %d (%s)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusGone {
+		t.Fatalf("sync-excel retired: expected 410, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// POST /api/admin/logout -> revokes token.

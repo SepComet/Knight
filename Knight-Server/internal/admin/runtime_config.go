@@ -438,11 +438,7 @@ func (s *Server) handleExportConfigPatch(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleSyncExcelGuard(w http.ResponseWriter, _ *http.Request) {
-	if !s.cfg.DevDesignSync {
-		writeError(w, http.StatusForbidden, "dev design sync is disabled")
-		return
-	}
-	writeError(w, http.StatusNotImplemented, "dev design sync is not implemented in M5-P1")
+	writeError(w, http.StatusGone, "server-side excel write-back is intentionally disabled to preserve single-source-of-truth; export overrides-patch.json and edit Luban Excel in Git instead")
 }
 
 // ---------------------------------------------------------------- Helpers

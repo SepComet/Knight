@@ -1,8 +1,12 @@
 package admin
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"knight-server/internal/kcp2k"
@@ -107,6 +111,99 @@ func (s *Server) handleSetNetEm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, afterResp)
+}
+
+func (s *Server) handleGetNetEmMetrics(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
+	if format == "" {
+		format = "json"
+	}
+	if format != "json" && format != "csv" {
+		writeError(w, http.StatusBadRequest, "format must be json or csv")
+		return
+	}
+
+	limit := defaultTelemetryQueryLimit
+	if format == "csv" {
+		limit = maxTelemetryQueryLimit
+	}
+	if rawLimit := strings.TrimSpace(q.Get("limit")); rawLimit != "" {
+		v, err := strconv.Atoi(rawLimit)
+		if err != nil || v < 1 || v > maxTelemetryQueryLimit {
+			writeError(w, http.StatusBadRequest, "limit must be between 1 and 2000")
+			return
+		}
+		limit = v
+	}
+
+	sessionID := strings.TrimSpace(q.Get("session_id"))
+	resp := s.telemetry.Query(sessionID, limit)
+	resp.DebugAPIEnabled = s.cfg.DebugAPIEnabled
+
+	if format == "csv" {
+		writeTelemetryCSV(w, resp.Samples)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type clearNetEmMetricsRequest struct {
+	Reason string `json:"reason"`
+}
+
+func (s *Server) handleClearNetEmMetrics(w http.ResponseWriter, r *http.Request) {
+	reason, ok := parseRequiredReason(w, r)
+	if !ok {
+		return
+	}
+
+	cleared := s.telemetry.Clear()
+	if s.deps.Store != nil {
+		auditErr := s.deps.Store.InsertAuditLog(r.Context(), AuditLogInput{
+			Operator:   operatorFromContext(r.Context()),
+			Action:     "clear_netem_metrics",
+			TargetType: "netem",
+			TargetID:   "metrics",
+			BeforeJSON: mustMarshalRaw(map[string]any{"total_samples": cleared}),
+			AfterJSON:  mustMarshalRaw(map[string]any{"total_samples": 0}),
+			Reason:     reason,
+			RemoteIP:   clientIP(r),
+		})
+		if auditErr != nil {
+			slog.Error("admin clear netem metrics audit log failed", "err", auditErr)
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"cleared": cleared,
+	})
+}
+
+func parseRequiredReason(w http.ResponseWriter, r *http.Request) (string, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get("reason"))
+	if raw == "" && r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxAdminBodyBytes)
+		var req clearNetEmMetricsRequest
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return "", false
+		}
+		if err := dec.Decode(&struct{}{}); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "unexpected trailing data in JSON body")
+			return "", false
+		}
+		raw = req.Reason
+	}
+	reason, valid := validateReason(raw)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "reason is required and must be at most 255 characters")
+		return "", false
+	}
+	return reason, true
 }
 
 func toNetEmResponse(snap kcp2k.NetEmSnapshot) netEmResponse {

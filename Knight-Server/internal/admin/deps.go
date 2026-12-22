@@ -25,6 +25,7 @@ var (
 	ErrNotFound          = errors.New("admin: not found")
 	ErrInsufficientCoins = errors.New("admin: insufficient coins")
 	ErrInvalidArgument   = errors.New("admin: invalid argument")
+	ErrConflict          = errors.New("admin: conflict")
 )
 
 // ---------------------------------------------------------------- Dependencies
@@ -43,6 +44,8 @@ type Deps struct {
 	Spectator     SpectatorController
 	SeedLab       SeedLabProvider
 	ConfigCatalog ConfigCatalogController
+	Telemetry     *TelemetryRingBuffer
+	LoadTest      LoadTestController
 }
 
 // Store abstracts persistent MySQL operations needed by the admin subsystem.
@@ -134,6 +137,13 @@ type ConfigCatalogController interface {
 	BaseCatalog() ConfigCatalogData
 	EffectiveCatalog() ConfigCatalogData
 	ValidateAndApply(overrides []RuntimeOverrideRow) (uint64, error)
+}
+
+// LoadTestController manages isolated virtual battle room concurrent load testing.
+type LoadTestController interface {
+	StartLoadTest(cfg LoadTestConfig) (LoadTestStatus, error)
+	StopLoadTest() LoadTestStatus
+	LoadTestStatus() LoadTestStatus
 }
 
 // ---------------------------------------------------------------- JSON Helpers
@@ -933,4 +943,87 @@ type AuditLogItem struct {
 	Reason     string          `json:"reason"`
 	RemoteIP   string          `json:"remote_ip"`
 	CreatedAt  time.Time       `json:"created_at"`
+}
+
+// ---------------------------------------------------------------- NetEm Telemetry DTOs (P2)
+
+// TelemetrySample represents one client-reported weak-network synchronization telemetry
+// sample enriched with server-side timestamp, NetEm configuration, and tick latency stats.
+type TelemetrySample struct {
+	TS                    time.Time `json:"ts"`
+	SessionID             string    `json:"session_id"`
+	UID                   uint64    `json:"uid,string"`
+	RoomID                uint32    `json:"room_id"`
+	NetEmDelayMs          int       `json:"netem_delay_ms"`
+	NetEmJitterMs         int       `json:"netem_jitter_ms"`
+	NetEmLossPercent      float64   `json:"netem_loss_percent"`
+	PredictionEnabled     bool      `json:"prediction_enabled"`
+	InterpolationEnabled  bool      `json:"interpolation_enabled"`
+	FPS                   float64   `json:"fps"`
+	RTTMs                 float64   `json:"rtt_ms"`
+	AvgPosError           float64   `json:"avg_pos_error"`
+	ReconciliationsPerSec float64   `json:"reconciliations_per_sec"`
+	TickAvgMs             float64   `json:"tick_avg_ms"`
+	TickP99Ms             float64   `json:"tick_p99_ms"`
+}
+
+// TelemetryBucket aggregates client telemetry metrics for one prediction mode.
+type TelemetryBucket struct {
+	Count                    int     `json:"count"`
+	AvgPosError              float64 `json:"avg_pos_error"`
+	AvgReconciliationsPerSec float64 `json:"avg_reconciliations_per_sec"`
+	AvgRTTMs                 float64 `json:"avg_rtt_ms"`
+	AvgFPS                   float64 `json:"avg_fps"`
+}
+
+// TelemetrySummary splits aggregated client telemetry into prediction ON vs OFF buckets.
+type TelemetrySummary struct {
+	PredictionOn  TelemetryBucket `json:"prediction_on"`
+	PredictionOff TelemetryBucket `json:"prediction_off"`
+}
+
+// TelemetryMetricsResponse is the JSON payload for GET /api/admin/netem/metrics.
+type TelemetryMetricsResponse struct {
+	DebugAPIEnabled bool              `json:"debug_api_enabled"`
+	TotalSamples    int               `json:"total_samples"`
+	Summary         TelemetrySummary  `json:"summary"`
+	Samples         []TelemetrySample `json:"samples"`
+}
+
+// ---------------------------------------------------------------- Load Test DTOs (P2)
+
+// LoadTestConfig configures a virtual room concurrent load test run.
+type LoadTestConfig struct {
+	Rooms          int `json:"rooms"`
+	PlayersPerRoom int `json:"players_per_room"`
+	DurationSec    int `json:"duration_sec"`
+}
+
+// LoadTestPoint represents one 1Hz tick and entity load sample during a load test.
+type LoadTestPoint struct {
+	TS            time.Time `json:"ts"`
+	ElapsedSec    int       `json:"elapsed_sec"`
+	ActiveRooms   int       `json:"active_rooms"`
+	TotalEntities int       `json:"total_entities"`
+	TickAvgMs     float64   `json:"tick_avg_ms"`
+	TickP95Ms     float64   `json:"tick_p95_ms"`
+	TickP99Ms     float64   `json:"tick_p99_ms"`
+	TickMaxMs     float64   `json:"tick_max_ms"`
+	OverrunTotal  uint64    `json:"overrun_total"`
+	Goroutines    int       `json:"goroutines"`
+}
+
+// LoadTestStatus summarizes current or most recent virtual room load test state.
+type LoadTestStatus struct {
+	Running        bool            `json:"running"`
+	Rooms          int             `json:"rooms"`
+	PlayersPerRoom int             `json:"players_per_room"`
+	DurationSec    int             `json:"duration_sec"`
+	StartedAt      *time.Time      `json:"started_at"`
+	FinishedAt     *time.Time      `json:"finished_at"`
+	ElapsedSec     int             `json:"elapsed_sec"`
+	RemainingSec   int             `json:"remaining_sec"`
+	ActiveRooms    int             `json:"active_rooms"`
+	TotalEntities  int             `json:"total_entities"`
+	Points         []LoadTestPoint `json:"points"`
 }
