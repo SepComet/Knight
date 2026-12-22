@@ -11,6 +11,7 @@ public partial class GameHudView : UIForm
 {
     public event Action<bool>? PredictionToggled;
     public event Action<bool>? InterpolationToggled;
+    public event Action<bool>? TelemetryToggled;
     public event Action? NetDebugToggleRequested;
 
     private Button? _netDebugToggleButton;
@@ -22,6 +23,7 @@ public partial class GameHudView : UIForm
     private Label? _posErrorValueLabel;
     private CheckButton? _predictionToggle;
     private CheckButton? _interpolationToggle;
+    private CheckButton? _telemetryToggle;
     private bool _netDebugWired;
 
     private Control? _bossPanel;
@@ -357,6 +359,7 @@ public partial class GameHudView : UIForm
 
         _predictionToggle?.SetPressedNoSignal(model.PredictionEnabled);
         _interpolationToggle?.SetPressedNoSignal(model.InterpolationEnabled);
+        _telemetryToggle?.SetPressedNoSignal(model.TelemetryEnabled);
     }
 
     private void WireControls()
@@ -374,6 +377,18 @@ public partial class GameHudView : UIForm
         _posErrorValueLabel = GetNodeOrNull<Label>("%PosErrorValueLabel");
         _predictionToggle = GetNodeOrNull<CheckButton>("%PredictionToggle");
         _interpolationToggle = GetNodeOrNull<CheckButton>("%InterpolationToggle");
+        if ((_telemetryToggle == null || !IsInstanceValid(_telemetryToggle)) && _netDebugBody != null)
+        {
+            var toggle = new CheckButton
+            {
+                Name = "TelemetryToggle",
+                Text = "遥测上报",
+                ButtonPressed = false,
+            };
+            toggle.AddThemeFontSizeOverride("font_size", 15);
+            _netDebugBody.AddChild(toggle);
+            _telemetryToggle = toggle;
+        }
 
         _bossPanel = GetNodeOrNull<Control>("%BossPanel");
         _bossNameLabel = GetNodeOrNull<Label>("%BossNameLabel");
@@ -412,6 +427,8 @@ public partial class GameHudView : UIForm
             _predictionToggle.Toggled += OnPredictionToggled;
         if (_interpolationToggle != null)
             _interpolationToggle.Toggled += OnInterpolationToggled;
+        if (_telemetryToggle != null && IsInstanceValid(_telemetryToggle))
+            _telemetryToggle.Toggled += OnTelemetryToggled;
 
         _netDebugWired = true;
     }
@@ -427,6 +444,8 @@ public partial class GameHudView : UIForm
             _predictionToggle.Toggled -= OnPredictionToggled;
         if (_interpolationToggle != null)
             _interpolationToggle.Toggled -= OnInterpolationToggled;
+        if (_telemetryToggle != null && IsInstanceValid(_telemetryToggle))
+            _telemetryToggle.Toggled -= OnTelemetryToggled;
 
         _netDebugWired = false;
     }
@@ -434,6 +453,7 @@ public partial class GameHudView : UIForm
     private void OnNetDebugTogglePressed() => NetDebugToggleRequested?.Invoke();
     private void OnPredictionToggled(bool toggledOn) => PredictionToggled?.Invoke(toggledOn);
     private void OnInterpolationToggled(bool toggledOn) => InterpolationToggled?.Invoke(toggledOn);
+    private void OnTelemetryToggled(bool toggledOn) => TelemetryToggled?.Invoke(toggledOn);
 
     private void RenderResource(string name, ResourceValue resource)
     {

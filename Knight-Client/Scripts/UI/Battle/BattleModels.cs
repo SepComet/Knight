@@ -260,7 +260,8 @@ public readonly record struct NetSyncDebugModel(
     float AveragePositionError,
     bool PredictionEnabled,
     bool InterpolationEnabled,
-    bool Expanded)
+    bool Expanded,
+    bool TelemetryEnabled = false)
 {
-    public static NetSyncDebugModel Default { get; } = new(0f, 0f, 0f, 0f, 0f, true, true, false);
+    public static NetSyncDebugModel Default { get; } = new(0f, 0f, 0f, 0f, 0f, true, true, false, false);
 }

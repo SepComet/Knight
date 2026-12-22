@@ -84,8 +84,10 @@ public partial class BattleWorld : Node2D
 
     private BattleSessionClient? _session;
     private GameHudController? _hud;
+    private GameHudView? _hudView;
     private TouchControlsView? _touch;
     private IReadOnlyDictionary<ulong, string>? _memberNames;
+    private ClientTelemetryReporter? _telemetryReporter;
 
     private readonly BattleMapLoader _mapLoader = new();
     private BattleMapDefinition CurrentMap => _mapLoader.CurrentMap;
@@ -178,6 +180,12 @@ public partial class BattleWorld : Node2D
     {
         get => _interpolationEnabled;
         set => SetInterpolationEnabled(value);
+    }
+
+    public bool TelemetryEnabled
+    {
+        get => _telemetryReporter?.Enabled ?? false;
+        set => SetTelemetryEnabled(value);
     }
 
     public bool HudDebugExpanded => _hud?.NetDebugModel.Expanded ?? false;
@@ -317,6 +325,9 @@ public partial class BattleWorld : Node2D
                 PushNetDebugToHud();
             }
         }
+
+        if (_session != null && _telemetryReporter is { Enabled: true })
+            FeedTelemetryReporter();
     }
 
     public void BindSession(
@@ -347,11 +358,19 @@ public partial class BattleWorld : Node2D
         {
             _hud.PredictionToggled += OnHudPredictionToggled;
             _hud.InterpolationToggled += OnHudInterpolationToggled;
+            EnsureTelemetryReporter();
+            _telemetryReporter?.ResetThrottle();
+            AttachHudViewTelemetry();
             var touchVisible = TouchUiVisible;
             _hud.SetTouchControlsVisible(touchVisible);
             if (OS.HasFeature("mobile") || touchVisible)
                 _hud.SetNetDebugExpanded(false);
             PushNetDebugToHud();
+        }
+        else
+        {
+            EnsureTelemetryReporter();
+            _telemetryReporter?.ResetThrottle();
         }
         if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
         {
@@ -385,6 +404,8 @@ public partial class BattleWorld : Node2D
             _hud.SetTouchControlsVisible(false);
             _hud.ClearSoftHint();
         }
+        DetachHudViewTelemetry();
+        _telemetryReporter?.ResetThrottle();
 
         ClearEntities();
         _mapLoader.Reset();
@@ -581,6 +602,14 @@ public partial class BattleWorld : Node2D
         PushNetDebugToHud();
     }
 
+    public void SetTelemetryEnabled(bool enabled)
+    {
+        EnsureTelemetryReporter();
+        if (_telemetryReporter != null)
+            _telemetryReporter.Enabled = enabled;
+        PushNetDebugToHud();
+    }
+
     public void SetHudDebugExpanded(bool expanded)
     {
         _hud?.SetNetDebugExpanded(expanded);
@@ -607,16 +636,77 @@ public partial class BattleWorld : Node2D
             AveragePositionError: _syncMetrics.AveragePositionError,
             PredictionEnabled: PredictionEnabled,
             InterpolationEnabled: InterpolationEnabled,
-            Expanded: HudDebugExpanded);
+            Expanded: HudDebugExpanded,
+            TelemetryEnabled: TelemetryEnabled);
     }
 
     private void PushNetDebugToHud()
     {
+        AttachHudViewTelemetry();
         _hud?.SetNetDebugModel(GetNetSyncSnapshot());
     }
 
     private void OnHudPredictionToggled(bool enabled) => SetPredictionEnabled(enabled);
     private void OnHudInterpolationToggled(bool enabled) => SetInterpolationEnabled(enabled);
+    private void OnHudTelemetryToggled(bool enabled) => SetTelemetryEnabled(enabled);
+
+    private void EnsureTelemetryReporter()
+    {
+        if (_telemetryReporter != null)
+            return;
+
+        const string defaultBaseUrl = "http://127.0.0.1:37780/";
+        var rawUrl = ProjectSettings.GetSetting("network/http_base_url", defaultBaseUrl).AsString();
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var baseUri)
+            || (baseUri.Scheme != "http" && baseUri.Scheme != "https"))
+        {
+            baseUri = new Uri(defaultBaseUrl);
+        }
+        _telemetryReporter = new ClientTelemetryReporter(baseUri);
+    }
+
+    private void AttachHudViewTelemetry()
+    {
+        var view = _hud?.UI?.FindView(UIFormType.RoundHUDForm) as GameHudView;
+        if (ReferenceEquals(_hudView, view))
+            return;
+
+        DetachHudViewTelemetry();
+        if (view != null && IsInstanceValid(view))
+        {
+            _hudView = view;
+            _hudView.TelemetryToggled += OnHudTelemetryToggled;
+        }
+    }
+
+    private void DetachHudViewTelemetry()
+    {
+        if (_hudView != null)
+        {
+            _hudView.TelemetryToggled -= OnHudTelemetryToggled;
+            _hudView = null;
+        }
+    }
+
+    private void FeedTelemetryReporter()
+    {
+        if (_session == null || _telemetryReporter == null || !_telemetryReporter.CanAttempt(_syncClockSeconds))
+            return;
+
+        var snapshot = GetNetSyncSnapshot();
+        var roomId = UIComponent.Instance?.GetNodeOrNull<SepCore.UI.UiApplication>("UiApplication")?.CurrentRoom?.RoomId ?? 0u;
+        var payload = new ClientTelemetryPayload(
+            SessionId: _telemetryReporter.SessionId,
+            Uid: _session.LocalUid,
+            RoomId: roomId,
+            Fps: snapshot.Fps,
+            RttMs: snapshot.RttMs,
+            AvgPosError: snapshot.AveragePositionError,
+            ReconciliationsPerSec: snapshot.ReconciliationsPerSecond,
+            PredictionEnabled: snapshot.PredictionEnabled,
+            InterpolationEnabled: snapshot.InterpolationEnabled);
+        _telemetryReporter.TryReport(_syncClockSeconds, payload);
+    }
 
     private void LoadMap(uint mapId, uint doorsMask, uint transitionSeq)
     {
@@ -1719,6 +1809,8 @@ public partial class BattleWorld : Node2D
     public override void _ExitTree()
     {
         UnbindSession();
+        _telemetryReporter?.Dispose();
+        _telemetryReporter = null;
     }
 
     /// <summary>移动端自动瞄准锁定指示环（绘制于实体上方 Z=42）。</summary>

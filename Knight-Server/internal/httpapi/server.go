@@ -4,8 +4,9 @@
 //   - POST /api/v1/login             登录换 token
 //   - GET  /api/v1/users/{uid}       用户信息（Bearer）
 //   - GET  /api/v1/users/{uid}/matches  历史战绩（Bearer）
-//   - GET  /api/v1/debug/netem       查询运行时弱网配置与统计
-//   - POST /api/v1/debug/netem       热修改运行时弱网参数
+//   - GET  /api/v1/debug/netem          查询运行时弱网配置与统计
+//   - POST /api/v1/debug/netem          热修改运行时弱网参数
+//   - POST /api/v1/debug/client-metrics 上报客户端弱网同步遥测样本
 //
 // 错误统一 4xx/5xx + {"error": "<描述>"}。
 package httpapi
@@ -31,6 +32,7 @@ type Server struct {
 	meta           MetaProgression
 	tokens         TokenLookup
 	netem          NetEmController
+	telemetry      TelemetryIngestor
 	debugEnabled   bool
 	catalogRuntime func() (configVersion uint64, minPlayers int, coinMultiplier float64)
 }
@@ -61,6 +63,11 @@ func (s *Server) SetNetEm(netem NetEmController) {
 	s.netem = netem
 }
 
+// SetTelemetryIngestor 注入客户端遥测消费端（需配合 SetDebugEnabled(true) 生效；未注入时返回 503）。
+func (s *Server) SetTelemetryIngestor(t TelemetryIngestor) {
+	s.telemetry = t
+}
+
 // SetCatalogRuntimeProvider 注入 /api/v1/catalog 运行时版本与参数提供者（支持热更与 ETag/304）。
 // 未注入时默认返回 version=1, minPlayers=2, coinMultiplier=1.0。
 func (s *Server) SetCatalogRuntimeProvider(fn func() (configVersion uint64, minPlayers int, coinMultiplier float64)) {
@@ -82,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/users/{uid}/characters/upgrade", s.guardMetaAuth(s.handleUpgradeCharacter))
 	mux.HandleFunc("GET /api/v1/debug/netem", s.guardNetEm(s.handleGetNetEm))
 	mux.HandleFunc("POST /api/v1/debug/netem", s.guardNetEm(s.handleSetNetEm))
+	mux.HandleFunc("POST /api/v1/debug/client-metrics", s.guardTelemetry(s.handleClientTelemetry))
 	return s.logRequests(mux)
 }
 
