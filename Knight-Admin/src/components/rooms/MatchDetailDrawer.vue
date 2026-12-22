@@ -198,16 +198,19 @@ watch(
                   <span
                     class="px-1.5 py-0.5 rounded text-[11px] border"
                     :class="
-                      p.survived
+                      (p.alive ?? p.survived ?? false)
                         ? 'text-healthy bg-healthy/15 border-healthy/30'
                         : 'text-hp bg-hp/15 border-hp/30'
                     "
                   >
-                    {{ p.survived ? '存活' : '阵亡' }}
+                    {{ (p.alive ?? p.survived ?? false) ? '存活' : '阵亡' }}
                   </span>
                 </td>
-                <td class="px-3 py-2.5 text-right font-mono tabular-nums text-purple-300 font-semibold">
-                  +{{ formatNumber(p.coins_earned) }}
+                <td class="px-3 py-2.5 text-right font-mono tabular-nums font-semibold">
+                  <span v-if="p.coins_earned !== undefined && p.coins_earned !== null" class="text-purple-300">
+                    +{{ formatNumber(p.coins_earned) }}
+                  </span>
+                  <span v-else class="text-slate-600 font-normal">—</span>
                 </td>
               </tr>
             </tbody>

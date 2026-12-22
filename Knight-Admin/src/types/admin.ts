@@ -158,6 +158,7 @@ export interface DashboardBalanceResponse {
 export interface PlayerCharacter {
   character_id: number
   level: number
+  acquired_at?: string
   unlocked_at?: string
 }
 
@@ -198,7 +199,7 @@ export interface CoinLedgerItem {
 export interface PlayerRecentMatch {
   match_id: string
   seed?: string
-  outcome: string
+  outcome: number | string
   duration_sec?: number
   reached_stage?: string
   rooms_cleared?: number
@@ -208,6 +209,7 @@ export interface PlayerRecentMatch {
   kills?: number
   damage_dealt?: number
   damage_taken?: number
+  alive?: boolean
   survived?: boolean
   coins_earned?: number
   created_at?: string
@@ -276,6 +278,7 @@ export interface WaitingRoomSummary {
   host_uid?: string
   owner_uid?: string
   max_players?: number
+  member_count?: number
   player_count?: number
   members?: WaitingRoomMember[]
   players?: WaitingRoomMember[]
@@ -323,7 +326,7 @@ export interface MatchSummary {
   match_id: string
   room_id?: number | string
   seed: string
-  outcome: string // "victory" | "defeat" | "Victory" | "Defeat"
+  outcome: number | string // 1=Victory, 2=Defeat (or string label)
   duration_sec: number
   reached_stage?: string
   rooms_cleared?: number
@@ -343,8 +346,9 @@ export interface MatchPlayerRecord {
   kills: number
   damage_dealt: number
   damage_taken: number
-  survived: boolean
-  coins_earned: number
+  alive?: boolean
+  survived?: boolean
+  coins_earned?: number
 }
 
 export interface MatchDetailResponse {

@@ -17,7 +17,7 @@ import {
 } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import type { AdminConfigResponse } from '@/types/admin'
+import type { AdminConfigResponse, RuntimeGlobalParams } from '@/types/admin'
 import StateBanner from '@/components/common/StateBanner.vue'
 import ConfirmReasonModal from '@/components/common/ConfirmReasonModal.vue'
 
@@ -62,16 +62,11 @@ const effectiveMinPlayers = computed(() => data.value?.effective?.runtime?.min_p
 const effectiveCoinMultiplier = computed(() => data.value?.effective?.runtime?.coin_multiplier ?? 1.0)
 
 const isMinPlayersOverridden = computed(() => {
-  const ov = data.value?.overrides?.runtime
-  return (ov && ov.min_players !== undefined) || effectiveMinPlayers.value !== baseMinPlayers.value
+  return effectiveMinPlayers.value !== baseMinPlayers.value
 })
 
 const isCoinMultOverridden = computed(() => {
-  const ov = data.value?.overrides?.runtime
-  return (
-    (ov && ov.coin_multiplier !== undefined) ||
-    Math.abs(effectiveCoinMultiplier.value - baseCoinMultiplier.value) > 1e-6
-  )
+  return Math.abs(effectiveCoinMultiplier.value - baseCoinMultiplier.value) > 1e-6
 })
 
 const hasAnyOverride = computed(() => isMinPlayersOverridden.value || isCoinMultOverridden.value)
@@ -104,13 +99,21 @@ async function handleSave(reason: string) {
     toast.error(validationError.value)
     return
   }
+  const patch: Partial<RuntimeGlobalParams> = {}
+  if (form.min_players !== effectiveMinPlayers.value) {
+    patch.min_players = form.min_players
+  }
+  if (Math.abs(form.coin_multiplier - effectiveCoinMultiplier.value) > 1e-6) {
+    patch.coin_multiplier = Number(form.coin_multiplier.toFixed(2))
+  }
+  if (Object.keys(patch).length === 0) {
+    saveModalOpen.value = false
+    return
+  }
   submitting.value = true
   try {
     const res = await updateRuntimeGlobalConfig({
-      patch: {
-        min_players: form.min_players,
-        coin_multiplier: Number(form.coin_multiplier.toFixed(2)),
-      },
+      patch,
       reason,
     })
     toast.success(`运行时参数热更成功（Config v${res.config_version}）`)

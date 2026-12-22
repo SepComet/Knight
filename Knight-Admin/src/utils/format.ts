@@ -42,10 +42,11 @@ export function formatNumber(n?: number | null, digits = 0): string {
   })
 }
 
-export function isVictoryOutcome(outcome?: string): boolean {
-  if (!outcome) return false
-  const lower = outcome.toLowerCase()
-  return lower === 'victory' || lower === 'win' || lower === 'cleared'
+export function isVictoryOutcome(outcome?: number | string | null): boolean {
+  if (outcome === undefined || outcome === null) return false
+  if (typeof outcome === 'number') return outcome === 1
+  const lower = String(outcome).trim().toLowerCase()
+  return lower === '1' || lower === 'victory' || lower === 'win' || lower === 'cleared'
 }
 
 export function parseJsonSafe(raw: unknown): Record<string, unknown> | null {

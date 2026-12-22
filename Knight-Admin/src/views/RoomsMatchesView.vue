@@ -274,7 +274,7 @@ onMounted(() => {
               </div>
               <div class="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
                 房主 UID: {{ room.host_uid || room.owner_uid || '—' }} ·
-                人数 {{ waitingMembers(room).length || room.player_count || 0 }} / {{ room.max_players ?? 4 }}
+                人数 {{ waitingMembers(room).length || room.member_count || room.player_count || 0 }} / {{ room.max_players ?? 4 }}
               </div>
             </div>
 

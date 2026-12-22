@@ -436,7 +436,8 @@ async function submitBan(reason: string) {
                 <th class="px-3 py-2 text-left font-medium">配置</th>
                 <th class="px-3 py-2 text-left font-medium">进度 / Boss</th>
                 <th class="px-3 py-2 text-right font-medium">击杀</th>
-                <th class="px-3 py-2 text-right font-medium">蓝币</th>
+                <th class="px-3 py-2 text-right font-medium">输出</th>
+                <th class="px-3 py-2 text-center font-medium">状态</th>
                 <th class="px-3 py-2 text-right font-medium">耗时</th>
               </tr>
             </thead>
@@ -486,8 +487,22 @@ async function submitBan(reason: string) {
                 <td class="px-3 py-2 text-right font-mono tabular-nums text-slate-200">
                   {{ m.kills ?? 0 }}
                 </td>
-                <td class="px-3 py-2 text-right font-mono tabular-nums text-purple-300">
-                  +{{ m.coins_earned ?? 0 }}
+                <td class="px-3 py-2 text-right font-mono tabular-nums text-gold">
+                  {{ m.damage_dealt !== undefined ? formatNumber(m.damage_dealt) : '—' }}
+                </td>
+                <td class="px-3 py-2 text-center">
+                  <span
+                    v-if="m.alive !== undefined || m.survived !== undefined"
+                    class="px-1.5 py-0.5 rounded text-[10px] border"
+                    :class="
+                      (m.alive ?? m.survived ?? false)
+                        ? 'text-healthy bg-healthy/15 border-healthy/30'
+                        : 'text-hp bg-hp/15 border-hp/30'
+                    "
+                  >
+                    {{ (m.alive ?? m.survived ?? false) ? '存活' : '阵亡' }}
+                  </span>
+                  <span v-else class="text-slate-600">—</span>
                 </td>
                 <td class="px-3 py-2 text-right font-mono tabular-nums text-slate-400">
                   {{ formatDuration(m.duration_sec) }}
