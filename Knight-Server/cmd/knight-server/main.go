@@ -145,6 +145,9 @@ func main() {
 		Recorder: &mysqlMatchRecorder{store: st, ids: ids},
 	}, runner, mgr, mgr, bus)
 
+	// ---- 客户端 /api/v1/catalog 实时热更版本与运行参数提供者 ----
+	apiSrv.SetCatalogRuntimeProvider(newCatalogRuntimeProvider(world.DefaultConfigRegistry(), lobbyMgr, worldMgr))
+
 	// ---- 域级 Router（域段见 knight.proto MsgId 分配表）----
 	mgr.SetRouter(session.NewDomainRouter(gate,
 		session.DomainRoute{Min: 32, Max: 63, Router: lobbyMgr},

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"knight-server/internal/account"
@@ -83,24 +87,33 @@ type worldCoinMultConfig interface {
 	CoinMultiplier() float64
 }
 
+type worldSpectatorBackend interface {
+	SpectateRoom(roomID uint32) (world.RadarFrame, bool)
+	ExecuteGM(roomID uint32, cmd world.GMCommand) (string, error)
+}
+
 // Compile-time contract assertions between concrete server packages and admin interfaces.
 var (
-	_ adminStoreBackend            = (*store.Store)(nil)
-	_ tickStatsProvider            = (*tick.Runner)(nil)
-	_ onlineSessionProvider        = (*session.Manager)(nil)
-	_ lobbyRoomBackend             = (*lobby.Manager)(nil)
-	_ worldRoomBackend             = (*world.Manager)(nil)
-	_ tokenRevoker                 = (*auth.TokenStore)(nil)
-	_ playerKicker                 = (*session.Manager)(nil)
-	_ characterCacheInvalidator    = (*account.Service)(nil)
-	_ lobbyMinPlayersConfig        = (*lobby.Manager)(nil)
-	_ worldCoinMultConfig          = (*world.Manager)(nil)
-	_ admin.NetEmController        = (*kcp2k.NetEm)(nil)
-	_ admin.Store                  = (*adminStoreAdapter)(nil)
-	_ admin.RuntimeSource          = (*adminRuntimeAdapter)(nil)
-	_ admin.RoomController         = (*adminRoomAdapter)(nil)
+	_ adminStoreBackend             = (*store.Store)(nil)
+	_ tickStatsProvider             = (*tick.Runner)(nil)
+	_ onlineSessionProvider         = (*session.Manager)(nil)
+	_ lobbyRoomBackend              = (*lobby.Manager)(nil)
+	_ worldRoomBackend              = (*world.Manager)(nil)
+	_ worldSpectatorBackend         = (*world.Manager)(nil)
+	_ tokenRevoker                  = (*auth.TokenStore)(nil)
+	_ playerKicker                  = (*session.Manager)(nil)
+	_ characterCacheInvalidator     = (*account.Service)(nil)
+	_ lobbyMinPlayersConfig         = (*lobby.Manager)(nil)
+	_ worldCoinMultConfig           = (*world.Manager)(nil)
+	_ admin.NetEmController         = (*kcp2k.NetEm)(nil)
+	_ admin.Store                   = (*adminStoreAdapter)(nil)
+	_ admin.RuntimeSource           = (*adminRuntimeAdapter)(nil)
+	_ admin.RoomController          = (*adminRoomAdapter)(nil)
 	_ admin.PlayerSessionController = (*adminPlayerSessionAdapter)(nil)
-	_ admin.RuntimeConfigApplier   = (*adminRuntimeConfigAdapter)(nil)
+	_ admin.RuntimeConfigApplier    = (*adminRuntimeConfigAdapter)(nil)
+	_ admin.SpectatorController     = (*adminSpectatorAdapter)(nil)
+	_ admin.SeedLabProvider         = (adminSeedLabAdapter{})
+	_ admin.ConfigCatalogController = (*adminConfigCatalogAdapter)(nil)
 )
 
 // ---------------------------------------------------------------- Wiring Entrypoints
@@ -128,23 +141,58 @@ func newAdminServer(
 		BaseCoinMultiplier: 1.0,
 	}
 
+	var (
+		tickProv     tickStatsProvider
+		onlineSess   onlineSessionProvider
+		lobbyRooms   lobbyRoomBackend
+		worldRooms   worldRoomBackend
+		worldSpec    worldSpectatorBackend
+		tokRev       tokenRevoker
+		kicker       playerKicker
+		charCache    characterCacheInvalidator
+		lobbyMinCfg  lobbyMinPlayersConfig
+		worldCoinCfg worldCoinMultConfig
+	)
+	if runner != nil {
+		tickProv = runner
+	}
+	if sessions != nil {
+		onlineSess = sessions
+		kicker = sessions
+	}
+	if lobbyMgr != nil {
+		lobbyRooms = lobbyMgr
+		lobbyMinCfg = lobbyMgr
+	}
+	if worldMgr != nil {
+		worldRooms = worldMgr
+		worldSpec = worldMgr
+		worldCoinCfg = worldMgr
+	}
+	if tokens != nil {
+		tokRev = tokens
+	}
+	if accounts != nil {
+		charCache = accounts
+	}
+
 	var deps admin.Deps
 	if st != nil {
 		deps.Store = &adminStoreAdapter{st: st}
 	}
 	deps.Runtime = &adminRuntimeAdapter{
-		runner:   runner,
-		sessions: sessions,
+		runner:   tickProv,
+		sessions: onlineSess,
 	}
 	deps.Rooms = &adminRoomAdapter{
-		lobby:    lobbyMgr,
-		world:    worldMgr,
-		sessions: sessions,
+		lobby:    lobbyRooms,
+		world:    worldRooms,
+		sessions: onlineSess,
 	}
 	deps.Players = &adminPlayerSessionAdapter{
-		tokens:   tokens,
-		sessions: sessions,
-		accounts: accounts,
+		tokens:   tokRev,
+		sessions: kicker,
+		accounts: charCache,
 	}
 	if netem != nil {
 		deps.NetEm = netem
@@ -153,10 +201,59 @@ func newAdminServer(
 		deps.Events = admin.NewBusEventSubscriber(bus)
 	}
 	deps.RuntimeConfig = &adminRuntimeConfigAdapter{
-		lobby: lobbyMgr,
-		world: worldMgr,
+		lobby: lobbyMinCfg,
+		world: worldCoinCfg,
+	}
+	deps.Spectator = &adminSpectatorAdapter{
+		world:    worldSpec,
+		lobby:    lobbyRooms,
+		sessions: onlineSess,
+	}
+	deps.SeedLab = adminSeedLabAdapter{}
+	deps.ConfigCatalog = &adminConfigCatalogAdapter{
+		reg:                world.DefaultConfigRegistry(),
+		lobby:              lobbyMinCfg,
+		world:              worldCoinCfg,
+		baseMinPlayers:     adminCfg.BaseMinPlayers,
+		baseCoinMultiplier: adminCfg.BaseCoinMultiplier,
 	}
 	return admin.NewServer(adminCfg, deps)
+}
+
+func newCatalogRuntimeProvider(
+	reg *world.ConfigRegistry,
+	lobby lobbyMinPlayersConfig,
+	w worldCoinMultConfig,
+) func() (configVersion uint64, minPlayers int, coinMultiplier float64) {
+	return func() (uint64, int, float64) {
+		var ver uint64 = 1
+		minPlayers := 2
+		coinMult := 1.0
+		if reg != nil {
+			if snap := reg.Current(); snap != nil {
+				if snap.Version > 0 {
+					ver = snap.Version
+				}
+				if snap.MinPlayers > 0 {
+					minPlayers = snap.MinPlayers
+				}
+				if snap.CoinMultiplier > 0 {
+					coinMult = snap.CoinMultiplier
+				}
+			}
+		}
+		if lobby != nil {
+			if mp := lobby.MinPlayers(); mp > 0 {
+				minPlayers = mp
+			}
+		}
+		if w != nil {
+			if cm := w.CoinMultiplier(); cm > 0 {
+				coinMult = cm
+			}
+		}
+		return ver, minPlayers, coinMult
+	}
 }
 
 func newAdminHTTPServer(port int, handler http.Handler) *http.Server {
@@ -716,23 +813,7 @@ func (a *adminRoomAdapter) RunningRooms() []admin.RunningRoomSummary {
 		return []admin.RunningRoomSummary{}
 	}
 
-	nameByUID := make(map[uint64]string)
-	if a.sessions != nil {
-		for _, s := range a.sessions.OnlineSnapshot() {
-			if s.Name != "" {
-				nameByUID[s.UID] = s.Name
-			}
-		}
-	}
-	if a.lobby != nil {
-		for _, lr := range a.lobby.RoomsSnapshot() {
-			for _, m := range lr.Members {
-				if m.Name != "" && nameByUID[m.UID] == "" {
-					nameByUID[m.UID] = m.Name
-				}
-			}
-		}
-	}
+	nameByUID := resolvePlayerNames(a.sessions, a.lobby)
 
 	out := make([]admin.RunningRoomSummary, 0, len(rooms))
 	for _, r := range rooms {
@@ -838,4 +919,502 @@ func (a *adminRuntimeConfigAdapter) CoinMultiplier() float64 {
 		return 1.0
 	}
 	return a.world.CoinMultiplier()
+}
+
+// ---------------------------------------------------------------- Shared Player Name Enrichment
+
+func resolvePlayerNames(sessions onlineSessionProvider, lobby lobbyRoomBackend) map[uint64]string {
+	nameByUID := make(map[uint64]string)
+	if sessions != nil {
+		for _, s := range sessions.OnlineSnapshot() {
+			if s.Name != "" {
+				nameByUID[s.UID] = s.Name
+			}
+		}
+	}
+	if lobby != nil {
+		for _, lr := range lobby.RoomsSnapshot() {
+			for _, m := range lr.Members {
+				if m.Name != "" && nameByUID[m.UID] == "" {
+					nameByUID[m.UID] = m.Name
+				}
+			}
+		}
+	}
+	return nameByUID
+}
+
+func normalizeWorldRoleName(role uint32, roleName string) string {
+	if trimmed := strings.TrimSpace(roleName); trimmed != "" {
+		return trimmed
+	}
+	return world.RoomRole(role).String()
+}
+
+// ---------------------------------------------------------------- Spectator & GM Director Adapter
+
+type adminSpectatorAdapter struct {
+	world    worldSpectatorBackend
+	lobby    lobbyRoomBackend
+	sessions onlineSessionProvider
+}
+
+func mapSpectatorGMErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, world.ErrRoomNotFound):
+		return fmt.Errorf("%w: %v", admin.ErrNotFound, err)
+	case errors.Is(err, world.ErrInvalidGMCommand),
+		errors.Is(err, world.ErrPlayerNotInRoom),
+		errors.Is(err, world.ErrNoActiveBoss):
+		return fmt.Errorf("%w: %v", admin.ErrInvalidArgument, err)
+	case errors.Is(err, world.ErrGMTimeout):
+		return fmt.Errorf("%w: %v", context.DeadlineExceeded, err)
+	default:
+		return err
+	}
+}
+
+func (a *adminSpectatorAdapter) SpectateRoom(roomID uint32) (admin.RadarFrame, bool) {
+	if a.world == nil {
+		return admin.RadarFrame{}, false
+	}
+	wf, ok := a.world.SpectateRoom(roomID)
+	if !ok {
+		return admin.RadarFrame{}, false
+	}
+
+	var nameByUID map[uint64]string
+	for _, p := range wf.Players {
+		if p.Name == "" {
+			nameByUID = resolvePlayerNames(a.sessions, a.lobby)
+			break
+		}
+	}
+
+	walls := make([][4]float64, len(wf.Walls))
+	copy(walls, wf.Walls)
+
+	floorNodes := make([]admin.RadarFloorNode, 0, len(wf.FloorNodes))
+	for _, n := range wf.FloorNodes {
+		roleKey := normalizeWorldRoleName(n.Role, n.RoleName)
+		floorNodes = append(floorNodes, admin.RadarFloorNode{
+			NodeID:    n.NodeID,
+			GridX:     int(n.GridX),
+			GridY:     int(n.GridY),
+			Role:      roleKey,
+			RoleName:  roleKey,
+			Visited:   n.Visited,
+			Cleared:   n.Cleared,
+			DoorsMask: n.DoorsMask,
+			Current:   n.Current,
+		})
+	}
+
+	players := make([]admin.RadarPlayer, 0, len(wf.Players))
+	for _, p := range wf.Players {
+		name := p.Name
+		if name == "" && nameByUID != nil {
+			name = nameByUID[p.UID]
+		}
+		players = append(players, admin.RadarPlayer{
+			UID:         p.UID,
+			Name:        name,
+			CharacterID: p.CharacterID,
+			WeaponID:    p.WeaponID,
+			X:           p.X,
+			Y:           p.Y,
+			AimAngle:    p.AimAngle,
+			HP:          p.HP,
+			MaxHP:       p.MaxHP,
+			Shield:      p.Shield,
+			MaxShield:   p.MaxShield,
+			Energy:      p.Energy,
+			MaxEnergy:   p.MaxEnergy,
+			Gold:        p.Gold,
+			Alive:       p.Alive,
+		})
+	}
+
+	enemies := make([]admin.RadarEnemy, 0, len(wf.Enemies))
+	for _, e := range wf.Enemies {
+		enemies = append(enemies, admin.RadarEnemy{
+			ID:       e.ID,
+			ConfigID: e.ConfigID,
+			Name:     e.Name,
+			X:        e.X,
+			Y:        e.Y,
+			HP:       e.HP,
+			MaxHP:    e.MaxHP,
+			Elite:    e.Elite,
+			Boss:     e.Boss,
+			AIState:  e.AIState,
+		})
+	}
+
+	shopStands := make([]admin.RadarShopStand, 0, len(wf.ShopStands))
+	for _, s := range wf.ShopStands {
+		var slot uint32
+		if s.Slot > 0 {
+			slot = uint32(s.Slot)
+		}
+		shopStands = append(shopStands, admin.RadarShopStand{
+			ID:           s.ID,
+			Slot:         slot,
+			X:            s.X,
+			Y:            s.Y,
+			ItemConfigID: s.ItemConfigID,
+			Price:        s.Price,
+			Sold:         s.Sold,
+		})
+	}
+
+	ores := make([]admin.RadarOre, 0, len(wf.Ores))
+	for _, o := range wf.Ores {
+		ores = append(ores, admin.RadarOre{
+			ID:       o.ID,
+			ConfigID: o.ConfigID,
+			X:        o.X,
+			Y:        o.Y,
+			HP:       o.HP,
+			MaxHP:    o.MaxHP,
+		})
+	}
+
+	pickups := make([]admin.RadarPickup, 0, len(wf.Pickups))
+	for _, pk := range wf.Pickups {
+		pickups = append(pickups, admin.RadarPickup{
+			ID:       pk.ID,
+			ConfigID: pk.ConfigID,
+			X:        pk.X,
+			Y:        pk.Y,
+		})
+	}
+
+	projectiles := make([]admin.RadarProjectile, 0, len(wf.Projectiles))
+	for _, pr := range wf.Projectiles {
+		projectiles = append(projectiles, admin.RadarProjectile{
+			ID:         pr.ID,
+			X:          pr.X,
+			Y:          pr.Y,
+			VX:         pr.VX,
+			VY:         pr.VY,
+			FromPlayer: pr.FromPlayer,
+		})
+	}
+
+	return admin.RadarFrame{
+		RoomID:        wf.RoomID,
+		Stage:         wf.Stage,
+		MajorStage:    wf.MajorStage,
+		MinorStage:    wf.MinorStage,
+		Seed:          wf.Seed,
+		ElapsedSec:    wf.ElapsedSec,
+		MapID:         wf.MapID,
+		RoomName:      wf.RoomName,
+		Width:         wf.Width,
+		Height:        wf.Height,
+		Walls:         walls,
+		DoorsMask:     wf.DoorsMask,
+		DoorOpen:      wf.DoorOpen,
+		CurrentNodeID: wf.CurrentNodeID,
+		FloorNodes:    floorNodes,
+		Players:       players,
+		Enemies:       enemies,
+		ShopStands:    shopStands,
+		Ores:          ores,
+		Pickups:       pickups,
+		Projectiles:   projectiles,
+	}, true
+}
+
+func (a *adminSpectatorAdapter) ExecuteGM(roomID uint32, cmd admin.GMCommand) (string, error) {
+	if a.world == nil {
+		return "", admin.ErrNotFound
+	}
+	detail, err := a.world.ExecuteGM(roomID, world.GMCommand{
+		Command:  cmd.Command,
+		UID:      cmd.UID,
+		ConfigID: cmd.ConfigID,
+		Reason:   cmd.Reason,
+	})
+	if err != nil {
+		return "", mapSpectatorGMErr(err)
+	}
+	return detail, nil
+}
+
+// ---------------------------------------------------------------- Seed Topology Lab Adapter
+
+type adminSeedLabAdapter struct{}
+
+func (adminSeedLabAdapter) InspectSeed(seed uint64) admin.SeedInspectResult {
+	res := world.InspectSeed(seed)
+	floors := make([]admin.SeedFloorInspect, 0, len(res.Floors))
+	for _, f := range res.Floors {
+		nodes := make([]admin.SeedInspectNode, 0, len(f.Nodes))
+		for _, n := range f.Nodes {
+			roleKey := normalizeWorldRoleName(n.Role, n.RoleName)
+			nodes = append(nodes, admin.SeedInspectNode{
+				NodeID:        n.NodeID,
+				GridX:         int(n.GridX),
+				GridY:         int(n.GridY),
+				MapID:         n.MapID,
+				Role:          roleKey,
+				RoleName:      roleKey,
+				DoorsMask:     n.DoorsMask,
+				DistFromStart: n.DistFromStart,
+				OnMainPath:    n.OnMainPath,
+			})
+		}
+		mainPath := append([]uint32(nil), f.MainPathNodeIDs...)
+		if mainPath == nil {
+			mainPath = []uint32{}
+		}
+		floors = append(floors, admin.SeedFloorInspect{
+			Stage:           f.Stage,
+			MajorStage:      f.MajorStage,
+			MinorStage:      f.MinorStage,
+			RoomCount:       f.RoomCount,
+			MainPathLen:     f.MainPathLen,
+			MainPathNodeIDs: mainPath,
+			Nodes:           nodes,
+		})
+	}
+	return admin.SeedInspectResult{
+		Seed:     res.Seed,
+		BossID:   res.BossID,
+		BossName: res.BossName,
+		Floors:   floors,
+	}
+}
+
+func (adminSeedLabAdapter) BenchmarkSeeds(startSeed uint64, count int) (admin.SeedBenchmarkResult, error) {
+	res, err := world.BenchmarkSeeds(startSeed, count)
+	if err != nil {
+		return admin.SeedBenchmarkResult{}, fmt.Errorf("%w: %v", admin.ErrInvalidArgument, err)
+	}
+	bossDist := make([]admin.BossDistItem, 0, len(res.BossDistribution))
+	for _, b := range res.BossDistribution {
+		bossDist = append(bossDist, admin.BossDistItem{
+			BossID: b.BossID,
+			Name:   b.Name,
+			Count:  b.Count,
+			Ratio:  b.Ratio,
+		})
+	}
+	return admin.SeedBenchmarkResult{
+		StartSeed:             res.StartSeed,
+		Count:                 res.Count,
+		TotalDurationMs:       res.TotalDurationMs,
+		AvgMicrosPerRun:       res.AvgMicrosPerRun,
+		ConstraintPassCount:   res.ConstraintPassCount,
+		ConstraintPassRate:    res.ConstraintPassRate,
+		RoomCountHistogram:    res.RoomCountHistogram,
+		RoleFrequency:         res.RoleFrequency,
+		MainPathDistHistogram: res.MainPathDistHistogram,
+		BossDistribution:      bossDist,
+	}, nil
+}
+
+// ---------------------------------------------------------------- 5-Scope Config Catalog Adapter
+
+type adminConfigCatalogAdapter struct {
+	reg                *world.ConfigRegistry
+	lobby              lobbyMinPlayersConfig
+	world              worldCoinMultConfig
+	baseMinPlayers     int
+	baseCoinMultiplier float64
+}
+
+func (a *adminConfigCatalogAdapter) registry() *world.ConfigRegistry {
+	if a.reg != nil {
+		return a.reg
+	}
+	return world.DefaultConfigRegistry()
+}
+
+func (a *adminConfigCatalogAdapter) BaseCatalog() admin.ConfigCatalogData {
+	snap := a.registry().Base()
+	data := snapshotToAdminCatalog(snap)
+	if a.baseMinPlayers >= 1 && a.baseMinPlayers <= 4 {
+		data.Runtime.MinPlayers = a.baseMinPlayers
+	}
+	if a.baseCoinMultiplier >= 0.1 && a.baseCoinMultiplier <= 10.0 {
+		data.Runtime.CoinMultiplier = a.baseCoinMultiplier
+	}
+	return data
+}
+
+func (a *adminConfigCatalogAdapter) EffectiveCatalog() admin.ConfigCatalogData {
+	snap := a.registry().Current()
+	data := snapshotToAdminCatalog(snap)
+	if a.lobby != nil {
+		if mp := a.lobby.MinPlayers(); mp >= 1 && mp <= 4 {
+			data.Runtime.MinPlayers = mp
+		}
+	}
+	if a.world != nil {
+		if cm := a.world.CoinMultiplier(); cm >= 0.1 && cm <= 10.0 {
+			data.Runtime.CoinMultiplier = cm
+		}
+	}
+	return data
+}
+
+func (a *adminConfigCatalogAdapter) ValidateAndApply(overrides []admin.RuntimeOverrideRow) (uint64, error) {
+	entries := make([]world.ConfigOverrideEntry, 0, len(overrides))
+	var hasMinPlayersOv, hasCoinMultOv bool
+	for i, row := range overrides {
+		trimmed := bytes.TrimSpace(row.PatchJSON)
+		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+			return 0, fmt.Errorf("%w: override[%d] (%s/%s): patch must not be empty", admin.ErrInvalidArgument, i, row.Scope, row.ItemKey)
+		}
+		var patch map[string]any
+		dec := json.NewDecoder(bytes.NewReader(trimmed))
+		dec.UseNumber()
+		if err := dec.Decode(&patch); err != nil {
+			return 0, fmt.Errorf("%w: override[%d] (%s/%s): invalid patch json: %v", admin.ErrInvalidArgument, i, row.Scope, row.ItemKey, err)
+		}
+		if len(patch) == 0 {
+			return 0, fmt.Errorf("%w: override[%d] (%s/%s): patch must not be empty", admin.ErrInvalidArgument, i, row.Scope, row.ItemKey)
+		}
+		scope := strings.TrimSpace(row.Scope)
+		key := strings.TrimSpace(row.ItemKey)
+		if scope == world.ConfigScopeRuntime && key == world.ConfigKeyGlobal {
+			if _, ok := patch["min_players"]; ok {
+				hasMinPlayersOv = true
+			}
+			if _, ok := patch["coin_multiplier"]; ok {
+				hasCoinMultOv = true
+			}
+		}
+		entries = append(entries, world.ConfigOverrideEntry{
+			Scope:   scope,
+			ItemKey: key,
+			Patch:   patch,
+		})
+	}
+
+	snap, err := a.registry().ApplyOverrides(entries)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", admin.ErrInvalidArgument, err)
+	}
+
+	effMinPlayers := snap.MinPlayers
+	if !hasMinPlayersOv && a.baseMinPlayers >= 1 && a.baseMinPlayers <= 4 {
+		effMinPlayers = a.baseMinPlayers
+	}
+	effCoinMult := snap.CoinMultiplier
+	if !hasCoinMultOv && a.baseCoinMultiplier >= 0.1 && a.baseCoinMultiplier <= 10.0 {
+		effCoinMult = a.baseCoinMultiplier
+	}
+
+	if a.lobby != nil {
+		a.lobby.SetMinPlayers(effMinPlayers)
+	}
+	if a.world != nil {
+		a.world.SetCoinMultiplier(effCoinMult)
+	}
+	return snap.Version, nil
+}
+
+func snapshotToAdminCatalog(snap *world.GameConfigSnapshot) admin.ConfigCatalogData {
+	if snap == nil {
+		return admin.ConfigCatalogData{
+			Runtime:    admin.RuntimeParams{MinPlayers: 2, CoinMultiplier: 1.0},
+			Characters: []admin.CharacterConfigItem{},
+			Weapons:    []admin.WeaponConfigItem{},
+			Enemies:    []admin.EnemyConfigItem{},
+			Items:      []admin.ItemConfigItem{},
+		}
+	}
+
+	wChars := snap.AllCharacters()
+	chars := make([]admin.CharacterConfigItem, 0, len(wChars))
+	for _, c := range wChars {
+		chars = append(chars, admin.CharacterConfigItem{
+			ID:                  c.ID,
+			Name:                c.Name,
+			DisplayName:         c.DisplayName,
+			InitiallyOwned:      c.InitiallyOwned,
+			DefaultWeaponID:     c.DefaultWeaponID,
+			BaseHP:              c.BaseHP,
+			BaseShield:          c.BaseShield,
+			BaseEnergy:          c.BaseEnergy,
+			Speed:               c.Speed,
+			UnlockCost:          c.UnlockCost,
+			ShieldRegenDelay:    c.ShieldRegenDelay,
+			ShieldRegenInterval: c.ShieldRegenInterval,
+			ShieldRegenAmount:   c.ShieldRegenAmount,
+			SkillID:             c.SkillID,
+			SkillName:           c.SkillName,
+			Description:         c.Description,
+		})
+	}
+
+	wWeapons := snap.AllWeapons()
+	weapons := make([]admin.WeaponConfigItem, 0, len(wWeapons))
+	for _, w := range wWeapons {
+		weapons = append(weapons, admin.WeaponConfigItem{
+			ID:              w.ID,
+			Name:            w.Name,
+			DisplayName:     w.DisplayName,
+			Description:     w.Description,
+			Rarity:          w.Rarity,
+			Damage:          w.Damage,
+			CooldownSec:     w.CooldownSec,
+			ProjectileSpeed: w.ProjSpeed,
+			Range:           w.Range,
+			EnergyCost:      w.EnergyCost,
+			ShopPrice:       w.ShopPrice,
+			PelletCount:     w.PelletCount,
+			SpreadDeg:       w.SpreadDeg,
+			PierceCount:     w.PierceCount,
+			SplashRadius:    w.SplashRadius,
+		})
+	}
+
+	wEnemies := snap.AllEnemies()
+	enemies := make([]admin.EnemyConfigItem, 0, len(wEnemies))
+	for _, e := range wEnemies {
+		enemies = append(enemies, admin.EnemyConfigItem{
+			ID:             e.ID,
+			Name:           e.Name,
+			DisplayName:    e.DisplayName,
+			MaxHP:          e.MaxHP,
+			Speed:          e.Speed,
+			Damage:         e.Damage,
+			AttackRange:    e.AttackRange,
+			AttackCooldown: e.AttackCooldown,
+			IsBoss:         e.IsBoss,
+		})
+	}
+
+	wItems := snap.AllItems()
+	items := make([]admin.ItemConfigItem, 0, len(wItems))
+	for _, it := range wItems {
+		items = append(items, admin.ItemConfigItem{
+			ID:                   it.ID,
+			Name:                 it.Name,
+			DisplayName:          it.DisplayName,
+			EffectType:           it.EffectType,
+			EffectValue:          it.EffectValue,
+			SecondaryEffectValue: it.SecondaryEffectValue,
+			ShopPrice:            it.ShopPrice,
+		})
+	}
+
+	return admin.ConfigCatalogData{
+		Runtime: admin.RuntimeParams{
+			MinPlayers:     snap.MinPlayers,
+			CoinMultiplier: snap.CoinMultiplier,
+		},
+		Characters: chars,
+		Weapons:    weapons,
+		Enemies:    enemies,
+		Items:      items,
+	}
 }

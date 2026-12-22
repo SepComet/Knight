@@ -15,6 +15,7 @@ import (
 	"knight-server/internal/auth"
 	"knight-server/internal/config"
 	"knight-server/internal/event"
+	"knight-server/internal/httpapi"
 	"knight-server/internal/kcp2k"
 	"knight-server/internal/lobby"
 	"knight-server/internal/session"
@@ -423,5 +424,359 @@ func TestNewAdminHTTPServerNoWriteTimeoutAndWiringSmoke(t *testing.T) {
 	}
 	if httpSrv.WriteTimeout != 0 {
 		t.Fatalf("WriteTimeout = %v, want 0 (must not time out SSE streams)", httpSrv.WriteTimeout)
+	}
+}
+
+// ---------------------------------------------------------------- Tests: M5-P1 SpectatorController Adapter
+
+type fakeWorldSpectator struct {
+	frames   map[uint32]world.RadarFrame
+	gmErr    error
+	gmDetail string
+	lastRoom uint32
+	lastCmd  world.GMCommand
+}
+
+func (f *fakeWorldSpectator) SpectateRoom(roomID uint32) (world.RadarFrame, bool) {
+	frame, ok := f.frames[roomID]
+	return frame, ok
+}
+
+func (f *fakeWorldSpectator) ExecuteGM(roomID uint32, cmd world.GMCommand) (string, error) {
+	f.lastRoom = roomID
+	f.lastCmd = cmd
+	if f.gmErr != nil {
+		return "", f.gmErr
+	}
+	return f.gmDetail, nil
+}
+
+func TestAdminSpectatorAdapterFrameEnrichmentAndGMErrors(t *testing.T) {
+	fWorld := &fakeWorldSpectator{
+		frames: map[uint32]world.RadarFrame{
+			42: {
+				RoomID:        42,
+				Stage:         "1-3",
+				MajorStage:    1,
+				MinorStage:    3,
+				Seed:          123456789,
+				ElapsedSec:    77,
+				MapID:         8,
+				RoomName:      "Boss Arena",
+				Width:         24,
+				Height:        20,
+				Walls:         [][4]float64{{0, 0, 24, 1}},
+				DoorsMask:     5,
+				DoorOpen:      false,
+				CurrentNodeID: 3,
+				FloorNodes: []world.RadarFloorNode{
+					{NodeID: 1, GridX: 2, GridY: 2, Role: uint32(world.RoleStart), RoleName: "start", Visited: true, Cleared: true, DoorsMask: 4, Current: false},
+					{NodeID: 3, GridX: 3, GridY: 2, Role: uint32(world.RoleBoss), RoleName: "", Visited: true, Cleared: false, DoorsMask: 8, Current: true},
+				},
+				Players: []world.RadarPlayer{
+					{UID: 1001, Name: "", CharacterID: 1, WeaponID: 2, X: 5.5, Y: 6.5, AimAngle: 0.5, HP: 90, MaxHP: 100, Shield: 40, MaxShield: 50, Energy: 150, MaxEnergy: 180, Gold: 30, Alive: true},
+					{UID: 1002, Name: "", CharacterID: 2, WeaponID: 3, X: 7.0, Y: 6.5, HP: 80, MaxHP: 80, Alive: true},
+					{UID: 1003, Name: "PresetName", CharacterID: 3, WeaponID: 4, X: 8.0, Y: 6.5, HP: 120, MaxHP: 120, Alive: true},
+				},
+				Enemies:     []world.RadarEnemy{{ID: 501, ConfigID: 101, Name: "地牢领主", X: 14, Y: 10, HP: 400, MaxHP: 500, Boss: true, AIState: "PHASE2"}},
+				ShopStands:  []world.RadarShopStand{{ID: 601, Slot: 2, X: 4, Y: 4, ItemConfigID: 2, Price: 25, Sold: false}},
+				Ores:        []world.RadarOre{{ID: 701, ConfigID: 201, X: 6, Y: 6, HP: 40, MaxHP: 40}},
+				Pickups:     []world.RadarPickup{{ID: 801, ConfigID: 107, X: 9, Y: 9}},
+				Projectiles: []world.RadarProjectile{{ID: 901, X: 10, Y: 10, VX: 12, VY: 0, FromPlayer: true}},
+			},
+		},
+		gmDetail: "airdropped config_id=107",
+	}
+	fSess := &fakeOnlineSessions{
+		list: []session.OnlineSessionInfo{{UID: 1001, Name: "AliceOnline", ConnID: "c1"}},
+	}
+	fLobby := &fakeLobbyRooms{
+		rooms: []lobby.RoomSummary{
+			{
+				RoomID: 42,
+				State:  "RUNNING",
+				Members: []lobby.RoomMemberSummary{
+					{UID: 1001, Name: "AliceLobby"},
+					{UID: 1002, Name: "BobLobby"},
+				},
+			},
+		},
+	}
+
+	adapter := &adminSpectatorAdapter{
+		world:    fWorld,
+		lobby:    fLobby,
+		sessions: fSess,
+	}
+
+	if _, ok := adapter.SpectateRoom(999); ok {
+		t.Fatalf("SpectateRoom(999) expected ok=false")
+	}
+
+	frame, ok := adapter.SpectateRoom(42)
+	if !ok {
+		t.Fatalf("SpectateRoom(42) expected ok=true")
+	}
+	if frame.RoomID != 42 || frame.Width != 24 || frame.Height != 20 || len(frame.FloorNodes) != 2 {
+		t.Fatalf("unexpected frame header: %+v", frame)
+	}
+	if frame.FloorNodes[0].Role != "start" || frame.FloorNodes[1].Role != "boss" || frame.FloorNodes[1].RoleName != "boss" {
+		t.Fatalf("unexpected floor node roles: %+v", frame.FloorNodes)
+	}
+	if len(frame.Players) != 3 || frame.Players[0].Name != "AliceOnline" || frame.Players[1].Name != "BobLobby" || frame.Players[2].Name != "PresetName" {
+		t.Fatalf("unexpected enriched players: %+v", frame.Players)
+	}
+	if len(frame.ShopStands) != 1 || frame.ShopStands[0].Slot != 2 {
+		t.Fatalf("unexpected shop stands: %+v", frame.ShopStands)
+	}
+	if len(frame.Ores) != 1 || frame.Ores[0].ConfigID != 201 || len(frame.Pickups) != 1 || len(frame.Projectiles) != 1 {
+		t.Fatalf("unexpected entities: ores=%+v pickups=%+v proj=%+v", frame.Ores, frame.Pickups, frame.Projectiles)
+	}
+
+	detail, err := adapter.ExecuteGM(42, admin.GMCommand{Command: "airdrop", UID: 1001, ConfigID: 107, Reason: "test"})
+	if err != nil || detail != "airdropped config_id=107" || fWorld.lastRoom != 42 || fWorld.lastCmd.ConfigID != 107 {
+		t.Fatalf("ExecuteGM success failed: detail=%q err=%v lastCmd=%+v", detail, err, fWorld.lastCmd)
+	}
+
+	errCases := []struct {
+		name     string
+		worldErr error
+		wantErr  error
+		wantCode int
+	}{
+		{"room not found", world.ErrRoomNotFound, admin.ErrNotFound, http.StatusNotFound},
+		{"invalid gm command", fmt.Errorf("%w: bad", world.ErrInvalidGMCommand), admin.ErrInvalidArgument, http.StatusBadRequest},
+		{"player not in room", world.ErrPlayerNotInRoom, admin.ErrInvalidArgument, http.StatusBadRequest},
+		{"no active boss", world.ErrNoActiveBoss, admin.ErrInvalidArgument, http.StatusBadRequest},
+		{"gm timeout", world.ErrGMTimeout, context.DeadlineExceeded, http.StatusGatewayTimeout},
+	}
+
+	srv := admin.NewServer(admin.Config{Username: "admin", Password: "pw"}, admin.Deps{
+		Spectator: adapter,
+	})
+	defer srv.Close()
+	tok, _ := srv.TokenStore().Create("admin")
+	h := srv.Handler()
+
+	for _, tc := range errCases {
+		t.Run(tc.name, func(t *testing.T) {
+			fWorld.gmErr = tc.worldErr
+			_, gotErr := adapter.ExecuteGM(42, admin.GMCommand{Command: "boss_phase2", Reason: "probe"})
+			if !errors.Is(gotErr, tc.wantErr) {
+				t.Fatalf("ExecuteGM err = %v, want %v", gotErr, tc.wantErr)
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/api/admin/rooms/42/gm", strings.NewReader(`{"command":"boss_phase2","reason":"probe"}`))
+			req.Header.Set("Authorization", "Bearer "+tok)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("HTTP status = %d, want %d (body=%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+// ---------------------------------------------------------------- Tests: M5-P1 SeedLabProvider Adapter
+
+func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
+	lab := adminSeedLabAdapter{}
+
+	insp := lab.InspectSeed(10086)
+	if insp.Seed != 10086 {
+		t.Fatalf("InspectSeed.Seed = %d, want 10086", insp.Seed)
+	}
+	if insp.BossID != world.BossConfigLord && insp.BossID != world.BossConfigVoidArchmage {
+		t.Fatalf("unexpected BossID = %d", insp.BossID)
+	}
+	if insp.BossName == "" {
+		t.Fatalf("expected non-empty BossName")
+	}
+	if len(insp.Floors) != 3 {
+		t.Fatalf("expected 3 floors (1-1..1-3), got %d", len(insp.Floors))
+	}
+	for i, fl := range insp.Floors {
+		if fl.RoomCount != len(fl.Nodes) || fl.RoomCount == 0 || len(fl.MainPathNodeIDs) == 0 {
+			t.Fatalf("floor[%d] invalid: %+v", i, fl)
+		}
+		for _, n := range fl.Nodes {
+			if n.Role == "" || n.RoleName == "" {
+				t.Fatalf("floor[%d] node %d missing role: %+v", i, n.NodeID, n)
+			}
+		}
+	}
+
+	bench, err := lab.BenchmarkSeeds(1, 20)
+	if err != nil {
+		t.Fatalf("BenchmarkSeeds(1, 20) err = %v", err)
+	}
+	if bench.StartSeed != 1 || bench.Count != 20 || bench.ConstraintPassCount != 20 || bench.ConstraintPassRate != 1.0 {
+		t.Fatalf("unexpected benchmark result: %+v", bench)
+	}
+	if len(bench.BossDistribution) != 2 || len(bench.RoomCountHistogram) != 3 {
+		t.Fatalf("unexpected benchmark distributions: boss=%+v hist=%+v", bench.BossDistribution, bench.RoomCountHistogram)
+	}
+
+	if _, err := lab.BenchmarkSeeds(1, 0); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("BenchmarkSeeds(count=0) err = %v, want admin.ErrInvalidArgument", err)
+	}
+	if _, err := lab.BenchmarkSeeds(1, 5001); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("BenchmarkSeeds(count=5001) err = %v, want admin.ErrInvalidArgument", err)
+	}
+}
+
+// ---------------------------------------------------------------- Tests: M5-P1 ConfigCatalogController + /api/v1/catalog Version Sync
+
+func TestAdminConfigCatalogAdapter5ScopeApplyRevertAndCatalogSync(t *testing.T) {
+	world.ResetConfigRegistryForTest()
+	t.Cleanup(world.ResetConfigRegistryForTest)
+
+	bus := event.NewBus()
+	runner, err := tick.NewRunner(tick.Config{Rate: 30})
+	if err != nil {
+		t.Fatalf("tick.NewRunner: %v", err)
+	}
+	lobbyMgr := lobby.NewManager(lobby.Config{MaxPlayers: 4, MinPlayers: 2, MaxRooms: 16}, noopSender{}, noopSender{}, bus)
+	worldMgr := world.NewManager(world.Config{TickRate: 30}, runner, noopSender{}, nil, bus)
+
+	reg := world.DefaultConfigRegistry()
+	ctrl := &adminConfigCatalogAdapter{
+		reg:                reg,
+		lobby:              lobbyMgr,
+		world:              worldMgr,
+		baseMinPlayers:     2,
+		baseCoinMultiplier: 1.0,
+	}
+
+	apiSrv := httpapi.NewServer(nil, nil, nil)
+	apiSrv.SetCatalogRuntimeProvider(newCatalogRuntimeProvider(reg, lobbyMgr, worldMgr))
+	apiHandler := apiSrv.Handler()
+
+	// Baseline checks
+	base := ctrl.BaseCatalog()
+	if base.Runtime.MinPlayers != 2 || base.Runtime.CoinMultiplier != 1.0 {
+		t.Fatalf("unexpected base runtime: %+v", base.Runtime)
+	}
+	if len(base.Characters) < 4 || len(base.Weapons) < 7 || len(base.Enemies) < 9 || len(base.Items) == 0 {
+		t.Fatalf("incomplete base catalog: chars=%d weapons=%d enemies=%d items=%d",
+			len(base.Characters), len(base.Weapons), len(base.Enemies), len(base.Items))
+	}
+	origCharHP := base.Characters[0].BaseHP
+	origWeaponDmg := base.Weapons[0].Damage
+
+	// Helper to fetch /api/v1/catalog
+	fetchCatalog := func(ifNoneMatch string) (*httptest.ResponseRecorder, map[string]any) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/catalog", nil)
+		if ifNoneMatch != "" {
+			req.Header.Set("If-None-Match", ifNoneMatch)
+		}
+		rec := httptest.NewRecorder()
+		apiHandler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			return rec, nil
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode /api/v1/catalog: %v", err)
+		}
+		return rec, body
+	}
+
+	// Initial /api/v1/catalog returns v1 and 304 on matching ETag
+	rec1, body1 := fetchCatalog("")
+	if rec1.Code != http.StatusOK || rec1.Header().Get("ETag") != `"v1"` {
+		t.Fatalf("initial /api/v1/catalog: code=%d etag=%q", rec1.Code, rec1.Header().Get("ETag"))
+	}
+	if body1["config_version"] != float64(1) {
+		t.Fatalf("initial config_version = %v, want 1", body1["config_version"])
+	}
+	rec304, _ := fetchCatalog(`"v1"`)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("If-None-Match v1: code=%d, want 304", rec304.Code)
+	}
+
+	// Apply overrides across all 5 scopes
+	ver2, err := ctrl.ValidateAndApply([]admin.RuntimeOverrideRow{
+		{Scope: "runtime", ItemKey: "global", PatchJSON: json.RawMessage(`{"min_players":1,"coin_multiplier":2.5}`)},
+		{Scope: "character", ItemKey: "1", PatchJSON: json.RawMessage(`{"base_hp":180,"speed":8.5}`)},
+		{Scope: "weapon", ItemKey: "1", PatchJSON: json.RawMessage(`{"damage":42,"cooldown_sec":0.15}`)},
+		{Scope: "enemy", ItemKey: "101", PatchJSON: json.RawMessage(`{"max_hp":999}`)},
+		{Scope: "item", ItemKey: "1", PatchJSON: json.RawMessage(`{"effect_value":55,"shop_price":18}`)},
+	})
+	if err != nil {
+		t.Fatalf("ValidateAndApply 5 scopes failed: %v", err)
+	}
+	if ver2 <= 1 {
+		t.Fatalf("expected version > 1 after apply, got %d", ver2)
+	}
+	if lobbyMgr.MinPlayers() != 1 || worldMgr.CoinMultiplier() != 2.5 {
+		t.Fatalf("live runtime not updated: lobby=%d world=%v, want (1, 2.5)", lobbyMgr.MinPlayers(), worldMgr.CoinMultiplier())
+	}
+
+	eff := ctrl.EffectiveCatalog()
+	if eff.Runtime.MinPlayers != 1 || eff.Runtime.CoinMultiplier != 2.5 {
+		t.Fatalf("effective runtime = %+v, want (1, 2.5)", eff.Runtime)
+	}
+	if eff.Characters[0].BaseHP != 180 || eff.Weapons[0].Damage != 42 {
+		t.Fatalf("effective char/weapon not updated: charHP=%d weaponDmg=%d", eff.Characters[0].BaseHP, eff.Weapons[0].Damage)
+	}
+	// Base must remain immutable
+	if ctrl.BaseCatalog().Characters[0].BaseHP != origCharHP || ctrl.BaseCatalog().Weapons[0].Damage != origWeaponDmg {
+		t.Fatalf("base catalog mutated unexpectedly")
+	}
+
+	// /api/v1/catalog must reflect new version, runtime params, and hot-reloaded character/weapon values
+	rec2, body2 := fetchCatalog(`"v1"`)
+	wantETag2 := fmt.Sprintf(`"v%d"`, ver2)
+	if rec2.Code != http.StatusOK || rec2.Header().Get("ETag") != wantETag2 {
+		t.Fatalf("post-apply /api/v1/catalog: code=%d etag=%q want %q", rec2.Code, rec2.Header().Get("ETag"), wantETag2)
+	}
+	rt2 := body2["runtime_params"].(map[string]any)
+	if body2["config_version"] != float64(ver2) || rt2["min_players"] != float64(1) || rt2["coin_multiplier"] != float64(2.5) {
+		t.Fatalf("unexpected post-apply catalog meta: ver=%v rt=%+v", body2["config_version"], rt2)
+	}
+	chars2 := body2["characters"].([]any)
+	if chars2[0].(map[string]any)["base_hp"] != float64(180) {
+		t.Fatalf("expected hot-reloaded char[0].base_hp=180 in /api/v1/catalog, got %v", chars2[0])
+	}
+
+	// Invalid override must map to admin.ErrInvalidArgument without mutating state
+	if _, err := ctrl.ValidateAndApply([]admin.RuntimeOverrideRow{
+		{Scope: "weapon", ItemKey: "1", PatchJSON: json.RawMessage(`{"damage":-5}`)},
+	}); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("invalid override err = %v, want admin.ErrInvalidArgument", err)
+	}
+	if _, err := ctrl.ValidateAndApply([]admin.RuntimeOverrideRow{
+		{Scope: "runtime", ItemKey: "global", PatchJSON: json.RawMessage(`{invalid`)},
+	}); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("malformed json override err = %v, want admin.ErrInvalidArgument", err)
+	}
+	if lobbyMgr.MinPlayers() != 1 || ctrl.EffectiveCatalog().Weapons[0].Damage != 42 {
+		t.Fatalf("invalid override must not mutate active state")
+	}
+
+	// Revert all overrides -> restores baseline & advances version + ETag
+	ver3, err := ctrl.ValidateAndApply(nil)
+	if err != nil {
+		t.Fatalf("ValidateAndApply(nil) revert failed: %v", err)
+	}
+	if ver3 <= ver2 {
+		t.Fatalf("expected version to advance on revert: ver3=%d <= ver2=%d", ver3, ver2)
+	}
+	if lobbyMgr.MinPlayers() != 2 || worldMgr.CoinMultiplier() != 1.0 {
+		t.Fatalf("live runtime not reverted: lobby=%d world=%v, want (2, 1.0)", lobbyMgr.MinPlayers(), worldMgr.CoinMultiplier())
+	}
+	if ctrl.EffectiveCatalog().Characters[0].BaseHP != origCharHP || ctrl.EffectiveCatalog().Weapons[0].Damage != origWeaponDmg {
+		t.Fatalf("effective catalog not reverted to baseline")
+	}
+
+	rec3, body3 := fetchCatalog(wantETag2)
+	wantETag3 := fmt.Sprintf(`"v%d"`, ver3)
+	if rec3.Code != http.StatusOK || rec3.Header().Get("ETag") != wantETag3 {
+		t.Fatalf("post-revert /api/v1/catalog: code=%d etag=%q want %q", rec3.Code, rec3.Header().Get("ETag"), wantETag3)
+	}
+	rt3 := body3["runtime_params"].(map[string]any)
+	if rt3["min_players"] != float64(2) || rt3["coin_multiplier"] != float64(1.0) {
+		t.Fatalf("post-revert catalog runtime_params = %+v, want (2, 1.0)", rt3)
 	}
 }
