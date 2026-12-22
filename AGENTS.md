@@ -26,3 +26,8 @@
   - `GetNode<Label>("%Status")`
 - 禁止写节点树路径（如 `Center/VBox/Status`），避免调整节点结构时引用大面积失效。
 - 引用越多的节点越要设唯一名；兄弟层级内的直接 `GetNode("Child")` 可豁免，但一旦被跨层级引用必须改为唯一名。
+
+## 远端服务器
+
+- 通过 `ssh basil` 连接线上服务端（`106.12.111.150`）。
+- 服务端部署目录为 `/home/basil/knight-server`（非 Git 仓库，通过 Docker Compose 运行 `knight-server-server-1` 与 `knight-server-mysql-1`）。
