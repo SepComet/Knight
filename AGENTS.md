@@ -31,3 +31,4 @@
 
 - 通过 `ssh basil` 连接线上服务端（`106.12.111.150`）。
 - 服务端部署目录为 `/home/basil/knight-server`（非 Git 仓库，通过 Docker Compose 运行 `knight-server-server-1` 与 `knight-server-mysql-1`）。
+- 运营管理后台（`Knight-Admin`）部署目录为 `/home/basil/knight-admin`，由 `/home/basil/knight-server/docker-compose.yml` 编排 `knight-server-admin-1`（仅绑定 `127.0.0.1:37781:80`，供宿主机 Nginx `/etc/nginx/conf.d/knight_admin.conf` 反代域名 `https://knight.sepcomet.xyz`，不对外直接暴露端口；`server` 内网管理端口 `37782` 仅限 Docker 内网访问）。
