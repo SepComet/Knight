@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"knight-server/internal/account"
+	"knight-server/internal/admin"
 	"knight-server/internal/auth"
 	"knight-server/internal/config"
 	"knight-server/internal/event"
@@ -150,6 +151,17 @@ func main() {
 		session.DomainRoute{Min: 64, Max: 127, Router: worldMgr},
 	))
 
+	// ---- 运营管理后台 HTTP & SSE（独立内网端口，默认 :37782）----
+	var adminSrv *admin.Server
+	var adminHttpSrv *http.Server
+	if cfg.AdminEnabled {
+		adminSrv = newAdminServer(cfg, st, runner, mgr, lobbyMgr, worldMgr, accounts, tokens, gate.NetEm(), bus)
+		if err := adminSrv.SyncRuntimeConfig(ctx); err != nil {
+			slog.Warn("admin sync runtime config failed", "err", err)
+		}
+		adminHttpSrv = newAdminHTTPServer(cfg.AdminPort, adminSrv.Handler())
+	}
+
 	// 心跳超时巡检
 	go func() {
 		ticker := time.NewTicker(time.Second)
@@ -165,11 +177,21 @@ func main() {
 	}()
 
 	// ---- 启动 ----
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
 	go func() {
 		slog.Info("http listening", "port", cfg.HTTPPort)
-		errCh <- httpSrv.ListenAndServe()
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- fmt.Errorf("http server: %w", err)
+		}
 	}()
+	if adminHttpSrv != nil {
+		go func() {
+			slog.Info("admin http listening", "port", cfg.AdminPort)
+			if err := adminHttpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("admin http server: %w", err)
+			}
+		}()
+	}
 	go func() {
 		slog.Info("kcp listening", "port", cfg.KCPPort, "proto_version", cfg.ProtoVersion)
 		gate.Run()
@@ -181,14 +203,23 @@ func main() {
 
 	select {
 	case err := <-errCh:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("http server failed", "err", err)
-			os.Exit(1)
+		slog.Error("server failed", "err", err)
+		if adminSrv != nil {
+			adminSrv.Close()
 		}
+		os.Exit(1)
 	case <-ctx.Done():
 		slog.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		if adminSrv != nil {
+			adminSrv.Close()
+		}
+		if adminHttpSrv != nil {
+			if err := adminHttpSrv.Shutdown(shutdownCtx); err != nil {
+				slog.Error("admin graceful shutdown failed", "err", err)
+			}
+		}
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			slog.Error("graceful shutdown failed", "err", err)
 		}
@@ -213,13 +244,19 @@ func tokenValidator(cfg config.Config, tokens *auth.TokenStore) session.TokenVal
 	return tokens
 }
 
-// mysqlMatchRecorder 将对局结算写入 MySQL matches / match_players 表。
+// mysqlMatchRecorder 将对局结算写入 MySQL matches / match_players / coin_ledger 表。
 type mysqlMatchRecorder struct {
 	store *store.Store
 	ids   *snowflake.Node
 }
 
+var _ world.MatchMetaRecorder = (*mysqlMatchRecorder)(nil)
+
 func (r *mysqlMatchRecorder) RecordMatch(ctx context.Context, outcome knight.GameOutcome, durationSec uint32, seed uint64, players []world.MatchPlayerStat) (uint64, error) {
+	return r.RecordMatchWithMeta(ctx, outcome, durationSec, seed, world.MatchMeta{}, players)
+}
+
+func (r *mysqlMatchRecorder) RecordMatchWithMeta(ctx context.Context, outcome knight.GameOutcome, durationSec uint32, seed uint64, meta world.MatchMeta, players []world.MatchPlayerStat) (uint64, error) {
 	matchID, err := r.ids.Next()
 	if err != nil {
 		return 0, err
@@ -237,7 +274,12 @@ func (r *mysqlMatchRecorder) RecordMatch(ctx context.Context, outcome knight.Gam
 			CoinsEarned: p.CoinsEarned,
 		})
 	}
-	if err := r.store.InsertMatchWithSeed(ctx, matchID, uint32(outcome), durationSec, seed, rows); err != nil {
+	storeMeta := store.MatchMeta{
+		ReachedStage: meta.ReachedStage,
+		RoomsCleared: meta.RoomsCleared,
+		BossID:       meta.BossID,
+	}
+	if err := r.store.InsertMatchWithMeta(ctx, matchID, uint32(outcome), durationSec, seed, storeMeta, rows); err != nil {
 		return 0, err
 	}
 	return matchID, nil
