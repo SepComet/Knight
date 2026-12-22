@@ -1,0 +1,63 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://Shaders/CampfireGlow.gdshader" id="1_glow"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Backgrounds/Tilesets/tileset_camp.png" id="2_camp"]
+[ext_resource type="Shader" path="res://Shaders/CampfireFlame.gdshader" id="3_flame"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
+shader = ExtResource("1_glow")
+shader_parameter/light_color = Color(1, 0.5, 0.14, 1)
+shader_parameter/core_color = Color(1, 0.78, 0.36, 1)
+shader_parameter/intensity = 0.78
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_flame"]
+shader = ExtResource("3_flame")
+shader_parameter/speed = 2.4
+shader_parameter/turbulence = 0.9
+
+[sub_resource type="Gradient" id="Gradient_embers"]
+colors = PackedColorArray(1, 0.86, 0.45, 0.95, 0.92, 0.32, 0.08, 0)
+
+[node name="CampfireProp" type="Node2D"]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="Glow" type="ColorRect" parent="."]
+z_index = -1
+material = SubResource("ShaderMaterial_glow")
+offset_left = -96.0
+offset_top = -76.0
+offset_right = 96.0
+offset_bottom = 68.0
+mouse_filter = 2
+
+[node name="StonePit" type="Sprite2D" parent="."]
+position = Vector2(0, 2)
+scale = Vector2(2, 2)
+texture = ExtResource("2_camp")
+region_enabled = true
+region_rect = Rect2(192, 80, 32, 32)
+
+[node name="Flame" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_flame")
+offset_left = -22.0
+offset_top = -48.0
+offset_right = 22.0
+offset_bottom = 6.0
+mouse_filter = 2
+
+[node name="Embers" type="CPUParticles2D" parent="."]
+position = Vector2(0, -10)
+amount = 10
+lifetime = 1.8
+emission_shape = 1
+emission_sphere_radius = 10.0
+direction = Vector2(0, -1)
+spread = 30.0
+gravity = Vector2(0, -14)
+initial_velocity_min = 14.0
+initial_velocity_max = 32.0
+scale_amount_min = 2.0
+scale_amount_max = 3.0
+color = Color(0.99, 0.62, 0.24, 1)
+color_ramp = SubResource("Gradient_embers")

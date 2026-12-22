@@ -118,7 +118,7 @@ public partial class GameHudView : UIForm
 
         if (_goldBadge == null && _goldBadgeHost != null)
         {
-            _goldBadge = new CurrencyBadge(CurrencyKind.DungeonGold, iconSizePx: 22, fontSizePx: UiPalette.FontBody);
+            _goldBadge = new CurrencyBadge(CurrencyKind.DungeonGold, iconSizePx: 22, fontSizePx: UiPalette.FontBody, outlineSizePx: 4);
             _goldBadgeHost.AddChild(_goldBadge);
         }
         _goldBadge?.SetBalance(CurrencyKind.DungeonGold, model.Gold);

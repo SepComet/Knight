@@ -37,12 +37,21 @@ func TestEmbeddedRoomLayoutsParse(t *testing.T) {
 	if hash == "" || hash != LayoutHash() {
 		t.Fatalf("layout hash = %q, LayoutHash() = %q", hash, LayoutHash())
 	}
-	if len(maps) != 12 {
-		t.Fatalf("maps = %d, want 12", len(maps))
+	if len(maps) < minRoomLayoutCount {
+		t.Fatalf("maps = %d, want >= %d", len(maps), minRoomLayoutCount)
 	}
-	for id := uint32(1); id <= 12; id++ {
+	for id := uint32(1); id <= uint32(len(maps)); id++ {
 		if maps[id].ID != id {
 			t.Fatalf("map %d missing", id)
+		}
+	}
+	roleSeen := make(map[RoomRole]int)
+	for _, m := range maps {
+		roleSeen[m.Role]++
+	}
+	for role := RoleStart; role <= RolePortal; role++ {
+		if roleSeen[role] == 0 {
+			t.Fatalf("role %d has 0 templates", role)
 		}
 	}
 }
@@ -57,8 +66,13 @@ func TestParseRoomLayoutsRejectsInvalid(t *testing.T) {
 		{"tile size zero", func(r map[string]any) { r["tile_size_pixels"] = 0 }, "tile_size_pixels"},
 		{"tile size mismatch", func(r map[string]any) { r["tile_size_pixels"] = 16 }, "tile_size_pixels"},
 		{"missing hash", func(r map[string]any) { r["layout_hash"] = "" }, "layout_hash"},
-		{"id gap", func(r map[string]any) { layoutRoom(r, 4)["id"] = 42 }, "ids must be 1..12"},
-		{"room count", func(r map[string]any) { r["rooms"] = r["rooms"].([]any)[:11] }, "rooms count"},
+		{"id gap", func(r map[string]any) { layoutRoom(r, 4)["id"] = 42 }, "ids must be 1.."},
+		{"room count", func(r map[string]any) { r["rooms"] = r["rooms"].([]any)[:minRoomLayoutCount-1] }, "rooms count"},
+		{"missing required role", func(r map[string]any) { layoutRoom(r, int(PortalMapID-1))["role"] = int(RoleStart) }, "missing required room role"},
+		{"odd width", func(r map[string]any) { layoutRoom(r, 0)["width"] = 29 }, "must be even"},
+		{"odd height", func(r map[string]any) { layoutRoom(r, 0)["height"] = 19 }, "must be even"},
+		{"width too small", func(r map[string]any) { layoutRoom(r, 0)["width"] = 12 }, "invalid size"},
+		{"height too small", func(r map[string]any) { layoutRoom(r, 0)["height"] = 10 }, "invalid size"},
 		{"missing door", func(r map[string]any) { delete(layoutRoom(r, 0)["doors"].(map[string]any), "E") }, "door E missing"},
 		{"non-integer wall", func(r map[string]any) {
 			walls := layoutRoom(r, 2)["walls"].([]any)
@@ -91,7 +105,8 @@ func TestParseRoomLayoutsRejectsInvalid(t *testing.T) {
 		{"portal zone", func(r map[string]any) { layoutRoom(r, int(PortalMapID-1))["portal_zone"] = nil }, "portal_zone"},
 		{"solid rows", func(r map[string]any) {
 			room := layoutRoom(r, 0)
-			room["solid"] = room["solid"].([]any)[:19]
+			rows := room["solid"].([]any)
+			room["solid"] = rows[:len(rows)-1]
 		}, "solid rows"},
 	}
 	for _, tc := range cases {
@@ -101,6 +116,53 @@ func TestParseRoomLayoutsRejectsInvalid(t *testing.T) {
 				t.Fatalf("err = %v, want containing %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestParseRoomLayoutsDynamicCountAndSmallEvenSize(t *testing.T) {
+	// 1. 扩充房间数（>12）应自动通过校验并完整解析
+	expanded := mutateLayout(t, func(root map[string]any) {
+		rooms := root["rooms"].([]any)
+		clone := func(src map[string]any, newID int) map[string]any {
+			raw, _ := json.Marshal(src)
+			var dst map[string]any
+			_ = json.Unmarshal(raw, &dst)
+			dst["id"] = newID
+			dst["name"] = "extra"
+			return dst
+		}
+		rooms = append(rooms,
+			clone(rooms[1].(map[string]any), len(rooms)+1),
+			clone(rooms[int(ShopMapID-1)].(map[string]any), len(rooms)+2),
+		)
+		root["rooms"] = rooms
+	})
+	maps, _, err := parseRoomLayouts(expanded)
+	if err != nil {
+		t.Fatalf("expanded rooms should parse cleanly: %v", err)
+	}
+	wantCount := len(builtinMaps) + 2
+	if len(maps) != wantCount {
+		t.Fatalf("expanded maps = %d, want %d", len(maps), wantCount)
+	}
+
+	// 2. 最小合法偶数尺寸（14x12）应通过校验
+	small := mutateLayout(t, func(root map[string]any) {
+		room := layoutRoom(root, 0)
+		room["width"] = minRoomWidth
+		room["height"] = minRoomHeight
+		rows := make([]any, minRoomHeight)
+		for i := range rows {
+			rows[i] = strings.Repeat(".", minRoomWidth)
+		}
+		room["solid"] = rows
+	})
+	smallMaps, _, err := parseRoomLayouts(small)
+	if err != nil {
+		t.Fatalf("min even size %dx%d should parse cleanly: %v", minRoomWidth, minRoomHeight, err)
+	}
+	if smallMaps[1].Width != float32(minRoomWidth) || smallMaps[1].Height != float32(minRoomHeight) {
+		t.Fatalf("small room size = %.0fx%.0f, want %dx%d", smallMaps[1].Width, smallMaps[1].Height, minRoomWidth, minRoomHeight)
 	}
 }
 
@@ -302,8 +364,9 @@ func TestProjectilesStopAtClosedDoors(t *testing.T) {
 	}
 
 	openRoom, p2 := newDoorTestRoom(t, 6, DoorNorth) // 门开 + 有邻居
+	openTrig, _ := openRoom.mapDef.DoorTrigger(DoorNorth)
 	hit = fireNorth(t, openRoom, p2)
-	if hit.Y <= trig.MinY+0.5 {
-		t.Fatalf("projectile should fly through open doorway: despawn pos=%+v", hit)
+	if hit.Y <= openTrig.MinY+0.5 {
+		t.Fatalf("projectile should fly through open doorway: despawn pos=%+v, door minY=%.2f", hit, openTrig.MinY)
 	}
 }

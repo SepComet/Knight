@@ -6,6 +6,7 @@ using SepCore.Definition;
 using SepCore.Gameplay.Player;
 using SepCore.Runtime.UI;
 using SepCore.UI.Battle;
+using SepCore.UI.Common;
 
 namespace SepCore.Battle;
 
@@ -67,14 +68,19 @@ public partial class BattleWorld : Node2D
 {
     private const string PlayerPrefabPath = "res://Prefabs/Entity/Player.tscn";
     private const float NetDebugRefreshIntervalSeconds = 0.1f;
+    private const float NameTagWorldOffsetY = -32f;
     private static float PickupInteractRadiusTiles => GameCatalog.Global.PickupInteractRadius;
+
+    private readonly record struct NameTagEntry(PlayerMotor Motor, Label Label);
 
     private BattleRoomView _roomView = null!;
     private Node2D _entitiesRoot = null!;
     private PlayerCamera _camera = null!;
     private PackedScene _playerScene = null!;
     private BattleVfxAndAudio _vfx = null!;
+    private CanvasLayer _nameTagLayer = null!;
     private AutoAimReticleOverlay? _reticleOverlay;
+    private readonly Dictionary<uint, NameTagEntry> _nameTags = new();
 
     private BattleSessionClient? _session;
     private GameHudController? _hud;
@@ -89,6 +95,7 @@ public partial class BattleWorld : Node2D
     private readonly Dictionary<uint, IBattleEntityView> _entityViews = new();
     private readonly LocalPlayerPredictor _localPredictor = new();
     private readonly Dictionary<uint, RemoteEntityInterpolator> _remoteInterpolators = new();
+    private readonly Dictionary<uint, ProjectileMotionTracker> _projectileTrackers = new();
     private readonly SyncMetricsTracker _syncMetrics = new();
 
     private uint _localPlayerEntityId;
@@ -181,9 +188,12 @@ public partial class BattleWorld : Node2D
         _roomView = GetNode<BattleRoomView>("%RoomView");
         _entitiesRoot = GetNode<Node2D>("%EntitiesRoot");
         _camera = GetNode<PlayerCamera>("%PlayerCamera");
+        _camera.ManualUpdate = true;
         _playerScene = GD.Load<PackedScene>(PlayerPrefabPath);
         _vfx = new BattleVfxAndAudio { Name = "BattleVfxAndAudio" };
         AddChild(_vfx);
+        _nameTagLayer = new CanvasLayer { Name = "NameTagLayer", Layer = 5 };
+        AddChild(_nameTagLayer);
         _reticleOverlay = new AutoAimReticleOverlay { Name = "AutoAimReticleOverlay" };
         AddChild(_reticleOverlay);
     }
@@ -204,15 +214,32 @@ public partial class BattleWorld : Node2D
             && IsInstanceValid(localView.Node))
         {
             _localPredictor.DecayVisualError((float)clampedDelta);
+            var renderWorldPos = _localPredictor.GetInterpolatedRenderPosition(GetLocalStepAlpha(localView));
+            var facingDegrees = _localPredictor.FacingDegrees;
+            if (!TouchUiVisible
+                && _localPredictor.Alive
+                && localView is PlayerMotor localMotor
+                && _localInput != null
+                && IsInstanceValid(_localInput)
+                && _localInput.IsEnabled
+                && _localInput.IsFocused
+                && !_localInput.HasSyntheticInput)
+            {
+                var godotPos = CurrentMap.WorldToGodot(renderWorldPos.X, renderWorldPos.Y);
+                var mouseOffset = localMotor.GetGlobalMousePosition() - (godotPos + PlayerPresentation.WeaponPivotOffset);
+                if (!mouseOffset.IsZeroApprox())
+                    facingDegrees = BattleMapDefinition.GodotAimRadiansToWorldDegrees(mouseOffset.Angle());
+            }
+
             ApplyWorldStateToView(
                 localView,
-                _localPredictor.RenderPosition,
-                _localPredictor.FacingDegrees,
+                renderWorldPos,
+                facingDegrees,
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
 
             if (_localPredictor.Alive)
-                UpdateLocalInteractionHint(_localPredictor.RenderPosition);
+                UpdateLocalInteractionHint(renderWorldPos);
             else
                 ClearLocalInteractionHint();
         }
@@ -236,6 +263,33 @@ public partial class BattleWorld : Node2D
                 }
             }
         }
+
+        if (_projectileTrackers.Count > 0)
+        {
+            var collision = CurrentCollision;
+            foreach (var (entityId, tracker) in _projectileTrackers)
+            {
+                tracker.Advance((float)clampedDelta, collision);
+                if (_entityViews.TryGetValue(entityId, out var projView)
+                    && IsInstanceValid(projView.Node))
+                {
+                    ApplyWorldStateToView(
+                        projView,
+                        tracker.GetRenderWorldPosition(collision),
+                        tracker.FacingDegrees,
+                        moving: true,
+                        tracker.Alive);
+                }
+            }
+        }
+
+        if (IsInstanceValid(_camera))
+        {
+            _camera.UseMouseLookAhead = !TouchUiVisible;
+            _camera.StepFollow((float)clampedDelta);
+        }
+
+        UpdateNameTags();
 
         if (_hud != null)
         {
@@ -455,7 +509,7 @@ public partial class BattleWorld : Node2D
         {
             ApplyWorldStateToView(
                 localView,
-                _localPredictor.RenderPosition,
+                _localPredictor.GetInterpolatedRenderPosition(GetLocalStepAlpha(localView)),
                 _localPredictor.FacingDegrees,
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
@@ -479,7 +533,7 @@ public partial class BattleWorld : Node2D
         {
             ApplyWorldStateToView(
                 localView,
-                _localPredictor.RenderPosition,
+                _localPredictor.GetInterpolatedRenderPosition(GetLocalStepAlpha(localView)),
                 _localPredictor.FacingDegrees,
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
@@ -505,6 +559,22 @@ public partial class BattleWorld : Node2D
                     latest.FacingDegrees,
                     latest.Moving,
                     latest.Alive);
+            }
+        }
+
+        foreach (var (entityId, tracker) in _projectileTrackers)
+        {
+            tracker.SmoothEnabled = enabled;
+            if (!enabled
+                && _entityViews.TryGetValue(entityId, out var projView)
+                && IsInstanceValid(projView.Node))
+            {
+                ApplyWorldStateToView(
+                    projView,
+                    tracker.GetRenderWorldPosition(CurrentCollision),
+                    tracker.FacingDegrees,
+                    moving: true,
+                    tracker.Alive);
             }
         }
 
@@ -566,7 +636,7 @@ public partial class BattleWorld : Node2D
 
         // 镜头先对准本地玩家出生点，避免首帧快照到达前视野停在原点
         if (_session != null && _session.Spawns.TryGetValue(_session.LocalUid, out var localSpawn))
-            _camera.GlobalPosition = CurrentMap.WorldToGodot(localSpawn.PosX, localSpawn.PosY);
+            _camera.SnapToPosition(CurrentMap.WorldToGodot(localSpawn.PosX, localSpawn.PosY));
 
         var transitionResources = _localResources.ResolveForRoomTransition(
             transition.RoomIndex,
@@ -603,6 +673,70 @@ public partial class BattleWorld : Node2D
         if (view == null)
             return;
 
+        if (entity.Type == EntityType.EntityProjectile)
+        {
+            var isPlayerWeapon = GameCatalog.TryGetWeaponByProjectileConfigId(entity.ConfigId, out var matchedWeapon);
+            var godotFacing = BattleMapDefinition.WorldDegreesToGodotRadians(entity.Facing);
+            var projColliderRadius = GameCatalog.TryGetProjectile(entity.ConfigId, out var projCfg)
+                ? projCfg.ColliderRadius
+                : 0.25f;
+            var wallRadius = BattleCollision.GetProjectileWallRadius(projColliderRadius);
+            var collision = CurrentCollision;
+
+            PlayerPresentation? shooterPres = null;
+            var initialVisualOffsetTiles = new BattleVec2(0f, 0f);
+            if (isPlayerWeapon)
+            {
+                var (shooterMotor, pres) = FindProjectileShooter(entity, matchedWeapon, projColliderRadius, godotFacing);
+                shooterPres = pres;
+                if (shooterMotor != null && pres != null)
+                {
+                    var muzzleGodot = pres.GetMuzzleGlobalPosition(godotFacing);
+                    var pivotGodot = shooterMotor.GlobalPosition + PlayerPresentation.WeaponPivotOffset;
+                    var (pivotWx, pivotWy) = CurrentMap.GodotToWorld(pivotGodot);
+                    var (muzzleWx, muzzleWy) = CurrentMap.GodotToWorld(muzzleGodot);
+                    var (clampedMuzzle, _) = BattleCollision.SweepCircleAgainstWalls(
+                        new BattleVec2(pivotWx, pivotWy),
+                        new BattleVec2(muzzleWx, muzzleWy),
+                        wallRadius,
+                        collision);
+                    initialVisualOffsetTiles = new BattleVec2(
+                        clampedMuzzle.X - entity.PosX,
+                        clampedMuzzle.Y - entity.PosY);
+                }
+            }
+
+            var (initialSpeed, fixedSpeed) = ProjectileMotionTracker.ResolveInitialSpeed(entity.ConfigId);
+            var tracker = new ProjectileMotionTracker(
+                entity.ConfigId,
+                new BattleVec2(entity.PosX, entity.PosY),
+                entity.Facing,
+                _syncClockSeconds,
+                initialSpeed,
+                wallRadius,
+                initialVisualOffsetTiles,
+                fixedSpeed: fixedSpeed,
+                smoothEnabled: _interpolationEnabled);
+            _projectileTrackers[entity.EntityId] = tracker;
+
+            ApplyWorldStateToView(
+                view,
+                tracker.GetRenderWorldPosition(collision),
+                tracker.FacingDegrees,
+                moving: true,
+                alive: tracker.Alive);
+            view.Node.ResetPhysicsInterpolation();
+            _entityViews[entity.EntityId] = view;
+
+            if (isPlayerWeapon)
+            {
+                _vfx.PlayShootSfx();
+                _camera.AddTrauma(0.10f);
+                shooterPres?.TriggerAttackVisual();
+            }
+            return;
+        }
+
         if (ShouldInterpolateEntity(entity.Type, isLocal))
         {
             var interpolator = new RemoteEntityInterpolator { Enabled = _interpolationEnabled };
@@ -638,27 +772,6 @@ public partial class BattleWorld : Node2D
         {
             _activeBossEntityId = entity.EntityId;
             UpdateBossHud(entity);
-        }
-        else if (entity.Type == EntityType.EntityProjectile && entity.ConfigId >= 1 && entity.ConfigId <= GameCatalog.Weapons.Count)
-        {
-            _vfx.PlayShootSfx();
-            _camera.AddTrauma(0.10f);
-            var projPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-            PlayerMotor? shooter = null;
-            var bestDistSq = 36f * 36f;
-            foreach (var v in _entityViews.Values)
-            {
-                if (v is PlayerMotor pm && IsInstanceValid(pm))
-                {
-                    var dSq = pm.GlobalPosition.DistanceSquaredTo(projPos);
-                    if (dSq < bestDistSq)
-                    {
-                        bestDistSq = dSq;
-                        shooter = pm;
-                    }
-                }
-            }
-            shooter?.GetNodeOrNull<PlayerPresentation>("Presentation")?.TriggerAttackVisual();
         }
     }
 
@@ -710,7 +823,8 @@ public partial class BattleWorld : Node2D
             localInput.SetEnabled(alive);
             localInput.CommandSampled += OnLocalCommandSampled;
             _camera.Target = motor;
-            _camera.GlobalPosition = godotPos;
+            _camera.UseMouseLookAhead = !touchVisible;
+            _camera.SnapToTarget();
         }
         else
         {
@@ -723,7 +837,8 @@ public partial class BattleWorld : Node2D
             motor.Modulate = new Color("b8e3ff");
         }
 
-        AttachNameTag(motor, entity.PlayerUid, isLocal);
+        AttachNameTag(entity.EntityId, motor, entity.PlayerUid, isLocal);
+        UpdateNameTags();
         return motor;
     }
 
@@ -735,6 +850,49 @@ public partial class BattleWorld : Node2D
         view.Configure(isBoss, entity.ConfigId, entity.Hp, entity.MaxHp);
         view.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
         return view;
+    }
+
+    private (PlayerMotor? Motor, PlayerPresentation? Presentation) FindProjectileShooter(
+        EntityState projectile,
+        WeaponCatalogEntry matchedWeapon,
+        float projColliderRadius,
+        float godotFacing)
+    {
+        var projPos = CurrentMap.WorldToGodot(projectile.PosX, projectile.PosY);
+        var expectedServerOffsetPx = (projColliderRadius + 0.25f) * CurrentMap.TileSizePixels;
+        var expectedOrigin = projPos - Vector2.FromAngle(godotFacing) * expectedServerOffsetPx;
+
+        PlayerMotor? bestMotor = null;
+        var bestScore = float.MaxValue;
+        const float maxSearchRadiusSq = 96f * 96f;
+
+        foreach (var (entityId, view) in _entityViews)
+        {
+            if (view is not PlayerMotor pm || !IsInstanceValid(pm) || !pm.Alive)
+                continue;
+
+            var distSq = pm.GlobalPosition.DistanceSquaredTo(expectedOrigin);
+            if (distSq > maxSearchRadiusSq)
+                continue;
+
+            // 同武器类型优先，避免两名玩家紧贴站位时错配枪口
+            var score = MathF.Sqrt(distSq);
+            if (_session != null
+                && _session.Entities.TryGetValue(entityId, out var playerEnt)
+                && playerEnt.WeaponId != 0
+                && playerEnt.WeaponId != matchedWeapon.Id)
+            {
+                score += 48f;
+            }
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestMotor = pm;
+            }
+        }
+
+        return (bestMotor, bestMotor?.GetNodeOrNull<PlayerPresentation>("Presentation"));
     }
 
     private IBattleEntityView CreateProjectileEntityView(EntityState entity)
@@ -783,7 +941,6 @@ public partial class BattleWorld : Node2D
             EntityType.EntityPlayer => true,
             EntityType.EntityEnemy => true,
             EntityType.EntityBoss => true,
-            EntityType.EntityProjectile => true,
             EntityType.EntityPickup => true,
             _ => false,
         };
@@ -850,7 +1007,7 @@ public partial class BattleWorld : Node2D
 
             ApplyWorldStateToView(
                 view,
-                _localPredictor.RenderPosition,
+                _localPredictor.GetInterpolatedRenderPosition(GetLocalStepAlpha(view)),
                 _localPredictor.FacingDegrees,
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
@@ -866,6 +1023,47 @@ public partial class BattleWorld : Node2D
 
             UpdateHudFromEntity(entity);
             UpdateSkillHud(entity);
+            return;
+        }
+
+        if (entity.Type == EntityType.EntityProjectile)
+        {
+            var alive = entity.State != EntityAnimState.AnimDead;
+            if (!_projectileTrackers.TryGetValue(entity.EntityId, out var tracker))
+            {
+                var projColliderRadius = GameCatalog.TryGetProjectile(entity.ConfigId, out var projCfg)
+                    ? projCfg.ColliderRadius
+                    : 0.25f;
+                var (initialSpeed, fixedSpeed) = ProjectileMotionTracker.ResolveInitialSpeed(entity.ConfigId);
+                tracker = new ProjectileMotionTracker(
+                    entity.ConfigId,
+                    new BattleVec2(entity.PosX, entity.PosY),
+                    entity.Facing,
+                    _syncClockSeconds,
+                    initialSpeed,
+                    BattleCollision.GetProjectileWallRadius(projColliderRadius),
+                    fixedSpeed: fixedSpeed,
+                    smoothEnabled: _interpolationEnabled);
+                _projectileTrackers[entity.EntityId] = tracker;
+            }
+            else
+            {
+                tracker.PushSnapshot(
+                    new BattleVec2(entity.PosX, entity.PosY),
+                    entity.Facing,
+                    alive,
+                    _syncClockSeconds);
+            }
+
+            if (!_interpolationEnabled)
+            {
+                ApplyWorldStateToView(
+                    view,
+                    tracker.GetRenderWorldPosition(CurrentCollision),
+                    tracker.FacingDegrees,
+                    moving: true,
+                    alive: tracker.Alive);
+            }
             return;
         }
 
@@ -895,6 +1093,8 @@ public partial class BattleWorld : Node2D
     private void OnEntityDespawned(uint entityId, ulong playerUid, DespawnReason reason)
     {
         _remoteInterpolators.Remove(entityId);
+        var hadProjectileTracker = _projectileTrackers.Remove(entityId, out var projectileTracker);
+        RemoveNameTag(entityId);
         if (entityId == _activeBossEntityId)
         {
             _activeBossEntityId = 0;
@@ -916,7 +1116,31 @@ public partial class BattleWorld : Node2D
             && view is BattleProjectileView projView && IsInstanceValid(projView))
         {
             var isExplosive = GameCatalog.TryGetProjectile(projView.ConfigId, out var projCfg) && projCfg.IsExplosiveVfx;
-            _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, isExplosive);
+            if (hadProjectileTracker && projectileTracker != null)
+            {
+                var impactWorldPos = projectileTracker.ResolveDespawnImpactWorldPosition(reason, CurrentCollision);
+                var impactGodotPos = CurrentMap.WorldToGodot(impactWorldPos.X, impactWorldPos.Y);
+                var remainingDistPx = projView.GlobalPosition.DistanceTo(impactGodotPos);
+                if (reason == DespawnReason.DespawnLifetimeEnd && remainingDistPx is > 4f and <= 96f)
+                {
+                    _vfx.SpawnProjectileTerminalImpact(
+                        projView.GlobalPosition,
+                        impactGodotPos,
+                        projView.Rotation,
+                        projView.ConfigId,
+                        projView.CoreColor,
+                        isExplosive,
+                        projectileTracker.SpeedTilesPerSec * CurrentMap.TileSizePixels);
+                }
+                else
+                {
+                    _vfx.SpawnImpactEffect(impactGodotPos, projView.CoreColor, isExplosive);
+                }
+            }
+            else
+            {
+                _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, isExplosive);
+            }
         }
         else if (ShouldSpawnShopPurchaseVfx(_clearingEntities, reason)
             && view is BattlePickupView shopView && shopView.IsShopStand && IsInstanceValid(shopView))
@@ -1121,9 +1345,10 @@ public partial class BattleWorld : Node2D
                 && _entityViews.TryGetValue(_localPlayerEntityId, out var localView)
                 && IsInstanceValid(localView.Node))
             {
+                // 30Hz 物理步进瞬间锚定在步长起点 (alpha=0)，由 _Process 按子帧插值平滑展开到 60/120Hz
                 ApplyWorldStateToView(
                     localView,
-                    _localPredictor.RenderPosition,
+                    _localPredictor.GetInterpolatedRenderPosition(0f),
                     _localPredictor.FacingDegrees,
                     _localPredictor.IsMoving,
                     _localPredictor.Alive);
@@ -1271,22 +1496,89 @@ public partial class BattleWorld : Node2D
             alive);
     }
 
-    private void AttachNameTag(PlayerMotor motor, ulong uid, bool isLocal)
+    private static float GetLocalStepAlpha(IBattleEntityView view)
+        => view is PlayerMotor motor ? motor.StepInterpolationAlpha : 1f;
+
+    private void AttachNameTag(uint entityId, PlayerMotor motor, ulong uid, bool isLocal)
     {
+        RemoveNameTag(entityId);
+        if (_nameTagLayer == null || !IsInstanceValid(_nameTagLayer))
+            return;
+
         var displayName = _memberNames != null && _memberNames.TryGetValue(uid, out var name) && !string.IsNullOrWhiteSpace(name)
             ? name
             : (isLocal ? "我" : $"P{uid % 1000}");
         var label = new Label
         {
+            Name = $"NameTag_{entityId}",
             Text = isLocal ? $"{displayName} (你)" : displayName,
-            Position = new Vector2(-36, -24),
-            Size = new Vector2(72, 16),
             HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
         };
-        label.AddThemeFontSizeOverride("font_size", 9);
-        label.Modulate = isLocal ? new Color("9bf5c6") : new Color("d6e9f7");
-        motor.AddChild(label);
+        label.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+        label.AddThemeConstantOverride("outline_size", 4);
+        label.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.04f, 0.07f, 0.94f));
+        label.AddThemeColorOverride("font_color", isLocal ? new Color("9bf5c6") : new Color("d6e9f7"));
+        _nameTagLayer.AddChild(label);
+        _nameTags[entityId] = new NameTagEntry(motor, label);
+    }
+
+    private void RemoveNameTag(uint entityId)
+    {
+        if (!_nameTags.Remove(entityId, out var entry))
+            return;
+
+        if (IsInstanceValid(entry.Label))
+            entry.Label.QueueFree();
+    }
+
+    private void ClearNameTags()
+    {
+        foreach (var entry in _nameTags.Values)
+        {
+            if (IsInstanceValid(entry.Label))
+                entry.Label.QueueFree();
+        }
+        _nameTags.Clear();
+    }
+
+    private void UpdateNameTags()
+    {
+        if (_nameTags.Count == 0)
+            return;
+
+        var viewport = GetViewport();
+        if (viewport == null)
+            return;
+
+        var canvasTransform = viewport.GetCanvasTransform();
+        List<uint>? stale = null;
+        foreach (var (entityId, entry) in _nameTags)
+        {
+            if (!IsInstanceValid(entry.Motor) || !IsInstanceValid(entry.Label))
+            {
+                stale ??= new List<uint>();
+                stale.Add(entityId);
+                continue;
+            }
+
+            var anchorWorld = entry.Motor.GlobalPosition + new Vector2(0f, NameTagWorldOffsetY);
+            var screenPos = canvasTransform * anchorWorld;
+            var labelSize = entry.Label.GetCombinedMinimumSize();
+            entry.Label.Size = labelSize;
+            entry.Label.Position = new Vector2(
+                MathF.Round(screenPos.X - labelSize.X * 0.5f),
+                MathF.Round(screenPos.Y - labelSize.Y));
+            entry.Label.Modulate = entry.Motor.Alive ? Colors.White : new Color(1f, 1f, 1f, 0.55f);
+        }
+
+        if (stale != null)
+        {
+            foreach (var id in stale)
+                RemoveNameTag(id);
+        }
     }
 
     private static Color GetCharacterTint(uint characterId, bool isLocal)
@@ -1402,6 +1694,7 @@ public partial class BattleWorld : Node2D
             _reticleOverlay?.ClearTarget();
             _localPredictor.Clear();
             _remoteInterpolators.Clear();
+            _projectileTrackers.Clear();
 
             if (IsInstanceValid(_camera))
                 _camera.Target = null;
@@ -1412,6 +1705,7 @@ public partial class BattleWorld : Node2D
                     view.Node.QueueFree();
             }
             _entityViews.Clear();
+            ClearNameTags();
 
             if (_vfx != null && IsInstanceValid(_vfx))
                 _vfx.ClearTransientEffects();

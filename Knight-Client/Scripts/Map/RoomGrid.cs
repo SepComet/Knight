@@ -6,23 +6,40 @@ namespace SepCore.Map;
 /// </summary>
 public static class RoomGrid
 {
-    public const int Width = 30;
-    public const int Height = 20;
+    public const int DefaultWidth = 30;
+    public const int DefaultHeight = 20;
+    public const int Width = DefaultWidth;
+    public const int Height = DefaultHeight;
+    public const int MinWidth = 14;
+    public const int MinHeight = 12;
     public const int TilePixels = 32;
     public const int SourceTilePixels = 16;
     public const int SnapPixels = 8;
 
-    /// <summary>N/S 门洞占 x∈[14,16)，E/W 门洞占 y∈[9,11)（世界格）。</summary>
-    public const int DoorSpanMinNS = 14;
-    public const int DoorSpanMinEW = 9;
+    /// <summary>门洞宽度（世界格）。</summary>
     public const int DoorWidth = 2;
 
+    /// <summary>N/S 门洞世界 X 起点：占 x∈[width/2-1, width/2+1)。</summary>
+    public static int DoorSpanMinNS(int width) => width / 2 - 1;
+
+    /// <summary>E/W 门洞世界 Y 起点：占 y∈[height/2-1, height/2+1)。</summary>
+    public static int DoorSpanMinEW(int height) => height / 2 - 1;
+
     /// <summary>Godot 行号 i → 世界 y。</summary>
-    public static int WorldYOfRow(int row) => Height - 1 - row;
+    public static int WorldYOfRow(int row, int height) => height - 1 - row;
+
+    /// <summary>Godot 行号 i → 世界 y（默认高度 20）。</summary>
+    public static int WorldYOfRow(int row) => WorldYOfRow(row, DefaultHeight);
 
     /// <summary>Godot 像素 → 世界坐标。</summary>
-    public static (double X, double Y) PixelToWorld(double px, double py) => (px / TilePixels, Height - py / TilePixels);
+    public static (double X, double Y) PixelToWorld(double px, double py, int height) => (px / TilePixels, height - py / TilePixels);
+
+    /// <summary>Godot 像素 → 世界坐标（默认高度 20）。</summary>
+    public static (double X, double Y) PixelToWorld(double px, double py) => PixelToWorld(px, py, DefaultHeight);
 
     /// <summary>世界坐标 → Godot 像素。</summary>
-    public static (double X, double Y) WorldToPixel(double wx, double wy) => (wx * TilePixels, (Height - wy) * TilePixels);
+    public static (double X, double Y) WorldToPixel(double wx, double wy, int height) => (wx * TilePixels, (height - wy) * TilePixels);
+
+    /// <summary>世界坐标 → Godot 像素（默认高度 20）。</summary>
+    public static (double X, double Y) WorldToPixel(double wx, double wy) => WorldToPixel(wx, wy, DefaultHeight);
 }

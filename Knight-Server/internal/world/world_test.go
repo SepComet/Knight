@@ -257,18 +257,21 @@ func TestInputBatchMovementAndUnicastSnapshot15Hz(t *testing.T) {
 		t.Fatalf("p2 last_input_seq = %d, want 1", s2[0].LastInputSeq)
 	}
 
-	// 位置推进校验：101 从 (4,12) 走 2 步 × step；102 从 (4,8) 走 1 步 × step
+	// 位置推进校验：101 从 start[0] 走 2 步 × step；102 从 start[1] 走 1 步 × step
+	startMap, _ := GetMap(Map1ID)
+	sp1 := startMap.EntrySpawnsFor(DoorNone)[0]
+	sp2 := startMap.EntrySpawnsFor(DoorNone)[1]
 	step := DefaultMoveSpeed / 30.0
 	e1 := findEntityByUID(s1[0], 101)
 	e2 := findEntityByUID(s1[0], 102)
-	if math.Abs(float64(e1.PosX-(4.0+2*step))) > 1e-4 || math.Abs(float64(e1.PosY-12.0)) > 1e-4 {
-		t.Fatalf("p1 pos = (%f, %f), want (%f, 12.0)", e1.PosX, e1.PosY, 4.0+2*step)
+	if math.Abs(float64(e1.PosX-(sp1.X+2*step))) > 1e-4 || math.Abs(float64(e1.PosY-sp1.Y)) > 1e-4 {
+		t.Fatalf("p1 pos = (%f, %f), want (%f, %f)", e1.PosX, e1.PosY, sp1.X+2*step, sp1.Y)
 	}
 	if e1.Facing != 45 {
 		t.Fatalf("p1 facing = %f, want 45", e1.Facing)
 	}
-	if math.Abs(float64(e2.PosX-4.0)) > 1e-4 || math.Abs(float64(e2.PosY-(8.0+step))) > 1e-4 {
-		t.Fatalf("p2 pos = (%f, %f), want (4.0, %f)", e2.PosX, e2.PosY, 8.0+step)
+	if math.Abs(float64(e2.PosX-sp2.X)) > 1e-4 || math.Abs(float64(e2.PosY-(sp2.Y+step))) > 1e-4 {
+		t.Fatalf("p2 pos = (%f, %f), want (%f, %f)", e2.PosX, e2.PosY, sp2.X, sp2.Y+step)
 	}
 
 	// 重发包含已确认 seq=1,2 的批次（全量未确认重发语义）：只应执行新 seq=3，不能重复位移
@@ -290,8 +293,8 @@ func TestInputBatchMovementAndUnicastSnapshot15Hz(t *testing.T) {
 		t.Fatalf("expected last_input_seq=3, got %+v", s1After)
 	}
 	e1After := findEntityByUID(s1After[0], 101)
-	if math.Abs(float64(e1After.PosX-(4.0+3*step))) > 1e-4 {
-		t.Fatalf("duplicate inputs applied: posX = %f, want %f", e1After.PosX, 4.0+3*step)
+	if math.Abs(float64(e1After.PosX-(sp1.X+3*step))) > 1e-4 {
+		t.Fatalf("duplicate inputs applied: posX = %f, want %f", e1After.PosX, sp1.X+3*step)
 	}
 }
 
@@ -372,10 +375,12 @@ func TestInputValidationAndClamping(t *testing.T) {
 	runner.Step(2)
 	snaps := sender.snapshots(101)
 	e := findEntityByUID(snaps[0], 101)
+	startMap, _ := GetMap(Map1ID)
+	sp1 := startMap.EntrySpawnsFor(DoorNone)[0]
 	// 钳制到单位向量 (1/sqrt(2), 1/sqrt(2))，步长 DefaultMoveSpeed/30
 	wantDelta := float32(float64(DefaultMoveSpeed/30.0) / math.Sqrt2)
-	if math.Abs(float64(e.PosX-(4.0+wantDelta))) > 1e-4 || math.Abs(float64(e.PosY-(12.0+wantDelta))) > 1e-4 {
-		t.Fatalf("clamped pos = (%f, %f), want (%f, %f)", e.PosX, e.PosY, 4.0+wantDelta, 12.0+wantDelta)
+	if math.Abs(float64(e.PosX-(sp1.X+wantDelta))) > 1e-4 || math.Abs(float64(e.PosY-(sp1.Y+wantDelta))) > 1e-4 {
+		t.Fatalf("clamped pos = (%f, %f), want (%f, %f)", e.PosX, e.PosY, sp1.X+wantDelta, sp1.Y+wantDelta)
 	}
 }
 
@@ -387,8 +392,8 @@ func TestWallAABBCollisionAndSliding(t *testing.T) {
 	m := md.ClosedGeom()
 	rad := DefaultPlayerRadius
 
-	// 1. 冲向左侧外墙 [0,0,1,20]：应停在 x = 1 + rad
-	pos := Vec2{X: 1.5, Y: 10.0}
+	// 1. 冲向左侧外墙（Map 1 实测闭门几何）：应停在 x = 1 + rad
+	pos := Vec2{X: 1.5, Y: md.Height / 2}
 	for i := 0; i < 20; i++ {
 		pos = resolveCollisions(Vec2{X: pos.X - 0.1, Y: pos.Y}, rad, m)
 	}
@@ -396,10 +401,21 @@ func TestWallAABBCollisionAndSliding(t *testing.T) {
 		t.Fatalf("left perimeter clamp failed: x=%f, want %f", pos.X, 1.0+rad)
 	}
 
-	// 2. 冲向内部障碍墙 Wall 1 [10, 9, 11, 15]：应停在 x = 10 - rad
+	// 2. 冲向内部障碍墙 [10, 9, 11, 15]（合成几何，与前厅美术布局解耦）：应停在 x = 10 - rad
+	interiorGeom := CollisionGeom{
+		Width:  30,
+		Height: 20,
+		Walls: []Rect{
+			{MinX: 0, MinY: 0, MaxX: 30, MaxY: 1},
+			{MinX: 0, MinY: 19, MaxX: 30, MaxY: 20},
+			{MinX: 0, MinY: 0, MaxX: 1, MaxY: 20},
+			{MinX: 29, MinY: 0, MaxX: 30, MaxY: 20},
+			{MinX: 10, MinY: 9, MaxX: 11, MaxY: 15},
+		},
+	}
 	pos = Vec2{X: 9.5, Y: 12.0}
 	for i := 0; i < 20; i++ {
-		pos = resolveCollisions(Vec2{X: pos.X + 0.1, Y: pos.Y}, rad, m)
+		pos = resolveCollisions(Vec2{X: pos.X + 0.1, Y: pos.Y}, rad, interiorGeom)
 	}
 	if math.Abs(float64(pos.X-(10.0-rad))) > 1e-4 {
 		t.Fatalf("interior wall collision failed: x=%f, want %f", pos.X, 10.0-rad)
@@ -408,7 +424,7 @@ func TestWallAABBCollisionAndSliding(t *testing.T) {
 	// 3. 斜向撞墙（贴墙滑动）：X 阻挡在 10 - rad，Y 正常向上推进
 	startY := pos.Y
 	for i := 0; i < 10; i++ {
-		pos = resolveCollisions(Vec2{X: pos.X + 0.07, Y: pos.Y + 0.07}, rad, m)
+		pos = resolveCollisions(Vec2{X: pos.X + 0.07, Y: pos.Y + 0.07}, rad, interiorGeom)
 	}
 	if math.Abs(float64(pos.X-(10.0-rad))) > 1e-4 {
 		t.Fatalf("wall slide X drifted: x=%f, want %f", pos.X, 10.0-rad)
@@ -621,7 +637,8 @@ func TestInputRateBudgetAntiSpeedHackAndBurstRecovery(t *testing.T) {
 		t.Fatalf("burst recovery last_input_seq = %d, want 4", bs.LastInputSeq)
 	}
 	be := findEntityByUID(bs, 201)
-	wantBurstX := float32(4.0) + 4*DefaultMoveSpeed/30.0
+	startMap, _ := GetMap(Map1ID)
+	wantBurstX := startMap.EntrySpawnsFor(DoorNone)[0].X + 4*DefaultMoveSpeed/30.0
 	if math.Abs(float64(be.PosX-wantBurstX)) > 1e-4 {
 		t.Fatalf("burst recovery posX = %f, want %f", be.PosX, wantBurstX)
 	}

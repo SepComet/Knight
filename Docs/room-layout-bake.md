@@ -17,7 +17,7 @@ Knight-Client/Prefabs/Map/Rooms/Room_NNN.tscn   (编辑器所见即所得，唯�
 
 ## 2. 坐标系
 
-- **世界单位 = tile**，+X 右，+Y 上（与协议 §8 一致）。房间固定 `width = 30`、`height = 20`。
+- **世界单位 = tile**，+X 右，+Y 上（与协议 §8 一致）。单房间可自定义宽高 `width` / `height`（整数、偶数、`width >= 14`、`height >= 12`；默认 `30 × 20`）。
 - **格子** `[x, y]`（整数）覆盖世界区域 `[x, x+1) × [y, y+1)`。
 - **矩形** `[minX, minY, maxX, maxY]`（世界单位，全部为整数 —— 整格对齐是硬约束）。
 - **点** `[x, y]`（世界单位，吸附到 0.25 tile = 8 px）。
@@ -70,7 +70,7 @@ Knight-Client/Prefabs/Map/Rooms/Room_NNN.tscn   (编辑器所见即所得，唯�
 
 ## 4. 门（双端一致的规则）
 
-- 门洞位置固定：**N/S 占 x∈[14,16)，E/W 占 y∈[9,11)**，宽 2 格，位于外墙圈；若墙圈加厚，门洞格须从房间内侧一直贯通到房间边界。
+- 门洞随房间尺寸居中：**N/S 占 x∈[width/2 - 1, width/2 + 1)，E/W 占 y∈[height/2 - 1, height/2 + 1)**，宽 2 格，位于外墙圈；若墙圈加厚，门洞格须从房间内侧一直贯通到房间边界。
 - 每个方向门的**挡板生效**条件：`(doors_mask & dir) == 0 || !door_open`。生效挡板与 `walls` 一起参与玩家 / 怪物 / 子弹碰撞。
 - 碰撞墙列表 = `walls` 按序 + 生效挡板按 `N,S,E,W` 顺序追加（两端顺序一致，保证迭代解算结果一致）。
 - 切房触发：门开且该方向有邻居，所有存活玩家圆心都落在 `trigger` 内。
@@ -87,7 +87,7 @@ Knight-Client/Prefabs/Map/Rooms/Room_NNN.tscn   (编辑器所见即所得，唯�
 ## 6. 房间场景约定（编辑器侧）
 
 ```
-Room_NNN (RoomRoot: Node2D, [Tool], y_sort_enabled)   导出属性 MapId / RoomName / DisplayName / Role
+Room_NNN (RoomRoot: Node2D, [Tool], y_sort_enabled)   导出属性 MapId / RoomName / DisplayName / Role / RoomWidth(默认 30) / RoomHeight(默认 20)
 ├─ Floor        TileMapLayer (unique)   只放填充块
 ├─ FloorDetail  TileMapLayer (unique)   纯装饰
 ├─ Walls        TileMapLayer (unique, y_sort_enabled)  TileSet 自定义数据 solid=true 的格子 = '#'
@@ -104,13 +104,13 @@ Room_NNN (RoomRoot: Node2D, [Tool], y_sort_enabled)   导出属性 MapId / RoomN
 
 ## 7. 烘焙器校验（任何一条失败 → 烘焙失败、不写产物）
 
-1. 所有坐标整格 / 0.25 吸附；`solid` 尺寸 = `width × height`；外圈除门洞外全为 `#`。
+1. 所有坐标整格 / 0.25 吸附；`width`、`height` 为偶数且 `width >= 14`、`height >= 12`；`solid` 尺寸 = `width × height`；外圈除门洞外全为 `#`。
 2. 4 个门洞位置与宽度符合 §4。
 3. 每个 Marker 不在 `#`/门洞格内，且与墙的距离 ≥ 玩家碰撞半径（`defaultPlayerColliderRadius`）。
 4. `entry_spawns` 五组各恰好 4 个，且不落在任何 `trigger` 内。
 5. 从任一入口出生点洪水填充（门洞视为可走），必须能到达全部门洞与全部 enemy / pickup / shop / ore 点位。
 6. 角色必需点位：Shop = 3 个 ShopStand；Ore ≥ 1 个 Ore；Portal 必有 PortalZone；Boss 必有 1 个 boss Enemy；Normal/Elite ≥ 1 个 Enemy；0 怪房（Start/Supply/Shop/Ore/Portal）禁止存在 Enemy Marker；非 Boss Enemy / Pickup / Ore 须 `config_id > 0`；4 个 `%DoorN/S/E/W` 唯一名及 `Sealed`/`Closed`/`Open` 子节点齐全。
-7. `id` 唯一且连续覆盖 1..12。
+7. `id` 唯一且连续覆盖 `1..N`（`N >= 8`），且全部 8 种 `RoomRole`（`0..7`）各自至少包含 1 个房间模板。
 
 ## 8. 工具
 

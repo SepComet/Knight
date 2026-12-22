@@ -24,6 +24,33 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
     public bool IsMoving { get; private set; }
     public float FacingRadians { get; private set; }
     private double _accumulator;
+
+    /// <summary>
+    /// 当前渲染帧在 30Hz 固定模拟步长内的插值进度 [0, 1]，
+    /// 结合固定步长累积器与引擎物理帧插值分数，使 30Hz 预测结果平滑展开到任意渲染帧率。
+    /// </summary>
+    public float StepInterpolationAlpha => ComputeStepInterpolationAlpha(
+        _accumulator,
+        FixedStep,
+        Engine.GetPhysicsInterpolationFraction(),
+        Engine.PhysicsTicksPerSecond);
+
+    /// <summary>纯数学步长子帧插值计算（脱离引擎可直接单元测试）。</summary>
+    public static float ComputeStepInterpolationAlpha(
+        double accumulatorSeconds,
+        float fixedStepSeconds,
+        double physicsInterpolationFraction,
+        int physicsTicksPerSecond)
+    {
+        var step = float.IsFinite(fixedStepSeconds) ? Math.Clamp(fixedStepSeconds, 0.001f, 0.1f) : 1f / 30f;
+        var safeAcc = double.IsFinite(accumulatorSeconds) && accumulatorSeconds > 0.0 ? accumulatorSeconds : 0.0;
+        var safeFrac = double.IsFinite(physicsInterpolationFraction)
+            ? Math.Clamp(physicsInterpolationFraction, 0.0, 1.0)
+            : 0.0;
+        var physStep = 1.0 / Math.Max(1, physicsTicksPerSecond);
+        var elapsed = safeAcc + safeFrac * physStep;
+        return (float)Math.Clamp(elapsed / step, 0.0, 1.0);
+    }
     private bool _alive = true;
     public bool Alive
     {

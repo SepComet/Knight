@@ -3,6 +3,8 @@ package world
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,15 +14,20 @@ import (
 	knight "knight-server/protogen"
 )
 
-// TestAll12MapsLayoutValid 验证内嵌 room_layouts.json 全部 12 张房间：门洞位置符合契约 §4、
+// TestAllMapsLayoutValid 验证内嵌 room_layouts.json 全部房间：数量/尺寸/角色齐全、门洞随房间尺寸居中、
 // solid 网格与 walls/blockers 一致、外圈在全部挡板生效时闭合、五组出生点与全部点位不卡墙且不落入触发区。
-func TestAll12MapsLayoutValid(t *testing.T) {
+func TestAllMapsLayoutValid(t *testing.T) {
 	if LayoutHash() == "" {
 		t.Fatal("embedded layout_hash is empty")
 	}
 	ids := AllMapIDs()
-	if len(ids) != 12 {
-		t.Fatalf("AllMapIDs len = %d, want 12", len(ids))
+	if len(ids) < minRoomLayoutCount {
+		t.Fatalf("AllMapIDs len = %d, want >= %d", len(ids), minRoomLayoutCount)
+	}
+	for i, id := range ids {
+		if id != uint32(i+1) {
+			t.Fatalf("AllMapIDs[%d] = %d, want %d", i, id, i+1)
+		}
 	}
 	entryDirs := []uint32{DoorNone, DoorNorth, DoorSouth, DoorEast, DoorWest}
 	inAny := func(p Vec2, rects []Rect) bool {
@@ -37,12 +44,14 @@ func TestAll12MapsLayoutValid(t *testing.T) {
 		if !ok {
 			t.Fatalf("map %d missing", id)
 		}
-		if m.Width != 30 || m.Height != 20 {
-			t.Fatalf("map %d size = %.0fx%.0f, want 30x20", id, m.Width, m.Height)
-		}
 		W, H := int(m.Width), int(m.Height)
+		if W < minRoomWidth || H < minRoomHeight || W%2 != 0 || H%2 != 0 {
+			t.Fatalf("map %d size = %dx%d, want even >= %dx%d", id, W, H, minRoomWidth, minRoomHeight)
+		}
 
-		// 1. 门洞：N/S 占 x∈[14,16)，E/W 占 y∈[9,11)，贯通到房间边界；静态墙不得侵入触发区。
+		// 1. 门洞随尺寸居中：N/S 占 x∈[W/2-1, W/2+1)，E/W 占 y∈[H/2-1, H/2+1)，贯通到房间边界；静态墙不得侵入触发区。
+		nsMin, nsMax := m.Width/2-1, m.Width/2+1
+		ewMin, ewMax := m.Height/2-1, m.Height/2+1
 		for _, dir := range AllDoorDirs {
 			d, ok := m.Doors[dir]
 			if !ok {
@@ -51,20 +60,20 @@ func TestAll12MapsLayoutValid(t *testing.T) {
 			tr := d.Trigger
 			switch dir {
 			case DoorNorth:
-				if tr.MinX != 14 || tr.MaxX != 16 || tr.MaxY != m.Height {
-					t.Fatalf("map %d N trigger %+v, want x∈[14,16) touching top", id, tr)
+				if tr.MinX != nsMin || tr.MaxX != nsMax || tr.MaxY != m.Height {
+					t.Fatalf("map %d N trigger %+v, want x∈[%.0f,%.0f) touching top", id, tr, nsMin, nsMax)
 				}
 			case DoorSouth:
-				if tr.MinX != 14 || tr.MaxX != 16 || tr.MinY != 0 {
-					t.Fatalf("map %d S trigger %+v, want x∈[14,16) touching bottom", id, tr)
+				if tr.MinX != nsMin || tr.MaxX != nsMax || tr.MinY != 0 {
+					t.Fatalf("map %d S trigger %+v, want x∈[%.0f,%.0f) touching bottom", id, tr, nsMin, nsMax)
 				}
 			case DoorEast:
-				if tr.MinY != 9 || tr.MaxY != 11 || tr.MaxX != m.Width {
-					t.Fatalf("map %d E trigger %+v, want y∈[9,11) touching right", id, tr)
+				if tr.MinY != ewMin || tr.MaxY != ewMax || tr.MaxX != m.Width {
+					t.Fatalf("map %d E trigger %+v, want y∈[%.0f,%.0f) touching right", id, tr, ewMin, ewMax)
 				}
 			case DoorWest:
-				if tr.MinY != 9 || tr.MaxY != 11 || tr.MinX != 0 {
-					t.Fatalf("map %d W trigger %+v, want y∈[9,11) touching left", id, tr)
+				if tr.MinY != ewMin || tr.MaxY != ewMax || tr.MinX != 0 {
+					t.Fatalf("map %d W trigger %+v, want y∈[%.0f,%.0f) touching left", id, tr, ewMin, ewMax)
 				}
 			}
 			for wi, w := range m.Walls {
@@ -168,15 +177,26 @@ func TestAll12MapsLayoutValid(t *testing.T) {
 		}
 	}
 
-	// 6. 关键角色房点位来自布局。
-	if shop, _ := GetMap(ShopMapID); len(shop.ShopStands) != 3 {
-		t.Fatalf("shop map stands = %d, want 3", len(shop.ShopStands))
+	// 6. 全部 8 种角色均有至少 1 套模板，关键角色房点位来自布局。
+	for role := RoleStart; role <= RolePortal; role++ {
+		if len(MapIDsByRole(role)) == 0 {
+			t.Fatalf("role %d has no templates", role)
+		}
 	}
-	if ore, _ := GetMap(OreMapID); len(ore.OreSpawns) == 0 {
-		t.Fatal("ore map has no ores")
+	for _, sid := range MapIDsByRole(RoleShop) {
+		if shop, _ := GetMap(sid); len(shop.ShopStands) != 3 {
+			t.Fatalf("shop map %d stands = %d, want 3", sid, len(shop.ShopStands))
+		}
 	}
-	if portal, _ := GetMap(PortalMapID); portal.PortalZone == nil {
-		t.Fatal("portal map has no portal zone")
+	for _, oid := range MapIDsByRole(RoleOre) {
+		if ore, _ := GetMap(oid); len(ore.OreSpawns) == 0 {
+			t.Fatalf("ore map %d has no ores", oid)
+		}
+	}
+	for _, pid := range MapIDsByRole(RolePortal) {
+		if portal, _ := GetMap(pid); portal.PortalZone == nil {
+			t.Fatalf("portal map %d has no portal zone", pid)
+		}
 	}
 }
 
@@ -222,9 +242,9 @@ func TestFloorGraphConstraints1000Seeds(t *testing.T) {
 				topoSignatures[floorSignature(f)] = struct{}{}
 			}
 
-			// 起点固定 (2, 2)，RoleStart，Map 1
+			// 起点固定 (2, 2)，RoleStart，MapID 属于 RoleStart 模板池
 			start := f.ByID[f.StartNodeID]
-			if start == nil || start.GridX != 2 || start.GridY != 2 || start.Role != RoleStart || start.MapID != Map1ID {
+			if start == nil || start.GridX != 2 || start.GridY != 2 || start.Role != RoleStart || !slices.Contains(MapIDsByRole(RoleStart), start.MapID) {
 				t.Fatalf("seed=%d 1-%d invalid start node: %+v", seed, minor, start)
 			}
 
@@ -376,8 +396,8 @@ func TestFloorGraphConstraints1000Seeds(t *testing.T) {
 				}
 			}
 
-			// 同小关内普通战斗房 <= 4 时模板不重复
-			if roleCounts[RoleNormal] <= 4 {
+			// 同小关内普通战斗房 <= 模板池大小 时模板不重复
+			if roleCounts[RoleNormal] <= len(MapIDsByRole(RoleNormal)) {
 				for mid, cnt := range normalMaps {
 					if cnt > 1 {
 						t.Fatalf("seed=%d 1-%d duplicate normal map_id=%d (%d times)", seed, minor, mid, cnt)
@@ -532,7 +552,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		leftover := &PickupEntity{
 			EntityID: room.allocEntityID(),
 			ConfigID: PickupConfigLargeHealth,
-			Pos:      Vec2{X: 15, Y: 10},
+			Pos:      safeChestSpawnPos(room.geom),
 		}
 		leftoverPickupID = leftover.EntityID
 		room.pickups = append(room.pickups, leftover)
@@ -648,7 +668,8 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 	stepWalkToRole(RolePortal)
 	sender.drain(101)
 	runner.Post(func() {
-		room.byUID[101].Pos = Vec2{X: 15.0, Y: 10.0} // 进入 PortalTriggerZone
+		pz := *room.mapDef.PortalZone
+		room.byUID[101].Pos = Vec2{X: (pz.MinX + pz.MaxX) / 2, Y: (pz.MinY + pz.MaxY) / 2} // 进入 PortalTriggerZone
 	})
 	runner.Step(1)
 	var stage12Seq, stage12Map uint32
@@ -669,7 +690,8 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 	// 1-2 → Portal → 1-3
 	stepWalkToRole(RolePortal)
 	runner.Post(func() {
-		room.byUID[101].Pos = Vec2{X: 15.0, Y: 10.0}
+		pz := *room.mapDef.PortalZone
+		room.byUID[101].Pos = Vec2{X: (pz.MinX + pz.MaxX) / 2, Y: (pz.MinY + pz.MaxY) / 2}
 	})
 	runner.Step(1)
 	var stage13Seq, stage13Map uint32
@@ -1063,8 +1085,8 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 	room.pickups = nil
 	p1.Gold, p2.Gold = 0, 0
 	p1.Energy, p2.Energy = 50, 50
-	p1.Pos = Vec2{X: 10, Y: 10}
-	p2.Pos = Vec2{X: 25, Y: 10}
+	p1.Pos = Vec2{X: 2, Y: 2}
+	p2.Pos = Vec2{X: room.mapDef.Width - 2, Y: room.mapDef.Height - 2}
 	room.pickups = []*PickupEntity{
 		{EntityID: room.allocEntityID(), ConfigID: PickupConfigSmallGold, Pos: p1.Pos},
 		{EntityID: room.allocEntityID(), ConfigID: PickupConfigEnergyOrb, Pos: p1.Pos},
@@ -1174,10 +1196,31 @@ func TestShopSecondaryDuplicateRejectedFullSlotsSwapAndSameTickRace(t *testing.T
 	}
 
 	// 2. 副武器槽已持有 Plasma：地面 Plasma 武器箱也必须拒收（不销毁箱子、不交换武器）
+	dupPos := resolveCollisions(Vec2{X: room.mapDef.Width / 2, Y: room.mapDef.Height / 2}, globalCfg.PickupPlacementRadius, room.geom)
+	for _, cand := range []Vec2{
+		{X: 3, Y: 3},
+		{X: room.mapDef.Width - 3, Y: 3},
+		{X: 3, Y: room.mapDef.Height - 3},
+		{X: room.mapDef.Width - 3, Y: room.mapDef.Height - 3},
+		{X: room.mapDef.Width / 2, Y: room.mapDef.Height - 3},
+		{X: room.mapDef.Width / 2, Y: 3},
+	} {
+		far := true
+		for _, st := range room.shopStands {
+			if math.Hypot(float64(cand.X-st.Pos.X), float64(cand.Y-st.Pos.Y)) < 3.0 {
+				far = false
+				break
+			}
+		}
+		if far {
+			dupPos = resolveCollisions(cand, globalCfg.PickupPlacementRadius, room.geom)
+			break
+		}
+	}
 	dupBox := &PickupEntity{
 		EntityID: room.allocEntityID(),
 		ConfigID: PickupConfigWeaponBase + WeaponConfigPlasma,
-		Pos:      Vec2{X: 15.0, Y: 14.0},
+		Pos:      dupPos,
 	}
 	room.pickups = append(room.pickups, dupBox)
 	p1.Pos = dupBox.Pos
@@ -1282,12 +1325,128 @@ func TestShopSecondaryDuplicateRejectedFullSlotsSwapAndSameTickRace(t *testing.T
 	}
 }
 
+// TestAssignFloorTemplatesDynamicPoolExpansion 验证当 builtinMaps 候选池扩大时，
+// assignFloorTemplates 自动纳入新增模板，同小关内优先不重复，用完后再洗牌覆盖全池。
+func TestAssignFloorTemplatesDynamicPoolExpansion(t *testing.T) {
+	orig := builtinMaps
+	t.Cleanup(func() { builtinMaps = orig })
+
+	cloned := make(map[uint32]MapDef, len(orig)+4)
+	for k, v := range orig {
+		cloned[k] = v
+	}
+	nextID := uint32(len(orig)) + 1
+	extraShop1, extraShop2 := nextID, nextID+1
+	extraOre := nextID + 2
+	extraNormal := nextID + 3
+
+	shopBase := orig[MapIDsByRole(RoleShop)[0]]
+	shopBase.ID = extraShop1
+	cloned[extraShop1] = shopBase
+	shopBase.ID = extraShop2
+	cloned[extraShop2] = shopBase
+
+	oreBase := orig[MapIDsByRole(RoleOre)[0]]
+	oreBase.ID = extraOre
+	cloned[extraOre] = oreBase
+
+	normalBase := orig[MapIDsByRole(RoleNormal)[0]]
+	normalBase.ID = extraNormal
+	cloned[extraNormal] = normalBase
+
+	builtinMaps = cloned
+
+	shopPool := MapIDsByRole(RoleShop)
+	if !slices.Contains(shopPool, extraShop1) || !slices.Contains(shopPool, extraShop2) || !slices.IsSorted(shopPool) {
+		t.Fatalf("unexpected expanded shop pool: %v", shopPool)
+	}
+	if !slices.Contains(MapIDsByRole(RoleOre), extraOre) {
+		t.Fatalf("expanded ore pool missing %d", extraOre)
+	}
+	normalPool := MapIDsByRole(RoleNormal)
+	if !slices.Contains(normalPool, extraNormal) {
+		t.Fatalf("expanded normal pool missing %d", extraNormal)
+	}
+
+	// 同小关内节点数 == 池大小：每个模板恰好出现 1 次（无重复）
+	rng := rand.New(rand.NewPCG(123, 456))
+	shopNodes := make([]*FloorNodeState, len(shopPool))
+	for i := range shopNodes {
+		shopNodes[i] = &FloorNodeState{NodeID: uint32(i + 1), Role: RoleShop}
+	}
+	assignFloorTemplates(rng, shopNodes)
+	seen := make(map[uint32]int, len(shopPool))
+	for _, n := range shopNodes {
+		seen[n.MapID]++
+	}
+	for _, id := range shopPool {
+		if seen[id] != 1 {
+			t.Fatalf("shop template %d count = %d, want 1 (seen=%v)", id, seen[id], seen)
+		}
+	}
+
+	// 跨多次分配验证新增普通房与矿石房模板都能被抽到
+	normalSeen := make(map[uint32]bool)
+	oreSeen := make(map[uint32]bool)
+	for i := uint64(0); i < 64; i++ {
+		r := rand.New(rand.NewPCG(i+1, i*7+3))
+		nodes := []*FloorNodeState{
+			{NodeID: 1, Role: RoleNormal},
+			{NodeID: 2, Role: RoleNormal},
+			{NodeID: 3, Role: RoleOre},
+		}
+		assignFloorTemplates(r, nodes)
+		normalSeen[nodes[0].MapID] = true
+		normalSeen[nodes[1].MapID] = true
+		oreSeen[nodes[2].MapID] = true
+	}
+	for _, id := range normalPool {
+		if !normalSeen[id] {
+			t.Fatalf("normal template %d was never drawn from expanded pool %v", id, normalPool)
+		}
+	}
+	for _, id := range MapIDsByRole(RoleOre) {
+		if !oreSeen[id] {
+			t.Fatalf("ore template %d was never drawn from expanded pool", id)
+		}
+	}
+}
+
+// TestSafeEnemySpawnPosSmallRoomClamp 验证 safeEnemySpawnPos 在小尺寸房间（14x12 / 18x14）内
+// 不会使用旧 30x20 硬编码边界（28/18）导致推离越界。
+func TestSafeEnemySpawnPosSmallRoomClamp(t *testing.T) {
+	for _, sz := range [][2]float32{{14, 12}, {18, 14}} {
+		w, h := sz[0], sz[1]
+		m := MapDef{
+			Width:  w,
+			Height: h,
+			Walls: []Rect{
+				{MinX: 0, MinY: 0, MaxX: w, MaxY: 1},
+				{MinX: 0, MinY: h - 1, MaxX: w, MaxY: h},
+				{MinX: 0, MinY: 0, MaxX: 1, MaxY: h},
+				{MinX: w - 1, MinY: 0, MaxX: w, MaxY: h},
+			},
+			EntrySpawns: map[uint32][]Vec2{
+				DoorNorth: {{X: w / 2, Y: h / 2}},
+			},
+		}
+		geom := m.ClosedGeom()
+		got := safeEnemySpawnPos(Vec2{X: w / 2, Y: h / 2}, 0.5, DoorNorth, m, geom)
+		if got.X < 2.0-1e-3 || got.X > w-2.0+1e-3 || got.Y < 2.0-1e-3 || got.Y > h-2.0+1e-3 {
+			t.Fatalf("size %.0fx%.0f: safeEnemySpawnPos = %+v out of [2, %.0f]x[2, %.0f]", w, h, got, w-2, h-2)
+		}
+	}
+}
+
 // TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln 回归验证 P1-3：
 //   - 遍历全部含敌怪/Boss 预制房（Map 2,3,4,5,8,9）× 全部四向入口（N/S/E/W），
 //     断言所有生成敌怪/Boss 到全部入口出生点最小距离 >= 4.5u 且不卡墙
 //   - 验证 resetPlayersForTransition 赋予存活玩家 >= 0.8s 进房无敌保护（不缩短已有更长无敌，不作用于阵亡玩家）
 func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
-	combatMapIDs := []uint32{2, 3, 4, 5, 8, 9}
+	var combatMapIDs []uint32
+	combatMapIDs = append(combatMapIDs, MapIDsByRole(RoleNormal)...)
+	combatMapIDs = append(combatMapIDs, MapIDsByRole(RoleElite)...)
+	combatMapIDs = append(combatMapIDs, MapIDsByRole(RoleBoss)...)
 	entryDirs := []uint32{DoorNorth, DoorSouth, DoorEast, DoorWest}
 
 	for _, mapID := range combatMapIDs {
@@ -1372,7 +1531,7 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 	p3.Alive = false
 	p3.InvulnTimer = 0
 
-	map2, _ := GetMap(2)
+	map2, _ := GetMap(MapIDsByRole(RoleNormal)[0])
 	room.mapDef = map2
 	room.refreshGeom()
 	room.resetPlayersForTransition(map2.EntrySpawnsFor(DoorNorth))
@@ -1476,6 +1635,25 @@ func TestLateRoomLoadedAfterTimeoutResendsDoorStateAndFloorLayout(t *testing.T) 
 	for _, m := range sender.drain(102) {
 		if m.GetDoorState() != nil || m.GetFloorLayout() != nil {
 			t.Fatalf("duplicate late RoomLoaded must not re-send DoorState/FloorLayout: %+v", m)
+		}
+	}
+}
+
+// TestFloorGraphCoversAllBuiltinTemplatesAcrossSeeds 验证多随机种子生成的小关能自动抽到全部内置房间模板（含扩容房间）。
+func TestFloorGraphCoversAllBuiltinTemplatesAcrossSeeds(t *testing.T) {
+	seen := make(map[uint32]int, len(builtinMaps))
+	for seed := uint64(1); seed <= 200; seed++ {
+		for minor := uint32(1); minor <= 3; minor++ {
+			f := GenerateFloorGraph(seed*97+13, 1, minor, 3)
+			for _, n := range f.Nodes {
+				seen[n.MapID]++
+			}
+		}
+	}
+	for _, id := range AllMapIDs() {
+		if seen[id] == 0 {
+			m, _ := GetMap(id)
+			t.Fatalf("template map %d (%s, role=%d) was never drawn across 200 seeds x 3 stages", id, m.Name, m.Role)
 		}
 	}
 }

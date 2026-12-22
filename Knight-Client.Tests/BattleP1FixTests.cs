@@ -277,7 +277,7 @@ public class BattleP1FixTests
         var r = BattleCollision.DefaultPlayerRadius;
         var map = BattleMapCatalog.Get(1);
 
-        // Corner squeeze against baked outer ring walls [0,0,1,9] & [1,0,14,1]
+        // Corner squeeze against Map 1 (18x14) baked outer ring walls [0,0,1,6] & [1,0,8,1]
         var corner = BattleCollision.ResolveCollisions(new BattleVec2(0.95f, 0.95f), r, map);
         Assert.Equal(1f + r, corner.X, 5);
         Assert.Equal(1f + r, corner.Y, 5);
@@ -292,15 +292,16 @@ public class BattleP1FixTests
         Assert.Equal(5f - r, squeezed.X, 5);
         Assert.Equal(5f - r, squeezed.Y, 5);
 
-        // Diagonal slide along Map 1 interior wall [10, 9, 11, 15]
-        var slid = BattleCollision.ResolveCollisions(new BattleVec2(9.95f, 12.1f), r, map);
-        Assert.Equal(10f - r, slid.X, 5);
-        Assert.Equal(12.1f, slid.Y, 5);
+        // Diagonal slide along Map 2 interior pillar wall [9, 13, 11, 15]
+        var map2 = BattleMapCatalog.Get(2);
+        var slid = BattleCollision.ResolveCollisions(new BattleVec2(8.95f, 14.0f), r, map2);
+        Assert.Equal(9f - r, slid.X, 5);
+        Assert.Equal(14.0f, slid.Y, 5);
 
-        // Approaching Map 1 perimeter from playable area pushes back to inner boundary [1 + r, 19 - r]
-        var nearPerimeter = BattleCollision.ResolveCollisions(new BattleVec2(0.9f, 19.1f), r, map);
+        // Approaching Map 1 perimeter from playable area pushes back to inner boundary [1 + r, height - 1 - r]
+        var nearPerimeter = BattleCollision.ResolveCollisions(new BattleVec2(0.9f, map.HeightTiles - 0.9f), r, map);
         Assert.Equal(1f + r, nearPerimeter.X, 5);
-        Assert.Equal(19f - r, nearPerimeter.Y, 5);
+        Assert.Equal(map.HeightTiles - 1f - r, nearPerimeter.Y, 5);
 
         // Out-of-bounds coordinates are clamped inside [r, width - r] x [r, height - r]
         var clamped = BattleCollision.ClampToRoomBounds(new BattleVec2(-50f, 100f), r, map.WidthTiles, map.HeightTiles);

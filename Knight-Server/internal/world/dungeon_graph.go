@@ -480,45 +480,35 @@ func assignFloorRoles(
 }
 
 func assignFloorTemplates(rng *rand.Rand, nodes []*FloorNodeState) {
-	normalPool := []uint32{2, 3, 4, 5}
-	shuffleSlice(rng, normalPool)
-	normalCursor := 0
-
-	supplyPool := []uint32{6, 7}
-	shuffleSlice(rng, supplyPool)
-	supplyCursor := 0
+	pools := make(map[RoomRole][]uint32, int(RolePortal)+1)
+	cursors := make(map[RoomRole]int, int(RolePortal)+1)
+	for role := RoleStart; role <= RolePortal; role++ {
+		pool := MapIDsByRole(role)
+		if len(pool) > 1 {
+			shuffleSlice(rng, pool)
+		}
+		pools[role] = pool
+	}
 
 	for _, n := range nodes {
-		switch n.Role {
-		case RoleStart:
-			n.MapID = Map1ID
-		case RoleNormal:
-			if normalCursor >= len(normalPool) {
-				shuffleSlice(rng, normalPool)
-				normalCursor = 0
+		pool := pools[n.Role]
+		if len(pool) == 0 {
+			if starts := pools[RoleStart]; len(starts) > 0 {
+				n.MapID = starts[0]
+			} else {
+				n.MapID = Map1ID
 			}
-			n.MapID = normalPool[normalCursor]
-			normalCursor++
-		case RoleSupply:
-			if supplyCursor >= len(supplyPool) {
-				shuffleSlice(rng, supplyPool)
-				supplyCursor = 0
-			}
-			n.MapID = supplyPool[supplyCursor]
-			supplyCursor++
-		case RoleElite:
-			n.MapID = 8
-		case RoleBoss:
-			n.MapID = BossMapID
-		case RoleShop:
-			n.MapID = ShopMapID
-		case RoleOre:
-			n.MapID = OreMapID
-		case RolePortal:
-			n.MapID = PortalMapID
-		default:
-			n.MapID = 2
+			continue
 		}
+		cur := cursors[n.Role]
+		if cur >= len(pool) {
+			if len(pool) > 1 {
+				shuffleSlice(rng, pool)
+			}
+			cur = 0
+		}
+		n.MapID = pool[cur]
+		cursors[n.Role] = cur + 1
 	}
 }
 

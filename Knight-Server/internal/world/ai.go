@@ -597,12 +597,16 @@ func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 	}
 }
 
-// 虚空大法师瞬移锚点（避开 Map 9 四根立柱）。
-var voidArchmageAnchors = []Vec2{
-	{X: 24, Y: 10},
-	{X: 16, Y: 16},
-	{X: 16, Y: 4},
-	{X: 8, Y: 10},
+// voidArchmageAnchorsFor 按房间实际尺寸动态计算虚空大法师的 4 个对称瞬移锚点（调用方再经 resolveCollisions 防卡墙）。
+func voidArchmageAnchorsFor(m MapDef) [4]Vec2 {
+	cx, cy := m.Width/2, m.Height/2
+	dx, dy := m.Width*0.25, m.Height*0.30
+	return [4]Vec2{
+		{X: cx + dx, Y: cy},
+		{X: cx, Y: cy + dy},
+		{X: cx, Y: cy - dy},
+		{X: cx - dx, Y: cy},
+	}
 }
 
 // tickVoidArchmageAI 虚空大法师（102）：瞬移换位 + 十字/螺旋弹幕 + 召唤小怪护卫（参数源自 Luban 表）。
@@ -636,7 +640,8 @@ func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec fl
 
 	switch pattern {
 	case 0: // 瞬移换位 + 射线弹幕
-		anchor := voidArchmageAnchors[e.PatternIndex%len(voidArchmageAnchors)]
+		anchors := voidArchmageAnchorsFor(r.mapDef)
+		anchor := anchors[e.PatternIndex%len(anchors)]
 		e.Pos = resolveCollisions(anchor, e.Radius, r.geom)
 		rays := cfg.BurstCount
 		if e.Phase2 {

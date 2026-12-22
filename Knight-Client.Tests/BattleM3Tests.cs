@@ -12,6 +12,7 @@ using Google.Protobuf;
 using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Gameplay.Player;
+using SepCore.Map;
 using SepCore.Runtime.Network;
 using SepCore.UI.Battle;
 using SepCore.UI.Results;
@@ -25,17 +26,25 @@ public sealed class BattleM3Tests
     [Fact]
     public void BattleMapCatalogHasTwelveRoomTemplatesFromLayoutCatalog()
     {
-        Assert.Equal(12, BattleMapCatalog.AllMaps.Count);
+        var expectedCount = RoomLayoutCatalog.Current.Rooms.Count;
+        Assert.True(expectedCount >= 18, $"Expected at least 18 room templates, got {expectedCount}");
+        Assert.Equal(expectedCount, BattleMapCatalog.AllMaps.Count);
         var ids = new HashSet<uint>();
+        var roles = new HashSet<BattleRoomKind>();
         foreach (var map in BattleMapCatalog.AllMaps)
         {
             Assert.True(ids.Add(map.MapId), $"Duplicate map id {map.MapId}");
-            Assert.Equal(30f, map.WidthTiles);
-            Assert.Equal(20f, map.HeightTiles);
+            roles.Add(map.Kind);
+            Assert.Equal((float)map.Layout.Width, map.WidthTiles);
+            Assert.Equal((float)map.Layout.Height, map.HeightTiles);
+            Assert.True(map.Layout.Width >= RoomGrid.MinWidth && map.Layout.Width % 2 == 0, $"Map {map.MapId} width={map.Layout.Width}");
+            Assert.True(map.Layout.Height >= RoomGrid.MinHeight && map.Layout.Height % 2 == 0, $"Map {map.MapId} height={map.Layout.Height}");
             Assert.True(map.StaticWalls.Count >= 6, $"Map {map.MapId} should have outer ring walls + obstacles");
             Assert.Same(map, BattleMapCatalog.Get(map.MapId));
             Assert.Same(RoomLayoutCatalog.Current.Get(map.MapId), map.Layout);
         }
+
+        Assert.Equal(8, roles.Count);
 
         Assert.Equal(BattleRoomKind.Start, BattleMapCatalog.Get(1).Kind);
         Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Get(6).Kind);

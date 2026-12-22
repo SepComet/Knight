@@ -17,6 +17,7 @@ Desktop.ini
 # ===== Godot 客户端 (Knight-Client) =====
 # Godot 自动生成的缓存、临时与构建目录（含 .NET 中间产物）
 Knight-Client/.godot/
+Knight-Client/.fennara/
 Knight-Client.Tests/[Bb]in/
 Knight-Client.Tests/[Oo]bj/
 Knight-Client.Tests/.godot/

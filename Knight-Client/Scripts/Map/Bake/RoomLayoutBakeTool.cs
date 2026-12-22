@@ -239,6 +239,14 @@ public partial class RoomLayoutBakeTool : Node
                 return null;
             }
 
+            var w = room.RoomWidth;
+            var h = room.RoomHeight;
+            if (w < RoomGrid.MinWidth || h < RoomGrid.MinHeight || w % 2 != 0 || h % 2 != 0)
+            {
+                errors.Add($"{path}: 房间尺寸 {w}×{h} 无效（须为偶数且至少 {RoomGrid.MinWidth}×{RoomGrid.MinHeight}）");
+                return null;
+            }
+
             var input = new RoomInput
             {
                 Source = path.GetFile(),
@@ -246,7 +254,7 @@ public partial class RoomLayoutBakeTool : Node
                 Name = room.RoomName,
                 DisplayName = room.DisplayName,
                 Role = (int)room.Role,
-                Solid = new bool[RoomGrid.Height, RoomGrid.Width],
+                Solid = new bool[h, w],
             };
             if (walls.Scale != new Vector2(2, 2) || walls.Position != Vector2.Zero)
                 input.ExtraErrors.Add("%Walls 必须 position=(0,0)、scale=(2,2)（契约 §2 / §6）");
@@ -259,9 +267,9 @@ public partial class RoomLayoutBakeTool : Node
                 var solid = data != null && data.HasCustomData("solid") && data.GetCustomData("solid").AsBool();
                 if (!solid)
                     continue;
-                if (cell.X < 0 || cell.Y < 0 || cell.X >= RoomGrid.Width || cell.Y >= RoomGrid.Height)
+                if (cell.X < 0 || cell.Y < 0 || cell.X >= w || cell.Y >= h)
                 {
-                    input.ExtraErrors.Add($"%Walls 在房间外有 solid 格 (col {cell.X}, row {cell.Y})");
+                    input.ExtraErrors.Add($"%Walls 在房间外有 solid 格 (col {cell.X}, row {cell.Y})（房间尺寸 {w}×{h}）");
                     continue;
                 }
                 input.Solid[cell.Y, cell.X] = true;
@@ -293,7 +301,7 @@ public partial class RoomLayoutBakeTool : Node
             foreach (var m in FindAll<MapMarker>(room))
             {
                 var local = room.ToLocal(m.GlobalPosition);
-                var (wx, wy) = RoomGrid.PixelToWorld(local.X, local.Y);
+                var (wx, wy) = RoomGrid.PixelToWorld(local.X, local.Y, h);
                 var source = room.GetPathTo(m).ToString();
                 if (m.Kind == MapMarkerKind.PortalZone)
                 {

@@ -191,6 +191,12 @@ func TestFullStackM1StartLoadMoveDisconnect(t *testing.T) {
 	r.pump(10)
 	r.runner.Step(1)
 	r.pumpUntil(func() bool { return r.latestSnapshot(a) != nil && r.latestSnapshot(b) != nil }, "initial snapshot")
+	var initPosAX float32
+	for _, e := range r.latestSnapshot(a).Entities {
+		if e.PlayerUid == 1 {
+			initPosAX = e.PosX
+		}
+	}
 	r.inbox[a], r.inbox[b] = nil, nil
 
 	// 3. 玩家 A 发送移动输入 → 步进 2 tick（15Hz 快照）→ 双方收到更新位置
@@ -215,7 +221,7 @@ func TestFullStackM1StartLoadMoveDisconnect(t *testing.T) {
 			posAX = e.PosX
 		}
 	}
-	wantX := float32(4.0) + world.DefaultMoveSpeed/30.0
+	wantX := initPosAX + world.DefaultMoveSpeed/30.0
 	if math.Abs(float64(posAX-wantX)) > 1e-4 {
 		t.Fatalf("B observed A at x=%f, want %f", posAX, wantX)
 	}

@@ -122,7 +122,7 @@ public sealed class RoomLayoutBakerTests
         Assert.False(r1.Ok);
         Assert.Contains(r1.Errors, e => e.Contains("0.25", StringComparison.Ordinal));
 
-        // Wrong solid dimensions
+        // Wrong solid dimensions (too small)
         var rooms2 = BuildValidTwelveRooms();
         rooms2[0] = new RoomInput
         {
@@ -308,28 +308,122 @@ public sealed class RoomLayoutBakerTests
         Assert.Contains(rOre.Errors, e => e.Contains("Ore 的 ConfigId", StringComparison.Ordinal));
     }
 
-    // ---------------------------------------------------------------- §7.7 Room ID coverage 1..12
+    // ---------------------------------------------------------------- Variable room sizes
+
+    [Theory]
+    [InlineData(14, 12)]
+    [InlineData(18, 14)]
+    [InlineData(20, 14)]
+    [InlineData(32, 14)]
+    public void Bake_AcceptsVariableEvenRoomSizes_WithCenteredDoors(int width, int height)
+    {
+        var inputs = BuildValidTwelveRooms();
+        inputs[0] = BuildValidRoom(1, RoomRole.Start, width, height);
+        inputs[1] = BuildValidRoom(2, RoomRole.Normal, width, height);
+
+        var result = RoomLayoutBaker.Bake(inputs, PlayerRadius, "sha256:var");
+        Assert.True(result.Ok, string.Join("\n", result.Errors));
+
+        var catalog = RoomLayoutCatalog.Parse(result.Text!);
+        var room1 = catalog.Get(1);
+        Assert.Equal(width, room1.Width);
+        Assert.Equal(height, room1.Height);
+        Assert.Equal(height, room1.Solid.Count);
+        Assert.All(room1.Solid, row => Assert.Equal(width, row.Length));
+
+        var nsMin = RoomGrid.DoorSpanMinNS(width);
+        var ewMin = RoomGrid.DoorSpanMinEW(height);
+        Assert.Equal(new BattleWallAabb(nsMin, height - 1, nsMin + 2, height), room1.GetDoor(RoomDoorDirection.North).Trigger);
+        Assert.Equal(new BattleWallAabb(nsMin, 0, nsMin + 2, 1), room1.GetDoor(RoomDoorDirection.South).Trigger);
+        Assert.Equal(new BattleWallAabb(width - 1, ewMin, width, ewMin + 2), room1.GetDoor(RoomDoorDirection.East).Trigger);
+        Assert.Equal(new BattleWallAabb(0, ewMin, 1, ewMin + 2), room1.GetDoor(RoomDoorDirection.West).Trigger);
+    }
+
+    [Theory]
+    [InlineData(15, 14)]
+    [InlineData(18, 13)]
+    [InlineData(12, 12)]
+    [InlineData(14, 10)]
+    public void Bake_RejectsOddOrTooSmallRoomSizes(int width, int height)
+    {
+        var inputs = BuildValidTwelveRooms();
+        inputs[0] = new RoomInput
+        {
+            Source = "Room_001.tscn",
+            Id = 1,
+            Name = "InvalidSize",
+            DisplayName = "非法尺寸",
+            Role = (int)RoomRole.Start,
+            Solid = new bool[height, width],
+        };
+        var result = RoomLayoutBaker.Bake(inputs, PlayerRadius, "sha256:badsize");
+        Assert.False(result.Ok);
+        Assert.Contains(result.Errors, e => e.Contains("solid 尺寸", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(14)]
+    [InlineData(18)]
+    public void Bake_AcceptsDynamicRoomCountCoveringAllRoles(int count)
+    {
+        var inputs = new List<RoomInput>();
+        for (var id = 1; id <= count; id++)
+        {
+            var role = id <= 8 ? (RoomRole)(id - 1) : RoomRole.Normal;
+            var w = id % 3 == 0 ? 18 : (id % 3 == 1 ? 20 : 30);
+            var h = id % 2 == 0 ? 14 : 20;
+            inputs.Add(BuildValidRoom(id, role, w, h));
+        }
+
+        var result = RoomLayoutBaker.Bake(inputs, PlayerRadius, "sha256:dyn");
+        Assert.True(result.Ok, string.Join("\n", result.Errors));
+
+        var catalog = RoomLayoutCatalog.Parse(result.Text!);
+        Assert.Equal(count, catalog.Rooms.Count);
+        for (var i = 0; i < count; i++)
+            Assert.Equal((uint)(i + 1), catalog.Rooms[i].Id);
+    }
+
+    // ---------------------------------------------------------------- §7.7 Dynamic room ID coverage & roles
 
     [Fact]
-    public void Bake_RejectsMissingDuplicateOrOutOfRangeIds()
+    public void Bake_RejectsMissingDuplicateOutOfRangeIds_TooFewRooms_AndMissingRole()
     {
-        var missing = BuildValidTwelveRooms();
-        missing.RemoveAt(11);
-        var rMissing = RoomLayoutBaker.Bake(missing, PlayerRadius, "sha256:s");
-        Assert.False(rMissing.Ok);
-        Assert.Contains(rMissing.Errors, e => e.Contains("缺少房间 id 12", StringComparison.Ordinal));
+        // Gap in ids (1..10, 12 -> count 11, missing 11, 12 out of 1..11)
+        var gap = BuildValidTwelveRooms();
+        gap.RemoveAt(10);
+        var rGap = RoomLayoutBaker.Bake(gap, PlayerRadius, "sha256:s");
+        Assert.False(rGap.Ok);
+        Assert.Contains(rGap.Errors, e => e.Contains("缺少房间 id 11", StringComparison.Ordinal));
+        Assert.Contains(rGap.Errors, e => e.Contains("超出 1..11", StringComparison.Ordinal));
 
+        // Fewer than 8 rooms
+        var tooFew = BuildValidTwelveRooms().Take(7).ToList();
+        var rFew = RoomLayoutBaker.Bake(tooFew, PlayerRadius, "sha256:s");
+        Assert.False(rFew.Ok);
+        Assert.Contains(rFew.Errors, e => e.Contains("房间数量 7 不足", StringComparison.Ordinal));
+
+        // Duplicate id
         var dup = BuildValidTwelveRooms();
         dup.Add(BuildValidRoom(1, RoomRole.Start));
         var rDup = RoomLayoutBaker.Bake(dup, PlayerRadius, "sha256:s");
         Assert.False(rDup.Ok);
         Assert.Contains(rDup.Errors, e => e.Contains("重复", StringComparison.Ordinal));
 
+        // Out of range id (count = 13, id = 14)
         var outOfRange = BuildValidTwelveRooms();
-        outOfRange.Add(BuildValidRoom(13, RoomRole.Normal));
+        outOfRange.Add(BuildValidRoom(14, RoomRole.Normal));
         var rOut = RoomLayoutBaker.Bake(outOfRange, PlayerRadius, "sha256:s");
         Assert.False(rOut.Ok);
-        Assert.Contains(rOut.Errors, e => e.Contains("超出 1..12", StringComparison.Ordinal));
+        Assert.Contains(rOut.Errors, e => e.Contains("超出 1..13", StringComparison.Ordinal));
+
+        // Missing required role (replace Shop with Normal)
+        var missingRole = BuildValidTwelveRooms();
+        missingRole[9] = BuildValidRoom(10, RoomRole.Normal);
+        var rRole = RoomLayoutBaker.Bake(missingRole, PlayerRadius, "sha256:s");
+        Assert.False(rRole.Ok);
+        Assert.Contains(rRole.Errors, e => e.Contains("缺少必需房间角色 Shop", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- Helpers
@@ -359,15 +453,20 @@ public sealed class RoomLayoutBakerTests
         BuildValidRoom(12, RoomRole.Portal),
     };
 
-    private static RoomInput BuildValidRoom(int id, RoomRole role)
+    private static RoomInput BuildValidRoom(int id, RoomRole role, int width = RoomGrid.DefaultWidth, int height = RoomGrid.DefaultHeight)
     {
-        var solid = new bool[RoomGrid.Height, RoomGrid.Width];
-        for (var k = 0; k < RoomGrid.Height; k++)
-        for (var x = 0; x < RoomGrid.Width; x++)
+        var nsMin = RoomGrid.DoorSpanMinNS(width);
+        var ewMin = RoomGrid.DoorSpanMinEW(height);
+        var ewRowMin = height - 1 - (ewMin + RoomGrid.DoorWidth - 1);
+        var ewRowMax = height - 1 - ewMin;
+
+        var solid = new bool[height, width];
+        for (var k = 0; k < height; k++)
+        for (var x = 0; x < width; x++)
         {
-            var onBorder = k == 0 || k == RoomGrid.Height - 1 || x == 0 || x == RoomGrid.Width - 1;
-            var isDoorNS = (k == 0 || k == RoomGrid.Height - 1) && x is 14 or 15;
-            var isDoorEW = (x == 0 || x == RoomGrid.Width - 1) && k is 9 or 10;
+            var onBorder = k == 0 || k == height - 1 || x == 0 || x == width - 1;
+            var isDoorNS = (k == 0 || k == height - 1) && x >= nsMin && x < nsMin + RoomGrid.DoorWidth;
+            var isDoorEW = (x == 0 || x == width - 1) && k >= ewRowMin && k <= ewRowMax;
             solid[k, x] = onBorder && !isDoorNS && !isDoorEW;
         }
 
@@ -380,43 +479,48 @@ public sealed class RoomLayoutBakerTests
             Role = (int)role,
             Solid = solid,
         };
-        room.Doors.Add(new DoorInput("DoorN", DoorDirection.N, 14, 0, 2, 1));
-        room.Doors.Add(new DoorInput("DoorS", DoorDirection.S, 14, 19, 2, 1));
-        room.Doors.Add(new DoorInput("DoorE", DoorDirection.E, 29, 9, 1, 2));
-        room.Doors.Add(new DoorInput("DoorW", DoorDirection.W, 0, 9, 1, 2));
+        room.Doors.Add(new DoorInput("DoorN", DoorDirection.N, nsMin, 0, 2, 1));
+        room.Doors.Add(new DoorInput("DoorS", DoorDirection.S, nsMin, height - 1, 2, 1));
+        room.Doors.Add(new DoorInput("DoorE", DoorDirection.E, width - 1, ewRowMin, 1, 2));
+        room.Doors.Add(new DoorInput("DoorW", DoorDirection.W, 0, ewRowMin, 1, 2));
+
+        var cx = width * 0.5;
+        var cy = height * 0.5;
 
         // 5 × 4 entry spawns
-        AddFour(room.Markers, MapMarkerKind.EntryStart, (4.0, 12.0), (4.0, 8.0), (6.0, 12.0), (6.0, 8.0));
-        AddFour(room.Markers, MapMarkerKind.EntryN, (14.25, 16.5), (15.75, 16.5), (14.25, 15.5), (15.75, 15.5));
-        AddFour(room.Markers, MapMarkerKind.EntryS, (14.25, 3.5), (15.75, 3.5), (14.25, 4.5), (15.75, 4.5));
-        AddFour(room.Markers, MapMarkerKind.EntryE, (25.5, 10.75), (25.5, 9.25), (24.5, 10.75), (24.5, 9.25));
-        AddFour(room.Markers, MapMarkerKind.EntryW, (4.5, 10.75), (4.5, 9.25), (5.5, 10.75), (5.5, 9.25));
+        AddFour(room.Markers, MapMarkerKind.EntryStart, (3.0, cy + 1.5), (3.0, cy - 1.5), (4.5, cy + 1.5), (4.5, cy - 1.5));
+        AddFour(room.Markers, MapMarkerKind.EntryN, (cx - 0.75, height - 2.5), (cx + 0.75, height - 2.5), (cx - 0.75, height - 3.5), (cx + 0.75, height - 3.5));
+        AddFour(room.Markers, MapMarkerKind.EntryS, (cx - 0.75, 2.5), (cx + 0.75, 2.5), (cx - 0.75, 3.5), (cx + 0.75, 3.5));
+        AddFour(room.Markers, MapMarkerKind.EntryE, (width - 2.5, cy + 0.75), (width - 2.5, cy - 0.75), (width - 3.5, cy + 0.75), (width - 3.5, cy - 0.75));
+        AddFour(room.Markers, MapMarkerKind.EntryW, (2.5, cy + 0.75), (2.5, cy - 0.75), (3.5, cy + 0.75), (3.5, cy - 0.75));
 
         switch (role)
         {
             case RoomRole.Normal:
-                room.Markers.Add(new MarkerInput("Enemy1", MapMarkerKind.Enemy, 19.0, 14.0, ConfigId: 1));
+                room.Markers.Add(new MarkerInput("Enemy1", MapMarkerKind.Enemy, cx + 2.0, cy + 2.0, ConfigId: 1));
                 break;
             case RoomRole.Elite:
-                room.Markers.Add(new MarkerInput("Elite1", MapMarkerKind.Enemy, 19.0, 14.0, ConfigId: 2, Elite: true));
+                room.Markers.Add(new MarkerInput("Elite1", MapMarkerKind.Enemy, cx + 2.0, cy + 2.0, ConfigId: 2, Elite: true));
                 break;
             case RoomRole.Boss:
-                room.Markers.Add(new MarkerInput("Boss1", MapMarkerKind.Enemy, 20.0, 10.0, ConfigId: 0, Boss: true));
+                room.Markers.Add(new MarkerInput("Boss1", MapMarkerKind.Enemy, cx + 2.0, cy, ConfigId: 0, Boss: true));
                 break;
             case RoomRole.Shop:
-                room.Markers.Add(new MarkerInput("Shop0", MapMarkerKind.ShopStand, 11.0, 10.0, Slot: 0));
-                room.Markers.Add(new MarkerInput("Shop1", MapMarkerKind.ShopStand, 15.0, 10.0, Slot: 1));
-                room.Markers.Add(new MarkerInput("Shop2", MapMarkerKind.ShopStand, 19.0, 10.0, Slot: 2));
+                room.Markers.Add(new MarkerInput("Shop0", MapMarkerKind.ShopStand, cx - 3.5, cy, Slot: 0));
+                room.Markers.Add(new MarkerInput("Shop1", MapMarkerKind.ShopStand, cx, cy, Slot: 1));
+                room.Markers.Add(new MarkerInput("Shop2", MapMarkerKind.ShopStand, cx + 3.5, cy, Slot: 2));
                 break;
             case RoomRole.Ore:
-                room.Markers.Add(new MarkerInput("Ore1", MapMarkerKind.Ore, 12.0, 10.5, ConfigId: 201));
+                room.Markers.Add(new MarkerInput("Ore1", MapMarkerKind.Ore, cx - 2.0, cy + 0.5, ConfigId: 201));
                 break;
             case RoomRole.Portal:
-                room.Markers.Add(new MarkerInput("Portal", MapMarkerKind.PortalZone, 15.0, 10.0,
-                    ZoneMinX: 13, ZoneMinY: 8, ZoneMaxX: 17, ZoneMaxY: 12));
+                var zx = width / 2;
+                var zy = height / 2;
+                room.Markers.Add(new MarkerInput("Portal", MapMarkerKind.PortalZone, zx, zy,
+                    ZoneMinX: zx - 2, ZoneMinY: zy - 2, ZoneMaxX: zx + 2, ZoneMaxY: zy + 2));
                 break;
             case RoomRole.Supply:
-                room.Markers.Add(new MarkerInput("Pickup1", MapMarkerKind.Pickup, 15.0, 10.0, ConfigId: 32));
+                room.Markers.Add(new MarkerInput("Pickup1", MapMarkerKind.Pickup, cx, cy, ConfigId: 32));
                 break;
         }
         return room;

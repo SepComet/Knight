@@ -16,8 +16,10 @@ public partial class RoomRoot : Node2D
     private string _roomName = "";
     private string _displayName = "";
     private RoomRole _role = RoomRole.Normal;
+    private int _roomWidth = RoomGrid.DefaultWidth;
+    private int _roomHeight = RoomGrid.DefaultHeight;
 
-    /// <summary>房间 id（1..12），与文件名 Room_NNN 一致。</summary>
+    /// <summary>房间 id（1..N），与文件名 Room_NNN 一致。</summary>
     [Export]
     public int MapId
     {
@@ -48,6 +50,22 @@ public partial class RoomRoot : Node2D
         set { _role = value; QueueRedraw(); }
     }
 
+    /// <summary>房间宽度（tile 数，偶数且 &gt;= 14）。</summary>
+    [Export]
+    public int RoomWidth
+    {
+        get => _roomWidth;
+        set { _roomWidth = value; QueueRedraw(); }
+    }
+
+    /// <summary>房间高度（tile 数，偶数且 &gt;= 12）。</summary>
+    [Export]
+    public int RoomHeight
+    {
+        get => _roomHeight;
+        set { _roomHeight = value; QueueRedraw(); }
+    }
+
     /// <summary>按方向取门节点（%DoorN 等唯一名）。</summary>
     public DoorSocket? GetDoor(DoorDirection direction) => GetNodeOrNull<DoorSocket>("%Door" + direction);
 
@@ -75,16 +93,19 @@ public partial class RoomRoot : Node2D
         if (!Engine.IsEditorHint())
             return;
 
-        var size = new Vector2(RoomGrid.Width, RoomGrid.Height) * RoomGrid.TilePixels;
+        if (_roomWidth <= 0 || _roomHeight <= 0)
+            return;
+
+        var size = new Vector2(_roomWidth, _roomHeight) * RoomGrid.TilePixels;
         var grid = new Color(1f, 1f, 1f, 0.06f);
-        for (var x = 1; x < RoomGrid.Width; x++)
+        for (var x = 1; x < _roomWidth; x++)
             DrawLine(new Vector2(x * RoomGrid.TilePixels, 0), new Vector2(x * RoomGrid.TilePixels, size.Y), grid);
-        for (var y = 1; y < RoomGrid.Height; y++)
+        for (var y = 1; y < _roomHeight; y++)
             DrawLine(new Vector2(0, y * RoomGrid.TilePixels), new Vector2(size.X, y * RoomGrid.TilePixels), grid);
         DrawRect(new Rect2(Vector2.Zero, size), new Color(1f, 0.85f, 0.2f, 0.9f), false, 2f);
 
         var font = ThemeDB.FallbackFont;
-        var title = $"#{MapId:000} {RoomName} / {DisplayName}  [{Role}]";
+        var title = $"#{MapId:000} {RoomName} / {DisplayName}  [{Role}]  {_roomWidth}x{_roomHeight}";
         DrawString(font, new Vector2(4, -6), title, HorizontalAlignment.Left, -1, 14, new Color(1f, 0.85f, 0.2f));
     }
 }

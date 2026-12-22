@@ -97,8 +97,9 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 
 	p1 := room.byUID[101]
 	p2 := room.byUID[102]
-	p1.Pos = Vec2{X: 3, Y: 10}
-	p2.Pos = Vec2{X: 4, Y: 10}
+	p1.Pos = Vec2{X: 3, Y: room.mapDef.Height / 2}
+	p2.Pos = Vec2{X: 4, Y: room.mapDef.Height / 2}
+	centerPos := Vec2{X: room.mapDef.Width / 2, Y: room.mapDef.Height / 2}
 
 	countResourcePickups := func() (smallGold, largeGold, energyOrb int) {
 		for _, pk := range room.pickups {
@@ -119,7 +120,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 
 	// 1. 普通怪死亡：独立低概率掉落（仅能量球 13 / 小金币 11，绝不直掉药水或武器），首次击杀校验击杀统计
 	g := Global()
-	normal := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigMelee})
+	normal := room.spawnEnemy(EnemySpawnSpec{Pos: centerPos, ConfigID: EnemyConfigMelee})
 	room.damageEnemy(p1.EntityID, p1.UID, normal, normal.HP, normal.Pos)
 	if p1.NormalKills != 1 || p1.EliteKills != 0 || p1.BossKills != 0 {
 		t.Fatalf("normal kill count wrong: %+v", p1)
@@ -127,7 +128,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 	var normalSawZero, normalSawGold, normalSawOrb bool
 	for i := 0; i < 120; i++ {
 		room.pickups = nil
-		e := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigMelee})
+		e := room.spawnEnemy(EnemySpawnSpec{Pos: centerPos, ConfigID: EnemyConfigMelee})
 		room.damageEnemy(p1.EntityID, p1.UID, e, e.HP, e.Pos)
 		sg, lg, eo := countResourcePickups()
 		if lg != 0 || sg > 1 || (eo != 0 && (eo < g.NormalEnemyEnergyOrbMin || eo > g.NormalEnemyEnergyOrbMax)) || len(room.pickups) != sg+eo {
@@ -149,7 +150,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 
 	// 2. 精英怪死亡：独立概率掉落（仅能量球 13 / 大金币 12，绝不直掉药水或武器）
 	room.pickups = nil
-	elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
+	elite := room.spawnEnemy(EnemySpawnSpec{Pos: centerPos, ConfigID: EnemyConfigRanged, IsElite: true})
 	room.damageEnemy(p1.EntityID, p1.UID, elite, elite.HP, elite.Pos)
 	if p1.EliteKills != 1 {
 		t.Fatalf("elite kill count = %d, want 1", p1.EliteKills)
@@ -157,7 +158,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 	var eliteSawZero, eliteSawGold, eliteSawOrb bool
 	for i := 0; i < 120; i++ {
 		room.pickups = nil
-		e := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigRanged, IsElite: true})
+		e := room.spawnEnemy(EnemySpawnSpec{Pos: centerPos, ConfigID: EnemyConfigRanged, IsElite: true})
 		room.damageEnemy(p1.EntityID, p1.UID, e, e.HP, e.Pos)
 		sg, lg, eo := countResourcePickups()
 		if sg != 0 || lg > 1 || (eo != 0 && (eo < g.EliteEnemyEnergyOrbMin || eo > g.EliteEnemyEnergyOrbMax)) || len(room.pickups) != lg+eo {
@@ -181,7 +182,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 	prevP1Kills := p1.Kills
 	room.pickups = nil
 	sender.drain(101)
-	boss := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 22, Y: 10}, ConfigID: BossConfigLord, IsBoss: true})
+	boss := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: room.mapDef.Width/2 + 2, Y: room.mapDef.Height / 2}, ConfigID: BossConfigLord, IsBoss: true})
 	sender.drain(101)
 	room.damageEnemy(p1.EntityID, p1.UID, boss, boss.HP, boss.Pos)
 	sg, lg, eo := countResourcePickups()
@@ -505,8 +506,10 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 		if room.roomsCleared != 1 {
 			t.Errorf("after clearing map 2: roomsCleared = %d, want 1", room.roomsCleared)
 		}
+		eastTrig, _ := room.mapDef.DoorTrigger(DoorEast)
+		eastCenter := Vec2{X: (eastTrig.MinX + eastTrig.MaxX) / 2, Y: (eastTrig.MinY + eastTrig.MaxY) / 2}
 		for _, p := range room.players {
-			p.Pos = Vec2{X: 29.5, Y: 10.0}
+			p.Pos = eastCenter
 		}
 	})
 	runner.Step(1)
@@ -529,8 +532,10 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 			t.Errorf("after map 6 supply room: roomsCleared = %d, want 2", room.roomsCleared)
 		}
 		linkNeighbor(room, DoorEast, BossMapID)
+		eastTrig, _ := room.mapDef.DoorTrigger(DoorEast)
+		eastCenter := Vec2{X: (eastTrig.MinX + eastTrig.MaxX) / 2, Y: (eastTrig.MinY + eastTrig.MaxY) / 2}
 		for _, p := range room.players {
-			p.Pos = Vec2{X: 29.5, Y: 10.0}
+			p.Pos = eastCenter
 		}
 	})
 	runner.Step(1)
@@ -771,7 +776,8 @@ func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 	p.BurstTimer = 0.06
 	// 切房瞬间按住切枪键与交互键，使 PrevButtons 置位
 	p.PrevButtons = uint32(knight.InputButtons_BTN_SWAP_WEAPON) | uint32(knight.InputButtons_BTN_INTERACT)
-	p.Pos = Vec2{X: 29.5, Y: 10.0} // 东门洞 trigger [29,9,30,11]
+	eastTrig, _ := room.mapDef.DoorTrigger(DoorEast)
+	p.Pos = Vec2{X: (eastTrig.MinX + eastTrig.MaxX) / 2, Y: (eastTrig.MinY + eastTrig.MaxY) / 2} // 东门洞触发区中心
 
 	// 补给房默认 doorOpen=true，推进 1 tick 触发东门切房
 	room.Tick(time.Second / 30)

@@ -40,6 +40,142 @@ func circleHitsAnyWall(pos Vec2, radius float32, m CollisionGeom) bool {
 	return false
 }
 
+// sweepCircleAgainstWalls 对圆心从 start 到 end 的线段与房间边界及所有生效墙体做扫掠相交检测。
+// 命中时返回首次接触点（按膨胀半径后的精确表面接触位置）与 true；未命中返回 (end, false)。
+// 既消除高速弹道（如狙击弹 30u/s）的单帧穿墙，也确保碰墙爆炸/销毁坐标紧贴墙面而非提前或深入墙内。
+func sweepCircleAgainstWalls(start, end Vec2, radius float32, m CollisionGeom) (Vec2, bool) {
+	if radius < 0 {
+		radius = 0
+	}
+	if circleHitsAnyWall(start, radius, m) {
+		return start, true
+	}
+
+	dx := float64(end.X - start.X)
+	dy := float64(end.Y - start.Y)
+	if dx*dx+dy*dy < 1e-12 {
+		return end, false
+	}
+
+	bestT := 2.0
+	hit := false
+
+	// 1. 房间四边界（向内收缩 radius）
+	minBoundX := float64(radius)
+	maxBoundX := float64(m.Width - radius)
+	minBoundY := float64(radius)
+	maxBoundY := float64(m.Height - radius)
+	if dx < -1e-9 && float64(end.X) < minBoundX {
+		t := (minBoundX - float64(start.X)) / dx
+		if t >= 0 && t < bestT {
+			bestT = t
+			hit = true
+		}
+	} else if dx > 1e-9 && float64(end.X) > maxBoundX {
+		t := (maxBoundX - float64(start.X)) / dx
+		if t >= 0 && t < bestT {
+			bestT = t
+			hit = true
+		}
+	}
+	if dy < -1e-9 && float64(end.Y) < minBoundY {
+		t := (minBoundY - float64(start.Y)) / dy
+		if t >= 0 && t < bestT {
+			bestT = t
+			hit = true
+		}
+	} else if dy > 1e-9 && float64(end.Y) > maxBoundY {
+		t := (maxBoundY - float64(start.Y)) / dy
+		if t >= 0 && t < bestT {
+			bestT = t
+			hit = true
+		}
+	}
+
+	// 2. 所有生效墙体（按 radius 膨胀后的 AABB 做 Slab 射线求交）
+	r64 := float64(radius)
+	for _, wall := range m.Walls {
+		t, ok := raycastExpandedAABB(
+			float64(start.X), float64(start.Y), dx, dy,
+			float64(wall.MinX)-r64, float64(wall.MinY)-r64,
+			float64(wall.MaxX)+r64, float64(wall.MaxY)+r64,
+		)
+		if ok && t < bestT {
+			bestT = t
+			hit = true
+		}
+	}
+
+	if !hit || bestT > 1.0 {
+		return end, false
+	}
+	if bestT < 0 {
+		bestT = 0
+	}
+	return Vec2{
+		X: start.X + float32(dx*bestT),
+		Y: start.Y + float32(dy*bestT),
+	}, true
+}
+
+// raycastExpandedAABB 计算线段 (sx,sy) + t*(dx,dy), t∈[0,1] 与轴对齐矩形 [minX,maxX]×[minY,maxY] 的首次命中参数。
+func raycastExpandedAABB(sx, sy, dx, dy, minX, minY, maxX, maxY float64) (float64, bool) {
+	tMin := 0.0
+	tMax := 1.0
+
+	if math.Abs(dx) < 1e-12 {
+		if sx <= minX || sx >= maxX {
+			return 0, false
+		}
+	} else {
+		invD := 1.0 / dx
+		t1 := (minX - sx) * invD
+		t2 := (maxX - sx) * invD
+		if t1 > t2 {
+			t1, t2 = t2, t1
+		}
+		if t1 > tMin {
+			tMin = t1
+		}
+		if t2 < tMax {
+			tMax = t2
+		}
+		if tMin > tMax {
+			return 0, false
+		}
+	}
+
+	if math.Abs(dy) < 1e-12 {
+		if sy <= minY || sy >= maxY {
+			return 0, false
+		}
+	} else {
+		invD := 1.0 / dy
+		t1 := (minY - sy) * invD
+		t2 := (maxY - sy) * invD
+		if t1 > t2 {
+			t1, t2 = t2, t1
+		}
+		if t1 > tMin {
+			tMin = t1
+		}
+		if t2 < tMax {
+			tMax = t2
+		}
+		if tMin > tMax {
+			return 0, false
+		}
+	}
+
+	if tMax < 0 || tMin > 1.0 {
+		return 0, false
+	}
+	if tMin < 0 {
+		return 0, true
+	}
+	return tMin, true
+}
+
 func circleOverlapsAABB(pos Vec2, radius float32, r Rect) bool {
 	cx := clampF32(pos.X, r.MinX, r.MaxX)
 	cy := clampF32(pos.Y, r.MinY, r.MaxY)

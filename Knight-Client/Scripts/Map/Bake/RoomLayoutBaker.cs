@@ -34,7 +34,7 @@ public sealed class RoomInput
     public required string DisplayName { get; init; }
     public required int Role { get; init; }
 
-    /// <summary>[行 i, 列 j] = Walls 层该格 solid=true。尺寸必须为 Height × Width。</summary>
+    /// <summary>[行 i, 列 j] = Walls 层该格 solid=true。尺寸为 Height × Width（偶数，Width &gt;= 14、Height &gt;= 12）。</summary>
     public required bool[,] Solid { get; init; }
 
     /// <summary>Walls 层在房间范围外仍有 solid 格（编辑失误）时由适配层填入。</summary>
@@ -51,6 +51,7 @@ public sealed class RoomInput
 public static class RoomLayoutBaker
 {
     public const int SchemaVersion = 1;
+    public const int MinRoomCount = 8;
     private static readonly char[] DoorChars = { 'N', 'S', 'E', 'W' };
 
     public sealed class Result
@@ -67,17 +68,27 @@ public static class RoomLayoutBaker
         var result = new Result();
         var rooms = new List<(int Id, JsonObj Json)>();
 
-        // §7.7 id 唯一且连续覆盖 1..12
+        // §7.7 数量 >= 8，id 唯一且连续覆盖 1..N，且 8 种 RoomRole (0..7) 各自至少出现 1 次
+        if (inputs.Count < MinRoomCount)
+            result.Errors.Add($"房间数量 {inputs.Count} 不足（至少需要 {MinRoomCount} 个以覆盖全部 8 种 RoomRole）");
+
         var ids = inputs.Select(r => r.Id).ToList();
         foreach (var dup in ids.GroupBy(x => x).Where(g => g.Count() > 1))
             result.Errors.Add($"房间 id {dup.Key} 重复：{string.Join(", ", inputs.Where(r => r.Id == dup.Key).Select(r => r.Source))}");
-        for (var id = 1; id <= 12; id++)
+        for (var id = 1; id <= inputs.Count; id++)
         {
             if (!ids.Contains(id))
-                result.Errors.Add($"缺少房间 id {id}（需连续覆盖 1..12）");
+                result.Errors.Add($"缺少房间 id {id}（需连续覆盖 1..{inputs.Count}）");
         }
-        foreach (var r in inputs.Where(r => r.Id < 1 || r.Id > 12))
-            result.Errors.Add($"{r.Source}: 房间 id {r.Id} 超出 1..12");
+        foreach (var r in inputs.Where(r => r.Id < 1 || r.Id > inputs.Count))
+            result.Errors.Add($"{r.Source}: 房间 id {r.Id} 超出 1..{inputs.Count}");
+
+        var presentRoles = inputs.Select(r => r.Role).ToHashSet();
+        for (var roleValue = 0; roleValue <= 7; roleValue++)
+        {
+            if (!presentRoles.Contains(roleValue))
+                result.Errors.Add($"缺少必需房间角色 {(RoomRole)roleValue}（role={roleValue}）");
+        }
 
         foreach (var input in inputs.OrderBy(r => r.Id))
         {
@@ -134,11 +145,12 @@ public static class RoomLayoutBaker
 
     private static JsonObj? BakeRoom(RoomInput input, double radius, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
+        var h = input.Solid.GetLength(0);
+        var w = input.Solid.GetLength(1);
         errors.AddRange(input.ExtraErrors);
-        if (input.Solid.GetLength(0) != h || input.Solid.GetLength(1) != w)
+        if (w < RoomGrid.MinWidth || h < RoomGrid.MinHeight || w % 2 != 0 || h % 2 != 0)
         {
-            errors.Add($"solid 尺寸 {input.Solid.GetLength(1)}×{input.Solid.GetLength(0)} ≠ {w}×{h}");
+            errors.Add($"solid 尺寸 {w}×{h} 无效（须为偶数且至少 {RoomGrid.MinWidth}×{RoomGrid.MinHeight}）");
             return null;
         }
         if (input.Role < 0 || input.Role > 7)
@@ -185,8 +197,8 @@ public static class RoomLayoutBaker
             if (!doorsByDir.ContainsKey(dir))
                 errors.Add($"缺少门 {dir}（DoorSocket）");
         }
-        ValidateDoorPositions(grid, errors);
-        ValidateOuterRing(grid, errors);
+        ValidateDoorPositions(grid, w, h, errors);
+        ValidateOuterRing(grid, w, h, errors);
 
         // 点位分组
         var entries = new Dictionary<string, List<MarkerInput>>
@@ -223,11 +235,11 @@ public static class RoomLayoutBaker
 
         // §7.1 / §7.3 点位吸附与离墙距离
         foreach (var m in input.Markers.Where(m => m.Kind != MapMarkerKind.PortalZone))
-            ValidatePoint(grid, m, radius, errors);
+            ValidatePoint(grid, w, h, m, radius, errors);
         if (portals.Count > 1)
             errors.Add($"PortalZone 最多 1 个（实际 {portals.Count}）");
         foreach (var p in portals)
-            ValidateZone(grid, p, errors);
+            ValidateZone(grid, w, h, p, errors);
         if (chests.Count > 1)
             errors.Add($"RewardChest 最多 1 个（实际 {chests.Count}）");
 
@@ -241,7 +253,7 @@ public static class RoomLayoutBaker
             for (var x = 0; x < w; x++)
             {
                 if (grid[k, x] == ch)
-                    cells.Add((x, RoomGrid.WorldYOfRow(k)));
+                    cells.Add((x, RoomGrid.WorldYOfRow(k, h)));
             }
             cells.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
             if (cells.Count == 0)
@@ -277,7 +289,7 @@ public static class RoomLayoutBaker
         }
 
         // §7.5 洪水填充可达性
-        ValidateReachability(grid, entries.Values.SelectMany(v => v).ToList(),
+        ValidateReachability(grid, w, h, entries.Values.SelectMany(v => v).ToList(),
             enemies.Concat(pickups).Concat(shops).Concat(ores).Concat(chests).ToList(), portals, errors);
 
         // §7.6 角色必需点位 + P1-3（0 怪房禁敌、ConfigId > 0）
@@ -405,10 +417,11 @@ public static class RoomLayoutBaker
 
     // ---------------------------------------------------------------- validations
 
-    /// <summary>§4 / §7.2：门洞位于外墙圈固定位置、宽 2；若墙圈加厚须从内侧贯通到边界。</summary>
-    private static void ValidateDoorPositions(char[,] grid, List<string> errors)
+    /// <summary>§4 / §7.2：门洞位于外墙圈居中位置、宽 2；若墙圈加厚须从内侧贯通到边界。</summary>
+    private static void ValidateDoorPositions(char[,] grid, int w, int h, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
+        var nsMin = RoomGrid.DoorSpanMinNS(w);
+        var ewMin = RoomGrid.DoorSpanMinEW(h);
         foreach (var ch in DoorChars)
         {
             var cells = new List<(int K, int X)>();
@@ -427,23 +440,23 @@ public static class RoomLayoutBaker
             switch (ch)
             {
                 case 'N':
-                    ok = minK == 0 && minX == RoomGrid.DoorSpanMinNS && maxX == RoomGrid.DoorSpanMinNS + RoomGrid.DoorWidth - 1;
+                    ok = minK == 0 && minX == nsMin && maxX == nsMin + RoomGrid.DoorWidth - 1;
                     break;
                 case 'S':
-                    ok = maxK == h - 1 && minX == RoomGrid.DoorSpanMinNS && maxX == RoomGrid.DoorSpanMinNS + RoomGrid.DoorWidth - 1;
+                    ok = maxK == h - 1 && minX == nsMin && maxX == nsMin + RoomGrid.DoorWidth - 1;
                     break;
                 case 'E':
-                    ok = maxX == w - 1 && RoomGrid.WorldYOfRow(maxK) == RoomGrid.DoorSpanMinEW
-                         && RoomGrid.WorldYOfRow(minK) == RoomGrid.DoorSpanMinEW + RoomGrid.DoorWidth - 1;
+                    ok = maxX == w - 1 && RoomGrid.WorldYOfRow(maxK, h) == ewMin
+                         && RoomGrid.WorldYOfRow(minK, h) == ewMin + RoomGrid.DoorWidth - 1;
                     break;
                 default:
-                    ok = minX == 0 && RoomGrid.WorldYOfRow(maxK) == RoomGrid.DoorSpanMinEW
-                         && RoomGrid.WorldYOfRow(minK) == RoomGrid.DoorSpanMinEW + RoomGrid.DoorWidth - 1;
+                    ok = minX == 0 && RoomGrid.WorldYOfRow(maxK, h) == ewMin
+                         && RoomGrid.WorldYOfRow(minK, h) == ewMin + RoomGrid.DoorWidth - 1;
                     break;
             }
             if (!ok || !isRect)
             {
-                errors.Add($"门 {ch} 位置不符合契约 §4（N/S 占 x∈[14,16)，E/W 占 y∈[9,11)，宽 2，贴房间边界）");
+                errors.Add($"门 {ch} 位置不符合契约 §4（N/S 占 x∈[{nsMin},{nsMin + RoomGrid.DoorWidth})，E/W 占 y∈[{ewMin},{ewMin + RoomGrid.DoorWidth})，宽 2，贴房间边界）");
                 continue;
             }
             // 贯通：门洞内侧相邻格必须可走
@@ -472,9 +485,8 @@ public static class RoomLayoutBaker
     }
 
     /// <summary>§7.1：外圈除门洞外全为 '#'。</summary>
-    private static void ValidateOuterRing(char[,] grid, List<string> errors)
+    private static void ValidateOuterRing(char[,] grid, int w, int h, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
         var bad = new List<string>();
         for (var k = 0; k < h; k++)
         for (var x = 0; x < w; x++)
@@ -490,9 +502,8 @@ public static class RoomLayoutBaker
 
     private static bool IsQuarter(double v) => Math.Abs(v * 4 - Math.Round(v * 4)) < 1e-6;
 
-    private static void ValidatePoint(char[,] grid, MarkerInput m, double radius, List<string> errors)
+    private static void ValidatePoint(char[,] grid, int w, int h, MarkerInput m, double radius, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
         if (!IsQuarter(m.X) || !IsQuarter(m.Y))
         {
             errors.Add($"{m.Source}: 点 ({m.X}, {m.Y}) 未吸附到 0.25 tile（8 px）");
@@ -510,7 +521,7 @@ public static class RoomLayoutBaker
         {
             if (grid[k, x] == '.')
                 continue;
-            var y = RoomGrid.WorldYOfRow(k);
+            var y = RoomGrid.WorldYOfRow(k, h);
             var dx = Math.Max(Math.Max(x - m.X, 0), m.X - (x + 1));
             var dy = Math.Max(Math.Max(y - m.Y, 0), m.Y - (y + 1));
             var inside = m.X > x && m.X < x + 1 && m.Y > y && m.Y < y + 1;
@@ -523,9 +534,8 @@ public static class RoomLayoutBaker
             errors.Add($"{m.Source}: 点 ({m.X}, {m.Y}) 离墙 {minDist:0.###} < 玩家碰撞半径 {radius}");
     }
 
-    private static void ValidateZone(char[,] grid, MarkerInput m, List<string> errors)
+    private static void ValidateZone(char[,] grid, int w, int h, MarkerInput m, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
         if (m.ZoneMinX < 0 || m.ZoneMinY < 0 || m.ZoneMaxX > w || m.ZoneMaxY > h
             || m.ZoneMaxX <= m.ZoneMinX || m.ZoneMaxY <= m.ZoneMinY)
         {
@@ -544,17 +554,16 @@ public static class RoomLayoutBaker
     }
 
     /// <summary>§7.5：从任一入口出生点洪水填充（门洞视为可走），须到达全部其余入口点、门洞与目标点。</summary>
-    private static void ValidateReachability(char[,] grid, List<MarkerInput> starts, List<MarkerInput> targets,
+    private static void ValidateReachability(char[,] grid, int w, int h, List<MarkerInput> starts, List<MarkerInput> targets,
         List<MarkerInput> zones, List<string> errors)
     {
-        const int w = RoomGrid.Width, h = RoomGrid.Height;
         if (starts.Count == 0)
             return;
         var seen = new bool[h, w];
         var queue = new Queue<(int K, int X)>();
         foreach (var s in starts)
         {
-            var (k, x) = CellOf(s.X, s.Y);
+            var (k, x) = CellOf(s.X, s.Y, h);
             if (k < 0 || k >= h || x < 0 || x >= w || grid[k, x] == '#')
                 continue;
             seen[k, x] = true;
@@ -577,7 +586,7 @@ public static class RoomLayoutBaker
         }
         foreach (var s in starts)
         {
-            var (k, x) = CellOf(s.X, s.Y);
+            var (k, x) = CellOf(s.X, s.Y, h);
             if (k >= 0 && k < h && x >= 0 && x < w && !seen[k, x])
                 errors.Add($"{s.Source}: 入口点 ({s.X}, {s.Y}) 与其它入口点不连通");
         }
@@ -589,7 +598,7 @@ public static class RoomLayoutBaker
         }
         foreach (var t in targets)
         {
-            var (k, x) = CellOf(t.X, t.Y);
+            var (k, x) = CellOf(t.X, t.Y, h);
             if (k >= 0 && k < h && x >= 0 && x < w && !seen[k, x])
                 errors.Add($"{t.Source}: 点 ({t.X}, {t.Y}) 从入口出生点不可达");
         }
@@ -602,11 +611,11 @@ public static class RoomLayoutBaker
     }
 
     /// <summary>世界点 → 所在 Godot 格（行 k，列 x）。</summary>
-    private static (int K, int X) CellOf(double wx, double wy)
+    private static (int K, int X) CellOf(double wx, double wy, int h)
     {
         var x = (int)Math.Floor(wx);
         var y = (int)Math.Floor(wy);
-        return (RoomGrid.Height - 1 - y, x);
+        return (h - 1 - y, x);
     }
 
     // ---------------------------------------------------------------- json helpers

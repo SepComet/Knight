@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using SepCore.Map;
 
 namespace SepCore.Battle;
 
@@ -213,13 +214,13 @@ public sealed class RoomLayoutCatalog
         foreach (var roomEl in roomsEl.EnumerateArray())
             rooms.Add(ParseRoom(roomEl));
 
-        if (rooms.Count != 12)
-            throw new InvalidDataException($"room_layouts.json 必须包含恰好 12 个房间（实际 {rooms.Count}）");
+        if (rooms.Count == 0)
+            throw new InvalidDataException("room_layouts.json rooms 不能为空");
         for (var i = 0; i < rooms.Count; i++)
         {
             var expectedId = (uint)(i + 1);
             if (rooms[i].Id != expectedId)
-                throw new InvalidDataException($"room_layouts.json rooms[{i}].id={rooms[i].Id}，必须按 1..12 连续升序排列（期望 {expectedId}）");
+                throw new InvalidDataException($"room_layouts.json rooms[{i}].id={rooms[i].Id}，必须按 1..{rooms.Count} 连续升序排列（期望 {expectedId}）");
         }
 
         return new RoomLayoutCatalog(schema, tileSize, layoutHash, sourceHash, rooms.AsReadOnly());
@@ -230,8 +231,8 @@ public sealed class RoomLayoutCatalog
         var id = (uint)RequireInt(el, "id");
         var width = RequireInt(el, "width");
         var height = RequireInt(el, "height");
-        if (width <= 0 || height <= 0)
-            throw new InvalidDataException($"房间 {id} 尺寸 {width}×{height} 必须为正整数");
+        if (width < RoomGrid.MinWidth || height < RoomGrid.MinHeight || width % 2 != 0 || height % 2 != 0)
+            throw new InvalidDataException($"房间 {id} 尺寸 {width}×{height} 无效（须为偶数且至少 {RoomGrid.MinWidth}×{RoomGrid.MinHeight}）");
         var role = RequireInt(el, "role");
         if (role is < 0 or > 7)
             throw new InvalidDataException($"房间 {id} role={role} 越界");

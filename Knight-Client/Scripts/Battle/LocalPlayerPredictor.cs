@@ -50,10 +50,27 @@ public sealed class LocalPlayerPredictor
     public PredictionConfig Config => _config;
     public float MoveSpeedTiles => _moveSpeedTiles;
     public bool HasState { get; private set; }
+    public BattleVec2 PreviousPredictedPosition { get; private set; }
     public BattleVec2 PredictedPosition { get; private set; }
     public BattleVec2 VisualErrorOffset { get; private set; }
     public BattleVec2 RenderPosition => new(PredictedPosition.X + VisualErrorOffset.X, PredictedPosition.Y + VisualErrorOffset.Y);
     public BattleVec2 LastAuthoritativePosition { get; private set; }
+
+    /// <summary>
+    /// 按 30Hz 固定模拟步长内的子帧插值进度 <paramref name="stepAlpha"/> ∈ [0, 1] 计算平滑渲染位置，
+    /// 将 30Hz 本地预测展开到 60/120Hz 渲染帧以消除角色与相机跟随的 30Hz 阶梯抖动；
+    /// 预测关闭时直接返回权威快照位置（不插值，保留弱网对比语义）。
+    /// </summary>
+    public BattleVec2 GetInterpolatedRenderPosition(float stepAlpha)
+    {
+        if (!_enabled)
+            return RenderPosition;
+
+        var t = float.IsFinite(stepAlpha) ? Math.Clamp(stepAlpha, 0f, 1f) : 1f;
+        var interpX = PreviousPredictedPosition.X + (PredictedPosition.X - PreviousPredictedPosition.X) * t;
+        var interpY = PreviousPredictedPosition.Y + (PredictedPosition.Y - PreviousPredictedPosition.Y) * t;
+        return new BattleVec2(interpX + VisualErrorOffset.X, interpY + VisualErrorOffset.Y);
+    }
     public float FacingDegrees { get; private set; }
     public bool IsMoving { get; private set; }
     public bool Alive { get; private set; } = true;
@@ -72,6 +89,7 @@ public sealed class LocalPlayerPredictor
             VisualErrorOffset = new BattleVec2(0f, 0f);
             if (HasState)
             {
+                PreviousPredictedPosition = LastAuthoritativePosition;
                 PredictedPosition = LastAuthoritativePosition;
                 _basePosition = LastAuthoritativePosition;
                 _baseSeq = LastReconciledSeq;
@@ -100,6 +118,7 @@ public sealed class LocalPlayerPredictor
     {
         var safePos = SanitizeVec2(position);
         HasState = true;
+        PreviousPredictedPosition = safePos;
         PredictedPosition = safePos;
         LastAuthoritativePosition = safePos;
         _basePosition = safePos;
@@ -116,6 +135,7 @@ public sealed class LocalPlayerPredictor
     public void Clear()
     {
         HasState = false;
+        PreviousPredictedPosition = default;
         PredictedPosition = default;
         LastAuthoritativePosition = default;
         _basePosition = default;
@@ -177,6 +197,7 @@ public sealed class LocalPlayerPredictor
             _history.RemoveRange(0, drop);
         }
 
+        PreviousPredictedPosition = pos;
         PredictedPosition = pos;
         FacingDegrees = facing;
         IsMoving = moving;
@@ -193,6 +214,7 @@ public sealed class LocalPlayerPredictor
         if (!float.IsFinite(dx) || !float.IsFinite(dy))
             return false;
 
+        PreviousPredictedPosition = new BattleVec2(PreviousPredictedPosition.X + dx, PreviousPredictedPosition.Y + dy);
         PredictedPosition = new BattleVec2(PredictedPosition.X + dx, PredictedPosition.Y + dy);
         _basePosition = new BattleVec2(_basePosition.X + dx, _basePosition.Y + dy);
         for (var i = 0; i < _history.Count; i++)
@@ -265,6 +287,7 @@ public sealed class LocalPlayerPredictor
         if (float.IsFinite(cmd.AimAngle))
             FacingDegrees = cmd.AimAngle;
 
+        PreviousPredictedPosition = PredictedPosition;
         PredictedPosition = StepMove(
             PredictedPosition,
             cmd.MoveX,
@@ -319,6 +342,7 @@ public sealed class LocalPlayerPredictor
         if (!HasState || !authAlive || !wasAlive)
         {
             HasState = true;
+            PreviousPredictedPosition = safeAuthPos;
             PredictedPosition = safeAuthPos;
             _basePosition = safeAuthPos;
             _baseSeq = lastInputSeq;
@@ -332,6 +356,7 @@ public sealed class LocalPlayerPredictor
         // 预测关闭：直接退化为服务端权威快照位置（15Hz 步进），不做本地回滚重放与平滑
         if (!_enabled)
         {
+            PreviousPredictedPosition = safeAuthPos;
             PredictedPosition = safeAuthPos;
             _basePosition = safeAuthPos;
             _baseSeq = lastInputSeq;
@@ -403,6 +428,7 @@ public sealed class LocalPlayerPredictor
             _history.RemoveRange(0, drop);
         }
 
+        var oldPredicted = PredictedPosition;
         PredictedPosition = replayedPos;
         FacingDegrees = replayedFacing;
         IsMoving = replayedMoving;
@@ -410,6 +436,7 @@ public sealed class LocalPlayerPredictor
         var hardSnapped = posError >= _config.SnapThreshold;
         if (hardSnapped)
         {
+            PreviousPredictedPosition = replayedPos;
             VisualErrorOffset = new BattleVec2(0f, 0f);
         }
         else
@@ -419,11 +446,18 @@ public sealed class LocalPlayerPredictor
             var offsetLen = MathF.Sqrt(offsetX * offsetX + offsetY * offsetY);
             if (offsetLen > _config.SnapThreshold)
             {
+                PreviousPredictedPosition = replayedPos;
                 VisualErrorOffset = new BattleVec2(0f, 0f);
                 hardSnapped = true;
             }
             else
             {
+                // 同步平移上一步预测锚点，保证子帧插值 GetInterpolatedRenderPosition(t) 在校正瞬间对任意 t ∈ [0,1] 连续无跳变
+                var shiftX = replayedPos.X - oldPredicted.X;
+                var shiftY = replayedPos.Y - oldPredicted.Y;
+                PreviousPredictedPosition = new BattleVec2(
+                    PreviousPredictedPosition.X + shiftX,
+                    PreviousPredictedPosition.Y + shiftY);
                 VisualErrorOffset = new BattleVec2(offsetX, offsetY);
             }
         }

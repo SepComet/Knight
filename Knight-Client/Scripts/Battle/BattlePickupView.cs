@@ -46,6 +46,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         return new PickupSpriteFrameSpec(1, 1, 0);
     }
 
+    private const float ShopItemBaseOffsetY = -12f;
+    private const float NormalLabelOffsetY = -30f;
+    private const float ShopLabelOffsetY = -44f;
+    private const float NormalBubbleGapY = 26f;
+    private const float ShopBubbleGapY = 40f;
+
     private Sprite2D? _sprite;
     private Label? _label;
     private PanelContainer? _bubblePanel;
@@ -193,7 +199,8 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             var w = MathF.Max(156f, sz.X);
             var h = MathF.Max(46f, sz.Y);
             _bubblePanel.Size = new Vector2(w, h);
-            _bubblePanel.Position = new Vector2(-w * 0.5f, -h - 26f);
+            var bubbleGap = IsShopStand ? ShopBubbleGapY : NormalBubbleGapY;
+            _bubblePanel.Position = new Vector2(-w * 0.5f, -h - bubbleGap);
         }
         if (_label != null)
             _label.Visible = false;
@@ -240,9 +247,11 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             AddChild(_label);
         }
 
+        _label.Position = new Vector2(-72, IsShopStand ? ShopLabelOffsetY : NormalLabelOffsetY);
         _label.Text = title;
         _label.Modulate = color.Lightened(0.25f);
         _label.Visible = !IsAutoMagnetResource && !string.IsNullOrEmpty(title) && (_bubblePanel == null || !_bubblePanel.Visible);
+        _sprite.Position = new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
         QueueRedraw();
     }
 
@@ -336,8 +345,9 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         _bobTime += (float)Math.Clamp(delta, 0.0, 0.1) * bobSpeed;
         if (_sprite != null)
         {
-            var bobAmp = IsMagnetizing ? 0.8f : (IsAutoMagnetResource ? 2.2f : (IsChest ? 1.8f : 3f));
-            _sprite.Position = new Vector2(0, MathF.Sin(_bobTime) * bobAmp);
+            var baseY = IsShopStand ? ShopItemBaseOffsetY : 0f;
+            var bobAmp = IsMagnetizing ? 0.8f : (IsAutoMagnetResource ? 2.2f : (IsChest ? 1.8f : (IsShopStand ? 2.2f : 3f)));
+            _sprite.Position = new Vector2(0, baseY + MathF.Sin(_bobTime) * bobAmp);
         }
         QueueRedraw();
     }
@@ -401,12 +411,25 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
 
         if (IsShopStand)
         {
-            // 商店展台底座
-            DrawRect(new Rect2(-16f, 2f, 32f, 12f), new Color("334155"));
-            DrawRect(new Rect2(-16f, 2f, 32f, 12f), _ringColor, false, 2.0f);
-            DrawCircle(new Vector2(0, 5f), 15f * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.18f));
+            // 展台实景由房间内 ShopPedestal.tscn 提供；此处仅绘制台面接触阴影与待售商品光环
+            if (ConfigId == 0)
+            {
+                DrawArc(new Vector2(0, -1f), 9f, 0f, Mathf.Tau, 18, new Color(0.39f, 0.45f, 0.55f, 0.35f), 1.2f);
+                return;
+            }
+
+            // 台面柔和椭圆接触阴影（随商品微浮略微呼吸）
+            var bobNorm = 0.5f + 0.5f * MathF.Sin(_bobTime);
+            var shadowScaleX = 1.0f - 0.14f * bobNorm;
+            var shadowAlpha = 0.42f - 0.12f * bobNorm;
+            DrawSetTransform(new Vector2(0, -1f), 0f, new Vector2(shadowScaleX, 0.42f));
+            DrawCircle(Vector2.Zero, 10.5f, new Color(0f, 0f, 0f, shadowAlpha));
+            DrawSetTransform(Vector2.Zero);
+
+            DrawCircle(new Vector2(0, ShopItemBaseOffsetY + 2f), 14f * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.18f));
+            DrawArc(new Vector2(0, ShopItemBaseOffsetY + 2f), 13f * pulse, 0f, Mathf.Tau, 22, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.65f), 1.4f);
             if (ConfigId == GameCatalog.PickupConfigRestorePotion)
-                DrawArc(new Vector2(0, 5f), 12f * pulse, 0f, Mathf.Tau, 22, new Color("f472b6"), 1.6f);
+                DrawArc(new Vector2(0, ShopItemBaseOffsetY + 2f), 10.5f * pulse, 0f, Mathf.Tau, 20, new Color("f472b6"), 1.5f);
             return;
         }
 

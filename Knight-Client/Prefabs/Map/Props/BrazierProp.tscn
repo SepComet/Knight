@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://Shaders/CampfireGlow.gdshader" id="1_glow"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Shadow.png" id="2_shadow"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Backgrounds/Tilesets/TilesetDungeon.png" id="3_dungeon"]
+[ext_resource type="Shader" path="res://Shaders/CampfireFlame.gdshader" id="4_flame"]
+[ext_resource type="Script" path="res://Scripts/Map/PropBobbing.cs" id="5_bob"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
+shader = ExtResource("1_glow")
+shader_parameter/light_color = Color(1, 0.52, 0.16, 1)
+shader_parameter/core_color = Color(1, 0.82, 0.42, 1)
+shader_parameter/intensity = 0.54
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_flame"]
+shader = ExtResource("4_flame")
+shader_parameter/speed = 2.6
+shader_parameter/turbulence = 0.78
+
+[node name="BrazierProp" type="Node2D"]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="GlowRoot" type="Node2D" parent="."]
+z_index = -1
+position = Vector2(0, -10)
+script = ExtResource("5_bob")
+Frequency = 3.2
+ScaleBreath = 0.06
+AlphaPulse = 0.14
+
+[node name="Glow" type="ColorRect" parent="GlowRoot"]
+material = SubResource("ShaderMaterial_glow")
+offset_left = -56.0
+offset_top = -42.0
+offset_right = 56.0
+offset_bottom = 46.0
+mouse_filter = 2
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.42)
+position = Vector2(0, 12)
+scale = Vector2(2, 2)
+texture = ExtResource("2_shadow")
+
+[node name="Stand" type="Sprite2D" parent="."]
+scale = Vector2(2, 2)
+texture = ExtResource("3_dungeon")
+region_enabled = true
+region_rect = Rect2(32, 32, 16, 16)
+
+[node name="Flame" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_flame")
+offset_left = -11.0
+offset_top = -30.0
+offset_right = 11.0
+offset_bottom = -2.0
+mouse_filter = 2

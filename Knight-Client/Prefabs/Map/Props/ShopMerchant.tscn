@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Shadow.png" id="1_shadow"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/OldMan3/SpriteSheet.png" id="2_merchant"]
+[ext_resource type="Script" path="res://Scripts/Map/PropBobbing.cs" id="3_bob"]
+
+[node name="ShopMerchant" type="Node2D"]
+y_sort_enabled = true
+texture_filter = 1
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(1, 1, 1, 0.45)
+position = Vector2(0, 2)
+scale = Vector2(2, 2)
+texture = ExtResource("1_shadow")
+
+[node name="BodyPivot" type="Node2D" parent="."]
+script = ExtResource("3_bob")
+Frequency = 2.4
+ScaleBreath = 0.04
+
+[node name="Body" type="Sprite2D" parent="BodyPivot"]
+position = Vector2(0, -14)
+scale = Vector2(2, 2)
+texture = ExtResource("2_merchant")
+hframes = 4
+vframes = 7

@@ -264,6 +264,8 @@ public class UiDesignSystemTests
         Assert.DoesNotContain("金币 0 G", hudText);
         Assert.Contains("GoldBadgeHost", hudText);
         Assert.Contains("StatusBottomRow", hudText);
+        Assert.DoesNotContain("[node name=\"StatusBottomRow\" type=\"HBoxContainer\" parent=\"StatusColumn/StatusPanel/Stats\"", hudText);
+        Assert.Contains("[node name=\"StatusBottomRow\" type=\"HBoxContainer\" parent=\"StatusColumn/StatusBottomMargin\"", hudText);
         Assert.Contains("[node name=\"DungeonPanel\" type=\"VBoxContainer\"", hudText);
         Assert.Contains("icon_hp.png", hudText);
         Assert.Contains("icon_shield.png", hudText);

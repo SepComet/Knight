@@ -84,13 +84,14 @@ func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 	}, 6)
 	room.handleRoomLoaded(201, 6)
 	p := room.byUID[201]
-	p.Pos = Vec2{X: 6, Y: 10}
+	midY := room.mapDef.Height / 2
+	p.Pos = Vec2{X: 6, Y: midY}
 	p.Facing = 0
 
 	// 排成一列的 3 名敌人，验证狙击枪 PierceCount=3 单发贯穿全部 3 名目标
-	e1 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: 10}, ConfigID: EnemyConfigMelee})
-	e2 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 12, Y: 10}, ConfigID: EnemyConfigMelee})
-	e3 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 14, Y: 10}, ConfigID: EnemyConfigMelee})
+	e1 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: midY}, ConfigID: EnemyConfigMelee})
+	e2 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 12, Y: midY}, ConfigID: EnemyConfigMelee})
+	e3 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 14, Y: midY}, ConfigID: EnemyConfigMelee})
 
 	room.tryFireWeapon(p)
 	for i := 0; i < 20; i++ {
@@ -127,8 +128,8 @@ func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 
 	// 验证等离子激光炮穿透 + 溅射
 	p.WeaponCD = 0
-	e4 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: 10}, ConfigID: EnemyConfigElite})
-	e5 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10.2, Y: 11.1}, ConfigID: EnemyConfigMelee})
+	e4 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: midY}, ConfigID: EnemyConfigElite})
+	e5 := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10.2, Y: midY + 1.1}, ConfigID: EnemyConfigMelee})
 	room.tryFireWeapon(p)
 	for i := 0; i < 15; i++ {
 		room.tickProjectiles(1.0 / 30.0)
@@ -313,5 +314,38 @@ func TestM4MatchCoinsEarnedInGameResult(t *testing.T) {
 	}
 	if recorder.count() != 1 || recorder.first().players[0].CoinsEarned != 170 {
 		t.Fatalf("recorder coins mismatch: %+v", recorder.first())
+	}
+}
+
+func TestVoidArchmageAnchorsDynamicSize(t *testing.T) {
+	for _, sz := range [][2]float32{{30, 20}, {32, 22}, {18, 14}, {14, 12}} {
+		w, h := sz[0], sz[1]
+		m := MapDef{
+			Width:  w,
+			Height: h,
+			Walls: []Rect{
+				{MinX: 0, MinY: 0, MaxX: w, MaxY: 1},
+				{MinX: 0, MinY: h - 1, MaxX: w, MaxY: h},
+				{MinX: 0, MinY: 0, MaxX: 1, MaxY: h},
+				{MinX: w - 1, MinY: 0, MaxX: w, MaxY: h},
+			},
+		}
+		geom := m.ClosedGeom()
+		anchors := voidArchmageAnchorsFor(m)
+		// 校验严格关于房间中心对称且落于外墙内侧
+		cx, cy := w/2, h/2
+		if math.Abs(float64((anchors[0].X-cx)-(cx-anchors[3].X))) > 1e-4 ||
+			math.Abs(float64((anchors[1].Y-cy)-(cy-anchors[2].Y))) > 1e-4 {
+			t.Fatalf("size %.0fx%.0f anchors not symmetric around (%.1f,%.1f): %+v", w, h, cx, cy, anchors)
+		}
+		for i, a := range anchors {
+			if a.X <= 1.5 || a.X >= w-1.5 || a.Y <= 1.5 || a.Y >= h-1.5 {
+				t.Fatalf("size %.0fx%.0f anchor[%d]=%+v too close to perimeter", w, h, i, a)
+			}
+			resolved := resolveCollisions(a, 0.95, geom)
+			if circleHitsAnyWall(resolved, 0.95, geom) {
+				t.Fatalf("size %.0fx%.0f anchor[%d] resolved=%+v hits wall", w, h, i, resolved)
+			}
+		}
 	}
 }

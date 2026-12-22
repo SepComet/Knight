@@ -359,17 +359,17 @@ func TestAutoMagnetAccelerationClampAndReset(t *testing.T) {
 }
 
 func TestDropMatrixSupplyRoomsShopAndOreShatterNoCores(t *testing.T) {
-	// 1. 宝箱房 Map 6 & Map 7 道具校验：中心 (15, 10) 仅放置 1 个武器宝箱(32)
+	// 1. 宝箱房 Map 6 & Map 7 道具校验：中心仅放置 1 个武器宝箱(32)
 	m6, ok := GetMap(6)
 	if !ok || len(m6.PickupSpawns) != 1 ||
 		m6.PickupSpawns[0].ConfigID != PickupConfigWeaponChest ||
-		m6.PickupSpawns[0].Pos != (Vec2{X: 15, Y: 10}) {
+		m6.PickupSpawns[0].Pos != (Vec2{X: m6.Width / 2, Y: m6.Height / 2}) {
 		t.Fatalf("unexpected Map 6 supply pickups: %+v", m6.PickupSpawns)
 	}
 	m7, ok := GetMap(7)
 	if !ok || len(m7.PickupSpawns) != 1 ||
 		m7.PickupSpawns[0].ConfigID != PickupConfigWeaponChest ||
-		m7.PickupSpawns[0].Pos != (Vec2{X: 15, Y: 10}) {
+		m7.PickupSpawns[0].Pos != (Vec2{X: m7.Width / 2, Y: m7.Height / 2}) {
 		t.Fatalf("unexpected Map 7 supply pickups: %+v", m7.PickupSpawns)
 	}
 

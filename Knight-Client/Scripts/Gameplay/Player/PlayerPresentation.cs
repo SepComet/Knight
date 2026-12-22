@@ -14,6 +14,9 @@ public partial class PlayerPresentation : Node2D
 {
     private const string HitFlashShaderPath = "res://Shaders/HitFlash.gdshader";
 
+    /// <summary>武器挂点相对角色脚底原点的局部偏移（与枪口、鼠标瞄准原点共享唯一真源）。</summary>
+    public static readonly Vector2 WeaponPivotOffset = new(0f, -6.5f);
+
     [Export] public PlayerMotor Motor { get; set; } = null!;
     [Export] public Texture2D IdleTexture { get; set; } = null!;
     [Export] public Texture2D WalkTexture { get; set; } = null!;
@@ -57,7 +60,7 @@ public partial class PlayerPresentation : Node2D
         AddChild(_dustParticles);
         MoveChild(_dustParticles, 0);
 
-        _weaponRig = new WeaponRigNode { Position = new Vector2(0f, -6.5f) };
+        _weaponRig = new WeaponRigNode { Position = WeaponPivotOffset };
         AddChild(_weaponRig);
     }
 
@@ -100,7 +103,7 @@ public partial class PlayerPresentation : Node2D
     {
         if (_weaponRig != null)
             return _weaponRig.GetMuzzleGlobalPosition(aimRadians);
-        return GlobalPosition + new Vector2(0f, -6.5f) + Vector2.FromAngle(aimRadians) * 18f;
+        return GlobalPosition + WeaponPivotOffset + Vector2.FromAngle(aimRadians) * 26f;
     }
 
     public override void _Process(double delta)
@@ -288,11 +291,20 @@ public partial class PlayerPresentation : Node2D
             QueueRedraw();
         }
 
+        private float GetBarrelTipOffsetX() => _weaponId switch
+        {
+            2 => 15.5f,                  // Shotgun: rx + 6.5 + 8.5 + 0.5
+            4 => 15.0f,                  // Grenade: rx + 6.0 + 8.5 + 0.5
+            5 => _barrelLength + 10.0f,  // Sniper: rx + 6.0 + (_barrelLength + 3.5) + 0.5
+            6 => 12.2f,                  // SMG: rx + 6.2 + 5.5 + 0.5
+            7 => 16.0f,                  // Laser: rx + 6.5 + 9.0 + 0.5
+            _ => _barrelLength + 4.2f,   // Rifle / Burst: rx + 6.2 + (_barrelLength - 2.5) + 0.5
+        };
+
         public Vector2 GetMuzzleGlobalPosition(float aimRadians)
         {
-            var rx = 7.5f;
-            var muzzleExtra = GameCatalog.GetWeapon(_weaponId).VisualMuzzleOffsetPx;
-            var muzzleX = rx + _barrelLength + muzzleExtra;
+            const float rx = 7.5f;
+            var muzzleX = rx + GetBarrelTipOffsetX();
             var flipY = Vector2.FromAngle(aimRadians).X < -0.05f ? -1f : 1f;
             var localMuzzle = new Vector2(muzzleX, -0.5f * flipY);
             return GlobalPosition + localMuzzle.Rotated(aimRadians);
@@ -392,8 +404,7 @@ public partial class PlayerPresentation : Node2D
             if (_muzzleFlashTimer > 0f)
             {
                 var t = _muzzleFlashTimer / 0.075f;
-                var muzzleExtra = GameCatalog.GetWeapon(_weaponId).VisualMuzzleOffsetPx;
-                var muzzleX = rx + _barrelLength + muzzleExtra;
+                var muzzleX = rx + GetBarrelTipOffsetX();
                 var muzzle = new Vector2(muzzleX, -0.5f);
                 DrawCircle(muzzle, 7.2f * t, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.58f * t));
                 DrawCircle(muzzle, 4.2f * t, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.92f * t));

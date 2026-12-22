@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Shadow.png" id="1_shadow"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Backgrounds/Tilesets/TilesetElement.png" id="2_elem"]
+
+[node name="ShopPedestal" type="Node2D"]
+texture_filter = 1
+
+[node name="Shadow" type="Sprite2D" parent="."]
+modulate = Color(0, 0, 0, 0.38)
+position = Vector2(0, 14)
+scale = Vector2(2.8, 1.8)
+texture = ExtResource("1_shadow")
+
+[node name="Table" type="Sprite2D" parent="."]
+position = Vector2(0, 2)
+scale = Vector2(2, 2)
+texture = ExtResource("2_elem")
+region_enabled = true
+region_rect = Rect2(48, 144, 16, 16)

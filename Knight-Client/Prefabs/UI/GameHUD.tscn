@@ -45,34 +45,39 @@ grow_vertical = 2
 mouse_filter = 2
 theme = ExtResource("1_theme")
 
-[node name="StatusPanel" type="PanelContainer" parent="." unique_id=1005183019]
-unique_name_in_owner = true
+[node name="StatusColumn" type="VBoxContainer" parent="." unique_id=1840030010]
 layout_mode = 0
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 308.0
-offset_bottom = 166.0
+offset_bottom = 148.0
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="StatusPanel" type="PanelContainer" parent="StatusColumn" unique_id=1005183019]
+unique_name_in_owner = true
+layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"CardPanel"
 
-[node name="Stats" type="VBoxContainer" parent="StatusPanel" unique_id=1307466210]
+[node name="Stats" type="VBoxContainer" parent="StatusColumn/StatusPanel" unique_id=1307466210]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="PlayerNameLabel" type="Label" parent="StatusPanel/Stats" unique_id=660900708]
+[node name="PlayerNameLabel" type="Label" parent="StatusColumn/StatusPanel/Stats" unique_id=660900708]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"CaptionLabel"
 theme_override_font_sizes/font_size = 15
 
-[node name="HealthRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1362751331]
+[node name="HealthRow" type="HBoxContainer" parent="StatusColumn/StatusPanel/Stats" unique_id=1362751331]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="HealthIcon" type="TextureRect" parent="StatusPanel/Stats/HealthRow" unique_id=1396471933]
+[node name="HealthIcon" type="TextureRect" parent="StatusColumn/StatusPanel/Stats/HealthRow" unique_id=1396471933]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
@@ -82,7 +87,7 @@ texture = ExtResource("tex_hp")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="HealthBar" type="ProgressBar" parent="StatusPanel/Stats/HealthRow" unique_id=28286458]
+[node name="HealthBar" type="ProgressBar" parent="StatusColumn/StatusPanel/Stats/HealthRow" unique_id=28286458]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
@@ -92,7 +97,7 @@ theme_override_styles/fill = SubResource("HealthFill")
 value = 80.0
 show_percentage = false
 
-[node name="HealthText" type="Label" parent="StatusPanel/Stats/HealthRow/HealthBar" unique_id=203591995]
+[node name="HealthText" type="Label" parent="StatusColumn/StatusPanel/Stats/HealthRow/HealthBar" unique_id=203591995]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -105,12 +110,12 @@ text = "80 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ShieldRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1914762023]
+[node name="ShieldRow" type="HBoxContainer" parent="StatusColumn/StatusPanel/Stats" unique_id=1914762023]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="ShieldIcon" type="TextureRect" parent="StatusPanel/Stats/ShieldRow" unique_id=1753412255]
+[node name="ShieldIcon" type="TextureRect" parent="StatusColumn/StatusPanel/Stats/ShieldRow" unique_id=1753412255]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
@@ -120,7 +125,7 @@ texture = ExtResource("tex_shield")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ShieldBar" type="ProgressBar" parent="StatusPanel/Stats/ShieldRow" unique_id=1369690739]
+[node name="ShieldBar" type="ProgressBar" parent="StatusColumn/StatusPanel/Stats/ShieldRow" unique_id=1369690739]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
@@ -130,7 +135,7 @@ theme_override_styles/fill = SubResource("ShieldFill")
 value = 40.0
 show_percentage = false
 
-[node name="ShieldText" type="Label" parent="StatusPanel/Stats/ShieldRow/ShieldBar" unique_id=911613913]
+[node name="ShieldText" type="Label" parent="StatusColumn/StatusPanel/Stats/ShieldRow/ShieldBar" unique_id=911613913]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -143,12 +148,12 @@ text = "40 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ManaRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1726781781]
+[node name="ManaRow" type="HBoxContainer" parent="StatusColumn/StatusPanel/Stats" unique_id=1726781781]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="ManaIcon" type="TextureRect" parent="StatusPanel/Stats/ManaRow" unique_id=1487491046]
+[node name="ManaIcon" type="TextureRect" parent="StatusColumn/StatusPanel/Stats/ManaRow" unique_id=1487491046]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
@@ -158,7 +163,7 @@ texture = ExtResource("tex_energy")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ManaBar" type="ProgressBar" parent="StatusPanel/Stats/ManaRow" unique_id=1774680831]
+[node name="ManaBar" type="ProgressBar" parent="StatusColumn/StatusPanel/Stats/ManaRow" unique_id=1774680831]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
@@ -168,7 +173,7 @@ theme_override_styles/fill = SubResource("ManaFill")
 value = 60.0
 show_percentage = false
 
-[node name="ManaText" type="Label" parent="StatusPanel/Stats/ManaRow/ManaBar" unique_id=2038759385]
+[node name="ManaText" type="Label" parent="StatusColumn/StatusPanel/Stats/ManaRow/ManaBar" unique_id=2038759385]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -181,19 +186,25 @@ text = "60 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="StatusBottomRow" type="HBoxContainer" parent="StatusPanel/Stats" unique_id=1840030002]
+[node name="StatusBottomMargin" type="MarginContainer" parent="StatusColumn" unique_id=1840030011]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+
+[node name="StatusBottomRow" type="HBoxContainer" parent="StatusColumn/StatusBottomMargin" unique_id=1840030002]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="GoldBadgeHost" type="HBoxContainer" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840020031]
+[node name="GoldBadgeHost" type="HBoxContainer" parent="StatusColumn/StatusBottomMargin/StatusBottomRow" unique_id=1840020031]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 alignment = 0
 
-[node name="GoldLabel" type="Label" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840020006]
+[node name="GoldLabel" type="Label" parent="StatusColumn/StatusBottomMargin/StatusBottomRow" unique_id=1840020006]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
@@ -202,12 +213,12 @@ theme_override_font_sizes/font_size = 15
 text = "0"
 vertical_alignment = 1
 
-[node name="BottomSpacer" type="Control" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840030003]
+[node name="BottomSpacer" type="Control" parent="StatusColumn/StatusBottomMargin/StatusBottomRow" unique_id=1840030003]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="BuffChipsRow" type="HBoxContainer" parent="StatusPanel/Stats/StatusBottomRow" unique_id=1840030001]
+[node name="BuffChipsRow" type="HBoxContainer" parent="StatusColumn/StatusBottomMargin/StatusBottomRow" unique_id=1840030001]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2

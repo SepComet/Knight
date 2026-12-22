@@ -2,8 +2,10 @@
 using System;
 using System.Collections.Generic;
 using Google.Protobuf;
+using Godot;
 using SepCore.Battle;
 using SepCore.Definition;
+using SepCore.Gameplay.Player;
 using SepCore.Runtime.Network;
 using Xunit;
 
@@ -168,23 +170,24 @@ public sealed class NetSyncTests
     [Fact]
     public void Predictor_WallCollision_MatchesBattleCollisionAndSlides()
     {
+        var map2 = BattleMapCatalog.Get(2);
         var predictor = new LocalPlayerPredictor();
         var tracker = new InputBatchTracker();
-        // Start just left of Wall 1 [10, 9, 11, 15]
-        predictor.Reset(new BattleVec2(9.7f, 12f));
+        // Start just left of Map 2 pillar [9, 13, 11, 15]
+        predictor.Reset(new BattleVec2(8.7f, 13.5f));
 
-        // Walk diagonally (+X, +Y) into Wall 1 for 10 ticks
+        // Walk diagonally (+X, +Y) into pillar for 10 ticks
         for (var i = 0; i < 10; i++)
         {
             var cmd = tracker.Record(1f, 1f, 45f, 0u);
-            predictor.ApplyLocalInput(cmd, Map1);
+            predictor.ApplyLocalInput(cmd, map2);
         }
 
-        // Must not penetrate Wall 1 (MinX = 10, player radius = 5/32 = 0.15625)
-        var maxAllowedX = 10f - BattleCollision.DefaultPlayerRadius;
+        // Must not penetrate pillar (MinX = 9, player radius = 5/32 = 0.15625)
+        var maxAllowedX = 9f - BattleCollision.DefaultPlayerRadius;
         Assert.True(predictor.PredictedPosition.X <= maxAllowedX + 1e-4f);
         // Should have slid upward along +Y
-        Assert.True(predictor.PredictedPosition.Y > 12.4f);
+        Assert.True(predictor.PredictedPosition.Y > 13.9f);
     }
 
     // ---------------------------------------------------------------- RemoteEntityInterpolator
@@ -543,6 +546,94 @@ public sealed class NetSyncTests
         Assert.InRange(result.PositionError, 0.49f, 0.51f);
         Assert.Equal(spawn.X, predictor.PredictedPosition.X, 4);
         Assert.True(MathF.Abs(predictor.VisualErrorOffset.X) > 0.4f);
+    }
+
+    [Fact]
+    public void Predictor_SubStepInterpolation_SpansStepLinearlyAndStaysContinuousAcrossSoftReconcile()
+    {
+        var predictor = new LocalPlayerPredictor();
+        var tracker = new InputBatchTracker();
+        var spawn = new BattleVec2(4f, 12f);
+        predictor.Reset(spawn, facingDegrees: 0f, alive: true);
+
+        var c1 = tracker.Record(1f, 0f, 0f, 0u);
+        predictor.ApplyLocalInput(c1, Map1);
+        var c2 = tracker.Record(1f, 0f, 0f, 0u);
+        predictor.ApplyLocalInput(c2, Map1);
+
+        var stepDist = predictor.MoveSpeedTiles * predictor.Config.StepSeconds;
+        var p0 = predictor.GetInterpolatedRenderPosition(0f);
+        var pHalf = predictor.GetInterpolatedRenderPosition(0.5f);
+        var p1 = predictor.GetInterpolatedRenderPosition(1f);
+
+        Assert.Equal(spawn.X + stepDist, p0.X, 4);
+        Assert.Equal(spawn.X + 1.5f * stepDist, pHalf.X, 4);
+        Assert.Equal(spawn.X + 2f * stepDist, p1.X, 4);
+
+        // Soft reconcile must keep GetInterpolatedRenderPosition(alpha) continuous for every alpha ∈ [0, 1]
+        var beforeQuarter = predictor.GetInterpolatedRenderPosition(0.25f);
+        var beforeThreeQuarter = predictor.GetInterpolatedRenderPosition(0.75f);
+        tracker.Acknowledge(1u);
+        var authAtSeq1 = new BattleVec2(spawn.X + stepDist - 0.25f, spawn.Y);
+        var res = predictor.Reconcile(authAtSeq1, 0f, true, true, 1u, tracker.PendingInputs, Map1);
+
+        Assert.True(res.Reconciled);
+        Assert.False(res.HardSnapped);
+        Assert.Equal(beforeQuarter.X, predictor.GetInterpolatedRenderPosition(0.25f).X, 4);
+        Assert.Equal(beforeThreeQuarter.X, predictor.GetInterpolatedRenderPosition(0.75f).X, 4);
+
+        // Hard reconcile snaps both previous and current anchors immediately
+        var hardRes = predictor.Reconcile(new BattleVec2(14f, 12f), 0f, true, true, 1u, tracker.PendingInputs, Map1);
+        Assert.True(hardRes.HardSnapped);
+        Assert.Equal(predictor.PredictedPosition.X, predictor.GetInterpolatedRenderPosition(0f).X, 4);
+        Assert.Equal(predictor.PredictedPosition.X, predictor.GetInterpolatedRenderPosition(1f).X, 4);
+    }
+
+    [Fact]
+    public void PlayerMotor_ComputeStepInterpolationAlpha_AdvancesSmoothlyAcross30HzStep()
+    {
+        const float fixedStep = 1f / 30f;
+        const int physicsHz = 60;
+        const double physStep = 1.0 / physicsHz;
+
+        Assert.Equal(0.0f, PlayerMotor.ComputeStepInterpolationAlpha(0.0, fixedStep, 0.0, physicsHz), 4);
+        Assert.Equal(0.25f, PlayerMotor.ComputeStepInterpolationAlpha(0.0, fixedStep, 0.5, physicsHz), 4);
+        Assert.Equal(0.50f, PlayerMotor.ComputeStepInterpolationAlpha(physStep, fixedStep, 0.0, physicsHz), 4);
+        Assert.Equal(0.75f, PlayerMotor.ComputeStepInterpolationAlpha(physStep, fixedStep, 0.5, physicsHz), 4);
+        Assert.Equal(1.0f, PlayerMotor.ComputeStepInterpolationAlpha(physStep, fixedStep, 1.0, physicsHz), 4);
+    }
+
+    [Fact]
+    public void PlayerCamera_MouseLookAheadAndBoundsClamp_BehaveSmoothlyWithoutFlipping()
+    {
+        // Inside deadzone: zero look-ahead (prevents violent camera flip when crossing player center)
+        Assert.Equal(Vector2.Zero, PlayerCamera.ComputeMouseLookAhead(new Vector2(10f, 0f), 24f, 180f, 20f));
+        Assert.Equal(Vector2.Zero, PlayerCamera.ComputeMouseLookAhead(new Vector2(-24f, 0f), 24f, 180f, 20f));
+
+        // Midpoint between deadzone and maxRange: smoothstep(0.5) == 0.5 -> half maxDistance
+        var mid = PlayerCamera.ComputeMouseLookAhead(new Vector2(102f, 0f), 24f, 180f, 20f);
+        Assert.Equal(10f, mid.X, 3);
+        Assert.Equal(0f, mid.Y, 3);
+
+        // Far cursor clamps at maxDistance
+        var far = PlayerCamera.ComputeMouseLookAhead(new Vector2(500f, 0f), 24f, 180f, 20f);
+        Assert.Equal(20f, far.X, 3);
+
+        // Room bounds clamping keeps camera center inside visible interior and centers small rooms
+        var room = new Rect2(0f, 0f, 960f, 640f);
+        var halfView = new Vector2(384f, 216f);
+        var clampedLeft = PlayerCamera.ClampPositionToBounds(new Vector2(100f, 50f), room, halfView);
+        Assert.Equal(384f, clampedLeft.X, 3);
+        Assert.Equal(216f, clampedLeft.Y, 3);
+
+        var clampedCenter = PlayerCamera.ClampPositionToBounds(new Vector2(500f, 300f), room, halfView);
+        Assert.Equal(500f, clampedCenter.X, 3);
+        Assert.Equal(300f, clampedCenter.Y, 3);
+
+        var smallRoom = new Rect2(0f, 0f, 400f, 300f);
+        var centered = PlayerCamera.ClampPositionToBounds(new Vector2(10f, 10f), smallRoom, halfView);
+        Assert.Equal(200f, centered.X, 3);
+        Assert.Equal(150f, centered.Y, 3);
     }
 
     private sealed class StubNetwork : INetworkMessageClient

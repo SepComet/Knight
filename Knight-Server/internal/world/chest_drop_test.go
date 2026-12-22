@@ -308,8 +308,9 @@ func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *test
 		if len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponChest {
 			t.Fatalf("map %d: expected 1 WeaponChest(32), got %+v", mapID, room.pickups)
 		}
-		if room.pickups[0].Pos != (Vec2{X: 15, Y: 10}) {
-			t.Fatalf("map %d: WeaponChest pos = %+v, want (15, 10)", mapID, room.pickups[0].Pos)
+		wantPos := Vec2{X: room.mapDef.Width / 2, Y: room.mapDef.Height / 2}
+		if room.pickups[0].Pos != wantPos {
+			t.Fatalf("map %d: WeaponChest pos = %+v, want %+v", mapID, room.pickups[0].Pos, wantPos)
 		}
 
 		p1 := room.byUID[101]
@@ -323,7 +324,7 @@ func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *test
 			room.pickups = []*PickupEntity{{
 				EntityID: room.allocEntityID(),
 				ConfigID: PickupConfigWeaponChest,
-				Pos:      Vec2{X: 15, Y: 10},
+				Pos:      wantPos,
 			}}
 			room.tryPickupInteract(p1)
 			if len(room.pickups) != 1 {

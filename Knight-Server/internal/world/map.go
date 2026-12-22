@@ -191,19 +191,33 @@ func GetMap(id uint32) (MapDef, bool) {
 	return m, ok
 }
 
-// mapOrStart 查找地图，未命中时回退出生前厅（Map 1）。
+// mapOrStart 查找地图，未命中时回退出生前厅（MapIDsByRole(RoleStart) 首个元素，无则回退 Map1ID）。
 func mapOrStart(id uint32) MapDef {
 	if m, ok := builtinMaps[id]; ok {
 		return m
 	}
+	if starts := MapIDsByRole(RoleStart); len(starts) > 0 {
+		return builtinMaps[starts[0]]
+	}
 	return builtinMaps[Map1ID]
 }
 
-// AllMapIDs 返回内置全部预制房间模板 ID（升序）。
+// AllMapIDs 返回内置全部预制房间模板 ID（1..len(builtinMaps) 升序）。
 func AllMapIDs() []uint32 {
-	ids := make([]uint32, 0, roomLayoutCount)
-	for id := uint32(1); id <= roomLayoutCount; id++ {
+	ids := make([]uint32, 0, len(builtinMaps))
+	for id := uint32(1); id <= uint32(len(builtinMaps)); id++ {
 		ids = append(ids, id)
+	}
+	return ids
+}
+
+// MapIDsByRole 返回指定 RoomRole 的全部内置预制房间模板 ID（按 ID 升序）。
+func MapIDsByRole(role RoomRole) []uint32 {
+	var ids []uint32
+	for id := uint32(1); id <= uint32(len(builtinMaps)); id++ {
+		if m, ok := builtinMaps[id]; ok && m.Role == role {
+			ids = append(ids, id)
+		}
 	}
 	return ids
 }

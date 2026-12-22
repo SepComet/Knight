@@ -595,6 +595,21 @@ public static class GameCatalog
         return state.ById.TryGetValue(id, out entry!);
     }
 
+    public static bool TryGetWeaponByProjectileConfigId(uint projectileConfigId, out WeaponCatalogEntry entry)
+    {
+        var state = RequireState(_weaponState, "TbWeaponConfig");
+        for (var i = 0; i < state.List.Count; i++)
+        {
+            if (state.List[i].ProjectileConfigId == projectileConfigId)
+            {
+                entry = state.List[i];
+                return true;
+            }
+        }
+        entry = default!;
+        return false;
+    }
+
     public static ProjectileCatalogEntry GetProjectile(uint id)
     {
         var state = RequireState(_projectileState, "TbProjectileConfig");

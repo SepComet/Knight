@@ -258,6 +258,20 @@ func (r *Room) createProjectile(ownerID uint32, ownerUID uint64, fromPlayer bool
 	return r.createProjectileWithPierce(ownerID, ownerUID, fromPlayer, cfgID, origin, angle, speed, maxDist, radius, damage, aoeRadius, 1)
 }
 
+// projectileWallRadiusMax 子弹碰墙判定使用的紧凑半径上限（约 2px），
+// 与敌人/可破坏物命中判定（完整 proj.Radius，利于手感）解耦，避免子弹视觉上尚未触墙就提前被墙吞噬。
+const projectileWallRadiusMax float32 = 0.06
+
+func projectileWallRadius(projRadius float32) float32 {
+	if projRadius <= 0 {
+		return 0
+	}
+	if projRadius > projectileWallRadiusMax {
+		return projectileWallRadiusMax
+	}
+	return projRadius
+}
+
 func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromPlayer bool, cfgID uint32, origin Vec2, angle float32, speed, maxDist, radius float32, damage int32, aoeRadius float32, pierce int) *ProjectileEntity {
 	if pierce < 1 {
 		pierce = 1
@@ -270,6 +284,10 @@ func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromP
 	spawnPos := Vec2{
 		X: origin.X + dir.X*(radius+muzzleExtra),
 		Y: origin.Y + dir.Y*(radius+muzzleExtra),
+	}
+	// 贴墙开火时将生成点限制在墙体表面，避免枪口直接穿进薄墙背面。
+	if wallHitPos, hitWall := sweepCircleAgainstWalls(origin, spawnPos, projectileWallRadius(radius), r.geom); hitWall {
+		spawnPos = wallHitPos
 	}
 	var hitSet map[uint32]struct{}
 	if pierce > 1 {
@@ -304,20 +322,23 @@ func (r *Room) tickProjectiles(dtSec float32) {
 
 	kept := r.projectiles[:0]
 	for _, proj := range r.projectiles {
+		prevPos := proj.Pos
 		stepX := proj.Vel.X * dtSec
 		stepY := proj.Vel.Y * dtSec
-		proj.Pos.X += stepX
-		proj.Pos.Y += stepY
+		nextPos := Vec2{X: prevPos.X + stepX, Y: prevPos.Y + stepY}
 		proj.RemainingDist -= float32(hypot(stepX, stepY))
 
-		// 1. 碰墙检测
-		if circleHitsAnyWall(proj.Pos, proj.Radius, r.geom) {
+		// 1. 扫掠碰墙检测（紧凑半径 + 线段求交，防止高速弹穿墙与提前碰墙）
+		wallR := projectileWallRadius(proj.Radius)
+		if wallHitPos, hitWall := sweepCircleAgainstWalls(prevPos, nextPos, wallR, r.geom); hitWall {
+			proj.Pos = wallHitPos
 			if proj.AOERadius > 0 {
 				r.triggerAOE(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage)
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
 		}
+		proj.Pos = nextPos
 
 		// 2. 命中实体检测（支持穿透）
 		consumed := false

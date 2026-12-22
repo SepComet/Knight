@@ -638,7 +638,7 @@ func TestDisconnectedPlayerIncludedAsDeadInResultAndNotSentResult(t *testing.T) 
 }
 
 // TestDashSlashDoesNotClipThroughThinWall 验证 P1-5：
-// 玩家紧贴 1-tile 内部墙体（Map 1 竖墙 x=[10,11], y=[9,15]）朝墙体释放冲刺斩，不得穿墙。
+// 玩家紧贴 1-tile 内部薄墙（合成墙 x=[10,11], y=[9,15]，与具体房型美术解耦）朝墙体释放冲刺斩，不得穿墙。
 func TestDashSlashDoesNotClipThroughThinWall(t *testing.T) {
 	sender := newFakeSender()
 	room, _ := newRoomOnMap(roomConfig{
@@ -653,6 +653,17 @@ func TestDashSlashDoesNotClipThroughThinWall(t *testing.T) {
 		uidSender:          sender,
 	}, 1)
 	room.handleRoomLoaded(101, 1)
+	room.geom = CollisionGeom{
+		Width:  30,
+		Height: 20,
+		Walls: []Rect{
+			{MinX: 0, MinY: 0, MaxX: 30, MaxY: 1},
+			{MinX: 0, MinY: 19, MaxX: 30, MaxY: 20},
+			{MinX: 0, MinY: 0, MaxX: 1, MaxY: 20},
+			{MinX: 29, MinY: 0, MaxX: 30, MaxY: 20},
+			{MinX: 10, MinY: 9, MaxX: 11, MaxY: 15},
+		},
+	}
 
 	p := room.byUID[101]
 	// 紧贴左中竖墙（MinX=10, MaxX=11, MinY=9, MaxY=15）左侧，朝 +X 冲刺

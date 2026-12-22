@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json.Nodes;
 using SepCore.Battle;
 using SepCore.Definition;
+using SepCore.Map;
 using SepCore.Runtime.Network;
 using Xunit;
 
@@ -24,15 +25,15 @@ public sealed class RoomLayoutCatalogTests
         Assert.Equal(1, catalog.SchemaVersion);
         Assert.Equal(32f, catalog.TileSizePixels);
         Assert.StartsWith("sha256:", catalog.LayoutHash, StringComparison.Ordinal);
-        Assert.Equal(12, catalog.Rooms.Count);
+        Assert.True(catalog.Rooms.Count >= 8, $"Rooms count {catalog.Rooms.Count} < 8");
         for (var i = 0; i < catalog.Rooms.Count; i++)
         {
             var room = catalog.Rooms[i];
             Assert.Equal((uint)(i + 1), room.Id);
-            Assert.Equal(30, room.Width);
-            Assert.Equal(20, room.Height);
-            Assert.Equal(20, room.Solid.Count);
-            Assert.All(room.Solid, row => Assert.Equal(30, row.Length));
+            Assert.True(room.Width >= RoomGrid.MinWidth && room.Width % 2 == 0, $"Room {room.Id} width={room.Width}");
+            Assert.True(room.Height >= RoomGrid.MinHeight && room.Height % 2 == 0, $"Room {room.Id} height={room.Height}");
+            Assert.Equal(room.Height, room.Solid.Count);
+            Assert.All(room.Solid, row => Assert.Equal(room.Width, row.Length));
             Assert.Equal(4, room.Doors.Count);
             foreach (var key in new[] { "start", "N", "S", "E", "W" })
                 Assert.Equal(4, room.EntrySpawns[key].Count);
@@ -83,11 +84,17 @@ public sealed class RoomLayoutCatalogTests
     public void Map3_CrossCorridor_HasIntegerWallsInsteadOfLegacyHalfTiles()
     {
         var map = BattleMapCatalog.Get(3);
-        Assert.Contains(new BattleWallAabb(14f, 11f, 16f, 13f), map.StaticWalls);
-        Assert.Contains(new BattleWallAabb(14f, 7f, 16f, 9f), map.StaticWalls);
-        Assert.Contains(new BattleWallAabb(9f, 9f, 13f, 11f), map.StaticWalls);
-        Assert.Contains(new BattleWallAabb(17f, 9f, 21f, 11f), map.StaticWalls);
-        Assert.DoesNotContain(map.StaticWalls, w => w.MaxY == 13.5f || w.MinY == 6.5f);
+        Assert.Contains(new BattleWallAabb(12f, 11f, 14f, 13f), map.StaticWalls);
+        Assert.Contains(new BattleWallAabb(12f, 5f, 14f, 7f), map.StaticWalls);
+        Assert.Contains(new BattleWallAabb(7f, 8f, 10f, 10f), map.StaticWalls);
+        Assert.Contains(new BattleWallAabb(16f, 8f, 19f, 10f), map.StaticWalls);
+        Assert.All(map.StaticWalls, w =>
+        {
+            Assert.Equal(MathF.Floor(w.MinX), w.MinX);
+            Assert.Equal(MathF.Floor(w.MinY), w.MinY);
+            Assert.Equal(MathF.Floor(w.MaxX), w.MaxX);
+            Assert.Equal(MathF.Floor(w.MaxY), w.MaxY);
+        });
     }
 
     [Fact]
@@ -121,10 +128,35 @@ public sealed class RoomLayoutCatalogTests
         badTile["tile_size_pixels"] = 0;
         Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(badTile.ToJsonString()));
 
-        // room count != 12
-        var tooFew = LoadDoc();
-        tooFew["rooms"]!.AsArray().RemoveAt(11);
-        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(tooFew.ToJsonString()));
+        // empty rooms array
+        var emptyRooms = LoadDoc();
+        emptyRooms["rooms"] = new JsonArray();
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(emptyRooms.ToJsonString()));
+
+        // gap in sequential IDs (remove room 2)
+        var gapIds = LoadDoc();
+        gapIds["rooms"]!.AsArray().RemoveAt(1);
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(gapIds.ToJsonString()));
+
+        // odd width
+        var oddWidth = LoadDoc();
+        oddWidth["rooms"]!.AsArray()[0]!["width"] = 19;
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(oddWidth.ToJsonString()));
+
+        // odd height
+        var oddHeight = LoadDoc();
+        oddHeight["rooms"]!.AsArray()[0]!["height"] = 13;
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(oddHeight.ToJsonString()));
+
+        // width below minimum (14)
+        var tooNarrow = LoadDoc();
+        tooNarrow["rooms"]!.AsArray()[0]!["width"] = 12;
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(tooNarrow.ToJsonString()));
+
+        // height below minimum (12)
+        var tooShort = LoadDoc();
+        tooShort["rooms"]!.AsArray()[0]!["height"] = 10;
+        Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(tooShort.ToJsonString()));
 
         // non-ascending IDs (swap room 1 & room 2)
         var outOfOrder = LoadDoc();
@@ -155,6 +187,39 @@ public sealed class RoomLayoutCatalogTests
         var w0 = zeroAreaRect["rooms"]!.AsArray()[0]!["walls"]!.AsArray()[0]!.AsArray();
         w0[0] = 5; w0[1] = 5; w0[2] = 5; w0[3] = 6;
         Assert.Throws<InvalidDataException>(() => RoomLayoutCatalog.Parse(zeroAreaRect.ToJsonString()));
+    }
+
+    [Fact]
+    public void Parse_AcceptsDynamicRoomCountAndVariableEvenSizes()
+    {
+        var doc = JsonNode.Parse(File.ReadAllText(LubanTestBootstrap.RoomLayoutsPath))!.AsObject();
+        var rooms = doc["rooms"]!.AsArray();
+        var baseCount = rooms.Count;
+        var expectedCount = baseCount + 2;
+        var template = rooms[1]!.AsObject();
+
+        // Append 2 extra rooms to verify dynamic non-hardcoded count
+        while (rooms.Count < expectedCount)
+        {
+            var clone = template.DeepClone().AsObject();
+            clone["id"] = rooms.Count + 1;
+            rooms.Add(clone);
+        }
+
+        // Resize room 1 to 18x14 with matching solid rows
+        var r0 = rooms[0]!.AsObject();
+        r0["width"] = 18;
+        r0["height"] = 14;
+        var solid = new JsonArray();
+        for (var k = 0; k < 14; k++)
+            solid.Add(new string('#', 18));
+        r0["solid"] = solid;
+
+        var parsed = RoomLayoutCatalog.Parse(doc.ToJsonString());
+        Assert.Equal(expectedCount, parsed.Rooms.Count);
+        Assert.Equal(18, parsed.Get(1).Width);
+        Assert.Equal(14, parsed.Get(1).Height);
+        Assert.Equal((uint)expectedCount, parsed.Get((uint)expectedCount).Id);
     }
 
     [Fact]
@@ -226,7 +291,7 @@ public sealed class RoomLayoutCatalogTests
     {
         var map = BattleMapCatalog.Get(1);
         var r = BattleCollision.DefaultPlayerRadius;
-        var start = new BattleVec2(28.5f, 10f);
+        var start = new BattleVec2(map.WidthTiles - 1.5f, map.HeightTiles * 0.5f);
 
         BattleVec2 Walk(IBattleCollisionWorld world)
         {
@@ -237,13 +302,13 @@ public sealed class RoomLayoutCatalogTests
         }
 
         var closed = Walk(map.GetCollisionWorld(RoomDoorDirection.East, doorOpen: false));
-        Assert.Equal(29f - r, closed.X, 4);
+        Assert.Equal(map.WidthTiles - 1f - r, closed.X, 4);
 
         var noNeighbour = Walk(map.GetCollisionWorld(RoomDoorDirection.West, doorOpen: true));
-        Assert.Equal(29f - r, noNeighbour.X, 4);
+        Assert.Equal(map.WidthTiles - 1f - r, noNeighbour.X, 4);
 
         var open = Walk(map.GetCollisionWorld(RoomDoorDirection.East, doorOpen: true));
-        Assert.Equal(30f - r, open.X, 4);
+        Assert.Equal(map.WidthTiles - r, open.X, 4);
         Assert.True(map.GetDoor(RoomDoorDirection.East).Trigger.ContainsPoint(open.X, open.Y));
     }
 

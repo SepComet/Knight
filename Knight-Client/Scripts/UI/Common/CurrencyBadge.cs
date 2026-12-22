@@ -16,6 +16,7 @@ public partial class CurrencyBadge : HBoxContainer
     private CurrencyKind _kind = CurrencyKind.BlueCoin;
     private int _iconSizePx = 22;
     private int _fontSizePx = UiPalette.FontBody;
+    private int _outlineSizePx;
 
     public CurrencyKind Kind => _kind;
     public string DisplayedText => _amountLabel?.Text ?? "0";
@@ -25,11 +26,12 @@ public partial class CurrencyBadge : HBoxContainer
     {
     }
 
-    public CurrencyBadge(CurrencyKind kind, int iconSizePx = 22, int fontSizePx = UiPalette.FontBody)
+    public CurrencyBadge(CurrencyKind kind, int iconSizePx = 22, int fontSizePx = UiPalette.FontBody, int outlineSizePx = 0)
     {
         _kind = kind;
         _iconSizePx = iconSizePx;
         _fontSizePx = fontSizePx;
+        _outlineSizePx = Math.Max(0, outlineSizePx);
     }
 
     public override void _Ready()
@@ -104,6 +106,11 @@ public partial class CurrencyBadge : HBoxContainer
             MouseFilter = MouseFilterEnum.Ignore,
         };
         _amountLabel.AddThemeFontSizeOverride("font_size", _fontSizePx);
+        if (_outlineSizePx > 0)
+        {
+            _amountLabel.AddThemeConstantOverride("outline_size", _outlineSizePx);
+            _amountLabel.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.04f, 0.07f, 0.94f));
+        }
         _amountLabel.Modulate = UiPalette.ResolveCurrencyColor(_kind);
         AddChild(_amountLabel);
     }

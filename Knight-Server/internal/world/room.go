@@ -1086,10 +1086,7 @@ func (r *Room) resetPlayersForTransition(spawnPoints []Vec2) []*knight.SpawnAssi
 const (
 	enemyMinSafeEntryDist float64 = 5.0
 	enemyPushAwayDist     float64 = 6.0
-	enemySafeClampMinX    float32 = 2.0
-	enemySafeClampMaxX    float32 = 28.0
-	enemySafeClampMinY    float32 = 2.0
-	enemySafeClampMaxY    float32 = 18.0
+	enemySafeClampMargin  float32 = 2.0
 )
 
 func minDistToSpawns(pos Vec2, spawns []Vec2) float64 {
@@ -1108,7 +1105,7 @@ func minDistToSpawns(pos Vec2, spawns []Vec2) float64 {
 
 // safeEnemySpawnPos 保障四向进房时敌怪/Boss 出生点与当前入口玩家出生组保持安全距离且不卡墙：
 //   - 若原始坐标到入口出生组最小欧氏距离 < 5.0u，优先沿房间中心镜像翻转；
-//   - 若镜像后仍 < 5.0u，则沿远离入口中心方向推离至 >= 6.0u（钳制在 [2,28]×[2,18] 内）；
+//   - 若镜像后仍 < 5.0u，则沿远离入口中心方向推离至 >= 6.0u（钳制在 [2,W-2]×[2,H-2] 内）；
 //   - 最终始终经 resolveCollisions 确保绝不卡墙。
 func safeEnemySpawnPos(pos Vec2, radius float32, entryDir uint32, m MapDef, g CollisionGeom) Vec2 {
 	spawns := m.EntrySpawnsFor(entryDir)
@@ -1144,9 +1141,17 @@ func safeEnemySpawnPos(pos Vec2, radius float32, entryDir uint32, m MapDef, g Co
 	}
 	ux, uy := dx/dist, dy/dist
 
+	minX, maxX := enemySafeClampMargin, m.Width-enemySafeClampMargin
+	if maxX < minX {
+		minX, maxX = m.Width/2, m.Width/2
+	}
+	minY, maxY := enemySafeClampMargin, m.Height-enemySafeClampMargin
+	if maxY < minY {
+		minY, maxY = m.Height/2, m.Height/2
+	}
 	pushed := Vec2{
-		X: clampF32(float32(cx+ux*enemyPushAwayDist), enemySafeClampMinX, enemySafeClampMaxX),
-		Y: clampF32(float32(cy+uy*enemyPushAwayDist), enemySafeClampMinY, enemySafeClampMaxY),
+		X: clampF32(float32(cx+ux*enemyPushAwayDist), minX, maxX),
+		Y: clampF32(float32(cy+uy*enemyPushAwayDist), minY, maxY),
 	}
 	return resolveCollisions(pushed, radius, g)
 }

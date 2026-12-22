@@ -178,6 +178,50 @@ public partial class BattleVfxAndAudio : Node2D
         SpawnSparkBurst(godotPos, color, big ? 8 : 5, big ? 26f : 16f);
     }
 
+    /// <summary>
+    /// 弹道碰墙销毁时的极短末段滑行（≤60ms）：让子弹视觉上完整触碰墙面后再在墙面落点爆发烟尘与火花，
+    /// 避免在墙前留白处突然消失并弹出命中特效。
+    /// </summary>
+    public void SpawnProjectileTerminalImpact(
+        Vector2 startPos,
+        Vector2 impactPos,
+        float rotation,
+        uint configId,
+        Color coreColor,
+        bool big,
+        float speedPxPerSec)
+    {
+        var dist = startPos.DistanceTo(impactPos);
+        if (!float.IsFinite(dist) || dist <= 4f)
+        {
+            SpawnImpactEffect(impactPos, coreColor, big);
+            return;
+        }
+
+        var safeSpeed = float.IsFinite(speedPxPerSec) && speedPxPerSec > 32f ? speedPxPerSec : 576f;
+        var duration = Math.Clamp(dist / safeSpeed, 0.012f, 0.06f);
+        var proj = GameCatalog.IsLoaded && GameCatalog.TryGetProjectile(configId, out var cfg) ? cfg : null;
+        var radius = proj?.VisualRadiusPx ?? 4.2f;
+        var elongated = proj?.Elongated ?? true;
+        var lengthScale = proj?.LengthScale ?? 3.2f;
+        var glowHex = proj?.GlowColorHex ?? "f7b731";
+        var glowColor = new Color(glowHex);
+        glowColor = new Color(glowColor.R, glowColor.G, glowColor.B, 0.55f);
+
+        var glide = new TerminalProjectileGlideNode(
+            startPos,
+            impactPos,
+            duration,
+            rotation,
+            radius,
+            elongated,
+            lengthScale,
+            coreColor,
+            glowColor,
+            () => SpawnImpactEffect(impactPos, coreColor, big));
+        AddChild(glide);
+    }
+
     /// <summary>矿石受击/击碎时的金色（金币矿 201）或蓝色（能量矿 202）晶簇碎屑粒子特效。</summary>
     public void SpawnOreDebrisEffect(Vector2 godotPos, bool isEnergyOre, bool destroyed)
     {
@@ -584,6 +628,80 @@ public partial class BattleVfxAndAudio : Node2D
             var radius = 6f + (_maxRadius - 6f) * t;
             var alpha = (1f - t) * 0.85f;
             DrawArc(Vector2.Zero, radius, 0f, Mathf.Tau, 24, new Color(_color.R, _color.G, _color.B, alpha), 2.5f);
+        }
+    }
+
+    private sealed partial class TerminalProjectileGlideNode : Node2D
+    {
+        private readonly Vector2 _start;
+        private readonly Vector2 _end;
+        private readonly float _duration;
+        private readonly float _radius;
+        private readonly bool _elongated;
+        private readonly float _lengthScale;
+        private readonly Color _coreColor;
+        private readonly Color _glowColor;
+        private readonly Action _onArrive;
+        private float _elapsed;
+        private bool _arrived;
+
+        public TerminalProjectileGlideNode(
+            Vector2 start,
+            Vector2 end,
+            float duration,
+            float rotation,
+            float radius,
+            bool elongated,
+            float lengthScale,
+            Color coreColor,
+            Color glowColor,
+            Action onArrive)
+        {
+            _start = start;
+            _end = end;
+            _duration = Math.Max(0.01f, duration);
+            _radius = radius;
+            _elongated = elongated;
+            _lengthScale = lengthScale;
+            _coreColor = coreColor;
+            _glowColor = glowColor;
+            _onArrive = onArrive;
+            Position = start;
+            Rotation = rotation;
+        }
+
+        public override void _Process(double delta)
+        {
+            if (_arrived)
+                return;
+
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            Position = _start.Lerp(_end, t);
+            if (t >= 1f)
+            {
+                _arrived = true;
+                _onArrive();
+                QueueFree();
+            }
+        }
+
+        public override void _Draw()
+        {
+            if (_elongated)
+            {
+                var halfLen = _radius * _lengthScale * 0.5f;
+                var halfWidth = _radius * 0.6f;
+                DrawRect(new Rect2(-halfLen * 1.2f, -halfWidth * 1.65f, halfLen * 2.4f, halfWidth * 3.3f), _glowColor);
+                DrawRect(new Rect2(-halfLen, -halfWidth, halfLen * 2f, halfWidth * 2f), _coreColor);
+                DrawRect(new Rect2(-halfLen * 0.6f, -halfWidth * 0.45f, halfLen * 1.2f, halfWidth * 0.9f), Colors.White);
+            }
+            else
+            {
+                DrawCircle(Vector2.Zero, _radius * 1.9f, _glowColor);
+                DrawCircle(Vector2.Zero, _radius, _coreColor);
+                DrawCircle(Vector2.Zero, _radius * 0.48f, Colors.White);
+            }
         }
     }
 }

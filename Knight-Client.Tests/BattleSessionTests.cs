@@ -100,27 +100,24 @@ public class BattleSessionTests
     public void BattleMap1_CoordinatesAndWallsMatchServerContract()
     {
         var map = BattleMapCatalog.Get(1);
-        Assert.Equal(new Rect2(0, 0, 960, 640), map.RoomBoundsGodot);
-        // Baked outer ring (door gaps at x∈[14,16) / y∈[9,11)) + 3 interior obstacle walls, all tile aligned
+        Assert.Equal(new Rect2(0, 0, 576, 448), map.RoomBoundsGodot);
+        // Baked 18x14 outer ring (centered door gaps at x∈[8,10) / y∈[6,8)), all tile aligned
         var rects = new List<Rect2>();
         foreach (var wall in map.StaticWalls)
             rects.Add(map.WallToGodotRect(wall));
-        Assert.Contains(new Rect2(0, 0, 448, 32), rects);      // Top-left [0,19,14,20]
-        Assert.Contains(new Rect2(512, 0, 448, 32), rects);    // Top-right [16,19,30,20]
-        Assert.Contains(new Rect2(320, 160, 32, 192), rects);  // Wall 1 [10,9,11,15]
-        Assert.Contains(new Rect2(480, 352, 160, 32), rects);  // Wall 2 [15,8,20,9]
-        Assert.Contains(new Rect2(736, 160, 32, 128), rects);  // Wall 3 [23,11,24,15]
-        Assert.DoesNotContain(map.StaticWalls, w => w.Overlaps(new BattleWallAabb(14f, 19f, 16f, 20f)));
+        Assert.Contains(new Rect2(0, 0, 256, 32), rects);      // Top-left [0,13,8,14]
+        Assert.Contains(new Rect2(320, 0, 256, 32), rects);    // Top-right [10,13,18,14]
+        Assert.DoesNotContain(map.StaticWalls, w => w.Overlaps(new BattleWallAabb(8f, 13f, 10f, 14f)));
 
         // With all doors closed the four blockers seal the ring
         var closed = map.GetCollisionWorld(0u, false).CollisionWalls;
         Assert.Equal(map.StaticWalls.Count + 4, closed.Count);
-        Assert.Equal(new Rect2(448, 0, 64, 32), map.WallToGodotRect(closed[map.StaticWalls.Count]));      // N blocker [14,19,16,20]
-        Assert.Equal(new Rect2(928, 288, 32, 64), map.WallToGodotRect(closed[map.StaticWalls.Count + 2])); // E blocker [29,9,30,11]
+        Assert.Equal(new Rect2(256, 0, 64, 32), map.WallToGodotRect(closed[map.StaticWalls.Count]));       // N blocker [8,13,10,14]
+        Assert.Equal(new Rect2(544, 192, 32, 64), map.WallToGodotRect(closed[map.StaticWalls.Count + 2])); // E blocker [17,6,18,8]
 
-        // Slot 0 spawn (4.0, 12.0) -> Godot (128, 256)
+        // World (4.0, 12.0) in 18x14 room -> Godot (128, 64)
         var godotSpawn = map.WorldToGodot(4f, 12f);
-        Assert.Equal(new Vector2(128f, 256f), godotSpawn);
+        Assert.Equal(new Vector2(128f, 64f), godotSpawn);
         var (wx, wy) = map.GodotToWorld(godotSpawn);
         Assert.Equal(4f, wx, 3);
         Assert.Equal(12f, wy, 3);

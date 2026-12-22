@@ -5,6 +5,7 @@ using System.Linq;
 using Godot;
 using Google.Protobuf;
 using SepCore.Battle;
+using SepCore.Map;
 using SepCore.Definition;
 using SepCore.Gameplay.Player;
 using SepCore.Procedure;
@@ -245,15 +246,20 @@ public sealed class DungeonGridAndEventsTests
             var e = map.GetDoor(BattleMapCatalog.DoorEast);
             var w = map.GetDoor(BattleMapCatalog.DoorWest);
 
-            // Contract §4: N/S doors occupy x∈[14,16), E/W doors occupy y∈[9,11), 2 cells wide on the outer ring
-            Assert.Equal(new BattleWallAabb(14f, 19f, 16f, 20f), n.Trigger);
-            Assert.Equal(new BattleWallAabb(14f, 0f, 16f, 1f), s.Trigger);
-            Assert.Equal(new BattleWallAabb(29f, 9f, 30f, 11f), e.Trigger);
-            Assert.Equal(new BattleWallAabb(0f, 9f, 1f, 11f), w.Trigger);
-            Assert.Equal(new[] { new RoomCell(14, 19), new RoomCell(15, 19) }, n.Cells);
-            Assert.Equal(new[] { new RoomCell(29, 9), new RoomCell(29, 10) }, e.Cells);
-            Assert.Equal(new[] { new BattleWallAabb(14f, 19f, 16f, 20f) }, n.Blockers);
-            Assert.Equal(new[] { new BattleWallAabb(0f, 9f, 1f, 11f) }, w.Blockers);
+            var width = (int)map.WidthTiles;
+            var height = (int)map.HeightTiles;
+            var nsMin = RoomGrid.DoorSpanMinNS(width);
+            var ewMin = RoomGrid.DoorSpanMinEW(height);
+
+            // Contract §4: centered doors, N/S occupy x∈[w/2-1,w/2+1), E/W occupy y∈[h/2-1,h/2+1), 2 cells wide on outer ring
+            Assert.Equal(new BattleWallAabb(nsMin, height - 1, nsMin + 2, height), n.Trigger);
+            Assert.Equal(new BattleWallAabb(nsMin, 0, nsMin + 2, 1), s.Trigger);
+            Assert.Equal(new BattleWallAabb(width - 1, ewMin, width, ewMin + 2), e.Trigger);
+            Assert.Equal(new BattleWallAabb(0, ewMin, 1, ewMin + 2), w.Trigger);
+            Assert.Equal(new[] { new RoomCell(nsMin, height - 1), new RoomCell(nsMin + 1, height - 1) }, n.Cells);
+            Assert.Equal(new[] { new RoomCell(width - 1, ewMin), new RoomCell(width - 1, ewMin + 1) }, e.Cells);
+            Assert.Equal(new[] { new BattleWallAabb(nsMin, height - 1, nsMin + 2, height) }, n.Blockers);
+            Assert.Equal(new[] { new BattleWallAabb(0, ewMin, 1, ewMin + 2) }, w.Blockers);
 
             foreach (var wall in map.StaticWalls)
             {
@@ -269,13 +275,15 @@ public sealed class DungeonGridAndEventsTests
             }
         }
 
-        Assert.Equal(new BattleWallAabb(13f, 8f, 17f, 12f), BattleMapCatalog.Get(12).PortalZone);
+        Assert.Equal(new BattleWallAabb(7f, 5f, 11f, 9f), BattleMapCatalog.Get(12).PortalZone);
         Assert.Null(BattleMapCatalog.Get(1).PortalZone);
 
-        // Closed room keeps the door gap solid: player is pushed back inside [1+r, 19-r]
+        // Closed room keeps the door gap solid: player is pushed back inside [1+r, height-1-r]
         var r = BattleCollision.DefaultPlayerRadius;
-        var pushedNorth = BattleCollision.ResolveCollisions(new BattleVec2(15f, 19.5f), r, BattleMapCatalog.Get(10));
-        Assert.Equal(19f - r, pushedNorth.Y, precision: 4);
+        var map10 = BattleMapCatalog.Get(10);
+        var pushedNorth = BattleCollision.ResolveCollisions(
+            new BattleVec2(map10.WidthTiles * 0.5f, map10.HeightTiles - 0.5f), r, map10);
+        Assert.Equal(map10.HeightTiles - 1f - r, pushedNorth.Y, precision: 4);
     }
 
     [Fact]

@@ -18,8 +18,12 @@ var embeddedRoomLayoutsJSON []byte
 // RoomLayoutSchemaVersion 当前支持的 room_layouts.json schema_version。
 const RoomLayoutSchemaVersion = 1
 
-// roomLayoutCount 契约 §7.7：id 连续覆盖 1..12。
-const roomLayoutCount = 12
+// minRoomLayoutCount / minRoomWidth / minRoomHeight 动态房间数量与可变尺寸下限（契约 §2、§7.7）。
+const (
+	minRoomLayoutCount = 8
+	minRoomWidth       = 14
+	minRoomHeight      = 12
+)
 
 // roomLayoutHash 内嵌布局的 layout_hash（握手一致性校验用）。
 var roomLayoutHash string
@@ -101,19 +105,26 @@ func parseRoomLayouts(raw []byte) (map[uint32]MapDef, string, error) {
 	if strings.TrimSpace(file.LayoutHash) == "" {
 		return nil, "", errors.New("layout_hash missing")
 	}
-	if len(file.Rooms) != roomLayoutCount {
-		return nil, "", fmt.Errorf("rooms count=%d, want %d", len(file.Rooms), roomLayoutCount)
+	if len(file.Rooms) < minRoomLayoutCount {
+		return nil, "", fmt.Errorf("rooms count=%d, must be >= %d", len(file.Rooms), minRoomLayoutCount)
 	}
 	maps := make(map[uint32]MapDef, len(file.Rooms))
+	roleSeen := make(map[RoomRole]bool, int(RolePortal)+1)
 	for i, rr := range file.Rooms {
 		if rr.ID != uint32(i+1) {
-			return nil, "", fmt.Errorf("rooms[%d].id=%d, want %d (ids must be 1..%d ascending)", i, rr.ID, i+1, roomLayoutCount)
+			return nil, "", fmt.Errorf("rooms[%d].id=%d, want %d (ids must be 1..%d ascending)", i, rr.ID, i+1, len(file.Rooms))
 		}
 		m, err := buildMapDef(rr)
 		if err != nil {
 			return nil, "", fmt.Errorf("room %d: %w", rr.ID, err)
 		}
 		maps[m.ID] = m
+		roleSeen[m.Role] = true
+	}
+	for role := RoleStart; role <= RolePortal; role++ {
+		if !roleSeen[role] {
+			return nil, "", fmt.Errorf("missing required room role %d (each role %d..%d must have at least 1 template)", role, RoleStart, RolePortal)
+		}
 	}
 	return maps, file.LayoutHash, nil
 }
@@ -122,8 +133,8 @@ func buildMapDef(rr rawRoomLayout) (MapDef, error) {
 	if rr.Role < int(RoleStart) || rr.Role > int(RolePortal) {
 		return MapDef{}, fmt.Errorf("role=%d out of range", rr.Role)
 	}
-	if rr.Width <= 0 || rr.Height <= 0 {
-		return MapDef{}, fmt.Errorf("invalid size %dx%d", rr.Width, rr.Height)
+	if rr.Width < minRoomWidth || rr.Height < minRoomHeight || rr.Width%2 != 0 || rr.Height%2 != 0 {
+		return MapDef{}, fmt.Errorf("invalid size %dx%d (must be even and >= %dx%d)", rr.Width, rr.Height, minRoomWidth, minRoomHeight)
 	}
 	if len(rr.Solid) != rr.Height {
 		return MapDef{}, fmt.Errorf("solid rows=%d, want %d", len(rr.Solid), rr.Height)
@@ -311,8 +322,11 @@ func vecFromRaw(a [2]float64) (Vec2, error) {
 
 // validateRoomLayoutsTables 交叉校验布局点位的 config_id 与 Luban 配置表。
 func validateRoomLayoutsTables(maps map[uint32]MapDef) error {
-	for _, id := range AllMapIDs() {
-		m := maps[id]
+	for id := uint32(1); id <= uint32(len(maps)); id++ {
+		m, ok := maps[id]
+		if !ok {
+			continue
+		}
 		for _, e := range m.EnemySpawns {
 			if !e.IsBoss {
 				if e.ConfigID == 0 {

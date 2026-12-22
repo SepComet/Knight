@@ -28,6 +28,8 @@ public partial class LocalPlayerInput : Node
     public PrimaryInteractKind EffectiveInteractKind => _primary.GetEffectiveInteractKind(InteractionKind);
     public bool IsInteractionMode => _primary.IsInteractionMode(InteractionKind);
     public bool HasSyntheticInput => _synthetic.IsActive;
+    public bool IsFocused => _focused;
+    public bool IsEnabled => _enabled;
 
     /// <summary>可选外部自动瞄准候选集提供器（由 BattleWorld 注入，避免场景树组扫描）。</summary>
     public Func<IReadOnlyList<AutoAimCandidate>>? AutoAimCandidatesProvider { get; set; }
@@ -200,7 +202,7 @@ public partial class LocalPlayerInput : Node
             _input.Movement = Input.GetVector("player_left", "player_right", "player_up", "player_down");
             // Only unhandled presses begin an action. Always observe release, even over GUI.
             if (!Input.IsActionPressed("player_attack")) _primary.SetHeld(false, InteractionKind);
-            var offset = Motor.GetGlobalMousePosition() - Motor.GlobalPosition;
+            var offset = Motor.GetGlobalMousePosition() - (Motor.GlobalPosition + PlayerPresentation.WeaponPivotOffset);
             if (!offset.IsZeroApprox()) aim = offset.Angle();
         }
         _input.AttackHeld = _primary.AttackHeld;
