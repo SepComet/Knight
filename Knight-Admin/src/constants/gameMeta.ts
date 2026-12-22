@@ -145,6 +145,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   reset_config: '还原默认配置',
   reset_all_config: '清空全部热更覆盖',
   delete_all_config: '清空全部热更覆盖',
+  clear_all_config: '清空全部热更覆盖',
   admin_login: '管理员登录',
   admin_logout: '管理员登出',
 }

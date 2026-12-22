@@ -478,7 +478,7 @@ function drawRadarCanvas() {
     const cx = wxToCx(ore.x)
     const cy = wyToCy(ore.y)
     const r = Math.max(6, Math.min(11, scale * 0.42))
-    const isGoldOre = ore.config_id === 1
+    const isGoldOre = ore.config_id === 201 || ore.config_id === 1
     const fill = isGoldOre ? '#F2B84B' : '#39C5CF'
 
     ctx.save()
