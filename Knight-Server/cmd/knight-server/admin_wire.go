@@ -16,6 +16,7 @@ import (
 	"knight-server/internal/auth"
 	"knight-server/internal/config"
 	"knight-server/internal/event"
+	"knight-server/internal/httpapi"
 	"knight-server/internal/kcp2k"
 	"knight-server/internal/lobby"
 	"knight-server/internal/session"
@@ -92,6 +93,12 @@ type worldSpectatorBackend interface {
 	ExecuteGM(roomID uint32, cmd world.GMCommand) (string, error)
 }
 
+type worldLoadTestBackend interface {
+	Start(cfg world.LoadTestConfig) (world.LoadTestStatus, error)
+	Stop() world.LoadTestStatus
+	Status() world.LoadTestStatus
+}
+
 // Compile-time contract assertions between concrete server packages and admin interfaces.
 var (
 	_ adminStoreBackend             = (*store.Store)(nil)
@@ -100,6 +107,7 @@ var (
 	_ lobbyRoomBackend              = (*lobby.Manager)(nil)
 	_ worldRoomBackend              = (*world.Manager)(nil)
 	_ worldSpectatorBackend         = (*world.Manager)(nil)
+	_ worldLoadTestBackend          = (*world.LoadTester)(nil)
 	_ tokenRevoker                  = (*auth.TokenStore)(nil)
 	_ playerKicker                  = (*session.Manager)(nil)
 	_ characterCacheInvalidator     = (*account.Service)(nil)
@@ -114,6 +122,8 @@ var (
 	_ admin.SpectatorController     = (*adminSpectatorAdapter)(nil)
 	_ admin.SeedLabProvider         = (adminSeedLabAdapter{})
 	_ admin.ConfigCatalogController = (*adminConfigCatalogAdapter)(nil)
+	_ admin.LoadTestController      = (*adminLoadTestAdapter)(nil)
+	_ httpapi.TelemetryIngestor     = (adminTelemetryIngestorAdapter{})
 )
 
 // ---------------------------------------------------------------- Wiring Entrypoints
@@ -129,6 +139,7 @@ func newAdminServer(
 	tokens *auth.TokenStore,
 	netem *kcp2k.NetEm,
 	bus *event.Bus,
+	loadTester *world.LoadTester,
 ) *admin.Server {
 	adminCfg := admin.Config{
 		Username:           cfg.AdminUser,
@@ -216,6 +227,9 @@ func newAdminServer(
 		world:              worldCoinCfg,
 		baseMinPlayers:     adminCfg.BaseMinPlayers,
 		baseCoinMultiplier: adminCfg.BaseCoinMultiplier,
+	}
+	if loadTester != nil {
+		deps.LoadTest = &adminLoadTestAdapter{tester: loadTester}
 	}
 	return admin.NewServer(adminCfg, deps)
 }
@@ -1417,4 +1431,117 @@ func snapshotToAdminCatalog(snap *world.GameConfigSnapshot) admin.ConfigCatalogD
 		Enemies:    enemies,
 		Items:      items,
 	}
+}
+
+// ---------------------------------------------------------------- Virtual Room Load Test Adapter (P2)
+
+type adminLoadTestAdapter struct {
+	tester worldLoadTestBackend
+}
+
+func mapLoadTestErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, world.ErrLoadTestRunning):
+		return fmt.Errorf("%w: %v", admin.ErrConflict, err)
+	case errors.Is(err, world.ErrInvalidLoadTestConfig):
+		return fmt.Errorf("%w: %v", admin.ErrInvalidArgument, err)
+	default:
+		return err
+	}
+}
+
+func convertLoadTestStatus(st world.LoadTestStatus) admin.LoadTestStatus {
+	points := make([]admin.LoadTestPoint, 0, len(st.Points))
+	for _, pt := range st.Points {
+		points = append(points, admin.LoadTestPoint{
+			TS:            pt.TS,
+			ElapsedSec:    pt.ElapsedSec,
+			ActiveRooms:   pt.ActiveRooms,
+			TotalEntities: pt.TotalEntities,
+			TickAvgMs:     pt.TickAvgMs,
+			TickP95Ms:     pt.TickP95Ms,
+			TickP99Ms:     pt.TickP99Ms,
+			TickMaxMs:     pt.TickMaxMs,
+			OverrunTotal:  pt.OverrunTotal,
+			Goroutines:    pt.Goroutines,
+		})
+	}
+	var startedAt *time.Time
+	if st.StartedAt != nil {
+		t := *st.StartedAt
+		startedAt = &t
+	}
+	var finishedAt *time.Time
+	if st.FinishedAt != nil {
+		t := *st.FinishedAt
+		finishedAt = &t
+	}
+	return admin.LoadTestStatus{
+		Running:        st.Running,
+		Rooms:          st.Rooms,
+		PlayersPerRoom: st.PlayersPerRoom,
+		DurationSec:    st.DurationSec,
+		StartedAt:      startedAt,
+		FinishedAt:     finishedAt,
+		ElapsedSec:     st.ElapsedSec,
+		RemainingSec:   st.RemainingSec,
+		ActiveRooms:    st.ActiveRooms,
+		TotalEntities:  st.TotalEntities,
+		Points:         points,
+	}
+}
+
+func (a *adminLoadTestAdapter) StartLoadTest(cfg admin.LoadTestConfig) (admin.LoadTestStatus, error) {
+	if a == nil || a.tester == nil {
+		return admin.LoadTestStatus{Points: []admin.LoadTestPoint{}}, fmt.Errorf("%w: load tester unavailable", admin.ErrInvalidArgument)
+	}
+	st, err := a.tester.Start(world.LoadTestConfig{
+		Rooms:          cfg.Rooms,
+		PlayersPerRoom: cfg.PlayersPerRoom,
+		DurationSec:    cfg.DurationSec,
+	})
+	if err != nil {
+		return admin.LoadTestStatus{}, mapLoadTestErr(err)
+	}
+	return convertLoadTestStatus(st), nil
+}
+
+func (a *adminLoadTestAdapter) StopLoadTest() admin.LoadTestStatus {
+	if a == nil || a.tester == nil {
+		return admin.LoadTestStatus{Points: []admin.LoadTestPoint{}}
+	}
+	return convertLoadTestStatus(a.tester.Stop())
+}
+
+func (a *adminLoadTestAdapter) LoadTestStatus() admin.LoadTestStatus {
+	if a == nil || a.tester == nil {
+		return admin.LoadTestStatus{Points: []admin.LoadTestPoint{}}
+	}
+	return convertLoadTestStatus(a.tester.Status())
+}
+
+// ---------------------------------------------------------------- Client Telemetry Ingestor Adapter (P2)
+
+type adminTelemetryIngestorAdapter struct {
+	adminSrv *admin.Server
+}
+
+func (a adminTelemetryIngestorAdapter) RecordClientTelemetry(sample httpapi.ClientTelemetrySample) int {
+	if a.adminSrv == nil {
+		return 0
+	}
+	return a.adminSrv.RecordClientTelemetry(admin.TelemetrySample{
+		SessionID:             sample.SessionID,
+		UID:                   sample.UID,
+		RoomID:                sample.RoomID,
+		PredictionEnabled:     sample.PredictionEnabled,
+		InterpolationEnabled:  sample.InterpolationEnabled,
+		FPS:                   sample.FPS,
+		RTTMs:                 sample.RTTMs,
+		AvgPosError:           sample.AvgPosError,
+		ReconciliationsPerSec: sample.ReconciliationsPerSec,
+	})
 }

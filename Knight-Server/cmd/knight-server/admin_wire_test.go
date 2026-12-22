@@ -411,8 +411,10 @@ func TestNewAdminHTTPServerNoWriteTimeoutAndWiringSmoke(t *testing.T) {
 	tokens := auth.NewTokenStore(cfg.TokenTTL)
 	lobbyMgr := lobby.NewManager(lobby.Config{MaxPlayers: cfg.MaxPlayers, MinPlayers: cfg.MinPlayers, MaxRooms: cfg.MaxRooms}, noopSender{}, noopSender{}, bus)
 	worldMgr := world.NewManager(world.Config{TickRate: cfg.TickRate}, runner, noopSender{}, nil, bus)
+	loadTester := world.NewLoadTester(runner, cfg.TickRate)
+	defer loadTester.Close()
 
-	srv := newAdminServer(cfg, nil, runner, nil, lobbyMgr, worldMgr, nil, tokens, nil, bus)
+	srv := newAdminServer(cfg, nil, runner, nil, lobbyMgr, worldMgr, nil, tokens, nil, bus, loadTester)
 	defer srv.Close()
 
 	httpSrv := newAdminHTTPServer(cfg.AdminPort, srv.Handler())
@@ -778,5 +780,216 @@ func TestAdminConfigCatalogAdapter5ScopeApplyRevertAndCatalogSync(t *testing.T) 
 	rt3 := body3["runtime_params"].(map[string]any)
 	if rt3["min_players"] != float64(2) || rt3["coin_multiplier"] != float64(1.0) {
 		t.Fatalf("post-revert catalog runtime_params = %+v, want (2, 1.0)", rt3)
+	}
+}
+
+// ---------------------------------------------------------------- Tests: M5-P2 LoadTestController Adapter
+
+func TestAdminLoadTestAdapterLifecycleAndErrorMapping(t *testing.T) {
+	runner, err := tick.NewRunner(tick.Config{Rate: 30})
+	if err != nil {
+		t.Fatalf("tick.NewRunner: %v", err)
+	}
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		runner.Run(runCtx)
+	}()
+
+	loadTester := world.NewLoadTester(runner, 30)
+	t.Cleanup(func() {
+		// Mirror main.go shutdown order: close loadTester BEFORE stopping runner.
+		loadTester.Close()
+		cancelRun()
+		runner.Stop()
+		<-runDone
+	})
+
+	adapter := &adminLoadTestAdapter{tester: loadTester}
+
+	// Error mapping helper checks
+	if got := mapLoadTestErr(world.ErrLoadTestRunning); !errors.Is(got, admin.ErrConflict) {
+		t.Fatalf("mapLoadTestErr(ErrLoadTestRunning) = %v, want admin.ErrConflict", got)
+	}
+	if got := mapLoadTestErr(fmt.Errorf("wrap: %w", world.ErrInvalidLoadTestConfig)); !errors.Is(got, admin.ErrInvalidArgument) {
+		t.Fatalf("mapLoadTestErr(ErrInvalidLoadTestConfig) = %v, want admin.ErrInvalidArgument", got)
+	}
+
+	// Invalid config -> admin.ErrInvalidArgument
+	if _, err := adapter.StartLoadTest(admin.LoadTestConfig{Rooms: 0, PlayersPerRoom: 2, DurationSec: 10}); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("StartLoadTest(invalid rooms) err = %v, want admin.ErrInvalidArgument", err)
+	}
+
+	// Initial idle status
+	idle := adapter.LoadTestStatus()
+	if idle.Running || idle.ActiveRooms != 0 || idle.Points == nil {
+		t.Fatalf("initial idle status unexpected: %+v", idle)
+	}
+
+	// Start load test
+	started, err := adapter.StartLoadTest(admin.LoadTestConfig{
+		Rooms:          2,
+		PlayersPerRoom: 2,
+		DurationSec:    15,
+	})
+	if err != nil {
+		t.Fatalf("StartLoadTest failed: %v", err)
+	}
+	if !started.Running || started.Rooms != 2 || started.PlayersPerRoom != 2 || started.DurationSec != 15 || started.StartedAt == nil || started.ActiveRooms != 2 || started.TotalEntities <= 0 {
+		t.Fatalf("unexpected started status: %+v", started)
+	}
+
+	// Second concurrent start -> admin.ErrConflict directly AND HTTP 409 via admin.Server
+	if _, err := adapter.StartLoadTest(admin.LoadTestConfig{
+		Rooms:          1,
+		PlayersPerRoom: 1,
+		DurationSec:    10,
+	}); !errors.Is(err, admin.ErrConflict) {
+		t.Fatalf("concurrent StartLoadTest err = %v, want admin.ErrConflict", err)
+	}
+
+	srv := admin.NewServer(admin.Config{Username: "admin", Password: "pw"}, admin.Deps{
+		LoadTest: adapter,
+	})
+	defer srv.Close()
+	tok, _ := srv.TokenStore().Create("admin")
+	h := srv.Handler()
+
+	reqConflict := httptest.NewRequest(http.MethodPost, "/api/admin/loadtest/start", strings.NewReader(`{"rooms":1,"players_per_room":1,"duration_sec":10,"reason":"dup start"}`))
+	reqConflict.Header.Set("Authorization", "Bearer "+tok)
+	recConflict := httptest.NewRecorder()
+	h.ServeHTTP(recConflict, reqConflict)
+	if recConflict.Code != http.StatusConflict {
+		t.Fatalf("concurrent HTTP start status = %d, want 409 (body=%s)", recConflict.Code, recConflict.Body.String())
+	}
+
+	// Poll status while running
+	cur := adapter.LoadTestStatus()
+	if !cur.Running || cur.ActiveRooms != 2 {
+		t.Fatalf("running LoadTestStatus unexpected: %+v", cur)
+	}
+
+	// Stop load test
+	stopped := adapter.StopLoadTest()
+	if stopped.Running || stopped.FinishedAt == nil || stopped.ActiveRooms != 0 || stopped.TotalEntities != 0 {
+		t.Fatalf("stopped status unexpected: %+v", stopped)
+	}
+	if units := runner.Stats().UnitCount; units != 0 {
+		t.Fatalf("expected 0 tick units after stop, got %d", units)
+	}
+}
+
+// ---------------------------------------------------------------- Tests: M5-P2 TelemetryIngestor Adapter
+
+type fakeTickStatsProvider struct {
+	stats tick.TickStats
+}
+
+func (f fakeTickStatsProvider) Stats() tick.TickStats { return f.stats }
+
+func TestAdminTelemetryIngestorAdapterFeedsAndEnriches(t *testing.T) {
+	netem := kcp2k.NewNetEm()
+	defer netem.Close()
+	if err := netem.SetConfig(kcp2k.NetEmConfig{
+		DelayMs:     80,
+		JitterMs:    15,
+		LossPercent: 3.5,
+		Direction:   kcp2k.NetEmDirectionBoth,
+	}); err != nil {
+		t.Fatalf("netem.SetConfig: %v", err)
+	}
+
+	fakeTick := fakeTickStatsProvider{
+		stats: tick.TickStats{
+			RateHz: 30,
+			AvgMs:  4.2,
+			P95Ms:  7.5,
+			P99Ms:  9.8,
+			MaxMs:  12.1,
+		},
+	}
+
+	adminSrv := admin.NewServer(admin.Config{
+		Username:        "admin",
+		Password:        "pw",
+		DebugAPIEnabled: true,
+	}, admin.Deps{
+		NetEm:   netem,
+		Runtime: &adminRuntimeAdapter{runner: fakeTick},
+	})
+	defer adminSrv.Close()
+
+	apiSrv := httpapi.NewServer(nil, nil, nil)
+	apiSrv.SetTelemetryIngestor(adminTelemetryIngestorAdapter{adminSrv})
+	apiHandler := apiSrv.Handler()
+
+	// When DebugAPIEnabled is false, POST /api/v1/debug/client-metrics must remain 403 even with ingestor wired.
+	req403 := httptest.NewRequest(http.MethodPost, "/api/v1/debug/client-metrics", strings.NewReader(`{"session_id":"exp-1","uid":"9000000000000001","room_id":7,"fps":60,"rtt_ms":160,"avg_pos_error":0.12,"reconciliations_per_sec":2.5,"prediction_enabled":true,"interpolation_enabled":true}`))
+	rec403 := httptest.NewRecorder()
+	apiHandler.ServeHTTP(rec403, req403)
+	if rec403.Code != http.StatusForbidden {
+		t.Fatalf("debug disabled status = %d, want 403 (body=%s)", rec403.Code, rec403.Body.String())
+	}
+
+	// Enable debug API and ingest two samples (prediction ON & OFF).
+	apiSrv.SetDebugEnabled(true)
+
+	postSample := func(body string, wantCount int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/debug/client-metrics", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		apiHandler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST client-metrics status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			OK          bool `json:"ok"`
+			SampleCount int  `json:"sample_count"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode client-metrics resp: %v", err)
+		}
+		if !resp.OK || resp.SampleCount != wantCount {
+			t.Fatalf("client-metrics resp = %+v, want ok=true sample_count=%d", resp, wantCount)
+		}
+	}
+
+	postSample(`{"session_id":"exp-1","uid":"9000000000000001","room_id":7,"fps":60,"rtt_ms":165.5,"avg_pos_error":0.15,"reconciliations_per_sec":3.0,"prediction_enabled":true,"interpolation_enabled":true}`, 1)
+	postSample(`{"session_id":"exp-1","uid":"9000000000000001","room_id":7,"fps":59.5,"rtt_ms":168.0,"avg_pos_error":0.95,"reconciliations_per_sec":0.0,"prediction_enabled":false,"interpolation_enabled":false}`, 2)
+
+	// Query GET /api/admin/netem/metrics and assert NetEm + Tick enrichment & prediction summary.
+	tok, _ := adminSrv.TokenStore().Create("admin")
+	reqMetrics := httptest.NewRequest(http.MethodGet, "/api/admin/netem/metrics?session_id=exp-1", nil)
+	reqMetrics.Header.Set("Authorization", "Bearer "+tok)
+	recMetrics := httptest.NewRecorder()
+	adminSrv.Handler().ServeHTTP(recMetrics, reqMetrics)
+	if recMetrics.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/netem/metrics status = %d, want 200 (body=%s)", recMetrics.Code, recMetrics.Body.String())
+	}
+
+	var metrics admin.TelemetryMetricsResponse
+	if err := json.Unmarshal(recMetrics.Body.Bytes(), &metrics); err != nil {
+		t.Fatalf("decode netem metrics: %v", err)
+	}
+	if !metrics.DebugAPIEnabled || metrics.TotalSamples != 2 || len(metrics.Samples) != 2 {
+		t.Fatalf("unexpected metrics header: %+v", metrics)
+	}
+	if metrics.Summary.PredictionOn.Count != 1 || metrics.Summary.PredictionOff.Count != 1 {
+		t.Fatalf("unexpected prediction summary: %+v", metrics.Summary)
+	}
+	for i, s := range metrics.Samples {
+		if s.TS.IsZero() {
+			t.Fatalf("sample[%d] missing enriched TS", i)
+		}
+		if s.UID != 9000000000000001 || s.SessionID != "exp-1" || s.RoomID != 7 {
+			t.Fatalf("sample[%d] identity mismatch: %+v", i, s)
+		}
+		if s.NetEmDelayMs != 80 || s.NetEmJitterMs != 15 || s.NetEmLossPercent != 3.5 {
+			t.Fatalf("sample[%d] NetEm enrichment mismatch: delay=%d jitter=%d loss=%v", i, s.NetEmDelayMs, s.NetEmJitterMs, s.NetEmLossPercent)
+		}
+		if s.TickAvgMs != 4.2 || s.TickP99Ms != 9.8 {
+			t.Fatalf("sample[%d] Tick enrichment mismatch: avg=%v p99=%v", i, s.TickAvgMs, s.TickP99Ms)
+		}
 	}
 }

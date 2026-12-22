@@ -97,7 +97,7 @@ func main() {
 	if cfg.DebugAPIEnabled {
 		apiSrv.SetDebugEnabled(true)
 		apiSrv.SetNetEm(gate.NetEm())
-		slog.Warn("debug api enabled", "endpoint", "/api/v1/debug/netem")
+		slog.Warn("debug api enabled", "endpoints", []string{"/api/v1/debug/netem", "/api/v1/debug/client-metrics"})
 	}
 	httpSrv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.HTTPPort),
@@ -145,6 +145,9 @@ func main() {
 		Recorder: &mysqlMatchRecorder{store: st, ids: ids},
 	}, runner, mgr, mgr, bus)
 
+	// ---- 虚拟房间并发压测器（供管理后台按需触发，零 KCP / 零 MySQL 副作用）----
+	loadTester := world.NewLoadTester(runner, cfg.TickRate)
+
 	// ---- 客户端 /api/v1/catalog 实时热更版本与运行参数提供者 ----
 	apiSrv.SetCatalogRuntimeProvider(newCatalogRuntimeProvider(world.DefaultConfigRegistry(), lobbyMgr, worldMgr))
 
@@ -158,10 +161,11 @@ func main() {
 	var adminSrv *admin.Server
 	var adminHttpSrv *http.Server
 	if cfg.AdminEnabled {
-		adminSrv = newAdminServer(cfg, st, runner, mgr, lobbyMgr, worldMgr, accounts, tokens, gate.NetEm(), bus)
+		adminSrv = newAdminServer(cfg, st, runner, mgr, lobbyMgr, worldMgr, accounts, tokens, gate.NetEm(), bus, loadTester)
 		if err := adminSrv.SyncRuntimeConfig(ctx); err != nil {
 			slog.Warn("admin sync runtime config failed", "err", err)
 		}
+		apiSrv.SetTelemetryIngestor(adminTelemetryIngestorAdapter{adminSrv})
 		adminHttpSrv = newAdminHTTPServer(cfg.AdminPort, adminSrv.Handler())
 	}
 
@@ -207,6 +211,9 @@ func main() {
 	select {
 	case err := <-errCh:
 		slog.Error("server failed", "err", err)
+		if loadTester != nil {
+			loadTester.Close()
+		}
 		if adminSrv != nil {
 			adminSrv.Close()
 		}
@@ -225,6 +232,10 @@ func main() {
 		}
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			slog.Error("graceful shutdown failed", "err", err)
+		}
+		// 先停止虚拟房间压测器（需在 runner.Stop() 前完成虚拟单元卸载），再停模拟循环与等待对局结算落库
+		if loadTester != nil {
+			loadTester.Close()
 		}
 		// 先停模拟循环，等待在途对局结算落库与 GameResult 下发完成，再关会话与传输层（MySQL defer 最后关闭）
 		runner.Stop()
