@@ -1,4 +1,4 @@
-import { apiRequest } from './client'
+import { ApiError, apiRequest, getStoredToken } from './client'
 import type {
   AdjustCoinsRequest,
   AdjustCoinsResponse,
@@ -9,8 +9,11 @@ import type {
   BanPlayerRequest,
   BanPlayerResponse,
   CloseRoomResponse,
+  ConfigScope,
   DashboardBalanceResponse,
   DashboardOverviewResponse,
+  GMCommandRequest,
+  GMCommandResponse,
   LoginRequest,
   LoginResponse,
   MatchDetailResponse,
@@ -20,8 +23,11 @@ import type {
   PaginatedResponse,
   PlayerDetailResponse,
   PlayerSummary,
+  SeedBenchmarkResult,
+  SeedInspectResult,
   SetCharacterRequest,
   SetCharacterResponse,
+  UpdateDomainConfigRequest,
   UpdateRuntimeConfigRequest,
   UpdateRuntimeConfigResponse,
 } from '@/types/admin'
@@ -117,6 +123,28 @@ export function forceCloseRoom(roomId: number | string, reason: string) {
   })
 }
 
+export function executeRoomGM(roomId: number | string, req: GMCommandRequest) {
+  return apiRequest<GMCommandResponse>(`/rooms/${encodeURIComponent(String(roomId))}/gm`, {
+    method: 'POST',
+    body: req,
+  })
+}
+
+// ===== Seed Topology Lab (M5-P1) =====
+export function inspectSeed(seed: string | number) {
+  return apiRequest<SeedInspectResult>('/seed/inspect', {
+    method: 'POST',
+    body: { seed: String(seed).trim() },
+  })
+}
+
+export function benchmarkSeeds(startSeed: string | number, count: number) {
+  return apiRequest<SeedBenchmarkResult>('/seed/benchmark', {
+    method: 'POST',
+    body: { start_seed: String(startSeed).trim(), count },
+  })
+}
+
 export interface MatchesQuery {
   outcome?: string
   boss_id?: string
@@ -155,7 +183,7 @@ export function updateNetEm(req: NetEmUpdateRequest) {
   })
 }
 
-// ===== Runtime Config =====
+// ===== Runtime Config & Full 5-Domain Studio (M5-P1) =====
 export function getRuntimeConfig() {
   return apiRequest<AdminConfigResponse>('/config')
 }
@@ -172,6 +200,71 @@ export function resetRuntimeGlobalConfig(reason?: string) {
     method: 'DELETE',
     query: reason ? { reason } : undefined,
   })
+}
+
+export function updateDomainConfig(scope: ConfigScope, key: string, req: UpdateDomainConfigRequest) {
+  return apiRequest<AdminConfigResponse>(
+    `/config/${encodeURIComponent(scope)}/${encodeURIComponent(key)}`,
+    {
+      method: 'PUT',
+      body: req,
+    },
+  )
+}
+
+export function deleteDomainConfig(scope: ConfigScope, key: string, reason?: string) {
+  return apiRequest<AdminConfigResponse>(
+    `/config/${encodeURIComponent(scope)}/${encodeURIComponent(key)}`,
+    {
+      method: 'DELETE',
+      query: reason ? { reason } : undefined,
+    },
+  )
+}
+
+export function resetAllConfigOverrides(reason?: string) {
+  return apiRequest<AdminConfigResponse>('/config', {
+    method: 'DELETE',
+    query: reason ? { reason } : undefined,
+  })
+}
+
+export async function downloadConfigExportPatch(): Promise<void> {
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const res = await fetch('/api/admin/config/export-patch', {
+    method: 'GET',
+    headers,
+  })
+  if (!res.ok) {
+    let msg = `导出失败 (HTTP ${res.status})`
+    try {
+      const data = (await res.json()) as { error?: string }
+      if (data?.error) msg = data.error
+    } catch {
+      // ignore non-json error body
+    }
+    throw new ApiError(res.status, msg)
+  }
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  try {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'overrides-patch.json'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 // ===== Audit Logs =====

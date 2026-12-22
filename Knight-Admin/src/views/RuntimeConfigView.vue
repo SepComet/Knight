@@ -3,140 +3,563 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ArrowRight,
   Coins,
+  Crosshair,
+  Download,
   Layers,
+  Package,
   RefreshCw,
   RotateCcw,
   Save,
+  Shield,
+  Skull,
   Sliders,
+  Trash2,
   Users,
 } from 'lucide-vue-next'
 import {
+  deleteDomainConfig,
+  downloadConfigExportPatch,
   getRuntimeConfig,
-  resetRuntimeGlobalConfig,
-  updateRuntimeGlobalConfig,
+  resetAllConfigOverrides,
+  updateDomainConfig,
 } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
-import type { AdminConfigResponse, RuntimeGlobalParams } from '@/types/admin'
+import type {
+  AdminConfigResponse,
+  CharacterConfigItem,
+  ConfigScope,
+  EnemyConfigItem,
+  ItemConfigItem,
+  WeaponConfigItem,
+} from '@/types/admin'
+import {
+  getCharacterMeta,
+  getItemSprite,
+  getWeaponMeta,
+} from '@/constants/gameMeta'
+import PixelSprite from '@/components/common/PixelSprite.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 import ConfirmReasonModal from '@/components/common/ConfirmReasonModal.vue'
 
 const auth = useAuthStore()
 const toast = useToastStore()
 
+type DomainTab = 'runtime' | 'character' | 'weapon' | 'enemy' | 'item'
+const activeTab = ref<DomainTab>('runtime')
+
 const loading = ref(true)
 const errorMsg = ref('')
 const data = ref<AdminConfigResponse | null>(null)
+const exporting = ref(false)
+const submitting = ref(false)
 
-const form = reactive({
-  min_players: 1,
+interface FieldSpec {
+  key: string
+  label: string
+  step: number
+  min: number
+  max?: number
+  integer?: boolean
+  positive?: boolean // strictly > 0
+  unit?: string
+}
+
+const CHARACTER_FIELDS: FieldSpec[] = [
+  { key: 'base_hp', label: '基础生命', step: 5, min: 1, integer: true, positive: true },
+  { key: 'base_shield', label: '基础护盾', step: 5, min: 0, integer: true },
+  { key: 'base_energy', label: '基础能量', step: 10, min: 0, integer: true },
+  { key: 'speed', label: '移动速度', step: 0.1, min: 0.5, positive: true },
+  { key: 'unlock_cost', label: '解锁蓝币', step: 10, min: 0, integer: true },
+  { key: 'shield_regen_delay', label: '回盾延迟', step: 0.2, min: 0, unit: 's' },
+  { key: 'shield_regen_amount', label: '回盾量', step: 1, min: 0, integer: true },
+]
+
+const WEAPON_FIELDS: FieldSpec[] = [
+  { key: 'damage', label: '单发伤害', step: 1, min: 1, integer: true, positive: true },
+  { key: 'cooldown_sec', label: '射击冷却', step: 0.05, min: 0.03, positive: true, unit: 's' },
+  { key: 'projectile_speed', label: '弹道速度', step: 1, min: 1, positive: true },
+  { key: 'range', label: '射程', step: 1, min: 1, positive: true },
+  { key: 'energy_cost', label: '能量消耗', step: 1, min: 0, integer: true },
+  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true },
+  { key: 'pellet_count', label: '弹丸数', step: 1, min: 1, integer: true, positive: true },
+  { key: 'spread_deg', label: '散射角', step: 1, min: 0, unit: '°' },
+  { key: 'pierce_count', label: '穿透数', step: 1, min: 1, integer: true, positive: true },
+  { key: 'splash_radius', label: '溅射半径', step: 0.25, min: 0 },
+]
+
+const ENEMY_FIELDS: FieldSpec[] = [
+  { key: 'max_hp', label: '最大生命', step: 10, min: 1, integer: true, positive: true },
+  { key: 'speed', label: '移动速度', step: 0.1, min: 0.1, positive: true },
+  { key: 'damage', label: '攻击伤害', step: 1, min: 1, integer: true, positive: true },
+  { key: 'attack_range', label: '攻击范围', step: 0.25, min: 0.2, positive: true },
+  { key: 'attack_cooldown', label: '攻击冷却', step: 0.1, min: 0.1, positive: true, unit: 's' },
+]
+
+const ITEM_FIELDS: FieldSpec[] = [
+  { key: 'effect_value', label: '主效果值', step: 5, min: 0, integer: true },
+  { key: 'secondary_effect_value', label: '副效果值', step: 5, min: 0, integer: true },
+  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true },
+]
+
+// Draft storage keyed by `${scope}:${id}` -> Record<fieldKey, number>
+const drafts = reactive<Record<string, Record<string, number>>>({})
+
+function draftKey(scope: ConfigScope, key: string | number) {
+  return `${scope}:${key}`
+}
+
+function normalizeList<T extends { id: number }>(
+  input?: T[] | Record<string, T> | null,
+): T[] {
+  if (!input) return []
+  const arr = Array.isArray(input) ? input : Object.values(input)
+  return [...arr].sort((a, b) => a.id - b.id)
+}
+
+function readNumericField(obj: Record<string, unknown> | undefined, field: string): number {
+  if (!obj) return 0
+  if (field === 'pellet_count') {
+    const raw = obj.pellet_count ?? obj.pellets ?? 1
+    return Number(raw) || 0
+  }
+  const raw = obj[field]
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : Number(raw ?? 0) || 0
+}
+
+function approxEqual(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-5
+}
+
+// ===== Normalized Domain Arrays =====
+const baseCharacters = computed(() => normalizeList<CharacterConfigItem>(data.value?.base?.characters))
+const effCharacters = computed(() => normalizeList<CharacterConfigItem>(data.value?.effective?.characters))
+
+const baseWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.base?.weapons))
+const effWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.effective?.weapons))
+
+const baseEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.base?.enemies))
+const effEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.effective?.enemies))
+
+const baseItems = computed(() => normalizeList<ItemConfigItem>(data.value?.base?.items))
+const effItems = computed(() => normalizeList<ItemConfigItem>(data.value?.effective?.items))
+
+function byIdMap<T extends { id: number }>(list: T[]): Map<number, T> {
+  const m = new Map<number, T>()
+  for (const item of list) m.set(item.id, item)
+  return m
+}
+
+const baseCharMap = computed(() => byIdMap(baseCharacters.value))
+const baseWeaponMap = computed(() => byIdMap(baseWeapons.value))
+const baseEnemyMap = computed(() => byIdMap(baseEnemies.value))
+const baseItemMap = computed(() => byIdMap(baseItems.value))
+
+// ===== Runtime Global State =====
+const runtimeForm = reactive({
+  min_players: 2,
   coin_multiplier: 1.0,
 })
 
-const saveModalOpen = ref(false)
-const resetModalOpen = ref(false)
-const submitting = ref(false)
-
-async function loadConfig() {
-  loading.value = true
-  errorMsg.value = ''
-  try {
-    const res = await getRuntimeConfig()
-    data.value = res
-    form.min_players = res.effective.runtime.min_players
-    form.coin_multiplier = res.effective.runtime.coin_multiplier
-    if (auth.me) {
-      auth.me.config_version = res.config_version
-    }
-  } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : '加载运行时配置失败'
-  } finally {
-    loading.value = false
-  }
-}
-
-const baseMinPlayers = computed(() => data.value?.base?.runtime?.min_players ?? 1)
+const baseMinPlayers = computed(() => data.value?.base?.runtime?.min_players ?? 2)
 const baseCoinMultiplier = computed(() => data.value?.base?.runtime?.coin_multiplier ?? 1.0)
+const effMinPlayers = computed(() => data.value?.effective?.runtime?.min_players ?? 2)
+const effCoinMultiplier = computed(() => data.value?.effective?.runtime?.coin_multiplier ?? 1.0)
 
-const effectiveMinPlayers = computed(() => data.value?.effective?.runtime?.min_players ?? 1)
-const effectiveCoinMultiplier = computed(() => data.value?.effective?.runtime?.coin_multiplier ?? 1.0)
+const isMinPlayersOverridden = computed(() => effMinPlayers.value !== baseMinPlayers.value)
+const isCoinMultOverridden = computed(() => !approxEqual(effCoinMultiplier.value, baseCoinMultiplier.value))
+const isRuntimeOverridden = computed(() => isMinPlayersOverridden.value || isCoinMultOverridden.value)
 
-const isMinPlayersOverridden = computed(() => {
-  return effectiveMinPlayers.value !== baseMinPlayers.value
-})
-
-const isCoinMultOverridden = computed(() => {
-  return Math.abs(effectiveCoinMultiplier.value - baseCoinMultiplier.value) > 1e-6
-})
-
-const hasAnyOverride = computed(() => isMinPlayersOverridden.value || isCoinMultOverridden.value)
-
-const hasFormChanges = computed(() => {
+const runtimeHasChanges = computed(() => {
   if (!data.value) return false
   return (
-    form.min_players !== effectiveMinPlayers.value ||
-    Math.abs(form.coin_multiplier - effectiveCoinMultiplier.value) > 1e-6
+    runtimeForm.min_players !== effMinPlayers.value ||
+    !approxEqual(runtimeForm.coin_multiplier, effCoinMultiplier.value)
   )
 })
 
-const validationError = computed(() => {
-  if (!Number.isInteger(form.min_players) || form.min_players < 1 || form.min_players > 4) {
+const runtimeValidationError = computed(() => {
+  if (!Number.isInteger(runtimeForm.min_players) || runtimeForm.min_players < 1 || runtimeForm.min_players > 4) {
     return 'min_players 必须为 1 ~ 4 之间的整数'
   }
   if (
-    typeof form.coin_multiplier !== 'number' ||
-    !Number.isFinite(form.coin_multiplier) ||
-    form.coin_multiplier < 0.1 ||
-    form.coin_multiplier > 10.0
+    typeof runtimeForm.coin_multiplier !== 'number' ||
+    !Number.isFinite(runtimeForm.coin_multiplier) ||
+    runtimeForm.coin_multiplier < 0.1 ||
+    runtimeForm.coin_multiplier > 10.0
   ) {
     return 'coin_multiplier 必须在 0.1 ~ 10.0 之间'
   }
   return ''
 })
 
-async function handleSave(reason: string) {
-  if (validationError.value) {
-    toast.error(validationError.value)
+// ===== Override Detection Helpers =====
+function getScopeOverrideMap(scope: Exclude<ConfigScope, 'runtime'>): Record<string, Record<string, number>> {
+  const ov = data.value?.overrides?.[scope]
+  if (!ov || typeof ov !== 'object') return {}
+  return ov
+}
+
+function isFieldOverridden(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  field: string,
+  baseRow?: Record<string, unknown>,
+  effRow?: Record<string, unknown>,
+): boolean {
+  const ovItem = getScopeOverrideMap(scope)[String(id)]
+  if (ovItem && (field in ovItem || (field === 'pellet_count' && 'pellets' in ovItem))) {
+    return true
+  }
+  if (!baseRow || !effRow) return false
+  return !approxEqual(readNumericField(baseRow, field), readNumericField(effRow, field))
+}
+
+function isItemOverridden(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  fields: FieldSpec[],
+  baseRow?: Record<string, unknown>,
+  effRow?: Record<string, unknown>,
+): boolean {
+  const ovItem = getScopeOverrideMap(scope)[String(id)]
+  if (ovItem && Object.keys(ovItem).length > 0) return true
+  return fields.some((f) => isFieldOverridden(scope, id, f.key, baseRow, effRow))
+}
+
+const overrideCounts = computed(() => {
+  const runtime = isRuntimeOverridden.value ? 1 : 0
+  const character = effCharacters.value.filter((c) =>
+    isItemOverridden(
+      'character',
+      c.id,
+      CHARACTER_FIELDS,
+      baseCharMap.value.get(c.id) as unknown as Record<string, unknown>,
+      c as unknown as Record<string, unknown>,
+    ),
+  ).length
+  const weapon = effWeapons.value.filter((w) =>
+    isItemOverridden(
+      'weapon',
+      w.id,
+      WEAPON_FIELDS,
+      baseWeaponMap.value.get(w.id) as unknown as Record<string, unknown>,
+      w as unknown as Record<string, unknown>,
+    ),
+  ).length
+  const enemy = effEnemies.value.filter((e) =>
+    isItemOverridden(
+      'enemy',
+      e.id,
+      ENEMY_FIELDS,
+      baseEnemyMap.value.get(e.id) as unknown as Record<string, unknown>,
+      e as unknown as Record<string, unknown>,
+    ),
+  ).length
+  const item = effItems.value.filter((it) =>
+    isItemOverridden(
+      'item',
+      it.id,
+      ITEM_FIELDS,
+      baseItemMap.value.get(it.id) as unknown as Record<string, unknown>,
+      it as unknown as Record<string, unknown>,
+    ),
+  ).length
+  return {
+    runtime,
+    character,
+    weapon,
+    enemy,
+    item,
+    total: runtime + character + weapon + enemy + item,
+  }
+})
+
+// ===== Draft Sync & Dirty Checking =====
+function syncDraftsFromData(res: AdminConfigResponse) {
+  runtimeForm.min_players = res.effective.runtime.min_players
+  runtimeForm.coin_multiplier = res.effective.runtime.coin_multiplier
+
+  const syncDomain = <T extends { id: number }>(
+    scope: Exclude<ConfigScope, 'runtime'>,
+    list: T[],
+    fields: FieldSpec[],
+  ) => {
+    for (const row of list) {
+      const k = draftKey(scope, row.id)
+      const obj: Record<string, number> = {}
+      const rec = row as unknown as Record<string, unknown>
+      for (const f of fields) {
+        obj[f.key] = readNumericField(rec, f.key)
+      }
+      drafts[k] = obj
+    }
+  }
+
+  syncDomain('character', normalizeList(res.effective.characters), CHARACTER_FIELDS)
+  syncDomain('weapon', normalizeList(res.effective.weapons), WEAPON_FIELDS)
+  syncDomain('enemy', normalizeList(res.effective.enemies), ENEMY_FIELDS)
+  syncDomain('item', normalizeList(res.effective.items), ITEM_FIELDS)
+}
+
+function getDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number): Record<string, number> {
+  const k = draftKey(scope, id)
+  if (!drafts[k]) drafts[k] = {}
+  return drafts[k]
+}
+
+function computeRowPatch(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  effRow: Record<string, unknown>,
+  fields: FieldSpec[],
+): Record<string, number> {
+  const d = getDraft(scope, id)
+  const patch: Record<string, number> = {}
+  for (const f of fields) {
+    const cur = readNumericField(effRow, f.key)
+    const next = d[f.key]
+    if (typeof next === 'number' && Number.isFinite(next) && !approxEqual(cur, next)) {
+      patch[f.key] = f.integer ? Math.round(next) : Number(next.toFixed(4))
+    }
+  }
+  return patch
+}
+
+function validateRowDraft(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  fields: FieldSpec[],
+): string {
+  const d = getDraft(scope, id)
+  for (const f of fields) {
+    const val = d[f.key]
+    if (typeof val !== 'number' || !Number.isFinite(val)) {
+      return `${f.label} (${f.key}) 必须为有效数字`
+    }
+    if (f.positive && val <= 0) {
+      return `${f.label} (${f.key}) 必须大于 0`
+    }
+    if (val < f.min) {
+      return `${f.label} (${f.key}) 不能小于 ${f.min}`
+    }
+    if (f.max !== undefined && val > f.max) {
+      return `${f.label} (${f.key}) 不能大于 ${f.max}`
+    }
+    if (f.integer && !Number.isInteger(val)) {
+      return `${f.label} (${f.key}) 必须为整数`
+    }
+  }
+  return ''
+}
+
+function discardRowDraft(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  effRow: Record<string, unknown>,
+  fields: FieldSpec[],
+) {
+  const obj: Record<string, number> = {}
+  for (const f of fields) {
+    obj[f.key] = readNumericField(effRow, f.key)
+  }
+  drafts[draftKey(scope, id)] = obj
+}
+
+function formatVal(v: number, spec?: FieldSpec): string {
+  if (!Number.isFinite(v)) return '—'
+  if (spec?.integer || Number.isInteger(v)) return String(v)
+  return Number(v.toFixed(3)).toString()
+}
+
+// ===== Load Config =====
+async function loadConfig() {
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    const res = await getRuntimeConfig()
+    data.value = res
+    syncDraftsFromData(res)
+    if (auth.me) {
+      auth.me.config_version = res.config_version
+    }
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '加载配置表失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+// ===== Confirm Modal Orchestration =====
+interface PendingConfigModal {
+  kind: 'put' | 'delete' | 'reset_all'
+  scope?: ConfigScope
+  key?: string
+  patch?: Record<string, number>
+  title: string
+  description: string
+  confirmLabel: string
+  danger: boolean
+  chips: string[]
+  diffLines?: string[]
+}
+
+const modalState = ref<PendingConfigModal | null>(null)
+
+function openSaveRuntimeModal() {
+  if (runtimeValidationError.value) {
+    toast.error(runtimeValidationError.value)
     return
   }
-  const patch: Partial<RuntimeGlobalParams> = {}
-  if (form.min_players !== effectiveMinPlayers.value) {
-    patch.min_players = form.min_players
+  const patch: Record<string, number> = {}
+  const diffLines: string[] = []
+  if (runtimeForm.min_players !== effMinPlayers.value) {
+    patch.min_players = runtimeForm.min_players
+    diffLines.push(`min_players: ${effMinPlayers.value} → ${runtimeForm.min_players}`)
   }
-  if (Math.abs(form.coin_multiplier - effectiveCoinMultiplier.value) > 1e-6) {
-    patch.coin_multiplier = Number(form.coin_multiplier.toFixed(2))
+  if (!approxEqual(runtimeForm.coin_multiplier, effCoinMultiplier.value)) {
+    const val = Number(runtimeForm.coin_multiplier.toFixed(2))
+    patch.coin_multiplier = val
+    diffLines.push(`coin_multiplier: ${effCoinMultiplier.value}x → ${val}x`)
   }
+  if (Object.keys(patch).length === 0) return
+
+  modalState.value = {
+    kind: 'put',
+    scope: 'runtime',
+    key: 'global',
+    patch,
+    title: '保存并热更全局运行参数',
+    description: '更新将持久化写入 runtime_config_overrides 并原子切换 ConfigRegistry 快照，新开对局与大厅立即生效。',
+    confirmLabel: '确认热更',
+    danger: false,
+    chips: ['平衡性热调', '活动双倍蓝币开启', '单人测试调优'],
+    diffLines,
+  }
+}
+
+function openResetRuntimeModal() {
+  modalState.value = {
+    kind: 'delete',
+    scope: 'runtime',
+    key: 'global',
+    title: '还原全局运行参数为 Luban 默认值',
+    description: `将删除 runtime/global 覆盖记录，恢复 min_players=${baseMinPlayers.value} 与 coin_multiplier=${baseCoinMultiplier.value}x。`,
+    confirmLabel: '确认还原默认',
+    danger: true,
+    chips: ['活动结束还原', '平衡性回滚', '测试还原默认'],
+  }
+}
+
+function openSaveDomainRowModal(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  displayName: string,
+  effRow: Record<string, unknown>,
+  fields: FieldSpec[],
+) {
+  const err = validateRowDraft(scope, id, fields)
+  if (err) {
+    toast.error(err)
+    return
+  }
+  const patch = computeRowPatch(scope, id, effRow, fields)
   if (Object.keys(patch).length === 0) {
-    saveModalOpen.value = false
+    toast.info('当前行无未保存的数值改动')
     return
   }
+  const diffLines = Object.entries(patch).map(([k, nextVal]) => {
+    const spec = fields.find((f) => f.key === k)
+    const curVal = readNumericField(effRow, k)
+    return `${spec?.label ?? k} (${k}): ${formatVal(curVal, spec)} → ${formatVal(nextVal, spec)}`
+  })
+
+  modalState.value = {
+    kind: 'put',
+    scope,
+    key: String(id),
+    patch,
+    title: `保存热更：${displayName} (${scope}/${id})`,
+    description: '将持久化写入 MySQL 覆盖层并原子切换 ConfigRegistry，新开对局生效，客户端返回大厅经 /api/v1/catalog 自动同步。',
+    confirmLabel: '确认保存热更',
+    danger: false,
+    chips: ['平衡性热调', '数值压测实验', 'Boss/武器强度调整'],
+    diffLines,
+  }
+}
+
+function openResetDomainRowModal(
+  scope: Exclude<ConfigScope, 'runtime'>,
+  id: number,
+  displayName: string,
+) {
+  modalState.value = {
+    kind: 'delete',
+    scope,
+    key: String(id),
+    title: `还原默认：${displayName} (${scope}/${id})`,
+    description: `将删除 ${scope}/${id} 的热更覆盖记录，立即还原为 Luban 基线数值。`,
+    confirmLabel: '确认还原默认',
+    danger: true,
+    chips: ['平衡性回滚', '测试还原默认', '活动结束还原'],
+  }
+}
+
+function openResetAllModal() {
+  modalState.value = {
+    kind: 'reset_all',
+    title: '清空全部 5 个域的热更覆盖',
+    description: `当前共有 ${overrideCounts.value.total} 项生效中的热更覆盖。执行后将清空全部 runtime / character / weapon / enemy / item 覆盖，全服恢复为 Luban 基线值。`,
+    confirmLabel: '确认清空全部覆盖',
+    danger: true,
+    chips: ['全量回滚至 Luban 基线', '实验结束复位', '版本发布清理'],
+  }
+}
+
+async function handleConfirmModal(reason: string) {
+  if (!modalState.value) return
+  const m = modalState.value
   submitting.value = true
   try {
-    const res = await updateRuntimeGlobalConfig({
-      patch,
-      reason,
-    })
-    toast.success(`运行时参数热更成功（Config v${res.config_version}）`)
-    saveModalOpen.value = false
-    await loadConfig()
+    let res: AdminConfigResponse
+    if (m.kind === 'put') {
+      res = await updateDomainConfig(m.scope!, m.key!, {
+        patch: m.patch!,
+        reason,
+      })
+      toast.success(`热更生效（${m.scope}/${m.key} · Config v${res.config_version}）`)
+    } else if (m.kind === 'delete') {
+      res = await deleteDomainConfig(m.scope!, m.key!, reason)
+      toast.success(`已还原默认（${m.scope}/${m.key} · Config v${res.config_version}）`)
+    } else {
+      res = await resetAllConfigOverrides(reason)
+      toast.warning(`已清空全部热更覆盖（Config v${res.config_version}）`)
+    }
+
+    modalState.value = null
+    if (res?.base && res?.effective) {
+      data.value = res
+      syncDraftsFromData(res)
+      if (auth.me) auth.me.config_version = res.config_version
+    } else {
+      await loadConfig()
+    }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '保存运行时参数失败')
+    toast.error(err instanceof Error ? err.message : '配置更新失败')
   } finally {
     submitting.value = false
   }
 }
 
-async function handleReset(reason: string) {
-  submitting.value = true
+async function handleExportPatch() {
+  exporting.value = true
   try {
-    const res = await resetRuntimeGlobalConfig(reason)
-    toast.success(`已还原全部运行时参数为 Luban 默认基线（Config v${res.config_version}）`)
-    resetModalOpen.value = false
-    await loadConfig()
+    await downloadConfigExportPatch()
+    toast.success('已导出 overrides-patch.json')
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '还原默认配置失败')
+    toast.error(err instanceof Error ? err.message : '导出差异包失败')
   } finally {
-    submitting.value = false
+    exporting.value = false
   }
 }
 
@@ -144,28 +567,61 @@ onMounted(loadConfig)
 </script>
 
 <template>
-  <div class="space-y-5">
-    <!-- Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="space-y-4">
+    <!-- Header & Top Action Toolbar -->
+    <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="text-xl font-bold text-slate-100 flex items-center gap-2">
           <Sliders class="w-5 h-5 text-gold" />
-          <span>运行时参数热更（Runtime Config）</span>
+          <span>数值配表与热更中心（Config & Balance Studio）</span>
         </h1>
         <p class="text-xs text-slate-400 mt-0.5">
-          基于「Luban 基线 + MySQL 覆盖层」合并模型；热更后新开对局与大厅立即生效，服务端重启不丢失
+          Luban 基线 + MySQL 覆盖层三层原子合并 · 新开对局立即生效，客户端回大厅经 <code class="font-mono text-energy">/api/v1/catalog</code> 自动同步
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <div
           v-if="data"
           class="px-3 py-1.5 rounded-md bg-panel border border-border text-xs font-mono tabular-nums flex items-center gap-2"
         >
           <Layers class="w-3.5 h-3.5 text-gems" />
-          <span class="text-slate-400">Config Version</span>
+          <span class="text-slate-400">Config</span>
           <span class="text-gems font-bold">v{{ data.config_version }}</span>
         </div>
+
+        <span
+          v-if="data && overrideCounts.total > 0"
+          class="px-2.5 py-1.5 rounded-md text-xs font-mono tabular-nums font-semibold bg-gold/20 text-gold border border-gold/50"
+        >
+          {{ overrideCounts.total }} 项 OVERRIDDEN
+        </span>
+        <span
+          v-else-if="data"
+          class="px-2.5 py-1.5 rounded-md text-xs font-mono bg-healthy/15 text-healthy border border-healthy/30"
+        >
+          LUBAN BASELINE
+        </span>
+
+        <button
+          type="button"
+          class="ops-btn-shield text-xs"
+          :disabled="exporting || loading"
+          @click="handleExportPatch"
+        >
+          <Download class="w-3.5 h-3.5" />
+          {{ exporting ? '导出中...' : '导出 Override Diff (JSON)' }}
+        </button>
+
+        <button
+          type="button"
+          class="ops-btn-danger text-xs"
+          :disabled="!data || overrideCounts.total === 0"
+          @click="openResetAllModal"
+        >
+          <Trash2 class="w-3.5 h-3.5" />
+          清空全部覆盖
+        </button>
 
         <button type="button" class="ops-btn-ghost text-xs" :disabled="loading" @click="loadConfig">
           <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
@@ -174,18 +630,121 @@ onMounted(loadConfig)
       </div>
     </div>
 
+    <!-- 5 Domain Tabs -->
+    <div class="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'runtime'
+            ? 'bg-gold/15 border-gold/50 text-gold'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'runtime'"
+      >
+        <Sliders class="w-3.5 h-3.5" />
+        <span>全局运行参数</span>
+        <span
+          v-if="overrideCounts.runtime > 0"
+          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        >
+          {{ overrideCounts.runtime }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'character'
+            ? 'bg-shield/15 border-shield/50 text-shield'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'character'"
+      >
+        <Shield class="w-3.5 h-3.5" />
+        <span>角色三围 ({{ effCharacters.length || 4 }})</span>
+        <span
+          v-if="overrideCounts.character > 0"
+          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        >
+          {{ overrideCounts.character }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'weapon'
+            ? 'bg-energy/15 border-energy/50 text-energy'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'weapon'"
+      >
+        <Crosshair class="w-3.5 h-3.5" />
+        <span>武器库 ({{ effWeapons.length || 7 }})</span>
+        <span
+          v-if="overrideCounts.weapon > 0"
+          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        >
+          {{ overrideCounts.weapon }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'enemy'
+            ? 'bg-hp/15 border-hp/50 text-hp'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'enemy'"
+      >
+        <Skull class="w-3.5 h-3.5" />
+        <span>怪物与 Boss ({{ effEnemies.length || 9 }})</span>
+        <span
+          v-if="overrideCounts.enemy > 0"
+          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        >
+          {{ overrideCounts.enemy }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'item'
+            ? 'bg-gems/15 border-gems/50 text-purple-300'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'item'"
+      >
+        <Package class="w-3.5 h-3.5" />
+        <span>道具与商店 ({{ effItems.length }})</span>
+        <span
+          v-if="overrideCounts.item > 0"
+          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        >
+          {{ overrideCounts.item }}
+        </span>
+      </button>
+    </div>
+
     <StateBanner v-if="loading && !data" mode="loading" />
     <StateBanner v-else-if="errorMsg && !data" mode="error" :title="errorMsg" @retry="loadConfig" />
 
-    <div v-else-if="data" class="space-y-4">
-      <!-- Scope Status Bar -->
+    <!-- ==================== TAB 1: RUNTIME GLOBAL ==================== -->
+    <div v-else-if="data && activeTab === 'runtime'" class="space-y-4">
       <div class="ops-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 text-xs">
           <span class="px-2 py-0.5 rounded bg-obsidian border border-border font-mono text-energy">
             scope: runtime / key: global
           </span>
           <span
-            v-if="hasAnyOverride"
+            v-if="isRuntimeOverridden"
             class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-gold/20 text-gold border border-gold/50"
           >
             OVERRIDDEN
@@ -201,15 +760,14 @@ onMounted(loadConfig)
         <button
           type="button"
           class="ops-btn-danger text-xs"
-          :disabled="!hasAnyOverride"
-          @click="resetModalOpen = true"
+          :disabled="!isRuntimeOverridden"
+          @click="openResetRuntimeModal"
         >
           <RotateCcw class="w-3.5 h-3.5" />
-          一键还原为 Luban 默认值
+          还原默认
         </button>
       </div>
 
-      <!-- Parameter Cards -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- min_players -->
         <div
@@ -240,7 +798,6 @@ onMounted(loadConfig)
             </span>
           </div>
 
-          <!-- Base vs Effective Diff Strip -->
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center justify-between text-xs font-mono tabular-nums">
             <div>
               <span class="text-slate-500">Luban 基线：</span>
@@ -250,29 +807,26 @@ onMounted(loadConfig)
             <div>
               <span class="text-slate-500">当前生效：</span>
               <span :class="isMinPlayersOverridden ? 'text-gold font-bold' : 'text-healthy font-semibold'">
-                {{ effectiveMinPlayers }}
+                {{ effMinPlayers }}
               </span>
             </div>
           </div>
 
-          <!-- Input Selector -->
-          <div class="flex items-center justify-between gap-3">
-            <div class="grid grid-cols-4 gap-2 flex-1">
-              <button
-                v-for="n in [1, 2, 3, 4]"
-                :key="n"
-                type="button"
-                class="py-2 rounded-md text-xs font-mono tabular-nums border transition-colors"
-                :class="
-                  form.min_players === n
-                    ? 'bg-gold text-obsidian border-gold font-bold'
-                    : 'bg-obsidian border-border text-slate-300 hover:border-slate-500'
-                "
-                @click="form.min_players = n"
-              >
-                {{ n }} 人
-              </button>
-            </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button
+              v-for="n in [1, 2, 3, 4]"
+              :key="n"
+              type="button"
+              class="py-2 rounded-md text-xs font-mono tabular-nums border transition-colors"
+              :class="
+                runtimeForm.min_players === n
+                  ? 'bg-gold text-obsidian border-gold font-bold'
+                  : 'bg-obsidian border-border text-slate-300 hover:border-slate-500'
+              "
+              @click="runtimeForm.min_players = n"
+            >
+              {{ n }} 人
+            </button>
           </div>
         </div>
 
@@ -305,7 +859,6 @@ onMounted(loadConfig)
             </span>
           </div>
 
-          <!-- Base vs Effective Diff Strip -->
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center justify-between text-xs font-mono tabular-nums">
             <div>
               <span class="text-slate-500">Luban 基线：</span>
@@ -315,16 +868,15 @@ onMounted(loadConfig)
             <div>
               <span class="text-slate-500">当前生效：</span>
               <span :class="isCoinMultOverridden ? 'text-gold font-bold' : 'text-healthy font-semibold'">
-                {{ effectiveCoinMultiplier.toFixed(2) }}x
+                {{ effCoinMultiplier.toFixed(2) }}x
               </span>
             </div>
           </div>
 
-          <!-- Slider & Quick Multiplier Chips -->
           <div class="space-y-2.5">
             <div class="flex items-center gap-3">
               <input
-                v-model.number="form.coin_multiplier"
+                v-model.number="runtimeForm.coin_multiplier"
                 type="range"
                 min="0.1"
                 max="10"
@@ -332,7 +884,7 @@ onMounted(loadConfig)
                 class="flex-1 accent-gems"
               />
               <input
-                v-model.number="form.coin_multiplier"
+                v-model.number="runtimeForm.coin_multiplier"
                 type="number"
                 min="0.1"
                 max="10"
@@ -347,11 +899,11 @@ onMounted(loadConfig)
                 type="button"
                 class="px-2 py-0.5 rounded text-xs font-mono tabular-nums border transition-colors"
                 :class="
-                  Math.abs(form.coin_multiplier - mult) < 1e-6
+                  approxEqual(runtimeForm.coin_multiplier, mult)
                     ? 'bg-gems/25 border-gems text-purple-200 font-semibold'
                     : 'bg-obsidian border-border text-slate-400 hover:text-slate-200'
                 "
-                @click="form.coin_multiplier = mult"
+                @click="runtimeForm.coin_multiplier = mult"
               >
                 {{ mult.toFixed(1) }}x
               </button>
@@ -360,23 +912,20 @@ onMounted(loadConfig)
         </div>
       </div>
 
-      <!-- Footer Action Bar -->
       <div class="ops-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="text-xs">
-          <span v-if="validationError" class="text-hp font-medium">{{ validationError }}</span>
-          <span v-else-if="hasFormChanges" class="text-gold">
-            检测到未提交的参数修改：min_players={{ form.min_players }}, coin_multiplier={{ form.coin_multiplier }}x
+          <span v-if="runtimeValidationError" class="text-hp font-medium">{{ runtimeValidationError }}</span>
+          <span v-else-if="runtimeHasChanges" class="text-gold">
+            待热更：min_players={{ runtimeForm.min_players }}, coin_multiplier={{ runtimeForm.coin_multiplier }}x
           </span>
-          <span v-else class="text-slate-500">
-            表单值与当前生效配置一致
-          </span>
+          <span v-else class="text-slate-500">当前表单与服务端生效参数一致</span>
         </div>
 
         <div class="flex items-center gap-2">
           <button
             type="button"
             class="ops-btn-ghost text-xs"
-            :disabled="!hasFormChanges"
+            :disabled="!runtimeHasChanges"
             @click="loadConfig"
           >
             放弃修改
@@ -384,39 +933,486 @@ onMounted(loadConfig)
           <button
             type="button"
             class="ops-btn-gold text-xs"
-            :disabled="!hasFormChanges || Boolean(validationError)"
-            @click="saveModalOpen = true"
+            :disabled="!runtimeHasChanges || Boolean(runtimeValidationError)"
+            @click="openSaveRuntimeModal"
           >
             <Save class="w-3.5 h-3.5" />
-            保存并原子热更
+            保存热更
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Save Modal -->
-    <ConfirmReasonModal
-      :open="saveModalOpen"
-      title="确认热更运行时参数"
-      :description="`将更新 min_players=${form.min_players}，coin_multiplier=${form.coin_multiplier}x，持久化写入 runtime_config_overrides 并立即生效。`"
-      confirm-label="确认热更"
-      :loading="submitting"
-      :chips="['平衡性热调', '活动双倍蓝币开启', '单人测试调优']"
-      @close="saveModalOpen = false"
-      @confirm="handleSave"
-    />
+    <!-- ==================== TAB 2: CHARACTERS (4) ==================== -->
+    <div v-else-if="data && activeTab === 'character'" class="space-y-3.5">
+      <StateBanner
+        v-if="!effCharacters.length"
+        mode="empty"
+        title="服务端未返回角色配置域数据"
+      />
+      <div
+        v-for="char in effCharacters"
+        :key="char.id"
+        class="ops-card p-4 space-y-3.5 transition-colors"
+        :class="
+          isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)
+            ? 'border-gold/55'
+            : ''
+        "
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-lg bg-obsidian border border-border flex items-center justify-center shrink-0">
+              <PixelSprite
+                :src="getCharacterMeta(char.id).sprite"
+                :alt="char.display_name || getCharacterMeta(char.id).displayName"
+                :size="30"
+              />
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-slate-100">
+                  {{ char.display_name || getCharacterMeta(char.id).displayName }}
+                </span>
+                <code class="text-[11px] font-mono text-slate-500">
+                  #{{ char.id }} {{ char.name || getCharacterMeta(char.id).codeName }}
+                </code>
+                <span
+                  v-if="isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
+                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
+                >
+                  OVERRIDDEN
+                </span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">
+                技能：{{ char.skill_name || getCharacterMeta(char.id).skillName }}
+              </div>
+            </div>
+          </div>
 
-    <!-- Reset Modal -->
+          <div class="flex items-center gap-2">
+            <button
+              v-if="Object.keys(computeRowPatch('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)).length > 0"
+              type="button"
+              class="ops-btn-ghost px-2.5 py-1 text-xs"
+              @click="discardRowDraft('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)"
+            >
+              放弃
+            </button>
+            <button
+              type="button"
+              class="ops-btn-danger px-2.5 py-1 text-xs"
+              :disabled="!isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
+              @click="openResetDomainRowModal('character', char.id, char.display_name || getCharacterMeta(char.id).displayName)"
+            >
+              <RotateCcw class="w-3 h-3" />
+              还原默认
+            </button>
+            <button
+              type="button"
+              class="ops-btn-gold px-2.5 py-1 text-xs"
+              :disabled="Object.keys(computeRowPatch('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)).length === 0"
+              @click="openSaveDomainRowModal('character', char.id, char.display_name || getCharacterMeta(char.id).displayName, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)"
+            >
+              <Save class="w-3 h-3" />
+              保存热更
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <div
+            v-for="f in CHARACTER_FIELDS"
+            :key="f.key"
+            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
+            :class="
+              isFieldOverridden('character', char.id, f.key, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)
+                ? 'border-gold/50'
+                : 'border-border'
+            "
+          >
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">{{ f.label }}</span>
+              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
+            </div>
+            <input
+              v-model.number="getDraft('character', char.id)[f.key]"
+              type="number"
+              :step="f.step"
+              :min="f.min"
+              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
+            />
+            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+              <span>基线 {{ formatVal(readNumericField(baseCharMap.get(char.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
+              <span
+                v-if="isFieldOverridden('character', char.id, f.key, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
+                class="text-gold font-semibold"
+              >
+                → {{ formatVal(readNumericField(char as unknown as Record<string, unknown>, f.key), f) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 3: WEAPONS (7) ==================== -->
+    <div v-else-if="data && activeTab === 'weapon'" class="space-y-3.5">
+      <StateBanner
+        v-if="!effWeapons.length"
+        mode="empty"
+        title="服务端未返回武器配置域数据"
+      />
+      <div
+        v-for="wpn in effWeapons"
+        :key="wpn.id"
+        class="ops-card p-4 space-y-3.5 transition-colors"
+        :class="
+          isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)
+            ? 'border-gold/55'
+            : ''
+        "
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-lg bg-obsidian border border-border flex items-center justify-center shrink-0">
+              <PixelSprite
+                :src="getWeaponMeta(wpn.id).sprite"
+                :alt="wpn.display_name || getWeaponMeta(wpn.id).displayName"
+                :size="30"
+              />
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-slate-100">
+                  {{ wpn.display_name || getWeaponMeta(wpn.id).displayName }}
+                </span>
+                <code class="text-[11px] font-mono text-slate-500">
+                  #{{ wpn.id }} {{ wpn.name || getWeaponMeta(wpn.id).codeName }}
+                </code>
+                <span
+                  v-if="isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
+                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
+                >
+                  OVERRIDDEN
+                </span>
+              </div>
+              <div v-if="wpn.description" class="text-[11px] text-slate-500 mt-0.5">
+                {{ wpn.description }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              v-if="Object.keys(computeRowPatch('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)).length > 0"
+              type="button"
+              class="ops-btn-ghost px-2.5 py-1 text-xs"
+              @click="discardRowDraft('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)"
+            >
+              放弃
+            </button>
+            <button
+              type="button"
+              class="ops-btn-danger px-2.5 py-1 text-xs"
+              :disabled="!isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
+              @click="openResetDomainRowModal('weapon', wpn.id, wpn.display_name || getWeaponMeta(wpn.id).displayName)"
+            >
+              <RotateCcw class="w-3 h-3" />
+              还原默认
+            </button>
+            <button
+              type="button"
+              class="ops-btn-gold px-2.5 py-1 text-xs"
+              :disabled="Object.keys(computeRowPatch('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)).length === 0"
+              @click="openSaveDomainRowModal('weapon', wpn.id, wpn.display_name || getWeaponMeta(wpn.id).displayName, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)"
+            >
+              <Save class="w-3 h-3" />
+              保存热更
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div
+            v-for="f in WEAPON_FIELDS"
+            :key="f.key"
+            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
+            :class="
+              isFieldOverridden('weapon', wpn.id, f.key, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)
+                ? 'border-gold/50'
+                : 'border-border'
+            "
+          >
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">{{ f.label }}</span>
+              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
+            </div>
+            <input
+              v-model.number="getDraft('weapon', wpn.id)[f.key]"
+              type="number"
+              :step="f.step"
+              :min="f.min"
+              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
+            />
+            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+              <span>基线 {{ formatVal(readNumericField(baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
+              <span
+                v-if="isFieldOverridden('weapon', wpn.id, f.key, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
+                class="text-gold font-semibold"
+              >
+                → {{ formatVal(readNumericField(wpn as unknown as Record<string, unknown>, f.key), f) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 4: ENEMIES & BOSSES (9) ==================== -->
+    <div v-else-if="data && activeTab === 'enemy'" class="space-y-3.5">
+      <StateBanner
+        v-if="!effEnemies.length"
+        mode="empty"
+        title="服务端未返回怪物配置域数据"
+      />
+      <div
+        v-for="en in effEnemies"
+        :key="en.id"
+        class="ops-card p-4 space-y-3.5 transition-colors"
+        :class="
+          isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)
+            ? 'border-gold/55'
+            : en.is_boss || en.id >= 100
+              ? 'border-hp/35'
+              : ''
+        "
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div
+              class="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
+              :class="
+                en.is_boss || en.id >= 100
+                  ? 'bg-hp/20 border-hp/50 text-hp'
+                  : 'bg-obsidian border-border text-slate-300'
+              "
+            >
+              <Skull class="w-5 h-5" />
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-slate-100">
+                  {{ en.display_name || en.name || `怪物 #${en.id}` }}
+                </span>
+                <code class="text-[11px] font-mono text-slate-500">#{{ en.id }} {{ en.name }}</code>
+                <span
+                  v-if="en.is_boss || en.id >= 100"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-hp/20 text-hp border border-hp/40"
+                >
+                  BOSS
+                </span>
+                <span
+                  v-if="isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
+                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
+                >
+                  OVERRIDDEN
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              v-if="Object.keys(computeRowPatch('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)).length > 0"
+              type="button"
+              class="ops-btn-ghost px-2.5 py-1 text-xs"
+              @click="discardRowDraft('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)"
+            >
+              放弃
+            </button>
+            <button
+              type="button"
+              class="ops-btn-danger px-2.5 py-1 text-xs"
+              :disabled="!isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
+              @click="openResetDomainRowModal('enemy', en.id, en.display_name || en.name || `怪物 #${en.id}`)"
+            >
+              <RotateCcw class="w-3 h-3" />
+              还原默认
+            </button>
+            <button
+              type="button"
+              class="ops-btn-gold px-2.5 py-1 text-xs"
+              :disabled="Object.keys(computeRowPatch('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)).length === 0"
+              @click="openSaveDomainRowModal('enemy', en.id, en.display_name || en.name || `怪物 #${en.id}`, en as unknown as Record<string, unknown>, ENEMY_FIELDS)"
+            >
+              <Save class="w-3 h-3" />
+              保存热更
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div
+            v-for="f in ENEMY_FIELDS"
+            :key="f.key"
+            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
+            :class="
+              isFieldOverridden('enemy', en.id, f.key, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)
+                ? 'border-gold/50'
+                : 'border-border'
+            "
+          >
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-300 font-medium">{{ f.label }}</span>
+              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
+            </div>
+            <input
+              v-model.number="getDraft('enemy', en.id)[f.key]"
+              type="number"
+              :step="f.step"
+              :min="f.min"
+              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
+            />
+            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+              <span>基线 {{ formatVal(readNumericField(baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
+              <span
+                v-if="isFieldOverridden('enemy', en.id, f.key, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
+                class="text-gold font-semibold"
+              >
+                → {{ formatVal(readNumericField(en as unknown as Record<string, unknown>, f.key), f) }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TAB 5: ITEMS & SHOP ==================== -->
+    <div v-else-if="data && activeTab === 'item'" class="space-y-3.5">
+      <StateBanner
+        v-if="!effItems.length"
+        mode="empty"
+        title="服务端未返回道具与商店配置域数据"
+      />
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div
+          v-for="it in effItems"
+          :key="it.id"
+          class="ops-card p-4 space-y-3 transition-colors"
+          :class="
+            isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)
+              ? 'border-gold/55'
+              : ''
+          "
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-lg bg-obsidian border border-border flex items-center justify-center shrink-0">
+                <PixelSprite
+                  :src="getItemSprite(it.id)"
+                  :alt="it.display_name || it.name || `道具 #${it.id}`"
+                  :size="22"
+                />
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-slate-100 truncate">
+                    {{ it.display_name || it.name || `道具 #${it.id}` }}
+                  </span>
+                  <code class="text-[11px] font-mono text-slate-500">#{{ it.id }}</code>
+                  <span
+                    v-if="isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
+                    class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50 shrink-0"
+                  >
+                    OVERRIDDEN
+                  </span>
+                </div>
+                <div class="text-[11px] font-mono text-slate-500">{{ it.name }}</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="ops-btn-danger px-2 py-1 text-xs"
+                :disabled="!isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
+                @click="openResetDomainRowModal('item', it.id, it.display_name || it.name || `道具 #${it.id}`)"
+              >
+                <RotateCcw class="w-3 h-3" />
+                还原
+              </button>
+              <button
+                type="button"
+                class="ops-btn-gold px-2.5 py-1 text-xs"
+                :disabled="Object.keys(computeRowPatch('item', it.id, it as unknown as Record<string, unknown>, ITEM_FIELDS)).length === 0"
+                @click="openSaveDomainRowModal('item', it.id, it.display_name || it.name || `道具 #${it.id}`, it as unknown as Record<string, unknown>, ITEM_FIELDS)"
+              >
+                <Save class="w-3 h-3" />
+                保存热更
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div
+              v-for="f in ITEM_FIELDS"
+              :key="f.key"
+              class="p-2 rounded-lg bg-obsidian border space-y-1"
+              :class="
+                isFieldOverridden('item', it.id, f.key, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)
+                  ? 'border-gold/50'
+                  : 'border-border'
+              "
+            >
+              <div class="text-[11px] text-slate-300 font-medium">{{ f.label }}</div>
+              <input
+                v-model.number="getDraft('item', it.id)[f.key]"
+                type="number"
+                :step="f.step"
+                :min="f.min"
+                class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
+              />
+              <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
+                <span>基线 {{ formatVal(readNumericField(baseItemMap.get(it.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
+                <span
+                  v-if="isFieldOverridden('item', it.id, f.key, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
+                  class="text-gold font-semibold"
+                >
+                  → {{ formatVal(readNumericField(it as unknown as Record<string, unknown>, f.key), f) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Reason Modal for all PUT / DELETE / RESET ALL actions -->
     <ConfirmReasonModal
-      :open="resetModalOpen"
-      title="还原为 Luban 默认基线"
-      :description="`将删除 runtime/global 覆盖记录，恢复 min_players=${baseMinPlayers} 与 coin_multiplier=${baseCoinMultiplier}x。`"
-      confirm-label="确认还原默认"
-      danger
+      :open="Boolean(modalState)"
+      :title="modalState?.title ?? ''"
+      :description="modalState?.description"
+      :confirm-label="modalState?.confirmLabel ?? '确认执行'"
+      :danger="modalState?.danger ?? false"
       :loading="submitting"
-      :chips="['活动结束还原', '平衡性回滚', '测试还原默认']"
-      @close="resetModalOpen = false"
-      @confirm="handleReset"
-    />
+      :chips="modalState?.chips"
+      @close="modalState = null"
+      @confirm="handleConfirmModal"
+    >
+      <div
+        v-if="modalState?.diffLines?.length"
+        class="p-3 rounded-lg bg-obsidian border border-gold/30 space-y-1 text-xs font-mono tabular-nums"
+      >
+        <div class="text-[11px] font-sans text-slate-400 mb-1">本次热更字段变更预览：</div>
+        <div
+          v-for="line in modalState.diffLines"
+          :key="line"
+          class="text-gold"
+        >
+          • {{ line }}
+        </div>
+      </div>
+    </ConfirmReasonModal>
   </div>
 </template>

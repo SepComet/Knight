@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ChevronLeft,
   ChevronRight,
   Clock,
   Eye,
+  FlaskConical,
   Hash,
   History,
   Lock,
   Power,
+  Radar,
   RefreshCw,
   Search,
   Swords,
@@ -32,11 +35,17 @@ import PixelSprite from '@/components/common/PixelSprite.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 import ConfirmReasonModal from '@/components/common/ConfirmReasonModal.vue'
 import MatchDetailDrawer from '@/components/rooms/MatchDetailDrawer.vue'
+import RoomSpectatorDrawer from '@/components/rooms/RoomSpectatorDrawer.vue'
+import SeedLabPanel from '@/components/rooms/SeedLabPanel.vue'
 
+const route = useRoute()
+const router = useRouter()
 const toast = useToastStore()
 
-type ActiveTab = 'waiting' | 'running' | 'matches'
+type ActiveTab = 'waiting' | 'running' | 'matches' | 'seed'
 const activeTab = ref<ActiveTab>('waiting')
+const activeSeedForLab = ref<string>('')
+const spectateRoomId = ref<number | string | null>(null)
 
 // Live rooms state
 const roomsLoading = ref(false)
@@ -145,6 +154,35 @@ function runningPlayers(room: RunningRoomSummary) {
   return room.players ?? room.members ?? []
 }
 
+function jumpToSeedLab(seed?: string | null) {
+  if (!seed) return
+  const clean = String(seed).trim()
+  if (!clean) return
+  selectedMatchId.value = null
+  spectateRoomId.value = null
+  activeSeedForLab.value = clean
+  activeTab.value = 'seed'
+  router.replace({ name: 'rooms', query: { tab: 'seed', seed: clean } })
+}
+
+function applyRouteQuery() {
+  const qTab = typeof route.query.tab === 'string' ? route.query.tab : ''
+  const qSeed = typeof route.query.seed === 'string' ? route.query.seed.trim() : ''
+  if (qSeed) {
+    activeSeedForLab.value = qSeed
+    activeTab.value = 'seed'
+  } else if (qTab === 'waiting' || qTab === 'running' || qTab === 'matches' || qTab === 'seed') {
+    activeTab.value = qTab
+  }
+}
+
+watch(
+  () => route.query,
+  () => {
+    applyRouteQuery()
+  },
+)
+
 watch(activeTab, (tab) => {
   if (tab === 'matches' && matches.value.length === 0) {
     loadMatches()
@@ -154,6 +192,7 @@ watch(activeTab, (tab) => {
 })
 
 onMounted(() => {
+  applyRouteQuery()
   loadRooms()
   loadMatches()
 })
@@ -174,6 +213,7 @@ onMounted(() => {
       </div>
 
       <button
+        v-if="activeTab !== 'seed'"
         type="button"
         class="ops-btn-ghost text-xs"
         :disabled="roomsLoading || matchesLoading"
@@ -235,6 +275,20 @@ onMounted(() => {
         <span class="px-1.5 py-0.5 rounded bg-obsidian font-mono tabular-nums text-[11px]">
           {{ matchesTotal }}
         </span>
+      </button>
+
+      <button
+        type="button"
+        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+        :class="
+          activeTab === 'seed'
+            ? 'bg-energy/15 border-energy/50 text-energy'
+            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+        "
+        @click="activeTab = 'seed'"
+      >
+        <FlaskConical class="w-3.5 h-3.5" />
+        <span>Seed 实验室</span>
       </button>
     </div>
 
@@ -363,9 +417,19 @@ onMounted(() => {
                   <Clock class="w-3 h-3 text-slate-500" />
                   {{ formatDuration(room.elapsed_sec) }}
                 </span>
-                <span class="inline-flex items-center gap-1">
+                <button
+                  v-if="room.seed"
+                  type="button"
+                  class="inline-flex items-center gap-1 hover:text-gold transition-colors"
+                  title="点击在 Seed 实验室中复现该地牢"
+                  @click="jumpToSeedLab(room.seed)"
+                >
                   <Hash class="w-3 h-3 text-slate-500" />
-                  Seed {{ room.seed || '—' }}
+                  <span class="underline decoration-dotted underline-offset-2">Seed {{ room.seed }}</span>
+                </button>
+                <span v-else class="inline-flex items-center gap-1">
+                  <Hash class="w-3 h-3 text-slate-500" />
+                  Seed —
                 </span>
                 <span class="text-healthy">
                   存活 {{ room.alive_players ?? room.alive_count ?? 0 }} /
@@ -374,14 +438,24 @@ onMounted(() => {
               </div>
             </div>
 
-            <button
-              type="button"
-              class="ops-btn-danger px-2.5 py-1 text-xs"
-              @click="closeTarget = { roomId: room.room_id, kind: 'running' }"
-            >
-              <Power class="w-3.5 h-3.5" />
-              强制终止
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                class="ops-btn-gold px-2.5 py-1 text-xs"
+                @click="spectateRoomId = room.room_id"
+              >
+                <Radar class="w-3.5 h-3.5" />
+                进入上帝视角
+              </button>
+              <button
+                type="button"
+                class="ops-btn-danger px-2.5 py-1 text-xs"
+                @click="closeTarget = { roomId: room.room_id, kind: 'running' }"
+              >
+                <Power class="w-3.5 h-3.5" />
+                强制终止
+              </button>
+            </div>
           </div>
 
           <div
@@ -424,7 +498,7 @@ onMounted(() => {
     </div>
 
     <!-- TAB 3: History Matches -->
-    <div v-else class="space-y-3.5">
+    <div v-else-if="activeTab === 'matches'" class="space-y-3.5">
       <form
         class="ops-card p-3.5 flex flex-wrap items-center gap-2.5"
         @submit.prevent="searchMatches"
@@ -517,7 +591,19 @@ onMounted(() => {
                   <span class="text-slate-500">({{ m.rooms_cleared ?? 0 }} 房)</span>
                 </td>
                 <td class="px-4 py-2.5 text-slate-300">{{ getBossName(m.boss_id) }}</td>
-                <td class="px-4 py-2.5 font-mono tabular-nums text-slate-400">{{ m.seed }}</td>
+                <td class="px-4 py-2.5 font-mono tabular-nums" @click.stop>
+                  <button
+                    v-if="m.seed"
+                    type="button"
+                    class="inline-flex items-center gap-1 text-energy hover:text-gold transition-colors underline decoration-dotted underline-offset-2"
+                    title="点击跳转到 Seed 实验室复现此局地牢拓扑"
+                    @click="jumpToSeedLab(m.seed)"
+                  >
+                    <Hash class="w-3 h-3" />
+                    <span>{{ m.seed }}</span>
+                  </button>
+                  <span v-else class="text-slate-500">—</span>
+                </td>
                 <td class="px-4 py-2.5 text-right font-mono tabular-nums text-energy">
                   {{ formatDuration(m.duration_sec) }}
                 </td>
@@ -567,6 +653,12 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- TAB 4: Seed Topology Lab -->
+    <SeedLabPanel
+      v-else
+      :initial-seed="activeSeedForLab"
+    />
+
     <!-- Force Close Room Modal -->
     <ConfirmReasonModal
       :open="Boolean(closeTarget)"
@@ -588,6 +680,15 @@ onMounted(() => {
     <MatchDetailDrawer
       :match-id="selectedMatchId"
       @close="selectedMatchId = null"
+      @inspect-seed="jumpToSeedLab"
+    />
+
+    <!-- Live Spectator 2D Radar & GM Director Drawer -->
+    <RoomSpectatorDrawer
+      :room-id="spectateRoomId"
+      @close="spectateRoomId = null"
+      @room-closed="loadRooms"
+      @inspect-seed="jumpToSeedLab"
     />
   </div>
 </template>

@@ -31,7 +31,7 @@ const router = createRouter({
           path: 'rooms',
           name: 'rooms',
           component: () => import('@/views/RoomsMatchesView.vue'),
-          meta: { title: '实时与历史战局' },
+          meta: { title: '战局与种子实验室' },
         },
         {
           path: 'netem',
@@ -43,7 +43,7 @@ const router = createRouter({
           path: 'config',
           name: 'config',
           component: () => import('@/views/RuntimeConfigView.vue'),
-          meta: { title: '运行时参数' },
+          meta: { title: '数值配表与热更中心' },
         },
         {
           path: 'audit',

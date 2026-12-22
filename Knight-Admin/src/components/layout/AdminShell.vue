@@ -23,9 +23,9 @@ const feedOpen = ref(true)
 const navItems = [
   { path: '/dashboard', name: 'dashboard', label: '战术总览', sub: 'Dashboard', icon: LayoutDashboard },
   { path: '/players', name: 'players', label: '玩家档案', sub: 'Players', icon: Users },
-  { path: '/rooms', name: 'rooms', label: '实时与历史战局', sub: 'Rooms & Matches', icon: Swords },
+  { path: '/rooms', name: 'rooms', label: '战局与种子实验', sub: 'Rooms & Seed Lab', icon: Swords },
   { path: '/netem', name: 'netem', label: '弱网实验台', sub: 'NetEm Lab', icon: WifiOff },
-  { path: '/config', name: 'config', label: '运行时参数', sub: 'Runtime Config', icon: Sliders },
+  { path: '/config', name: 'config', label: '数值热更中心', sub: 'Config Studio', icon: Sliders },
   { path: '/audit', name: 'audit', label: '审计日志', sub: 'Audit Logs', icon: FileClock },
 ]
 

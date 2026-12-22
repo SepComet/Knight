@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Ban,
   CheckCircle2,
   Coins,
+  Hash,
   RefreshCw,
   ShieldOff,
   Sparkles,
@@ -45,7 +47,14 @@ const emit = defineEmits<{
   (e: 'updated'): void
 }>()
 
+const router = useRouter()
 const toast = useToastStore()
+
+function jumpToSeedLab(seed?: string) {
+  if (!seed) return
+  emit('close')
+  router.push({ name: 'rooms', query: { tab: 'seed', seed: String(seed).trim() } })
+}
 
 const loading = ref(false)
 const errorMsg = ref('')
@@ -431,7 +440,7 @@ async function submitBan(reason: string) {
           <table class="w-full text-xs">
             <thead class="bg-obsidian/80 text-slate-400 border-b border-border">
               <tr>
-                <th class="px-3 py-2 text-left font-medium">对局 ID</th>
+                <th class="px-3 py-2 text-left font-medium">对局 ID / Seed</th>
                 <th class="px-3 py-2 text-left font-medium">结果</th>
                 <th class="px-3 py-2 text-left font-medium">配置</th>
                 <th class="px-3 py-2 text-left font-medium">进度 / Boss</th>
@@ -448,7 +457,17 @@ async function submitBan(reason: string) {
                 class="hover:bg-panel-elevated/60"
               >
                 <td class="px-3 py-2 font-mono tabular-nums text-slate-300">
-                  {{ m.match_id }}
+                  <div>{{ m.match_id }}</div>
+                  <button
+                    v-if="m.seed"
+                    type="button"
+                    class="inline-flex items-center gap-0.5 text-[10px] text-energy hover:text-gold underline decoration-dotted underline-offset-2 mt-0.5"
+                    title="点击跳转到 Seed 实验室复现此地牢"
+                    @click="jumpToSeedLab(m.seed)"
+                  >
+                    <Hash class="w-2.5 h-2.5" />
+                    {{ m.seed }}
+                  </button>
                 </td>
                 <td class="px-3 py-2">
                   <span

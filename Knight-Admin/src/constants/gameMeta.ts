@@ -135,12 +135,120 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ban_user: '封禁/解封账号',
   unban_user: '解封账号',
   force_close_room: '强制关闭房间',
+  gm_airdrop: 'GM 空投补给',
+  gm_clear_enemies: 'GM 一键清怪',
+  gm_boss_phase2: 'GM 触发 Boss 狂暴',
+  gm_kick: 'GM 踢出房间成员',
   netem_set: '弱网参数注入',
-  update_config: '热更运行时参数',
-  delete_config: '还原默认参数',
-  reset_config: '还原默认参数',
+  update_config: '热更数值配置',
+  delete_config: '还原默认配置',
+  reset_config: '还原默认配置',
+  reset_all_config: '清空全部热更覆盖',
+  delete_all_config: '清空全部热更覆盖',
   admin_login: '管理员登录',
   admin_logout: '管理员登出',
+}
+
+export interface AirdropItemOption {
+  configId: number
+  label: string
+  category: 'potion' | 'weapon'
+  detail: string
+  sprite: string
+}
+
+export const AIRDROP_ITEMS: AirdropItemOption[] = [
+  { configId: 2, label: '大生命药水', category: 'potion', detail: '+70 HP', sprite: '/sprites/icon_hp.png' },
+  { configId: 4, label: '大能量药水', category: 'potion', detail: '+150 能量', sprite: '/sprites/icon_energy.png' },
+  { configId: 5, label: '复原药水', category: 'potion', detail: '+40 HP / +80 能量', sprite: '/sprites/icon_shield.png' },
+  { configId: 101, label: '武器箱 · 突击步枪', category: 'weapon', detail: 'Weapon #1', sprite: '/sprites/weapon_1.png' },
+  { configId: 102, label: '武器箱 · 战术霰弹枪', category: 'weapon', detail: 'Weapon #2', sprite: '/sprites/weapon_2.png' },
+  { configId: 103, label: '武器箱 · 脉冲连发枪', category: 'weapon', detail: 'Weapon #3', sprite: '/sprites/weapon_3.png' },
+  { configId: 104, label: '武器箱 · 榴弹发射器', category: 'weapon', detail: 'Weapon #4', sprite: '/sprites/weapon_4.png' },
+  { configId: 105, label: '武器箱 · 穿透狙击枪', category: 'weapon', detail: 'Weapon #5', sprite: '/sprites/weapon_5.png' },
+  { configId: 106, label: '武器箱 · 高速冲锋枪', category: 'weapon', detail: 'Weapon #6', sprite: '/sprites/weapon_6.png' },
+  { configId: 107, label: '武器箱 · 等离子激光炮', category: 'weapon', detail: 'Weapon #7', sprite: '/sprites/weapon_7.png' },
+]
+
+export interface RoomRoleMeta {
+  key: string
+  label: string
+  short: string
+  color: string
+  bg: string
+  border: string
+}
+
+export const ROOM_ROLE_META: Record<string, RoomRoleMeta> = {
+  start: { key: 'start', label: '起点房', short: '起', color: '#3FB950', bg: 'rgba(63,185,80,0.18)', border: '#3FB950' },
+  normal: { key: 'normal', label: '普通战', short: '战', color: '#94A3B8', bg: 'rgba(148,163,184,0.14)', border: '#475569' },
+  supply: { key: 'supply', label: '补给房', short: '补', color: '#58A6FF', bg: 'rgba(88,166,255,0.18)', border: '#58A6FF' },
+  elite: { key: 'elite', label: '精英房', short: '精', color: '#F97316', bg: 'rgba(249,115,22,0.2)', border: '#F97316' },
+  boss: { key: 'boss', label: 'Boss 房', short: '王', color: '#E5534B', bg: 'rgba(229,83,75,0.22)', border: '#E5534B' },
+  shop: { key: 'shop', label: '商店房', short: '商', color: '#F2B84B', bg: 'rgba(242,184,75,0.2)', border: '#F2B84B' },
+  ore: { key: 'ore', label: '矿石房', short: '矿', color: '#39C5CF', bg: 'rgba(57,197,207,0.2)', border: '#39C5CF' },
+  portal: { key: 'portal', label: '传送门', short: '门', color: '#8B5CF6', bg: 'rgba(139,92,246,0.22)', border: '#8B5CF6' },
+}
+
+const ROOM_ROLE_ID_TO_KEY: Record<number, string> = {
+  0: 'start',
+  1: 'normal',
+  2: 'supply',
+  3: 'elite',
+  4: 'boss',
+  5: 'shop',
+  6: 'ore',
+  7: 'portal',
+}
+
+export function getRoomRoleMeta(role?: number | string, roleName?: string): RoomRoleMeta {
+  const fromName = roleName?.trim().toLowerCase()
+  if (fromName && ROOM_ROLE_META[fromName]) return ROOM_ROLE_META[fromName]
+  if (typeof role === 'string') {
+    const key = role.trim().toLowerCase()
+    if (ROOM_ROLE_META[key]) return ROOM_ROLE_META[key]
+  }
+  if (typeof role === 'number' && ROOM_ROLE_ID_TO_KEY[role]) {
+    return ROOM_ROLE_META[ROOM_ROLE_ID_TO_KEY[role]]
+  }
+  return {
+    key: 'unknown',
+    label: roleName || String(role ?? '未知'),
+    short: '?',
+    color: '#64748B',
+    bg: 'rgba(100,116,139,0.14)',
+    border: '#475569',
+  }
+}
+
+export function getItemSprite(itemId: number): string {
+  if (itemId === 1 || itemId === 2) return '/sprites/icon_hp.png'
+  if (itemId === 3 || itemId === 4 || itemId === 13) return '/sprites/icon_energy.png'
+  if (itemId === 5) return '/sprites/icon_shield.png'
+  if (itemId === 11 || itemId === 12) return '/sprites/icon_coin_gold.png'
+  if (itemId === 31 || itemId === 32) return '/sprites/chest.png'
+  if (itemId >= 101 && itemId <= 107) return `/sprites/weapon_${itemId - 100}.png`
+  return '/sprites/chest.png'
+}
+
+export function getPickupDisplayName(configId: number): string {
+  const map: Record<number, string> = {
+    1: '小血瓶',
+    2: '大血瓶',
+    3: '小蓝瓶',
+    4: '大蓝瓶',
+    5: '复原药水',
+    11: '小金币',
+    12: '大金币',
+    13: '能量球',
+    31: '奖励宝箱',
+    32: '武器宝箱',
+  }
+  if (map[configId]) return map[configId]
+  if (configId >= 101 && configId <= 107) {
+    return `${getWeaponMeta(configId - 100).displayName}箱`
+  }
+  return `掉落 #${configId}`
 }
 
 export const REASON_CHIPS = [

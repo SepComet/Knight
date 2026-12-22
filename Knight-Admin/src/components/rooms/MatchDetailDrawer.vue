@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Clock, Hash, Skull, Swords, Trophy } from 'lucide-vue-next'
+import { Clock, FlaskConical, Hash, Skull, Swords, Trophy } from 'lucide-vue-next'
 import { getMatchDetail } from '@/api/endpoints'
 import type { MatchDetailResponse } from '@/types/admin'
 import { getBossName, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
@@ -20,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'inspect-seed', seed: string): void
 }>()
 
 const loading = ref(false)
@@ -121,10 +122,21 @@ watch(
       </div>
 
       <div class="ops-card px-4 py-2.5 bg-obsidian/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
-        <span class="flex items-center gap-1.5">
-          <Hash class="w-3.5 h-3.5 text-gold" />
-          Seed: <strong class="text-slate-200">{{ detail.match.seed }}</strong>
-        </span>
+        <div class="flex items-center gap-2.5">
+          <span class="flex items-center gap-1.5">
+            <Hash class="w-3.5 h-3.5 text-gold" />
+            Seed: <strong class="text-slate-200">{{ detail.match.seed }}</strong>
+          </span>
+          <button
+            v-if="detail.match.seed"
+            type="button"
+            class="ops-btn-ghost px-2 py-0.5 text-[11px] font-sans text-energy hover:text-gold"
+            @click="emit('inspect-seed', detail.match.seed)"
+          >
+            <FlaskConical class="w-3 h-3" />
+            复现 Seed 拓扑
+          </button>
+        </div>
         <span>结算时间：{{ formatDateTime(detail.match.finished_at || detail.match.created_at) }}</span>
       </div>
 

@@ -1,4 +1,4 @@
-// Exact M5-P0 API & SSE contracts (matching Knight-Server/internal/admin)
+// Exact M5-P0 / M5-P1 API & SSE contracts (matching Knight-Server/internal/admin)
 
 export interface ApiErrorPayload {
   error?: string
@@ -383,23 +383,90 @@ export interface NetEmUpdateRequest extends NetEmConfig {
   reason: string
 }
 
-// ===== Runtime Config =====
+// ===== Runtime Config & Full 5-Domain Studio (M5-P1) =====
+export type ConfigScope = 'runtime' | 'character' | 'weapon' | 'enemy' | 'item'
+
 export interface RuntimeGlobalParams {
   min_players: number
   coin_multiplier: number
 }
 
+export interface CharacterConfigItem {
+  id: number
+  name?: string
+  display_name?: string
+  base_hp: number
+  base_shield: number
+  base_energy: number
+  speed: number
+  unlock_cost: number
+  shield_regen_delay: number
+  shield_regen_amount: number
+  skill_name?: string
+  description?: string
+}
+
+export interface WeaponConfigItem {
+  id: number
+  name?: string
+  display_name?: string
+  rarity?: number
+  damage: number
+  cooldown_sec: number
+  projectile_speed: number
+  range: number
+  energy_cost: number
+  shop_price: number
+  pellet_count?: number
+  pellets?: number
+  spread_deg: number
+  pierce_count: number
+  splash_radius: number
+  description?: string
+}
+
+export interface EnemyConfigItem {
+  id: number
+  name?: string
+  display_name?: string
+  max_hp: number
+  speed: number
+  damage: number
+  attack_range: number
+  attack_cooldown: number
+  is_boss?: boolean
+}
+
+export interface ItemConfigItem {
+  id: number
+  name?: string
+  display_name?: string
+  effect_value: number
+  secondary_effect_value: number
+  shop_price: number
+}
+
+export interface ConfigDomainGroup {
+  runtime: RuntimeGlobalParams
+  characters?: CharacterConfigItem[] | Record<string, CharacterConfigItem>
+  weapons?: WeaponConfigItem[] | Record<string, WeaponConfigItem>
+  enemies?: EnemyConfigItem[] | Record<string, EnemyConfigItem>
+  items?: ItemConfigItem[] | Record<string, ItemConfigItem>
+}
+
+export interface ConfigOverrideGroup {
+  runtime?: Partial<RuntimeGlobalParams> | Record<string, Record<string, number>> | null
+  character?: Record<string, Record<string, number>> | null
+  weapon?: Record<string, Record<string, number>> | null
+  enemy?: Record<string, Record<string, number>> | null
+  item?: Record<string, Record<string, number>> | null
+}
+
 export interface AdminConfigResponse {
   config_version: number
-  base: {
-    runtime: RuntimeGlobalParams
-  }
-  overrides: {
-    runtime?: Partial<RuntimeGlobalParams> | null
-  }
-  effective: {
-    runtime: RuntimeGlobalParams
-  }
+  base: ConfigDomainGroup
+  overrides: ConfigOverrideGroup
+  effective: ConfigDomainGroup
 }
 
 export interface UpdateRuntimeConfigRequest {
@@ -407,11 +474,190 @@ export interface UpdateRuntimeConfigRequest {
   reason: string
 }
 
+export interface UpdateDomainConfigRequest {
+  patch: Record<string, number>
+  reason: string
+}
+
 export interface UpdateRuntimeConfigResponse {
   config_version: number
-  effective: {
-    runtime: RuntimeGlobalParams
-  }
+  base?: ConfigDomainGroup
+  overrides?: ConfigOverrideGroup
+  effective: ConfigDomainGroup
+}
+
+// ===== Spectator Radar & GM Director (M5-P1) =====
+export interface RadarFloorNode {
+  node_id: number
+  grid_x: number
+  grid_y: number
+  role: number | string
+  role_name: string
+  visited: boolean
+  cleared: boolean
+  doors_mask: number
+  current: boolean
+}
+
+export interface RadarPlayer {
+  uid: string
+  name: string
+  character_id: number
+  weapon_id: number
+  x: number
+  y: number
+  aim_angle: number
+  hp: number
+  max_hp: number
+  shield: number
+  max_shield: number
+  energy: number
+  max_energy: number
+  gold: number
+  alive: boolean
+}
+
+export interface RadarEnemy {
+  id: number
+  config_id: number
+  name: string
+  x: number
+  y: number
+  hp: number
+  max_hp: number
+  elite: boolean
+  boss: boolean
+  ai_state: string
+}
+
+export interface RadarShopStand {
+  id: number
+  slot: number
+  x: number
+  y: number
+  item_config_id: number
+  price: number
+  sold: boolean
+}
+
+export interface RadarOre {
+  id: number
+  config_id: number
+  x: number
+  y: number
+  hp: number
+  max_hp: number
+}
+
+export interface RadarPickup {
+  id: number
+  config_id: number
+  x: number
+  y: number
+}
+
+export interface RadarProjectile {
+  id: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  from_player: boolean
+}
+
+export interface RadarFrame {
+  room_id: number
+  stage: string
+  major_stage: number
+  minor_stage: number
+  seed: string
+  elapsed_sec: number
+  map_id: number
+  room_name: string
+  width: number
+  height: number
+  walls: [number, number, number, number][]
+  doors_mask: number
+  door_open: boolean
+  current_node_id: number
+  floor_nodes: RadarFloorNode[]
+  players: RadarPlayer[]
+  enemies: RadarEnemy[]
+  shop_stands: RadarShopStand[]
+  ores: RadarOre[]
+  pickups: RadarPickup[]
+  projectiles: RadarProjectile[]
+}
+
+export interface RadarClosedEvent {
+  room_id: number | string
+  reason: string
+}
+
+export type GMCommandType = 'airdrop' | 'clear_enemies' | 'boss_phase2' | 'kick'
+
+export interface GMCommandRequest {
+  command: GMCommandType
+  uid?: string
+  config_id?: number
+  reason: string
+}
+
+export interface GMCommandResponse {
+  ok: boolean
+  room_id: number | string
+  command: string
+  detail?: string
+}
+
+// ===== Seed Topology Lab (M5-P1) =====
+export interface SeedFloorNode {
+  node_id: number
+  grid_x: number
+  grid_y: number
+  map_id: number
+  role: number | string
+  role_name: string
+  doors_mask: number
+  dist_from_start: number
+  on_main_path: boolean
+}
+
+export interface SeedFloorInspect {
+  stage: string
+  major_stage: number
+  minor_stage: number
+  room_count: number
+  main_path_len: number
+  main_path_node_ids: number[]
+  nodes: SeedFloorNode[]
+}
+
+export interface SeedInspectResult {
+  seed: string
+  boss_id: number
+  boss_name: string
+  floors: SeedFloorInspect[]
+}
+
+export interface BossDistItem {
+  boss_id: number
+  name: string
+  count: number
+  ratio: number
+}
+
+export interface SeedBenchmarkResult {
+  start_seed: string
+  count: number
+  total_duration_ms: number
+  avg_micros_per_run: number
+  constraint_pass_count: number
+  constraint_pass_rate: number
+  room_count_histogram: Record<string, Record<string, number>>
+  role_frequency: Record<string, Record<string, number>>
+  main_path_dist_histogram: Record<string, number>
+  boss_distribution: BossDistItem[]
 }
 
 // ===== Audit Logs =====

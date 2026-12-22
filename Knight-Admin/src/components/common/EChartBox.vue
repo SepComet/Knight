@@ -47,6 +47,21 @@ onUnmounted(() => {
   chart?.dispose()
   chart = null
 })
+
+function getDataURL(opts?: {
+  type?: 'png' | 'jpeg'
+  pixelRatio?: number
+  backgroundColor?: string
+}): string | null {
+  if (!chart) return null
+  return chart.getDataURL({
+    type: opts?.type ?? 'png',
+    pixelRatio: opts?.pixelRatio ?? 2,
+    backgroundColor: opts?.backgroundColor ?? '#161B22',
+  })
+}
+
+defineExpose({ getDataURL })
 </script>
 
 <template>
