@@ -41,8 +41,13 @@ const (
 	PickupConfigWeaponChest   uint32 = 32 // 武器宝箱（宝箱房生成，交互必出随机武器）
 )
 
-// IsAutoMagnetPickup 依据 TbItemConfig.autoMagnet 判断是否为自动吸附资源掉落。
+// IsAutoMagnetPickup 依据当前生效配置快照判断是否为自动吸附资源掉落。
 func IsAutoMagnetPickup(configID uint32) bool {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.IsAutoMagnetPickup(configID)
+		}
+	}
 	item, ok := itemConfigs[configID]
 	return ok && item.AutoMagnet
 }
@@ -82,22 +87,37 @@ type WeaponConfig struct {
 	MuzzleOffsetTiles float32  `json:"-"`             // 枪口额外生成偏移（世界单位）
 }
 
-// GetWeaponConfig 按 weapon_id 查找武器配置，未知时回退全局默认武器。
+// GetWeaponConfig 按 weapon_id 查找武器配置（读取当前生效配置快照），未知时回退全局默认武器。
 func GetWeaponConfig(id uint32) WeaponConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.WeaponOrDefault(id)
+		}
+	}
 	if w, ok := builtinWeapons[id]; ok {
 		return w
 	}
 	return builtinWeapons[globalCfg.DefaultWeaponID]
 }
 
-// IsValidWeaponID 判断武器 ID 是否在 1..7 有效范围内。
+// IsValidWeaponID 判断武器 ID 是否在当前配置有效范围内。
 func IsValidWeaponID(id uint32) bool {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.HasWeapon(id)
+		}
+	}
 	_, ok := builtinWeapons[id]
 	return ok
 }
 
-// AllWeapons 按 ID 升序返回全部内置武器配置。
+// AllWeapons 按 ID 升序返回全部内置武器配置（读取当前生效配置快照）。
 func AllWeapons() []WeaponConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.AllWeapons()
+		}
+	}
 	out := make([]WeaponConfig, 0, len(weaponOrder))
 	for _, id := range weaponOrder {
 		out = append(out, builtinWeapons[id])
@@ -174,7 +194,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	if !p.Alive || p.WeaponCD > 0 {
 		return
 	}
-	w := GetWeaponConfig(p.WeaponID)
+	w := r.weaponConfig(p.WeaponID)
 	if w.EnergyCost > 0 {
 		if p.Energy < w.EnergyCost {
 			return
@@ -238,7 +258,7 @@ func (r *Room) tickPlayerBurst(p *PlayerEntity, dtSec float32) {
 	if p.BurstTimer > 0 {
 		return
 	}
-	w := GetWeaponConfig(p.WeaponID)
+	w := r.weaponConfig(p.WeaponID)
 	dmg := r.calcPlayerDamage(p, w.Damage)
 	pierce := w.PierceCount
 	if pierce < 1 {
@@ -277,8 +297,8 @@ func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromP
 		pierce = 1
 	}
 	dir := degToDir(angle)
-	muzzleExtra := builtinWeapons[globalCfg.DefaultWeaponID].MuzzleOffsetTiles
-	if w, ok := builtinWeapons[cfgID]; ok && w.MuzzleOffsetTiles > 0 {
+	muzzleExtra := r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
+	if w, ok := r.weaponConfigLookup(cfgID); ok && w.MuzzleOffsetTiles > 0 {
 		muzzleExtra = w.MuzzleOffsetTiles
 	}
 	spawnPos := Vec2{
@@ -510,7 +530,7 @@ func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity
 	}})
 
 	if e.IsBoss && !e.Phase2 && e.HP > 0 {
-		cfg := getEnemyConfig(e.ConfigID, true)
+		cfg := r.enemyConfig(e.ConfigID, true)
 		if cfg.Phase2HPRatio > 0 && float32(e.HP) <= float32(e.MaxHP)*cfg.Phase2HPRatio {
 			e.Phase2 = true
 			if cfg.Phase2ShieldDurationSec > 0 {
@@ -814,10 +834,14 @@ func (r *Room) dropLootForBoss(e *EnemyEntity) {
 	}
 	cfgIDs = append(cfgIDs, potionID)
 
-	if len(weaponOrder) > 0 {
-		weaponID := weaponOrder[0]
+	wOrder := weaponOrder
+	if r.cfgSnap != nil && len(r.cfgSnap.WeaponOrder) > 0 {
+		wOrder = r.cfgSnap.WeaponOrder
+	}
+	if len(wOrder) > 0 {
+		weaponID := wOrder[0]
 		if r.rng != nil {
-			weaponID = weaponOrder[r.rng.IntN(len(weaponOrder))]
+			weaponID = wOrder[r.rng.IntN(len(wOrder))]
 		}
 		cfgIDs = append(cfgIDs, PickupConfigWeaponBase+weaponID)
 	}
@@ -840,7 +864,7 @@ func (r *Room) stepPickups(dtSec float32) {
 		if pk == nil {
 			continue
 		}
-		item, ok := itemConfigs[pk.ConfigID]
+		item, ok := r.itemConfig(pk.ConfigID)
 		if !ok || !item.AutoMagnet {
 			kept = append(kept, pk)
 			continue
@@ -983,7 +1007,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		if d2 > maxDistSq {
 			continue
 		}
-		ok, reason := evaluateItemApply(p, pk.ConfigID)
+		ok, reason := evaluateItemApplyWithSnap(p, pk.ConfigID, r.cfgSnap)
 		if ok {
 			if bestPickupIdx < 0 || d2 < bestPickupDistSq {
 				bestPickupDistSq = d2
@@ -1016,7 +1040,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 
 	if nearestShopIdx >= 0 && (bestPickupIdx < 0 || nearestShopDistSq < bestPickupDistSq) {
 		stand := r.shopStands[nearestShopIdx]
-		ok, reason := evaluateShopBuy(p, stand)
+		ok, reason := evaluateShopBuyWithSnap(p, stand, r.cfgSnap)
 		if !ok {
 			if reason != knight.PickupRejectReason_PICKUP_REJECT_NONE {
 				r.sendReliableTo(p.UID, &knight.Envelope{Payload: &knight.Envelope_PickupRejected{
@@ -1037,7 +1061,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		r.shopStands[len(r.shopStands)-1] = nil
 		r.shopStands = r.shopStands[:len(r.shopStands)-1]
 
-		healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffect(p, stand.ItemConfigID)
+		healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffectWithSnap(p, stand.ItemConfigID, r.cfgSnap)
 		r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 			ItemPicked: &knight.ItemPicked{
 				ItemEntityId:   stand.EntityID,
@@ -1050,7 +1074,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		}})
 		r.broadcastEntityDespawn([]uint32{stand.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)
 
-		if droppedWeaponID != 0 && IsValidWeaponID(droppedWeaponID) {
+		if droppedWeaponID != 0 && r.hasWeapon(droppedWeaponID) {
 			dropped := &PickupEntity{
 				EntityID:  r.allocEntityID(),
 				ConfigID:  PickupConfigWeaponBase + droppedWeaponID,
@@ -1080,7 +1104,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 	r.pickups[len(r.pickups)-1] = nil
 	r.pickups = r.pickups[:len(r.pickups)-1]
 
-	if item, ok := itemConfigs[pk.ConfigID]; ok && (item.EffectType == ItemEffectRewardChest || item.EffectType == ItemEffectWeaponChest) {
+	if item, ok := r.itemConfig(pk.ConfigID); ok && (item.EffectType == ItemEffectRewardChest || item.EffectType == ItemEffectWeaponChest) {
 		r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 			ItemPicked: &knight.ItemPicked{
 				ItemEntityId: pk.EntityID,
@@ -1093,7 +1117,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		return
 	}
 
-	healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffect(p, pk.ConfigID)
+	healed, restoredEnergy, newWeaponID, droppedWeaponID := applyItemEffectWithSnap(p, pk.ConfigID, r.cfgSnap)
 
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 		ItemPicked: &knight.ItemPicked{
@@ -1107,7 +1131,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 	}})
 	r.broadcastEntityDespawn([]uint32{pk.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)
 
-	if droppedWeaponID != 0 && IsValidWeaponID(droppedWeaponID) {
+	if droppedWeaponID != 0 && r.hasWeapon(droppedWeaponID) {
 		dropped := &PickupEntity{
 			EntityID:  r.allocEntityID(),
 			ConfigID:  PickupConfigWeaponBase + droppedWeaponID,

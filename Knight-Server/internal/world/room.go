@@ -307,6 +307,7 @@ type Room struct {
 	currentRoomCleared bool
 	roomsCleared       uint32
 	coinMultiplier     float64
+	cfgSnap            *GameConfigSnapshot
 	summarySnap        atomic.Pointer[BattleRoomSummary]
 
 	tickNum             uint32
@@ -344,6 +345,7 @@ type roomConfig struct {
 	playerRadius       float32
 	playerHP           int32
 	coinMultiplier     float64
+	cfgSnap            *GameConfigSnapshot
 	uidSender          UIDSender
 	onMatchFinish      func(report MatchFinishReport)
 }
@@ -367,9 +369,18 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 	mapDef := mapOrStart(floor.CurrentNode().MapID)
 	spawnPoints := mapDef.EntrySpawnsFor(DoorNone)
 
+	cfgSnap := cfg.cfgSnap
+	if cfgSnap == nil && defaultConfigRegistry != nil {
+		cfgSnap = defaultConfigRegistry.Current()
+	}
+
 	coinMult := cfg.coinMultiplier
 	if coinMult <= 0 || math.IsNaN(coinMult) || math.IsInf(coinMult, 0) {
-		coinMult = 1.0
+		if cfgSnap != nil && cfgSnap.CoinMultiplier > 0 && !math.IsNaN(cfgSnap.CoinMultiplier) && !math.IsInf(cfgSnap.CoinMultiplier, 0) {
+			coinMult = cfgSnap.CoinMultiplier
+		} else {
+			coinMult = 1.0
+		}
 	}
 	r := &Room{
 		id:                 cfg.roomID,
@@ -386,6 +397,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		loadedTimeoutTicks: cfg.loadedTimeoutTicks,
 		snapshotEveryTicks: cfg.snapshotEveryTicks,
 		coinMultiplier:     coinMult,
+		cfgSnap:            cfgSnap,
 		moveSpeed:          cfg.moveSpeed,
 		playerRadius:       cfg.playerRadius,
 		nextEntityID:       1,
@@ -411,14 +423,14 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		maxHP := cfg.playerHP
 		moveSpeed := cfg.moveSpeed
 		if lo, hasLO := loadoutByUID[uid]; hasLO {
-			if IsValidCharacterID(lo.CharacterID) {
+			if r.hasCharacter(lo.CharacterID) {
 				charID = lo.CharacterID
 			}
-			if IsValidWeaponID(lo.WeaponID) {
+			if r.hasWeapon(lo.WeaponID) {
 				weaponID = lo.WeaponID
 			}
 			level = ClampCharacterLevel(lo.CharacterLevel)
-			if charCfg, ok := GetCharacterConfig(charID); ok {
+			if charCfg, ok := r.characterConfig(charID); ok {
 				maxHP = CharacterMaxHP(charCfg, level)
 				moveSpeed = charCfg.Speed
 				skillID = charCfg.SkillID
@@ -427,7 +439,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		var maxShield, maxEnergy, shieldRegenAmount int32
 		var shieldRegenDelay, shieldRegenInterval float32
 		var shieldOverflowProtection bool
-		if charCfg, ok := GetCharacterConfig(charID); ok {
+		if charCfg, ok := r.characterConfig(charID); ok {
 			maxShield = charCfg.BaseShield
 			maxEnergy = charCfg.BaseEnergy
 			shieldRegenDelay = charCfg.ShieldRegenDelay
@@ -477,6 +489,56 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 	}
 	r.refreshSummary()
 	return r, spawns
+}
+
+func (r *Room) characterConfig(id uint32) (CharacterConfig, bool) {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.Character(id)
+	}
+	return GetCharacterConfig(id)
+}
+
+func (r *Room) hasCharacter(id uint32) bool {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.HasCharacter(id)
+	}
+	return IsValidCharacterID(id)
+}
+
+func (r *Room) weaponConfig(id uint32) WeaponConfig {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.WeaponOrDefault(id)
+	}
+	return GetWeaponConfig(id)
+}
+
+func (r *Room) weaponConfigLookup(id uint32) (WeaponConfig, bool) {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.Weapon(id)
+	}
+	w, ok := builtinWeapons[id]
+	return w, ok
+}
+
+func (r *Room) hasWeapon(id uint32) bool {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.HasWeapon(id)
+	}
+	return IsValidWeaponID(id)
+}
+
+func (r *Room) itemConfig(id uint32) (ItemConfig, bool) {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.ItemSpec(id)
+	}
+	return GetItemConfig(id)
+}
+
+func (r *Room) shopPriceForItem(itemConfigID uint32) uint32 {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.ShopPriceForItem(itemConfigID)
+	}
+	return ShopPriceForItem(itemConfigID)
 }
 
 // refreshSummary 在模拟 goroutine 上构建不可变只读摘要快照并原子发布，供管理后台无锁读取。
@@ -984,7 +1046,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				if spec.IsBoss && cfgID == 0 {
 					cfgID = SelectBossConfigID(r.seed)
 				}
-				cfg := getEnemyConfig(cfgID, spec.IsBoss)
+				cfg := r.enemyConfig(cfgID, spec.IsBoss)
 				adjusted.Pos = safeEnemySpawnPos(spec.Pos, cfg.Radius, r.entryDir, r.mapDef, r.geom)
 				e := r.spawnEnemy(adjusted)
 				if e.IsBoss {

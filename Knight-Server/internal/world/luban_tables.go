@@ -434,6 +434,9 @@ func init() {
 	DefaultOreMaxHP = goldOre.MaxHP
 	DefaultOreRadius = goldOre.ColliderRadius
 
+	// 初始化不可变配置注册表基线（必须在 Luban 表全部装载后、initBuiltinMaps 之前）。
+	initDefaultConfigRegistry()
+
 	// 在 Luban 全局变量（尤其是 PickupConfigWeaponBase）装载完成后构建内置地图表。
 	initBuiltinMaps()
 }
@@ -483,14 +486,30 @@ func AllSkills() []SkillConfig {
 	return out
 }
 
-// GetEnemyConfig 按 ID 查询敌人/Boss 配置。
+// GetEnemyConfig 按 ID 查询敌人/Boss 配置（优先读取当前生效配置快照）。
 func GetEnemyConfig(id uint32) (EnemyConfig, bool) {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.EnemySpec(id)
+		}
+	}
 	c, ok := enemyConfigs[id]
 	return c, ok
 }
 
-// AllEnemies 按 ID 升序返回全部敌人与 Boss 配置。
+// AllEnemies 按 ID 升序返回全部敌人与 Boss 配置（优先读取当前生效配置快照）。
 func AllEnemies() []EnemyConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			out := make([]EnemyConfig, 0, len(snap.EnemyOrder))
+			for _, id := range snap.EnemyOrder {
+				if e, ok := snap.EnemySpec(id); ok {
+					out = append(out, e)
+				}
+			}
+			return out
+		}
+	}
 	out := make([]EnemyConfig, 0, len(enemyOrder))
 	for _, id := range enemyOrder {
 		out = append(out, enemyConfigs[id])
@@ -498,14 +517,30 @@ func AllEnemies() []EnemyConfig {
 	return out
 }
 
-// GetItemConfig 按 ID 查询拾取物/消耗品配置。
+// GetItemConfig 按 ID 查询拾取物/消耗品配置（优先读取当前生效配置快照）。
 func GetItemConfig(id uint32) (ItemConfig, bool) {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.ItemSpec(id)
+		}
+	}
 	c, ok := itemConfigs[id]
 	return c, ok
 }
 
-// AllItems 按 ID 升序返回全部拾取物配置。
+// AllItems 按 ID 升序返回全部拾取物配置（优先读取当前生效配置快照）。
 func AllItems() []ItemConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			out := make([]ItemConfig, 0, len(snap.ItemOrder))
+			for _, id := range snap.ItemOrder {
+				if it, ok := snap.ItemSpec(id); ok {
+					out = append(out, it)
+				}
+			}
+			return out
+		}
+	}
 	out := make([]ItemConfig, 0, len(itemOrder))
 	for _, id := range itemOrder {
 		out = append(out, itemConfigs[id])

@@ -73,8 +73,13 @@ func (d *DestructibleEntity) toProto() *knight.EntityState {
 	}
 }
 
-// ShopPriceForItem 从 TbItemConfig / TbWeaponConfig 查询商品 config_id 对应的局内金币售价。
+// ShopPriceForItem 从当前生效配置快照查询商品 config_id 对应的局内金币售价。
 func ShopPriceForItem(itemConfigID uint32) uint32 {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.ShopPriceForItem(itemConfigID)
+		}
+	}
 	if itemConfigID > PickupConfigWeaponBase {
 		wID := itemConfigID - PickupConfigWeaponBase
 		if w, ok := builtinWeapons[wID]; ok && w.ShopPrice > 0 {
@@ -129,7 +134,7 @@ func (r *Room) generateShopStands(majorStage, minorStage, nodeID uint32) []*Shop
 			EntityID:     r.allocEntityID(),
 			SlotIndex:    i,
 			ItemConfigID: cfgID,
-			Price:        ShopPriceForItem(cfgID),
+			Price:        r.shopPriceForItem(cfgID),
 			Pos:          resolveCollisions(pos, placeR, r.geom),
 		})
 	}
@@ -155,15 +160,21 @@ func (r *Room) pickRandomUnownedWeaponID(rng *rand.Rand) uint32 {
 }
 
 func (r *Room) pickUnownedWeaponID(rng *rand.Rand, preferHighTier bool) uint32 {
-	if len(weaponOrder) == 0 {
+	wOrder := weaponOrder
+	wMap := builtinWeapons
+	if r != nil && r.cfgSnap != nil && len(r.cfgSnap.WeaponOrder) > 0 {
+		wOrder = r.cfgSnap.WeaponOrder
+		wMap = r.cfgSnap.Weapons
+	}
+	if len(wOrder) == 0 {
 		return globalCfg.DefaultWeaponID
 	}
 	held := r.heldWeaponSet()
 	var candidates []uint32
 	if preferHighTier {
 		var highTier, lowTier []uint32
-		for _, wID := range weaponOrder {
-			if builtinWeapons[wID].Rarity >= 3 {
+		for _, wID := range wOrder {
+			if wMap[wID].Rarity >= 3 {
 				highTier = append(highTier, wID)
 			} else {
 				lowTier = append(lowTier, wID)
@@ -185,14 +196,14 @@ func (r *Room) pickUnownedWeaponID(rng *rand.Rand, preferHighTier bool) uint32 {
 			candidates = highTier
 		}
 	} else {
-		for _, wID := range weaponOrder {
+		for _, wID := range wOrder {
 			if !held[wID] {
 				candidates = append(candidates, wID)
 			}
 		}
 	}
 	if len(candidates) == 0 {
-		candidates = weaponOrder
+		candidates = wOrder
 	}
 	if rng == nil {
 		return candidates[0]
@@ -221,15 +232,27 @@ func (r *Room) generateOreEntities() []*DestructibleEntity {
 // evaluateItemApply 校验玩家当前是否允许消费指定道具/商品 config_id，
 // 拒绝时返回对应的防误拾轻提示原因（自动吸附资源或无效 ID 返回 PICKUP_REJECT_NONE）。
 func evaluateItemApply(p *PlayerEntity, configID uint32) (bool, knight.PickupRejectReason) {
+	return evaluateItemApplyWithSnap(p, configID, DefaultConfigRegistry().Current())
+}
+
+func evaluateItemApplyWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigSnapshot) (bool, knight.PickupRejectReason) {
 	if p == nil || !p.Alive || configID == 0 {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
-	if IsAutoMagnetPickup(configID) {
+	if snap != nil {
+		if snap.IsAutoMagnetPickup(configID) {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
+		}
+	} else if IsAutoMagnetPickup(configID) {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if configID > PickupConfigWeaponBase {
 		newWeaponID := configID - PickupConfigWeaponBase
-		if !IsValidWeaponID(newWeaponID) {
+		validWeapon := IsValidWeaponID(newWeaponID)
+		if snap != nil {
+			validWeapon = snap.HasWeapon(newWeaponID)
+		}
+		if !validWeapon {
 			return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 		}
 		if newWeaponID == p.WeaponID || newWeaponID == p.SecondaryWeaponID {
@@ -237,7 +260,15 @@ func evaluateItemApply(p *PlayerEntity, configID uint32) (bool, knight.PickupRej
 		}
 		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
-	item, ok := itemConfigs[configID]
+	var (
+		item ItemConfig
+		ok   bool
+	)
+	if snap != nil {
+		item, ok = snap.ItemSpec(configID)
+	} else {
+		item, ok = itemConfigs[configID]
+	}
 	if !ok {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
@@ -272,13 +303,17 @@ func canPlayerApplyItem(p *PlayerEntity, configID uint32) bool {
 
 // evaluateShopBuy 校验玩家是否可以购买指定商店展台，拒绝时返回原因。
 func evaluateShopBuy(p *PlayerEntity, stand *ShopStandEntity) (bool, knight.PickupRejectReason) {
+	return evaluateShopBuyWithSnap(p, stand, DefaultConfigRegistry().Current())
+}
+
+func evaluateShopBuyWithSnap(p *PlayerEntity, stand *ShopStandEntity, snap *GameConfigSnapshot) (bool, knight.PickupRejectReason) {
 	if p == nil || !p.Alive || stand == nil || stand.Sold || stand.ItemConfigID == 0 {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if p.Gold < stand.Price {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_INSUFFICIENT_GOLD
 	}
-	return evaluateItemApply(p, stand.ItemConfigID)
+	return evaluateItemApplyWithSnap(p, stand.ItemConfigID, snap)
 }
 
 // canPlayerBuyShopStand 校验玩家是否可以购买指定商店展台。
@@ -287,25 +322,44 @@ func canPlayerBuyShopStand(p *PlayerEntity, stand *ShopStandEntity) bool {
 	return ok
 }
 
-// applyItemEffect 依据 TbItemConfig 权威生效道具/商品效果（5 种药水与双武器槽装备）。
+// applyItemEffect 依据当前生效配置快照权威生效道具/商品效果（5 种药水与双武器槽装备）。
 func applyItemEffect(p *PlayerEntity, configID uint32) (healedHP, restoredEnergy int32, newWeaponID, droppedWeaponID uint32) {
-	if configID > PickupConfigWeaponBase && IsValidWeaponID(configID-PickupConfigWeaponBase) {
-		newWeaponID = configID - PickupConfigWeaponBase
-		if p.SecondaryWeaponID == 0 && newWeaponID != p.WeaponID {
-			p.SecondaryWeaponID = p.WeaponID
-			p.WeaponID = newWeaponID
-		} else if newWeaponID == p.SecondaryWeaponID {
-			p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
-		} else if newWeaponID != p.WeaponID {
-			droppedWeaponID = p.WeaponID
-			p.WeaponID = newWeaponID
+	return applyItemEffectWithSnap(p, configID, DefaultConfigRegistry().Current())
+}
+
+func applyItemEffectWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigSnapshot) (healedHP, restoredEnergy int32, newWeaponID, droppedWeaponID uint32) {
+	if configID > PickupConfigWeaponBase {
+		wID := configID - PickupConfigWeaponBase
+		valid := IsValidWeaponID(wID)
+		if snap != nil {
+			valid = snap.HasWeapon(wID)
 		}
-		p.BurstRemaining = 0
-		p.BurstTimer = 0
-		return 0, 0, newWeaponID, droppedWeaponID
+		if valid {
+			newWeaponID = wID
+			if p.SecondaryWeaponID == 0 && newWeaponID != p.WeaponID {
+				p.SecondaryWeaponID = p.WeaponID
+				p.WeaponID = newWeaponID
+			} else if newWeaponID == p.SecondaryWeaponID {
+				p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
+			} else if newWeaponID != p.WeaponID {
+				droppedWeaponID = p.WeaponID
+				p.WeaponID = newWeaponID
+			}
+			p.BurstRemaining = 0
+			p.BurstTimer = 0
+			return 0, 0, newWeaponID, droppedWeaponID
+		}
 	}
 
-	item, ok := itemConfigs[configID]
+	var (
+		item ItemConfig
+		ok   bool
+	)
+	if snap != nil {
+		item, ok = snap.ItemSpec(configID)
+	} else {
+		item, ok = itemConfigs[configID]
+	}
 	if !ok {
 		return 0, 0, 0, 0
 	}

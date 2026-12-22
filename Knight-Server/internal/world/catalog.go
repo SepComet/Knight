@@ -145,20 +145,35 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 	return chars, order, nil
 }
 
-// GetCharacterConfig 按 character_id 查找角色配置。
+// GetCharacterConfig 按 character_id 查找角色配置（读取当前生效配置快照）。
 func GetCharacterConfig(id uint32) (CharacterConfig, bool) {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.Character(id)
+		}
+	}
 	c, ok := builtinCharacters[id]
 	return c, ok
 }
 
 // IsValidCharacterID 判断角色 ID 是否有效。
 func IsValidCharacterID(id uint32) bool {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.HasCharacter(id)
+		}
+	}
 	_, ok := builtinCharacters[id]
 	return ok
 }
 
-// AllCharacters 按 ID 升序返回全部可选角色配置。
+// AllCharacters 按 ID 升序返回全部可选角色配置（读取当前生效配置快照）。
 func AllCharacters() []CharacterConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.AllCharacters()
+		}
+	}
 	out := make([]CharacterConfig, 0, len(characterOrder))
 	for _, id := range characterOrder {
 		out = append(out, builtinCharacters[id])

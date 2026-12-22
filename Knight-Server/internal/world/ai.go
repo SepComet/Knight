@@ -63,6 +63,11 @@ type EnemyConfig struct {
 }
 
 func getEnemyConfig(cfgID uint32, isBoss bool) EnemyConfig {
+	if defaultConfigRegistry != nil {
+		if snap := defaultConfigRegistry.Current(); snap != nil {
+			return snap.enemySpecOrDefault(cfgID, isBoss)
+		}
+	}
 	if c, ok := enemyConfigs[cfgID]; ok {
 		return c
 	}
@@ -70,6 +75,13 @@ func getEnemyConfig(cfgID uint32, isBoss bool) EnemyConfig {
 		return enemyConfigs[BossConfigLord]
 	}
 	return enemyConfigs[EnemyConfigMelee]
+}
+
+func (r *Room) enemyConfig(cfgID uint32, isBoss bool) EnemyConfig {
+	if r != nil && r.cfgSnap != nil {
+		return r.cfgSnap.enemySpecOrDefault(cfgID, isBoss)
+	}
+	return getEnemyConfig(cfgID, isBoss)
 }
 
 func projectileRadiusFor(projCfgID uint32) float32 {
@@ -164,7 +176,7 @@ func (r *Room) spawnEnemy(spec EnemySpawnSpec) *EnemyEntity {
 	if spec.IsBoss && cfgID == 0 {
 		cfgID = SelectBossConfigID(r.seed)
 	}
-	cfg := getEnemyConfig(cfgID, spec.IsBoss)
+	cfg := r.enemyConfig(cfgID, spec.IsBoss)
 	maxHP := cfg.MaxHP
 	damage := cfg.Damage
 	isElite := spec.IsElite && !cfg.IsBoss
@@ -284,7 +296,7 @@ func (r *Room) moveEnemyToward(e *EnemyEntity, dir Vec2, speed, dtSec float32) {
 }
 
 func (r *Room) tickMeleeAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -306,7 +318,7 @@ func (r *Room) tickMeleeAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) 
 }
 
 func (r *Room) tickRangedAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -351,7 +363,7 @@ func (r *Room) tickRangedAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 
 // tickSniperAI 远程狙击手（4）：远距保持站位，高速长射程高伤单发狙击。
 func (r *Room) tickSniperAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -379,7 +391,7 @@ func (r *Room) tickSniperAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 
 // tickTurretAI 散射炮台（5）：极低速/固定阵地，周期性发射扇形弹幕。
 func (r *Room) tickTurretAI(e *EnemyEntity, target *PlayerEntity, _ float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -415,7 +427,7 @@ func (r *Room) tickTurretAI(e *EnemyEntity, target *PlayerEntity, _ float32) {
 
 // tickKamikazeAI 自爆冲锋怪（6）：高速直冲玩家，进入攻击距离触发 AOE 自爆并销毁自身。
 func (r *Room) tickKamikazeAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -436,7 +448,7 @@ func (r *Room) tickKamikazeAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 
 // tickPriestAI 召唤/治疗祭司（7）：保持安全距离，优先治疗受伤友军，否则限量召唤近战小怪。
 func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(e.ConfigID, false)
+	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
@@ -508,7 +520,7 @@ func (r *Room) tickBossAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
 
 // tickBossLordAI 地牢领主（101）：扇形弹幕 + 冲锋扑击 + 二阶段环形弹幕（参数源自 Luban 表）。
 func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(BossConfigLord, true)
+	cfg := r.enemyConfig(BossConfigLord, true)
 	g := globalCfg
 	speed := e.MoveSpeed
 	cdScale := float32(1.0)
@@ -611,7 +623,7 @@ func voidArchmageAnchorsFor(m MapDef) [4]Vec2 {
 
 // tickVoidArchmageAI 虚空大法师（102）：瞬移换位 + 十字/螺旋弹幕 + 召唤小怪护卫（参数源自 Luban 表）。
 func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := getEnemyConfig(BossConfigVoidArchmage, true)
+	cfg := r.enemyConfig(BossConfigVoidArchmage, true)
 	g := globalCfg
 	cdScale := float32(1.0)
 	if e.Phase2 {

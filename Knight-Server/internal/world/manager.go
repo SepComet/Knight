@@ -77,6 +77,8 @@ type Manager struct {
 	bus                *event.Bus
 	fallbackMatchSeq   atomic.Uint64
 	coinMultBits       atomic.Uint64
+	coinMultExplicit   atomic.Bool
+	coinMultRegVer     atomic.Uint64
 	persistWG          sync.WaitGroup
 
 	mu     sync.RWMutex
@@ -120,7 +122,16 @@ func (m *Manager) RoomCount() int {
 }
 
 // CoinMultiplier 返回当前生效的新开对局蓝币结算倍率（默认 1.0，并发安全）。
+// 同时兼容 P0 SetCoinMultiplier 与 P1 DefaultConfigRegistry().ApplyOverrides：
+// 若未显式 SetCoinMultiplier，或注册表 runtime.coin_multiplier 在之后发生热更，则读取注册表当前快照值。
 func (m *Manager) CoinMultiplier() float64 {
+	if defaultConfigRegistry != nil {
+		if !m.coinMultExplicit.Load() || m.coinMultRegVer.Load() != defaultConfigRegistry.runtimeCoinVer.Load() {
+			if snap := defaultConfigRegistry.Current(); snap != nil && snap.CoinMultiplier > 0 && !math.IsNaN(snap.CoinMultiplier) && !math.IsInf(snap.CoinMultiplier, 0) {
+				return snap.CoinMultiplier
+			}
+		}
+	}
 	v := math.Float64frombits(m.coinMultBits.Load())
 	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 		return 1.0
@@ -140,6 +151,10 @@ func (m *Manager) SetCoinMultiplier(mult float64) {
 		mult = 10.0
 	}
 	m.coinMultBits.Store(math.Float64bits(mult))
+	if defaultConfigRegistry != nil {
+		m.coinMultRegVer.Store(defaultConfigRegistry.runtimeCoinVer.Load())
+	}
+	m.coinMultExplicit.Store(true)
 }
 
 // RoomsSnapshot 返回当前全部活跃战斗房间的只读摘要快照（按 RoomID 升序，无锁读取各房原子快照，零竞态）。
@@ -255,6 +270,10 @@ func (m *Manager) Route(uid uint64, _ string, connID string, env *knight.Envelop
 
 // onGameStarted 响应大厅开局：创建战斗房间、立即下发首房间 RoomTransition 并注册到 tick.Runner。
 func (m *Manager) onGameStarted(args event.GameStartedArgs) {
+	var cfgSnap *GameConfigSnapshot
+	if defaultConfigRegistry != nil {
+		cfgSnap = defaultConfigRegistry.Current()
+	}
 	var room *Room
 	var spawns []*knight.SpawnAssignment
 	room, spawns = newRoom(roomConfig{
@@ -270,6 +289,7 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 		playerRadius:       m.cfg.PlayerRadius,
 		playerHP:           m.cfg.PlayerHP,
 		coinMultiplier:     m.CoinMultiplier(),
+		cfgSnap:            cfgSnap,
 		uidSender:          m.uidSender,
 		onMatchFinish: func(report MatchFinishReport) {
 			m.onRoomFinished(room, report)
@@ -315,6 +335,9 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 func (m *Manager) onRoomFinished(room *Room, report MatchFinishReport) {
 	m.runner.RemoveNow(room)
 
+	// 先递增 persistWG 再从 m.rooms 注销，确保外部观测到 RoomCount()==0 后立即调用 WaitPersist 不会与 Add(1) 竞态。
+	m.persistWG.Add(1)
+
 	m.mu.Lock()
 	if m.rooms[report.RoomID] == room {
 		delete(m.rooms, report.RoomID)
@@ -326,7 +349,6 @@ func (m *Manager) onRoomFinished(room *Room, report MatchFinishReport) {
 	}
 	m.mu.Unlock()
 
-	m.persistWG.Add(1)
 	go func() {
 		defer m.persistWG.Done()
 		m.persistAndBroadcastResult(report)
