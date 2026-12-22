@@ -388,3 +388,54 @@ func TestStopWaitsForInFlightTick(t *testing.T) {
 		t.Fatal("Runner.Stop returned before in-flight Tick finished")
 	}
 }
+
+func TestStatsRingBufferPercentilesAndConcurrency(t *testing.T) {
+	r := newRunner(t, 100) // dt = 10ms
+
+	// 初始空统计
+	empty := r.Stats()
+	if empty.RateHz != 100 || empty.UnitCount != 0 || empty.OverrunTotal != 0 || len(empty.RecentMs) != 0 {
+		t.Fatalf("empty stats = %+v", empty)
+	}
+
+	// 添加单元并步进超过 300 槽（320 次），验证滑窗长度上限 300 与指标有序性
+	u := &recUnit{name: "fast"}
+	r.Add(u)
+	r.Step(320)
+
+	st := r.Stats()
+	if st.RateHz != 100 || st.UnitCount != 1 {
+		t.Fatalf("stats rate/unit = %+v", st)
+	}
+	if len(st.RecentMs) != 300 {
+		t.Fatalf("len(RecentMs) = %d, want 300", len(st.RecentMs))
+	}
+	if st.AvgMs < 0 || st.P95Ms < 0 || st.P99Ms < st.P95Ms || st.MaxMs < st.P99Ms {
+		t.Fatalf("invalid percentile ordering: avg=%f p95=%f p99=%f max=%f", st.AvgMs, st.P95Ms, st.P99Ms, st.MaxMs)
+	}
+
+	// 注入慢单元验证 overrun 计数递增与并发 Stats() 无竞态
+	slow := &recUnit{name: "slow", sleep: 15 * time.Millisecond}
+	r.Add(slow)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 20; i++ {
+			_ = r.Stats()
+			time.Sleep(2 * time.Millisecond)
+		}
+	}()
+	r.Run(ctx)
+	<-done
+
+	after := r.Stats()
+	if after.OverrunTotal == 0 {
+		t.Fatalf("expected OverrunTotal > 0, got %+v", after)
+	}
+	if after.MaxMs < 10.0 {
+		t.Fatalf("expected MaxMs >= 10ms, got %+v", after)
+	}
+}

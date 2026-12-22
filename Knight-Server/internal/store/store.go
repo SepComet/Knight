@@ -76,7 +76,11 @@ func (s *Store) migrate(ctx context.Context) error {
 		    name          VARCHAR(64)  NOT NULL UNIQUE,
 		    password_hash VARCHAR(255) NOT NULL,
 		    coins         INT UNSIGNED NOT NULL DEFAULT 0,
-		    created_at    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+		    status        TINYINT UNSIGNED NOT NULL DEFAULT 0,
+		    ban_reason    VARCHAR(255) NOT NULL DEFAULT '',
+		    banned_until  TIMESTAMP(3) NULL DEFAULT NULL,
+		    created_at    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+		    last_login_at TIMESTAMP(3) NULL DEFAULT NULL
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE IF NOT EXISTS characters (
 		    uid          BIGINT UNSIGNED NOT NULL,
@@ -88,11 +92,14 @@ func (s *Store) migrate(ctx context.Context) error {
 		    CONSTRAINT fk_characters_user FOREIGN KEY (uid) REFERENCES users(uid) ON DELETE CASCADE
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE IF NOT EXISTS matches (
-		    match_id     BIGINT UNSIGNED PRIMARY KEY,
-		    outcome      TINYINT UNSIGNED NOT NULL, -- GameOutcome 枚举值：1=Victory 2=Defeat
-		    duration_sec INT UNSIGNED NOT NULL,
-		    seed         BIGINT UNSIGNED NOT NULL DEFAULT 0, -- 本局程序化地牢随机种子
-		    finished_at  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+		    match_id      BIGINT UNSIGNED PRIMARY KEY,
+		    outcome       TINYINT UNSIGNED NOT NULL, -- GameOutcome 枚举值：1=Victory 2=Defeat
+		    duration_sec  INT UNSIGNED NOT NULL,
+		    seed          BIGINT UNSIGNED NOT NULL DEFAULT 0, -- 本局程序化地牢随机种子
+		    reached_stage VARCHAR(16)  NOT NULL DEFAULT '',
+		    rooms_cleared INT UNSIGNED NOT NULL DEFAULT 0,
+		    boss_id       INT UNSIGNED NOT NULL DEFAULT 0,
+		    finished_at   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE IF NOT EXISTS match_players (
 		    match_id      BIGINT UNSIGNED NOT NULL,
@@ -108,14 +115,63 @@ func (s *Store) migrate(ctx context.Context) error {
 		    CONSTRAINT fk_match_players_match FOREIGN KEY (match_id) REFERENCES matches(match_id) ON DELETE CASCADE,
 		    CONSTRAINT fk_match_players_user  FOREIGN KEY (uid) REFERENCES users(uid) ON DELETE CASCADE
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS coin_ledger (
+		    id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		    uid           BIGINT UNSIGNED NOT NULL,
+		    delta         BIGINT          NOT NULL,
+		    balance_after INT UNSIGNED    NOT NULL,
+		    source        VARCHAR(32)     NOT NULL,
+		    ref_id        VARCHAR(64)     NOT NULL DEFAULT '',
+		    remark        VARCHAR(255)    NOT NULL DEFAULT '',
+		    created_at    TIMESTAMP(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+		    INDEX idx_coin_ledger_uid_time (uid, created_at DESC),
+		    INDEX idx_coin_ledger_source_time (source, created_at DESC),
+		    CONSTRAINT fk_coin_ledger_user FOREIGN KEY (uid) REFERENCES users(uid) ON DELETE CASCADE
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS runtime_config_overrides (
+		    scope      VARCHAR(32)  NOT NULL,
+		    item_key   VARCHAR(64)  NOT NULL,
+		    patch_json JSON         NOT NULL,
+		    version    INT UNSIGNED NOT NULL DEFAULT 1,
+		    updated_by VARCHAR(64)  NOT NULL,
+		    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+		    PRIMARY KEY (scope, item_key)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE IF NOT EXISTS admin_audit_logs (
+		    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+		    operator    VARCHAR(64)  NOT NULL,
+		    action      VARCHAR(64)  NOT NULL,
+		    target_type VARCHAR(32)  NOT NULL,
+		    target_id   VARCHAR(64)  NOT NULL,
+		    before_json JSON         NULL,
+		    after_json  JSON         NULL,
+		    reason      VARCHAR(255) NOT NULL DEFAULT '',
+		    remote_ip   VARCHAR(64)  NOT NULL DEFAULT '',
+		    created_at  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+		    INDEX idx_audit_time (created_at DESC),
+		    INDEX idx_audit_target (target_type, target_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
-	if err := s.ensureColumn(ctx, "matches", "seed", "BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER duration_sec"); err != nil {
-		return err
+	type colMig struct{ table, column, def string }
+	colMigs := []colMig{
+		{"users", "status", "TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER coins"},
+		{"users", "ban_reason", "VARCHAR(255) NOT NULL DEFAULT '' AFTER status"},
+		{"users", "banned_until", "TIMESTAMP(3) NULL DEFAULT NULL AFTER ban_reason"},
+		{"users", "last_login_at", "TIMESTAMP(3) NULL DEFAULT NULL AFTER created_at"},
+		{"matches", "seed", "BIGINT UNSIGNED NOT NULL DEFAULT 0 AFTER duration_sec"},
+		{"matches", "reached_stage", "VARCHAR(16) NOT NULL DEFAULT '' AFTER seed"},
+		{"matches", "rooms_cleared", "INT UNSIGNED NOT NULL DEFAULT 0 AFTER reached_stage"},
+		{"matches", "boss_id", "INT UNSIGNED NOT NULL DEFAULT 0 AFTER rooms_cleared"},
+	}
+	for _, m := range colMigs {
+		if err := s.ensureColumn(ctx, m.table, m.column, m.def); err != nil {
+			return err
+		}
 	}
 	return s.requireSchema(ctx)
 }

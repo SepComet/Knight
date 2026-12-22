@@ -19,15 +19,31 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"runtime/debug"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	minRate = 1
-	maxRate = 120
+	minRate       = 1
+	maxRate       = 120
+	statsRingSize = 300
 )
+
+// TickStats 固定步长模拟循环的滑窗性能统计（只读快照）。
+type TickStats struct {
+	RateHz       int       `json:"rate_hz"`
+	AvgMs        float64   `json:"avg_ms"`
+	P95Ms        float64   `json:"p95_ms"`
+	P99Ms        float64   `json:"p99_ms"`
+	MaxMs        float64   `json:"max_ms"`
+	UnitCount    int       `json:"unit_count"`
+	OverrunTotal uint64    `json:"overrun_total"`
+	RecentMs     []float64 `json:"recent_ms"`
+}
 
 // Tickable 一个模拟单元（后续一局对局实现一个）。
 // 实现须为可比较类型（通常取指针），Remove 按相等性移除。
@@ -44,8 +60,9 @@ type Config struct {
 // Runner 固定步长模拟循环。Run（真实时钟）与 Step（测试手动步进）二选一，
 // 不得并用——两者都会驱动同一单元表，并用会重复步进。
 type Runner struct {
-	dt  time.Duration
-	ops chan func() // Add/Remove/Post 统一走此队列，tick 边界消费
+	rate int
+	dt   time.Duration
+	ops  chan func() // Add/Remove/Post 统一走此队列，tick 边界消费
 
 	stopCh    chan struct{}
 	closeOnce sync.Once
@@ -57,6 +74,13 @@ type Runner struct {
 	units           []Tickable // 仅在模拟 goroutine 上读写（ops 操作与 tickOnce）
 	inStep          bool       // 仅在模拟 goroutine 上读写：stepUnits 遍历期间置位
 	pendingRemovals []Tickable // 仅在模拟 goroutine 上读写：stepUnits 期间的延迟移除队列
+
+	unitCount    atomic.Int32
+	statsMu      sync.RWMutex
+	ringNs       [statsRingSize]int64
+	ringPos      int
+	ringCount    int
+	overrunTotal uint64
 }
 
 // NewRunner 构造并校验配置。
@@ -65,6 +89,7 @@ func NewRunner(cfg Config) (*Runner, error) {
 		return nil, fmt.Errorf("tick: rate=%d 超出合法范围 %d~%d（KNIGHT_TICK_RATE）", cfg.Rate, minRate, maxRate)
 	}
 	return &Runner{
+		rate:   cfg.Rate,
 		dt:     time.Second / time.Duration(cfg.Rate),
 		ops:    make(chan func(), 1024),
 		stopCh: make(chan struct{}),
@@ -102,10 +127,9 @@ func (r *Runner) Run(ctx context.Context) {
 		case <-r.stopCh:
 			return
 		case <-ticker.C:
-			start := time.Now()
-			r.tickOnce()
+			elapsed := r.tickOnce()
 			// 负载哨兵：仅告警，不追帧
-			if elapsed := time.Since(start); elapsed > r.dt {
+			if elapsed > r.dt {
 				slog.Warn("tick overran interval", "elapsed", elapsed, "dt", r.dt, "units", len(r.units))
 			}
 		}
@@ -144,7 +168,12 @@ func (r *Runner) markStopped() {
 // ---------------------------------------------------------------- 提交（任意 goroutine）
 
 // Add 注册模拟单元：在下一个 tick 边界起参与步进。
-func (r *Runner) Add(t Tickable) { r.submit(func() { r.units = append(r.units, t) }) }
+func (r *Runner) Add(t Tickable) {
+	r.submit(func() {
+		r.units = append(r.units, t)
+		r.unitCount.Store(int32(len(r.units)))
+	})
+}
 
 // Remove 注销模拟单元：同一 tick 内不再调用；不存在时为幂等空操作。
 // 跨 goroutine 调用安全；若已在模拟 goroutine（Post 回调或 Tick 方法）内，请改用 RemoveNow 避免向自身 ops 通道投递死锁。
@@ -170,6 +199,7 @@ func (r *Runner) removeUnit(t Tickable) {
 			copy(r.units[i:], r.units[i+1:])
 			r.units[len(r.units)-1] = nil
 			r.units = r.units[:len(r.units)-1]
+			r.unitCount.Store(int32(len(r.units)))
 			return
 		}
 	}
@@ -199,17 +229,98 @@ func (r *Runner) submit(fn func()) {
 
 // ---------------------------------------------------------------- 模拟 goroutine
 
-// tickOnce 一个完整 tick：先消费 ops（Add/Remove/Post 在单元 Tick 前生效），再按注册顺序步进。
-func (r *Runner) tickOnce() {
+// tickOnce 一个完整 tick：先消费 ops（Add/Remove/Post 在单元 Tick 前生效），再按注册顺序步进，
+// 并记录本帧耗时到 300 槽环形缓冲区。
+func (r *Runner) tickOnce() time.Duration {
+	start := time.Now()
 	for {
 		select {
 		case fn := <-r.ops:
 			fn()
 		default:
 			r.stepUnits()
-			return
+			elapsed := time.Since(start)
+			r.recordTickStats(elapsed)
+			return elapsed
 		}
 	}
+}
+
+func (r *Runner) recordTickStats(elapsed time.Duration) {
+	ns := elapsed.Nanoseconds()
+	if ns < 0 {
+		ns = 0
+	}
+	overrun := elapsed > r.dt
+
+	r.statsMu.Lock()
+	r.ringNs[r.ringPos] = ns
+	r.ringPos = (r.ringPos + 1) % statsRingSize
+	if r.ringCount < statsRingSize {
+		r.ringCount++
+	}
+	if overrun {
+		r.overrunTotal++
+	}
+	r.statsMu.Unlock()
+}
+
+// Stats 返回并发安全的只读滑窗统计快照（最近最多 300 个 tick）。
+func (r *Runner) Stats() TickStats {
+	r.statsMu.RLock()
+	count := r.ringCount
+	pos := r.ringPos
+	overrunTotal := r.overrunTotal
+	var snap [statsRingSize]int64
+	if count > 0 {
+		snap = r.ringNs
+	}
+	r.statsMu.RUnlock()
+
+	out := TickStats{
+		RateHz:       r.rate,
+		UnitCount:    int(r.unitCount.Load()),
+		OverrunTotal: overrunTotal,
+		RecentMs:     make([]float64, 0, count),
+	}
+	if count == 0 {
+		return out
+	}
+
+	// 按时间顺序（旧 -> 新）抽取最近 count 条耗时
+	startIdx := 0
+	if count == statsRingSize {
+		startIdx = pos
+	}
+	sorted := make([]int64, count)
+	var sumNs int64
+	for i := 0; i < count; i++ {
+		ns := snap[(startIdx+i)%statsRingSize]
+		sorted[i] = ns
+		sumNs += ns
+		out.RecentMs = append(out.RecentMs, float64(ns)/1e6)
+	}
+	slices.Sort(sorted)
+
+	out.AvgMs = float64(sumNs) / float64(count) / 1e6
+	out.MaxMs = float64(sorted[count-1]) / 1e6
+	out.P95Ms = float64(sorted[percentileIndex(count, 0.95)]) / 1e6
+	out.P99Ms = float64(sorted[percentileIndex(count, 0.99)]) / 1e6
+	return out
+}
+
+func percentileIndex(n int, p float64) int {
+	if n <= 1 {
+		return 0
+	}
+	idx := int(math.Ceil(p*float64(n))) - 1
+	if idx < 0 {
+		return 0
+	}
+	if idx >= n {
+		return n - 1
+	}
+	return idx
 }
 
 // stepUnits 按注册顺序派发，逐单元 recover：单个对局的缺陷不拖垮时间轴，

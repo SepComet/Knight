@@ -136,6 +136,25 @@ func TestLoginSuccessAndFailure(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("code = %d", rec.Code)
 	}
+
+	until := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	h3 := newAccountsServer(t, &fakeAccounts{loginErr: &AccountBannedError{
+		BanReason:   "cheating",
+		BannedUntil: &until,
+	}}, fakeTokens{ok: true})
+	rec = postJSON(t, h3, "/api/v1/login", `{"name":"alice","password":"pw"}`, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("banned login code = %d, want 403", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"error"`) || !strings.Contains(rec.Body.String(), "cheating") {
+		t.Fatalf("banned login body = %q", rec.Body.String())
+	}
+
+	h4 := newAccountsServer(t, &fakeAccounts{loginErr: ErrAccountBanned}, fakeTokens{ok: true})
+	rec = postJSON(t, h4, "/api/v1/login", `{"name":"alice","password":"pw"}`, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("sentinel banned login code = %d, want 403", rec.Code)
+	}
 }
 
 func TestUserRequiresBearer(t *testing.T) {

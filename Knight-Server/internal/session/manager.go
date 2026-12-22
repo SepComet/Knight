@@ -6,6 +6,7 @@ package session
 
 import (
 	"log"
+	"sort"
 	"sync"
 	"time"
 
@@ -128,7 +129,12 @@ func (m *Manager) OnKcpData(connID string, data []byte, _ kcp2k.Channel) {
 func (m *Manager) OnKcpDisconnect(connID string) {
 	m.mu.Lock()
 	s, ok := m.sessions[connID]
+	var endUID uint64
+	var endConnID, endReason string
 	if ok {
+		endUID = s.uid
+		endConnID = s.connID
+		endReason = s.endReason
 		if s.disconnectTimer != nil {
 			s.disconnectTimer.Stop()
 			s.disconnectTimer = nil
@@ -143,9 +149,9 @@ func (m *Manager) OnKcpDisconnect(connID string) {
 	if ok {
 		// 生命周期事件的唯一发布点：超时踢出与拒绝关闭均经 gate.Disconnect 汇入此处
 		event.Publish(m.bus, event.SessionEnd, event.SessionEndArgs{
-			UID:    s.uid,
-			ConnID: s.connID,
-			Reason: s.endReason,
+			UID:    endUID,
+			ConnID: endConnID,
+			Reason: endReason,
 		})
 	}
 }
@@ -351,4 +357,50 @@ func (m *Manager) SessionCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.sessions)
+}
+
+// OnlineSessionInfo 已完成握手的在线会话只读摘要（供管理后台展示）。
+type OnlineSessionInfo struct {
+	UID        uint64    `json:"uid,string"`
+	Name       string    `json:"name"`
+	ConnID     string    `json:"conn_id"`
+	LastPacket time.Time `json:"last_packet"`
+}
+
+// OnlineSnapshot 返回当前全部已握手在线会话的只读快照（按 UID 升序）。
+func (m *Manager) OnlineSnapshot() []OnlineSessionInfo {
+	m.mu.Lock()
+	out := make([]OnlineSessionInfo, 0, len(m.byUID))
+	for uid, connID := range m.byUID {
+		if s, ok := m.sessions[connID]; ok {
+			out = append(out, OnlineSessionInfo{
+				UID:        uid,
+				Name:       s.name,
+				ConnID:     s.connID,
+				LastPacket: s.lastPacket,
+			})
+		}
+	}
+	m.mu.Unlock()
+
+	sort.Slice(out, func(i, j int) bool { return out[i].UID < out[j].UID })
+	return out
+}
+
+// KickUID 踢出指定 uid 的在线会话（如封禁账号/管理员强踢）。
+// 下发错误提示并延迟断开底层 KCP 连接（走标准 OnKcpDisconnect -> SessionEnd 清理链路）；
+// 返回 false 表示该 uid 当前不在线。
+func (m *Manager) KickUID(uid uint64, reason string) bool {
+	m.mu.Lock()
+	connID, ok := m.byUID[uid]
+	m.mu.Unlock()
+	if !ok {
+		return false
+	}
+	if reason == "" {
+		reason = "kicked"
+	}
+	log.Printf("[session] kicking uid=%d conn=%s reason=%q", uid, connID, reason)
+	m.reject(connID, knight.ErrorCode_ERR_INVALID_REQUEST, reason, reason)
+	return true
 }

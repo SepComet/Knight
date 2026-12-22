@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -156,17 +157,39 @@ type UIDSender interface {
 
 // Manager 大厅管理器。Route 由 session 层调用（gate goroutine），
 // SessionEnd 事件触发断线退房——命令与事件处理器同在 gate goroutine 上串行执行，
-// 房间表无并发写；互斥锁仅为诊断读接口（RoomCount）兜底。
+// 房间表无并发写；互斥锁仅为诊断读接口（RoomCount/RoomsSnapshot）与管理热控兜底。
 type Manager struct {
-	cfg       Config
-	gate      Sender    // 连接域：请求应答按发起连接定向
-	uidSender UIDSender // 用户域：广播按 uid 定向
-	bus       *event.Bus
+	cfg        Config
+	minPlayers atomic.Int32
+	gate       Sender    // 连接域：请求应答按发起连接定向
+	uidSender  UIDSender // 用户域：广播按 uid 定向
+	bus        *event.Bus
 
 	mu         sync.Mutex
 	rooms      map[uint32]*Room
 	roomOf     map[uint64]uint32 // uid → 房间号
 	nextRoomID uint32
+}
+
+// RoomMemberSummary 大厅房间成员只读摘要（供管理后台展示）。
+type RoomMemberSummary struct {
+	UID            uint64 `json:"uid,string"`
+	Name           string `json:"name"`
+	Ready          bool   `json:"ready"`
+	CharacterID    uint32 `json:"character_id"`
+	WeaponID       uint32 `json:"weapon_id"`
+	CharacterLevel uint32 `json:"character_level"`
+}
+
+// RoomSummary 大厅房间只读摘要（供管理后台展示）。
+type RoomSummary struct {
+	RoomID      uint32              `json:"room_id"`
+	State       string              `json:"state"` // WAITING / RUNNING / CLOSED
+	HasPassword bool                `json:"has_password"`
+	OwnerUID    uint64              `json:"owner_uid,string"`
+	PlayerCount int                 `json:"player_count"`
+	MaxPlayers  int                 `json:"max_players"`
+	Members     []RoomMemberSummary `json:"members"`
 }
 
 // NewManager 构造并订阅 SessionEnd（断线/超时 → 在房间内按退房处理）。
@@ -190,6 +213,7 @@ func NewManager(cfg Config, gate Sender, uidSender UIDSender, bus *event.Bus) *M
 		roomOf:     make(map[uint64]uint32),
 		nextRoomID: 1,
 	}
+	m.minPlayers.Store(int32(cfg.MinPlayers))
 	event.Subscribe(bus, event.SessionEnd, func(args event.SessionEndArgs) {
 		m.onSessionEnd(args.UID)
 	})
@@ -204,6 +228,115 @@ func (m *Manager) RoomCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.rooms)
+}
+
+// MinPlayers 返回当前生效的开局最少人数（原子读取）。
+func (m *Manager) MinPlayers() int {
+	return int(m.minPlayers.Load())
+}
+
+// SetMinPlayers 运行时原子更新开局最少人数（钳制至 [1, MaxPlayers]）。
+func (m *Manager) SetMinPlayers(n int) {
+	if n < 1 {
+		n = 1
+	}
+	if m.cfg.MaxPlayers > 0 && n > m.cfg.MaxPlayers {
+		n = m.cfg.MaxPlayers
+	}
+	m.minPlayers.Store(int32(n))
+}
+
+// RoomsSnapshot 返回当前全部活跃大厅房间的只读快照（按 RoomID 升序）。
+func (m *Manager) RoomsSnapshot() []RoomSummary {
+	m.mu.Lock()
+	out := make([]RoomSummary, 0, len(m.rooms))
+	defaultCharID := world.Global().DefaultCharacterID
+	defaultWeaponID := world.Global().DefaultWeaponID
+	for _, r := range m.rooms {
+		if r.State == knight.RoomSessionState_ROOM_CLOSED {
+			continue
+		}
+		var ownerUID uint64
+		if len(r.members) > 0 {
+			ownerUID = r.members[0].UID
+		}
+		members := make([]RoomMemberSummary, 0, len(r.members))
+		for _, mem := range r.members {
+			charID := mem.CharacterID
+			if charID == 0 {
+				charID = defaultCharID
+			}
+			weaponID := mem.WeaponID
+			if weaponID == 0 {
+				weaponID = defaultWeaponID
+			}
+			charLv := mem.CharacterLevel
+			if charLv == 0 {
+				charLv = 1
+			}
+			members = append(members, RoomMemberSummary{
+				UID:            mem.UID,
+				Name:           mem.Name,
+				Ready:          mem.Ready,
+				CharacterID:    charID,
+				WeaponID:       weaponID,
+				CharacterLevel: charLv,
+			})
+		}
+		out = append(out, RoomSummary{
+			RoomID:      r.ID,
+			State:       roomSessionStateString(r.State),
+			HasPassword: r.password != "",
+			OwnerUID:    ownerUID,
+			PlayerCount: len(r.members),
+			MaxPlayers:  m.cfg.MaxPlayers,
+			Members:     members,
+		})
+	}
+	m.mu.Unlock()
+
+	sort.Slice(out, func(i, j int) bool { return out[i].RoomID < out[j].RoomID })
+	return out
+}
+
+func roomSessionStateString(st knight.RoomSessionState) string {
+	switch st {
+	case knight.RoomSessionState_ROOM_WAITING:
+		return "WAITING"
+	case knight.RoomSessionState_ROOM_RUNNING:
+		return "RUNNING"
+	case knight.RoomSessionState_ROOM_CLOSED:
+		return "CLOSED"
+	default:
+		return "UNKNOWN"
+	}
+}
+
+// ForceCloseRoom 强制解散指定等待中（WAITING）的大厅房间：
+// 清理索引、广播 RoomStatePush{ROOM_CLOSED} 并发布 event.RoomDestroyed。
+// 若房间不存在或已开局（RUNNING，应交由 world.Manager.ForceCloseRoom 经 tick.Runner.Post 终止），返回 false。
+func (m *Manager) ForceCloseRoom(roomID uint32) bool {
+	m.mu.Lock()
+	room, ok := m.rooms[roomID]
+	if !ok || room.State != knight.RoomSessionState_ROOM_WAITING {
+		m.mu.Unlock()
+		return false
+	}
+	delete(m.rooms, roomID)
+	for _, mem := range room.members {
+		if m.roomOf[mem.UID] == roomID {
+			delete(m.roomOf, mem.UID)
+		}
+	}
+	room.State = knight.RoomSessionState_ROOM_CLOSED
+	m.mu.Unlock()
+
+	if len(room.members) > 0 {
+		m.broadcast(room)
+	}
+	log.Printf("[lobby] room %d force-closed by admin", roomID)
+	event.Publish(m.bus, event.RoomDestroyed, event.RoomDestroyedArgs{RoomID: roomID})
+	return true
 }
 
 // ---------------------------------------------------------------- 消息入口
@@ -584,7 +717,7 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "game already started")
 		return nil
 	}
-	if len(room.members) < m.cfg.MinPlayers {
+	if len(room.members) < m.MinPlayers() {
 		m.replyError(connID, knight.ErrorCode_ERR_INVALID_REQUEST, "not enough players")
 		return nil
 	}

@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"math/rand/v2"
+	"sync/atomic"
 	"time"
 
 	"knight-server/internal/event"
@@ -55,14 +56,55 @@ type MatchPlayerStat struct {
 	CoinsBonus       uint32
 }
 
+// MatchMeta 对局扩展元数据（关卡进度、清房数、遭遇的 Boss ID）。
+type MatchMeta struct {
+	ReachedStage string
+	RoomsCleared uint32
+	BossID       uint32
+}
+
 // MatchFinishReport 对局结束报告，交给 Manager 持久化并下发 GameResult。
 type MatchFinishReport struct {
 	RoomID       uint32
 	Outcome      knight.GameOutcome
 	DurationSec  uint32
 	Seed         uint64
+	ReachedStage string
+	RoomsCleared uint32
+	BossID       uint32
 	Players      []MatchPlayerStat
 	RecipientUID []uint64 // 当前仍在房间内需要接收 GameResult 的玩家
+}
+
+// BattlePlayerSummary 战斗房间内单个玩家的只读摘要（供管理后台展示）。
+type BattlePlayerSummary struct {
+	UID         uint64 `json:"uid,string"`
+	CharacterID uint32 `json:"character_id"`
+	WeaponID    uint32 `json:"weapon_id"`
+	HP          int32  `json:"hp"`
+	MaxHP       int32  `json:"max_hp"`
+	Shield      int32  `json:"shield"`
+	MaxShield   int32  `json:"max_shield"`
+	Energy      int32  `json:"energy"`
+	MaxEnergy   int32  `json:"max_energy"`
+	Gold        uint32 `json:"gold"`
+	Kills       uint32 `json:"kills"`
+	Alive       bool   `json:"alive"`
+}
+
+// BattleRoomSummary 活跃战斗房间的只读摘要（供管理后台展示）。
+type BattleRoomSummary struct {
+	RoomID       uint32                `json:"room_id"`
+	Stage        string                `json:"stage"`
+	ElapsedSec   uint32                `json:"elapsed_sec"`
+	Seed         uint64                `json:"seed,string"`
+	AlivePlayers int                   `json:"alive_players"`
+	TotalPlayers int                   `json:"total_players"`
+	RoomRole     string                `json:"room_role"`
+	RoomsCleared uint32                `json:"rooms_cleared"`
+	MapID        uint32                `json:"map_id"`
+	StartedAt    time.Time             `json:"started_at"`
+	Players      []BattlePlayerSummary `json:"players"`
 }
 
 // PlayerEntity 战斗房间内的玩家运行时实体。
@@ -261,8 +303,11 @@ type Room struct {
 	loadedTimeoutTicks int
 	doorOpen           bool
 	roomHadBoss        bool
+	bossID             uint32
 	currentRoomCleared bool
 	roomsCleared       uint32
+	coinMultiplier     float64
+	summarySnap        atomic.Pointer[BattleRoomSummary]
 
 	tickNum             uint32
 	snapshotEveryTicks  int
@@ -298,6 +343,7 @@ type roomConfig struct {
 	moveSpeed          float32
 	playerRadius       float32
 	playerHP           int32
+	coinMultiplier     float64
 	uidSender          UIDSender
 	onMatchFinish      func(report MatchFinishReport)
 }
@@ -321,6 +367,10 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 	mapDef := mapOrStart(floor.CurrentNode().MapID)
 	spawnPoints := mapDef.EntrySpawnsFor(DoorNone)
 
+	coinMult := cfg.coinMultiplier
+	if coinMult <= 0 || math.IsNaN(coinMult) || math.IsInf(coinMult, 0) {
+		coinMult = 1.0
+	}
 	r := &Room{
 		id:                 cfg.roomID,
 		seed:               seed,
@@ -335,6 +385,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		phase:              phaseLoading,
 		loadedTimeoutTicks: cfg.loadedTimeoutTicks,
 		snapshotEveryTicks: cfg.snapshotEveryTicks,
+		coinMultiplier:     coinMult,
 		moveSpeed:          cfg.moveSpeed,
 		playerRadius:       cfg.playerRadius,
 		nextEntityID:       1,
@@ -424,7 +475,54 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			PosY: spawn.Y,
 		})
 	}
+	r.refreshSummary()
 	return r, spawns
+}
+
+// refreshSummary 在模拟 goroutine 上构建不可变只读摘要快照并原子发布，供管理后台无锁读取。
+func (r *Room) refreshSummary() {
+	stage := ""
+	role := r.mapDef.Role.String()
+	if r.floor != nil {
+		stage = fmt.Sprintf("%d-%d", r.floor.MajorStage, r.floor.MinorStage)
+		if cur := r.floor.CurrentNode(); cur != nil {
+			role = cur.Role.String()
+		}
+	}
+	players := make([]BattlePlayerSummary, 0, len(r.players))
+	alive := 0
+	for _, p := range r.players {
+		if p.Alive {
+			alive++
+		}
+		players = append(players, BattlePlayerSummary{
+			UID:         p.UID,
+			CharacterID: p.ConfigID,
+			WeaponID:    p.WeaponID,
+			HP:          p.HP,
+			MaxHP:       p.MaxHP,
+			Shield:      p.Shield,
+			MaxShield:   p.MaxShield,
+			Energy:      p.Energy,
+			MaxEnergy:   p.MaxEnergy,
+			Gold:        p.Gold,
+			Kills:       p.Kills,
+			Alive:       p.Alive,
+		})
+	}
+	snap := &BattleRoomSummary{
+		RoomID:       r.id,
+		Stage:        stage,
+		Seed:         r.seed,
+		AlivePlayers: alive,
+		TotalPlayers: len(r.players),
+		RoomRole:     role,
+		RoomsCleared: r.roomsCleared,
+		MapID:        r.mapDef.ID,
+		StartedAt:    r.startedAt,
+		Players:      players,
+	}
+	r.summarySnap.Store(snap)
 }
 
 // currentDoorsMask 返回当前网格节点的四向门掩码。
@@ -777,6 +875,7 @@ func (r *Room) activate() {
 	r.spawnRoomContents()
 	log.Printf("[world] room %d map %d (%s) active (%d players, %d enemies, %d pickups, %d shops, %d ores)",
 		r.id, r.mapDef.ID, r.mapDef.Name, len(r.players), len(r.enemies), len(r.pickups), len(r.shopStands), len(r.destructibles))
+	r.refreshSummary()
 	r.broadcastSnapshots()
 }
 
@@ -814,6 +913,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 			if e.Alive {
 				if e.IsBoss {
 					r.roomHadBoss = true
+					r.bossID = e.ConfigID
 				}
 				spawned = append(spawned, e.toProto())
 			}
@@ -889,6 +989,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				e := r.spawnEnemy(adjusted)
 				if e.IsBoss {
 					r.roomHadBoss = true
+					r.bossID = e.ConfigID
 				}
 				spawned = append(spawned, e.toProto())
 			}
@@ -1024,6 +1125,7 @@ func (r *Room) transitionToGridNode(targetNodeID uint32, exitDir uint32) {
 
 	log.Printf("[world] room %d stage %d-%d transitioning to node=%d map=%d (%s) entry_dir=%d seq=%d",
 		r.id, r.floor.MajorStage, r.floor.MinorStage, target.NodeID, nextMap.ID, nextMap.Name, r.entryDir, r.transitionSeq)
+	r.refreshSummary()
 	r.broadcastFloorLayout()
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
 		RoomTransition: r.buildRoomTransition(spawns),
@@ -1053,6 +1155,7 @@ func (r *Room) advanceToNextMinorStage() {
 
 	log.Printf("[world] room %d advancing to stage %d-%d/%d (%d nodes, seq=%d)",
 		r.id, r.floor.MajorStage, r.floor.MinorStage, r.floor.TotalMinorStages, len(r.floor.Nodes), r.transitionSeq)
+	r.refreshSummary()
 	r.broadcastFloorLayout()
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_RoomTransition{
 		RoomTransition: r.buildRoomTransition(spawns),
@@ -1250,7 +1353,7 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 	recipients := make([]uint64, 0, len(r.players))
 	for _, p := range r.players {
 		recipients = append(recipients, p.UID)
-		bd := CalcMatchCoinsBreakdown(outcome, r.roomsCleared, p.NormalKills, p.EliteKills, p.BossKills, p.Gold, p.Alive, dur)
+		bd := applyCoinMultiplier(CalcMatchCoinsBreakdown(outcome, r.roomsCleared, p.NormalKills, p.EliteKills, p.BossKills, p.Gold, p.Alive, dur), r.coinMultiplier)
 		stats = append(stats, MatchPlayerStat{
 			UID:              p.UID,
 			CharacterID:      p.ConfigID,
@@ -1271,7 +1374,7 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 		})
 	}
 	for _, lp := range r.leftPlayers {
-		bd := CalcMatchCoinsBreakdown(outcome, r.roomsCleared, lp.NormalKills, lp.EliteKills, lp.BossKills, lp.GoldRemaining, false, dur)
+		bd := applyCoinMultiplier(CalcMatchCoinsBreakdown(outcome, r.roomsCleared, lp.NormalKills, lp.EliteKills, lp.BossKills, lp.GoldRemaining, false, dur), r.coinMultiplier)
 		lp.CoinsEarned = bd.Total
 		lp.CoinsProgress = bd.Progress
 		lp.CoinsKills = bd.Kills
@@ -1280,11 +1383,18 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 		stats = append(stats, lp)
 	}
 
+	reachedStage := ""
+	if r.floor != nil {
+		reachedStage = fmt.Sprintf("%d-%d", r.floor.MajorStage, r.floor.MinorStage)
+	}
 	report := MatchFinishReport{
 		RoomID:       r.id,
 		Outcome:      outcome,
 		DurationSec:  dur,
 		Seed:         r.seed,
+		ReachedStage: reachedStage,
+		RoomsCleared: r.roomsCleared,
+		BossID:       r.bossID,
 		Players:      stats,
 		RecipientUID: recipients,
 	}
@@ -1292,6 +1402,21 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 	if r.onMatchFinish != nil {
 		r.onMatchFinish(report)
 	}
+}
+
+func applyCoinMultiplier(bd MatchCoinsBreakdown, mult float64) MatchCoinsBreakdown {
+	if mult <= 0 || mult == 1.0 || math.IsNaN(mult) || math.IsInf(mult, 0) {
+		return bd
+	}
+	scale := func(v uint32) uint32 {
+		return uint32(math.Round(float64(v) * mult))
+	}
+	bd.Progress = scale(bd.Progress)
+	bd.Kills = scale(bd.Kills)
+	bd.GoldConvert = scale(bd.GoldConvert)
+	bd.Bonus = scale(bd.Bonus)
+	bd.Total = bd.Progress + bd.Kills + bd.GoldConvert + bd.Bonus
+	return bd
 }
 
 // enqueueInputBatch 将已通过协议校验的 InputBatch 中尚未处理的新输入入队。
@@ -1352,6 +1477,7 @@ func (r *Room) removePlayer(uid uint64, reason string) bool {
 	}
 
 	log.Printf("[world] room %d player uid=%d left (reason=%s, remaining=%d)", r.id, uid, reason, len(r.players))
+	r.refreshSummary()
 	if len(r.players) == 0 {
 		r.phase = phaseClosed
 		log.Printf("[world] room %d closed (empty)", r.id)
@@ -1395,6 +1521,7 @@ func leftReasonProto(reason string) knight.LeftReason {
 // 已阵亡玩家（!p.Alive）在死亡时已广播 EntityDespawn，不再写入快照实体列表，
 // 避免客户端兜底重建死亡实体（阵亡玩家本身仍继续接收快照观战队友）。
 func (r *Room) broadcastSnapshots() {
+	r.refreshSummary()
 	total := len(r.players) + len(r.enemies) + len(r.projectiles) + len(r.pickups) + len(r.shopStands) + len(r.destructibles)
 	entities := make([]*knight.EntityState, 0, total)
 	for _, p := range r.players {

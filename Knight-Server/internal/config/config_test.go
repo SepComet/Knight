@@ -2,6 +2,7 @@ package config
 
 import (
 	"testing"
+	"time"
 )
 
 func TestDefaults(t *testing.T) {
@@ -23,6 +24,10 @@ func TestDefaults(t *testing.T) {
 	}
 	if c.MySQLHost != "127.0.0.1" || c.MySQLPort != 3306 || c.MySQLDB != "knight" {
 		t.Fatalf("unexpected mysql defaults: %+v", c)
+	}
+	if !c.AdminEnabled || c.AdminPort != 37782 || c.AdminUser != "admin" ||
+		c.AdminPassword != "knight-admin" || c.AdminTokenTTL != 12*time.Hour || c.DevDesignSync {
+		t.Fatalf("unexpected admin defaults: %+v", c)
 	}
 }
 
@@ -50,6 +55,12 @@ func TestFromEnv(t *testing.T) {
 	t.Setenv("KNIGHT_NETEM_JITTER_MS", "25")
 	t.Setenv("KNIGHT_NETEM_LOSS_PERCENT", "3.5")
 	t.Setenv("KNIGHT_NETEM_DIRECTION", "outbound")
+	t.Setenv("KNIGHT_ADMIN_ENABLED", "false")
+	t.Setenv("KNIGHT_ADMIN_PORT", "38882")
+	t.Setenv("KNIGHT_ADMIN_USER", "ops")
+	t.Setenv("KNIGHT_ADMIN_PASSWORD", "s3cret")
+	t.Setenv("KNIGHT_ADMIN_TOKEN_TTL", "2h30m")
+	t.Setenv("KNIGHT_DEV_DESIGN_SYNC", "1")
 	c := FromEnv()
 	if c.HTTPPort != 8080 || c.MySQLHost != "db.internal" || c.MySQLPort != 3307 {
 		t.Fatalf("env override failed: %+v", c)
@@ -62,6 +73,10 @@ func TestFromEnv(t *testing.T) {
 	}
 	if c.NetEmDelayMs != 150 || c.NetEmJitterMs != 25 || c.NetEmLossPercent != 3.5 || c.NetEmDirection != "outbound" {
 		t.Fatalf("netem env override failed: %+v", c)
+	}
+	if c.AdminEnabled || c.AdminPort != 38882 || c.AdminUser != "ops" || c.AdminPassword != "s3cret" ||
+		c.AdminTokenTTL != 150*time.Minute || !c.DevDesignSync {
+		t.Fatalf("admin env override failed: %+v", c)
 	}
 }
 

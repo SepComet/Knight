@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 
 	"knight-server/internal/world"
@@ -11,10 +13,10 @@ import (
 
 // CharacterRow 玩家持有角色（行存在 = 已持有；未解锁不建行）。
 type CharacterRow struct {
-	CharacterID uint32    // Luban 角色配置 ID
-	Level       uint32
-	Exp         uint32
-	AcquiredAt  time.Time
+	CharacterID uint32    `json:"character_id"` // Luban 角色配置 ID
+	Level       uint32    `json:"level"`
+	Exp         uint32    `json:"exp"`
+	AcquiredAt  time.Time `json:"acquired_at"`
 }
 
 // GrantCharacter 解锁角色（幂等：已持有则直接成功）。返回是否为本次新解锁。
@@ -111,6 +113,11 @@ func (s *Store) UnlockCharacter(ctx context.Context, uid uint64, characterID uin
 			`UPDATE users SET coins = ? WHERE uid = ?`, newCoins, uid); err != nil {
 			return 0, CharacterRow{}, err
 		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO coin_ledger (uid, delta, balance_after, source, ref_id, remark) VALUES (?, ?, ?, ?, ?, '')`,
+			uid, -int64(cost), newCoins, CoinSourceUnlockChar, strconv.FormatUint(uint64(characterID), 10)); err != nil {
+			return 0, CharacterRow{}, err
+		}
 	}
 
 	if _, err := tx.ExecContext(ctx,
@@ -189,6 +196,11 @@ func (s *Store) UpgradeCharacter(ctx context.Context, uid uint64, characterID ui
 	if cost > 0 {
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE users SET coins = ? WHERE uid = ?`, newCoins, uid); err != nil {
+			return 0, 0, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO coin_ledger (uid, delta, balance_after, source, ref_id, remark) VALUES (?, ?, ?, ?, ?, ?)`,
+			uid, -int64(cost), newCoins, CoinSourceUpgradeChar, strconv.FormatUint(uint64(characterID), 10), fmt.Sprintf("lv%d->lv%d", level, newLevel)); err != nil {
 			return 0, 0, err
 		}
 	}

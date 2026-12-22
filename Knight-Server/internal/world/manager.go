@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"math"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,13 @@ import (
 // MatchRecorder 对局结算持久化接口（生产由 store.Store + snowflake.Node 实现，测试可为 nil 或 fake）。
 type MatchRecorder interface {
 	RecordMatch(ctx context.Context, outcome knight.GameOutcome, durationSec uint32, seed uint64, players []MatchPlayerStat) (matchID uint64, err error)
+}
+
+// MatchMetaRecorder 可选扩展对局持久化接口：除基础字段外额外接收关卡进度、清房数与 Boss ID。
+// 当 Recorder 同时实现本接口时，Manager 优先调用 RecordMatchWithMeta；否则平滑回退至 RecordMatch。
+type MatchMetaRecorder interface {
+	MatchRecorder
+	RecordMatchWithMeta(ctx context.Context, outcome knight.GameOutcome, durationSec uint32, seed uint64, meta MatchMeta, players []MatchPlayerStat) (matchID uint64, err error)
 }
 
 // Config 战斗世界配置（零值字段回落为协议默认值）。
@@ -68,6 +76,7 @@ type Manager struct {
 	rejecter           Rejecter
 	bus                *event.Bus
 	fallbackMatchSeq   atomic.Uint64
+	coinMultBits       atomic.Uint64
 	persistWG          sync.WaitGroup
 
 	mu     sync.RWMutex
@@ -97,6 +106,7 @@ func NewManager(cfg Config, runner *tick.Runner, uidSender UIDSender, rejecter R
 		rooms:              make(map[uint32]*Room),
 		roomOf:             make(map[uint64]*Room),
 	}
+	m.coinMultBits.Store(math.Float64bits(1.0))
 	event.Subscribe(bus, event.GameStarted, m.onGameStarted)
 	event.Subscribe(bus, event.MemberLeft, m.onMemberLeft)
 	return m
@@ -107,6 +117,103 @@ func (m *Manager) RoomCount() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return len(m.rooms)
+}
+
+// CoinMultiplier 返回当前生效的新开对局蓝币结算倍率（默认 1.0，并发安全）。
+func (m *Manager) CoinMultiplier() float64 {
+	v := math.Float64frombits(m.coinMultBits.Load())
+	if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 1.0
+	}
+	return v
+}
+
+// SetCoinMultiplier 并发安全地更新新开对局蓝币结算倍率（钳制至 [0.1, 10.0]；NaN/Inf 忽略）。
+// 遵循对局快照隔离原则：仅影响此后新创建的战斗房间，进行中的对局不受中途突变影响。
+func (m *Manager) SetCoinMultiplier(mult float64) {
+	if math.IsNaN(mult) || math.IsInf(mult, 0) {
+		return
+	}
+	if mult < 0.1 {
+		mult = 0.1
+	} else if mult > 10.0 {
+		mult = 10.0
+	}
+	m.coinMultBits.Store(math.Float64bits(mult))
+}
+
+// RoomsSnapshot 返回当前全部活跃战斗房间的只读摘要快照（按 RoomID 升序，无锁读取各房原子快照，零竞态）。
+func (m *Manager) RoomsSnapshot() []BattleRoomSummary {
+	m.mu.RLock()
+	rooms := make([]*Room, 0, len(m.rooms))
+	for _, r := range m.rooms {
+		rooms = append(rooms, r)
+	}
+	m.mu.RUnlock()
+
+	now := time.Now()
+	out := make([]BattleRoomSummary, 0, len(rooms))
+	for _, r := range rooms {
+		snap := r.summarySnap.Load()
+		if snap == nil {
+			continue
+		}
+		cp := *snap
+		cp.Players = append([]BattlePlayerSummary(nil), snap.Players...)
+		if !cp.StartedAt.IsZero() {
+			if sec := now.Sub(cp.StartedAt).Seconds(); sec > 0 {
+				cp.ElapsedSec = uint32(math.Round(sec))
+			}
+		}
+		out = append(out, cp)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].RoomID < out[j].RoomID })
+	return out
+}
+
+// ForceCloseRoom 强制终止指定战斗房间（管理后台调用）。
+// 严格遵守 tick.Runner 单线程模型：经 runner.Post 在模拟 goroutine 上安全关闭房间、注销 Tickable、
+// 清理索引并发布 event.GameEnded（触发大厅下发 ROOM_CLOSED）；返回 false 表示房间不存在。
+func (m *Manager) ForceCloseRoom(roomID uint32, reason string) bool {
+	m.mu.RLock()
+	room, ok := m.rooms[roomID]
+	m.mu.RUnlock()
+	if !ok {
+		return false
+	}
+	if reason == "" {
+		reason = "admin_force_close"
+	}
+
+	m.runner.Post(func() {
+		if room.phase == phaseClosed {
+			return
+		}
+		room.phase = phaseClosed
+		m.runner.RemoveNow(room)
+
+		var removed bool
+		m.mu.Lock()
+		if m.rooms[roomID] == room {
+			delete(m.rooms, roomID)
+			removed = true
+		}
+		for _, p := range room.players {
+			if m.roomOf[p.UID] == room {
+				delete(m.roomOf, p.UID)
+			}
+		}
+		m.mu.Unlock()
+
+		if removed {
+			log.Printf("[world] room %d force-closed (reason=%s)", roomID, reason)
+			event.Publish(m.bus, event.GameEnded, event.GameEndedArgs{
+				RoomID: roomID,
+				Reason: reason,
+			})
+		}
+	})
+	return true
 }
 
 // Route 实现 session.Router：分发游戏域消息（64~127）。
@@ -162,6 +269,7 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 		moveSpeed:          m.cfg.MoveSpeed,
 		playerRadius:       m.cfg.PlayerRadius,
 		playerHP:           m.cfg.PlayerHP,
+		coinMultiplier:     m.CoinMultiplier(),
 		uidSender:          m.uidSender,
 		onMatchFinish: func(report MatchFinishReport) {
 			m.onRoomFinished(room, report)
@@ -244,7 +352,19 @@ func (m *Manager) persistAndBroadcastResult(report MatchFinishReport) {
 	var matchID uint64
 	if m.cfg.Recorder != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		id, err := m.cfg.Recorder.RecordMatch(ctx, report.Outcome, report.DurationSec, report.Seed, report.Players)
+		var (
+			id  uint64
+			err error
+		)
+		if metaRec, ok := m.cfg.Recorder.(MatchMetaRecorder); ok {
+			id, err = metaRec.RecordMatchWithMeta(ctx, report.Outcome, report.DurationSec, report.Seed, MatchMeta{
+				ReachedStage: report.ReachedStage,
+				RoomsCleared: report.RoomsCleared,
+				BossID:       report.BossID,
+			}, report.Players)
+		} else {
+			id, err = m.cfg.Recorder.RecordMatch(ctx, report.Outcome, report.DurationSec, report.Seed, report.Players)
+		}
 		cancel()
 		if err != nil {
 			log.Printf("[world] room %d record match failed: %v", report.RoomID, err)

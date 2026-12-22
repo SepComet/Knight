@@ -16,7 +16,30 @@ var (
 	ErrNameTaken       = errors.New("name already taken")
 	ErrBadCredentials  = errors.New("bad credentials")
 	ErrAccountNotFound = errors.New("account not found")
+	ErrAccountBanned   = errors.New("account banned")
 )
+
+// AccountBannedError 账号处于封禁期时的结构化错误（errors.Is(err, ErrAccountBanned) 为 true）。
+type AccountBannedError struct {
+	BanReason   string
+	BannedUntil *time.Time
+}
+
+func (e *AccountBannedError) Error() string {
+	if e == nil {
+		return ErrAccountBanned.Error()
+	}
+	msg := "account banned"
+	if e.BanReason != "" {
+		msg += ": " + e.BanReason
+	}
+	if e.BannedUntil != nil {
+		msg += " (until " + e.BannedUntil.UTC().Format(time.RFC3339) + ")"
+	}
+	return msg
+}
+
+func (e *AccountBannedError) Unwrap() error { return ErrAccountBanned }
 
 // AccountUser 用户基本信息（GET /users/{uid} 响应体）。
 // uid 为雪花 ID（超 2^53）：JSON 里序列化为字符串，避免 JS 端静默丢精度。
@@ -100,10 +123,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	uid, name, token, err := s.accounts.Login(r.Context(), req.Name, req.Password)
 	if err != nil {
+		var bannedErr *AccountBannedError
 		switch {
 		case errors.Is(err, ErrBadCredentials):
 			slog.Info("login rejected", "name", req.Name, "reason", "bad credentials")
 			writeError(w, http.StatusUnauthorized, "invalid credentials")
+		case errors.As(err, &bannedErr):
+			slog.Info("login rejected", "name", req.Name, "reason", "account banned", "ban_reason", bannedErr.BanReason)
+			writeError(w, http.StatusForbidden, bannedErr.Error())
+		case errors.Is(err, ErrAccountBanned):
+			slog.Info("login rejected", "name", req.Name, "reason", "account banned")
+			writeError(w, http.StatusForbidden, err.Error())
 		default:
 			slog.Error("login failed", "name", req.Name, "err", err)
 			writeError(w, http.StatusInternalServerError, "internal error")

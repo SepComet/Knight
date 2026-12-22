@@ -48,6 +48,32 @@ func TestTokenUniqueness(t *testing.T) {
 	}
 }
 
+func TestTokenRevokeByUID(t *testing.T) {
+	s := NewTokenStore(time.Hour)
+	t1 := s.Create(100, "alice")
+	t2 := s.Create(100, "alice")
+	tOther := s.Create(200, "bob")
+
+	if n := s.RevokeByUID(999); n != 0 {
+		t.Fatalf("revoke unknown uid = %d, want 0", n)
+	}
+	if n := s.RevokeByUID(100); n != 2 {
+		t.Fatalf("revoke uid 100 = %d, want 2", n)
+	}
+	if _, _, ok := s.Lookup(t1); ok {
+		t.Fatal("t1 should be revoked")
+	}
+	if _, _, ok := s.Lookup(t2); ok {
+		t.Fatal("t2 should be revoked")
+	}
+	if uid, name, ok := s.Lookup(tOther); !ok || uid != 200 || name != "bob" {
+		t.Fatalf("other user token affected: %d %q %v", uid, name, ok)
+	}
+	if s.Len() != 1 {
+		t.Fatalf("len = %d, want 1", s.Len())
+	}
+}
+
 func TestPasswordHashVerify(t *testing.T) {
 	h, err := HashPassword("s3cret-密码")
 	if err != nil {

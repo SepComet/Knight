@@ -18,14 +18,25 @@ var (
 	ErrInsufficientCoins = errors.New("store: insufficient coins")
 	ErrAlreadyOwned      = errors.New("store: character already owned")
 	ErrMaxLevel          = errors.New("store: character already at max level")
+	ErrInvalidArgument   = errors.New("store: invalid argument")
+)
+
+// 账号状态枚举（users.status）。
+const (
+	UserStatusNormal uint8 = 0
+	UserStatusBanned uint8 = 1
 )
 
 // User 账号信息。
 type User struct {
-	UID       uint64
-	Name      string
-	Coins     uint64 // 蓝币
-	CreatedAt time.Time
+	UID         uint64     `json:"uid,string"`
+	Name        string     `json:"name"`
+	Coins       uint64     `json:"coins"` // 蓝币
+	Status      uint8      `json:"status"`
+	BanReason   string     `json:"ban_reason"`
+	BannedUntil *time.Time `json:"banned_until"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastLoginAt *time.Time `json:"last_login_at"`
 }
 
 // CreateUser 注册账号并自动赠送默认角色 1（骑士）；uid 由应用层雪花生成，名称唯一冲突返回 ErrNameTaken。
@@ -57,9 +68,11 @@ func (s *Store) GetUserByName(ctx context.Context, name string) (User, string, e
 	var u User
 	var hash string
 	var createdAt time.Time
+	var bannedUntil, lastLoginAt sql.NullTime
 	err := s.db.QueryRowContext(ctx,
-		`SELECT uid, name, coins, password_hash, created_at FROM users WHERE name = ?`, name).
-		Scan(&u.UID, &u.Name, &u.Coins, &hash, &createdAt)
+		`SELECT uid, name, coins, status, ban_reason, banned_until, password_hash, created_at, last_login_at
+		 FROM users WHERE name = ?`, name).
+		Scan(&u.UID, &u.Name, &u.Coins, &u.Status, &u.BanReason, &bannedUntil, &hash, &createdAt, &lastLoginAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, "", ErrNotFound
 	}
@@ -67,6 +80,14 @@ func (s *Store) GetUserByName(ctx context.Context, name string) (User, string, e
 		return User{}, "", err
 	}
 	u.CreatedAt = createdAt
+	if bannedUntil.Valid {
+		t := bannedUntil.Time
+		u.BannedUntil = &t
+	}
+	if lastLoginAt.Valid {
+		t := lastLoginAt.Time
+		u.LastLoginAt = &t
+	}
 	return u, hash, nil
 }
 
@@ -74,9 +95,11 @@ func (s *Store) GetUserByName(ctx context.Context, name string) (User, string, e
 func (s *Store) GetUserByID(ctx context.Context, uid uint64) (User, error) {
 	var u User
 	var createdAt time.Time
+	var bannedUntil, lastLoginAt sql.NullTime
 	err := s.db.QueryRowContext(ctx,
-		`SELECT uid, name, coins, created_at FROM users WHERE uid = ?`, uid).
-		Scan(&u.UID, &u.Name, &u.Coins, &createdAt)
+		`SELECT uid, name, coins, status, ban_reason, banned_until, created_at, last_login_at
+		 FROM users WHERE uid = ?`, uid).
+		Scan(&u.UID, &u.Name, &u.Coins, &u.Status, &u.BanReason, &bannedUntil, &createdAt, &lastLoginAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -84,7 +107,38 @@ func (s *Store) GetUserByID(ctx context.Context, uid uint64) (User, error) {
 		return User{}, err
 	}
 	u.CreatedAt = createdAt
+	if bannedUntil.Valid {
+		t := bannedUntil.Time
+		u.BannedUntil = &t
+	}
+	if lastLoginAt.Valid {
+		t := lastLoginAt.Time
+		u.LastLoginAt = &t
+	}
 	return u, nil
+}
+
+// UpdateLastLogin 更新账号最近登录时间。
+func (s *Store) UpdateLastLogin(ctx context.Context, uid uint64, at time.Time) error {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE uid = ?`, at, uid)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ClearBan 解除账号封禁状态（用于限时封禁到期后的自动复位）。
+func (s *Store) ClearBan(ctx context.Context, uid uint64) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE users SET status = ?, ban_reason = '', banned_until = NULL WHERE uid = ?`,
+		UserStatusNormal, uid)
+	return err
 }
 
 // AddCoins 蓝币入账（奖励/补偿），amount 为 0 视为无操作。

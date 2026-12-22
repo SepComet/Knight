@@ -34,6 +34,30 @@ const (
 	RolePortal                 // 7: 传送门终点房（0 怪，中央传送门切下一小关）
 )
 
+// String 返回房间角色的小写语义名称（用于管理后台与日志）。
+func (r RoomRole) String() string {
+	switch r {
+	case RoleStart:
+		return "start"
+	case RoleNormal:
+		return "normal"
+	case RoleSupply:
+		return "supply"
+	case RoleElite:
+		return "elite"
+	case RoleBoss:
+		return "boss"
+	case RoleShop:
+		return "shop"
+	case RoleOre:
+		return "ore"
+	case RolePortal:
+		return "portal"
+	default:
+		return "unknown"
+	}
+}
+
 // 四向门掩码（+X=东 E，+Y=北 N，双端严格一致）。
 const (
 	DoorNone  uint32 = 0

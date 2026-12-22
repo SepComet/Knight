@@ -66,11 +66,25 @@ func (s *TokenStore) validate(token string) (uid uint64, name string, ok bool) {
 	return e.uid, e.name, true
 }
 
-// Revoke 吊销令牌（登出/踢出场景，MVP 暂无调用方）。
+// Revoke 吊销令牌（登出/踢出场景）。
 func (s *TokenStore) Revoke(token string) {
 	s.mu.Lock()
 	delete(s.toks, token)
 	s.mu.Unlock()
+}
+
+// RevokeByUID 吊销指定账号的全部登录令牌（封禁/强制下线场景），返回实际移除条数。
+func (s *TokenStore) RevokeByUID(uid uint64) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := 0
+	for tok, e := range s.toks {
+		if e.uid == uid {
+			delete(s.toks, tok)
+			removed++
+		}
+	}
+	return removed
 }
 
 // Len 当前有效令牌数（诊断用，含未过期条目）。

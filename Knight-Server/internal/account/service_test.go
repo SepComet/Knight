@@ -77,9 +77,9 @@ func TestGetCharacterLevelCacheHitTTLExpiryAndInvalidation(t *testing.T) {
 		t.Fatalf("expected 2 store calls after TTL expiry, got %d", calls.Load())
 	}
 
-	// 4. 主动失效 uid 缓存后立即回源
+	// 4. 主动失效 uid 缓存后立即回源（导出方法 InvalidateCharacterCache）
 	level.Store(6)
-	svc.invalidateCharacterCache(1001)
+	svc.InvalidateCharacterCache(1001)
 	lv, owned, err = svc.GetCharacterLevel(ctx, 1001, 2)
 	if err != nil || !owned || lv != 6 {
 		t.Fatalf("post-invalidate call = (%d, %v, %v), want (6, true, nil)", lv, owned, err)
@@ -179,5 +179,73 @@ func TestAccountCharacterCacheInvalidatedOnUnlockAndUpgrade(t *testing.T) {
 	lv, owned, err = svc.GetCharacterLevel(ctx, uid, world.CharacterConfigRanger)
 	if err != nil || !owned || lv != 2 {
 		t.Fatalf("after upgrade = (%d, %v, %v), want (2, true, nil)", lv, owned, err)
+	}
+}
+
+func TestLoginBanCheckAutoUnbanAndLastLogin(t *testing.T) {
+	hash, err := auth.HashPassword("pw123")
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	future := now.Add(time.Hour)
+	past := now.Add(-time.Minute)
+
+	var currentUser store.User
+	var clearedUID uint64
+	var lastLoginUID uint64
+	var lastLoginAt time.Time
+
+	tokens := auth.NewTokenStore(time.Hour)
+	svc := NewService(nil, tokens, nil)
+	svc.now = func() time.Time { return now }
+	svc.getUserByNameFunc = func(_ context.Context, _ string) (store.User, string, error) {
+		return currentUser, hash, nil
+	}
+	svc.clearBanFunc = func(_ context.Context, uid uint64) error {
+		clearedUID = uid
+		return nil
+	}
+	svc.updateLastLoginFunc = func(_ context.Context, uid uint64, at time.Time) error {
+		lastLoginUID = uid
+		lastLoginAt = at
+		return nil
+	}
+
+	ctx := context.Background()
+
+	// 1. 永久封禁拒绝登录
+	currentUser = store.User{UID: 10, Name: "alice", Status: store.UserStatusBanned, BanReason: "permanent ban"}
+	if _, _, _, err := svc.Login(ctx, "alice", "pw123"); !errors.Is(err, ErrAccountBanned) {
+		t.Fatalf("permanent ban err = %v, want ErrAccountBanned", err)
+	} else {
+		var be *BannedError
+		if !errors.As(err, &be) || be.BanReason != "permanent ban" || be.BannedUntil != nil {
+			t.Fatalf("unexpected BannedError: %+v", be)
+		}
+	}
+
+	// 2. 限时封禁未到期拒绝登录
+	currentUser = store.User{UID: 10, Name: "alice", Status: store.UserStatusBanned, BanReason: "temp ban", BannedUntil: &future}
+	if _, _, _, err := svc.Login(ctx, "alice", "pw123"); !errors.Is(err, ErrAccountBanned) {
+		t.Fatalf("active timed ban err = %v, want ErrAccountBanned", err)
+	} else {
+		var be *BannedError
+		if !errors.As(err, &be) || be.BannedUntil == nil || !be.BannedUntil.Equal(future) {
+			t.Fatalf("unexpected timed BannedError: %+v", be)
+		}
+	}
+
+	// 3. 限时封禁已到期：自动解封并允许登录，同时更新 last_login_at
+	currentUser = store.User{UID: 10, Name: "alice", Status: store.UserStatusBanned, BanReason: "expired", BannedUntil: &past}
+	uid, name, tok, err := svc.Login(ctx, "alice", "pw123")
+	if err != nil || uid != 10 || name != "alice" || tok == "" {
+		t.Fatalf("expired ban login = (%d, %q, %q, %v)", uid, name, tok, err)
+	}
+	if clearedUID != 10 {
+		t.Fatalf("expected auto ClearBan(10), got %d", clearedUID)
+	}
+	if lastLoginUID != 10 || !lastLoginAt.Equal(now) {
+		t.Fatalf("expected UpdateLastLogin(10, %v), got (%d, %v)", now, lastLoginUID, lastLoginAt)
 	}
 }

@@ -41,6 +41,14 @@ type Config struct {
 	NetEmLossPercent float64 // KNIGHT_NETEM_LOSS_PERCENT，0~50
 	NetEmDirection   string  // KNIGHT_NETEM_DIRECTION，both/outbound/inbound
 
+	// 运营管理后台（Docs/后台管理子系统设计文档.md §4.3）
+	AdminEnabled  bool          // KNIGHT_ADMIN_ENABLED，默认 true
+	AdminPort     int           // KNIGHT_ADMIN_PORT，默认 37782（独立内网管理监听端口）
+	AdminUser     string        // KNIGHT_ADMIN_USER，默认 "admin"
+	AdminPassword string        // KNIGHT_ADMIN_PASSWORD，默认 "knight-admin"
+	AdminTokenTTL time.Duration // KNIGHT_ADMIN_TOKEN_TTL，默认 12h
+	DevDesignSync bool          // KNIGHT_DEV_DESIGN_SYNC，默认 false（仅本机研发允许直写 Excel）
+
 	// MySQL 连接参数；DSN 非空时优先使用完整 DSN，否则由分项拼接
 	MySQLDSN      string
 	MySQLHost     string
@@ -70,6 +78,12 @@ func Defaults() Config {
 		NetEmJitterMs:     0,
 		NetEmLossPercent:  0,
 		NetEmDirection:    "both",
+		AdminEnabled:      true,
+		AdminPort:         37782,
+		AdminUser:         "admin",
+		AdminPassword:     "knight-admin",
+		AdminTokenTTL:     12 * time.Hour,
+		DevDesignSync:     false,
 		MySQLHost:         "127.0.0.1",
 		MySQLPort:         3306,
 		MySQLUser:         "knight",
@@ -98,6 +112,12 @@ func FromEnv() Config {
 	c.NetEmJitterMs = envInt("KNIGHT_NETEM_JITTER_MS", c.NetEmJitterMs)
 	c.NetEmLossPercent = envFloat("KNIGHT_NETEM_LOSS_PERCENT", c.NetEmLossPercent)
 	c.NetEmDirection = envStr("KNIGHT_NETEM_DIRECTION", c.NetEmDirection)
+	c.AdminEnabled = envBool("KNIGHT_ADMIN_ENABLED", c.AdminEnabled)
+	c.AdminPort = envInt("KNIGHT_ADMIN_PORT", c.AdminPort)
+	c.AdminUser = envStr("KNIGHT_ADMIN_USER", c.AdminUser)
+	c.AdminPassword = envStr("KNIGHT_ADMIN_PASSWORD", c.AdminPassword)
+	c.AdminTokenTTL = envDur("KNIGHT_ADMIN_TOKEN_TTL", c.AdminTokenTTL)
+	c.DevDesignSync = envBool("KNIGHT_DEV_DESIGN_SYNC", c.DevDesignSync)
 	c.MySQLDSN = os.Getenv("KNIGHT_MYSQL_DSN")
 	c.MySQLHost = envStr("KNIGHT_MYSQL_HOST", c.MySQLHost)
 	c.MySQLPort = envInt("KNIGHT_MYSQL_PORT", c.MySQLPort)

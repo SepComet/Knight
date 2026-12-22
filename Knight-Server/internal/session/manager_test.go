@@ -413,3 +413,38 @@ func TestMsgIDPayloadMismatchRejected(t *testing.T) {
 	}
 	r.pumpUntil(func() bool { return r.cliDisc }, "disconnect")
 }
+
+func TestOnlineSnapshotAndKickUID(t *testing.T) {
+	r := newRig(t, mapValidator{"tok-a": 1001}, session.Config{})
+	if got := r.mgr.OnlineSnapshot(); len(got) != 0 {
+		t.Fatalf("initial OnlineSnapshot = %+v, want empty", got)
+	}
+	if r.mgr.KickUID(1001, "account_banned") {
+		t.Fatal("KickUID on offline uid should return false")
+	}
+
+	r.dial()
+	r.sendHandshakeReq(6, "tok-a")
+	r.awaitHandshakeAck()
+	r.cliData = nil
+
+	snap := r.mgr.OnlineSnapshot()
+	if len(snap) != 1 || snap[0].UID != 1001 || snap[0].Name != "user-tok-a" || snap[0].ConnID == "" || snap[0].LastPacket.IsZero() {
+		t.Fatalf("OnlineSnapshot = %+v", snap)
+	}
+
+	if !r.mgr.KickUID(1001, "account_banned") {
+		t.Fatal("KickUID on online uid should return true")
+	}
+	e := r.expectError()
+	if e.Code != knight.ErrorCode_ERR_INVALID_REQUEST || e.Message != "account_banned" {
+		t.Fatalf("kick error = %+v", e)
+	}
+	r.pumpUntil(func() bool { return r.cliDisc && len(r.ended) == 1 }, "disconnect + session end")
+	if r.ended[0].uid != 1001 || r.ended[0].reason != "account_banned" {
+		t.Fatalf("session end = %+v, want uid=1001 reason=account_banned", r.ended[0])
+	}
+	if got := r.mgr.OnlineSnapshot(); len(got) != 0 {
+		t.Fatalf("after kick OnlineSnapshot = %+v, want empty", got)
+	}
+}
