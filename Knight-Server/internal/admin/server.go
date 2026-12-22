@@ -32,11 +32,12 @@ type Config struct {
 	DevDesignSync      bool
 	DebugAPIEnabled    bool
 	PulseInterval      time.Duration
+	SpectateInterval   time.Duration
 	BaseMinPlayers     int
 	BaseCoinMultiplier float64
 }
 
-// DefaultConfig returns sensible defaults aligned with Knight M5-P0.
+// DefaultConfig returns sensible defaults aligned with Knight M5.
 func DefaultConfig() Config {
 	return Config{
 		Username:           "admin",
@@ -45,6 +46,7 @@ func DefaultConfig() Config {
 		DevDesignSync:      false,
 		DebugAPIEnabled:    false,
 		PulseInterval:      time.Second,
+		SpectateInterval:   160 * time.Millisecond,
 		BaseMinPlayers:     2,
 		BaseCoinMultiplier: 1.0,
 	}
@@ -56,14 +58,16 @@ type Server struct {
 	deps   Deps
 	tokens *AdminTokenStore
 
-	configVersion atomic.Uint32
+	configMu      sync.Mutex
+	configVersion atomic.Uint64
 
 	// SSE lifecycle & fan-out hub
-	sseMu      sync.Mutex
-	sseClients map[chan LiveEvent]struct{}
-	eventUnsub func()
-	done       chan struct{}
-	closeOnce  sync.Once
+	sseMu            sync.Mutex
+	sseClients       map[chan LiveEvent]struct{}
+	spectatorStreams atomic.Int64
+	eventUnsub       func()
+	done             chan struct{}
+	closeOnce        sync.Once
 }
 
 // NewServer constructs an admin Server with its own isolated AdminTokenStore.
@@ -78,6 +82,9 @@ func NewServer(cfg Config, deps Deps) *Server {
 	}
 	if cfg.PulseInterval <= 0 {
 		cfg.PulseInterval = time.Second
+	}
+	if cfg.SpectateInterval <= 0 {
+		cfg.SpectateInterval = 160 * time.Millisecond
 	}
 	if cfg.BaseMinPlayers < 1 || cfg.BaseMinPlayers > 4 {
 		cfg.BaseMinPlayers = 2
@@ -125,8 +132,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/logout", s.requireAuth(s.handleLogout))
 	mux.HandleFunc("GET /api/admin/me", s.requireAuth(s.handleMe))
 
-	// SSE real-time stream (supports Bearer header OR ?token= query param)
+	// SSE real-time streams (support Bearer header OR ?token= query param)
 	mux.HandleFunc("GET /api/admin/stream/events", s.requireAuthWithQuery(s.handleStreamEvents, true))
+	mux.HandleFunc("GET /api/admin/stream/rooms/{roomId}", s.requireAuthWithQuery(s.handleStreamRoom, true))
 
 	// Dashboard
 	mux.HandleFunc("GET /api/admin/dashboard/overview", s.requireAuth(s.handleDashboardOverview))
@@ -139,18 +147,25 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/players/{uid}/characters", s.requireAuth(s.handleSetCharacter))
 	mux.HandleFunc("POST /api/admin/players/{uid}/ban", s.requireAuth(s.handleBanPlayer))
 
-	// Rooms & Matches
+	// Rooms, GM Director & Matches
 	mux.HandleFunc("GET /api/admin/rooms", s.requireAuth(s.handleListRooms))
 	mux.HandleFunc("POST /api/admin/rooms/{roomId}/close", s.requireAuth(s.handleCloseRoom))
+	mux.HandleFunc("POST /api/admin/rooms/{roomId}/gm", s.requireAuth(s.handleRoomGM))
 	mux.HandleFunc("GET /api/admin/matches", s.requireAuth(s.handleListMatches))
 	mux.HandleFunc("GET /api/admin/matches/{matchId}", s.requireAuth(s.handleGetMatch))
+
+	// Seed Topology Lab (P1)
+	mux.HandleFunc("POST /api/admin/seed/inspect", s.requireAuth(s.handleSeedInspect))
+	mux.HandleFunc("POST /api/admin/seed/benchmark", s.requireAuth(s.handleSeedBenchmark))
 
 	// NetEm
 	mux.HandleFunc("GET /api/admin/netem", s.requireAuth(s.handleGetNetEm))
 	mux.HandleFunc("POST /api/admin/netem", s.requireAuth(s.handleSetNetEm))
 
-	// Runtime Config (P0)
+	// Runtime & 5-Scope Config Hot-Reload (P0 + P1)
 	mux.HandleFunc("GET /api/admin/config", s.requireAuth(s.handleGetConfig))
+	mux.HandleFunc("DELETE /api/admin/config", s.requireAuth(s.handleDeleteAllConfig))
+	mux.HandleFunc("GET /api/admin/config/export-patch", s.requireAuth(s.handleExportConfigPatch))
 	mux.HandleFunc("PUT /api/admin/config/{scope}/{key}", s.requireAuth(s.handlePutConfig))
 	mux.HandleFunc("DELETE /api/admin/config/{scope}/{key}", s.requireAuth(s.handleDeleteConfig))
 	mux.HandleFunc("POST /api/admin/config/sync-excel", s.requireAuth(s.handleSyncExcelGuard))
@@ -166,11 +181,23 @@ func (s *Server) Handler() http.Handler {
 	return s.logRequests(mux)
 }
 
-func (s *Server) currentConfigVersion() uint32 {
+func (s *Server) currentConfigVersion() uint64 {
 	return s.configVersion.Load()
 }
 
-func (s *Server) bumpConfigVersion(minVersion uint32) uint32 {
+func (s *Server) syncConfigVersion(ver uint64) uint64 {
+	for {
+		cur := s.configVersion.Load()
+		if ver <= cur {
+			return cur
+		}
+		if s.configVersion.CompareAndSwap(cur, ver) {
+			return ver
+		}
+	}
+}
+
+func (s *Server) bumpConfigVersion(minVersion uint64) uint64 {
 	for {
 		cur := s.configVersion.Load()
 		next := cur + 1

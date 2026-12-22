@@ -8,9 +8,13 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"knight-server/internal/kcp2k"
@@ -36,6 +40,9 @@ type Deps struct {
 	NetEm         NetEmController
 	Events        EventSubscriber
 	RuntimeConfig RuntimeConfigApplier
+	Spectator     SpectatorController
+	SeedLab       SeedLabProvider
+	ConfigCatalog ConfigCatalogController
 }
 
 // Store abstracts persistent MySQL operations needed by the admin subsystem.
@@ -108,6 +115,109 @@ type RuntimeConfigApplier interface {
 	SetCoinMultiplier(m float64)
 	CoinMultiplier() float64
 }
+
+// SpectatorController provides live room radar snapshots and GM director actions.
+type SpectatorController interface {
+	SpectateRoom(roomID uint32) (RadarFrame, bool)
+	ExecuteGM(roomID uint32, cmd GMCommand) (string, error)
+}
+
+// SeedLabProvider runs deterministic dungeon generation inspection and batch benchmarks.
+type SeedLabProvider interface {
+	InspectSeed(seed uint64) SeedInspectResult
+	BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error)
+}
+
+// ConfigCatalogController manages the full 5-scope Luban baseline + override hot-reload
+// snapshot (optional; when nil, the admin server falls back to P0 runtime-only config).
+type ConfigCatalogController interface {
+	BaseCatalog() ConfigCatalogData
+	EffectiveCatalog() ConfigCatalogData
+	ValidateAndApply(overrides []RuntimeOverrideRow) (uint64, error)
+}
+
+// ---------------------------------------------------------------- JSON Helpers
+
+// FlexUint64 unmarshals a uint64 encoded either as a JSON string ("12345") or a
+// non-negative JSON integer (12345), protecting >2^53 IDs and seeds in JS clients.
+type FlexUint64 uint64
+
+// UnmarshalJSON parses a decimal uint64 from a JSON string or integer number.
+func (f *FlexUint64) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return errors.New("value must be an unsigned integer or numeric string")
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return fmt.Errorf("invalid string uint64: %w", err)
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return errors.New("numeric string must not be empty")
+		}
+		v, err := strconv.ParseUint(s, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid uint64 string %q", s)
+		}
+		*f = FlexUint64(v)
+		return nil
+	}
+	raw := string(trimmed)
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return fmt.Errorf("invalid uint64 number %q", raw)
+		}
+	}
+	v, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid uint64 number %q", raw)
+	}
+	*f = FlexUint64(v)
+	return nil
+}
+
+// Uint64 returns the underlying uint64 value.
+func (f FlexUint64) Uint64() uint64 { return uint64(f) }
+
+// OptionalFlexUint64 behaves like FlexUint64 but also treats null or empty string "" as 0.
+type OptionalFlexUint64 uint64
+
+// UnmarshalJSON parses an optional uint64 from string, integer, empty string, or null.
+func (f *OptionalFlexUint64) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*f = 0
+		return nil
+	}
+	if trimmed[0] == '"' {
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return fmt.Errorf("invalid string uint64: %w", err)
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			*f = 0
+			return nil
+		}
+		v, err := strconv.ParseUint(s, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid uint64 string %q", s)
+		}
+		*f = OptionalFlexUint64(v)
+		return nil
+	}
+	var strict FlexUint64
+	if err := strict.UnmarshalJSON(trimmed); err != nil {
+		return err
+	}
+	*f = OptionalFlexUint64(strict)
+	return nil
+}
+
+// Uint64 returns the underlying uint64 value.
+func (f OptionalFlexUint64) Uint64() uint64 { return uint64(f) }
 
 // ---------------------------------------------------------------- Telemetry & SSE DTOs
 
@@ -487,9 +597,271 @@ type ConfigScopeGroup struct {
 	Runtime RuntimeParams `json:"runtime"`
 }
 
-// ConfigOverrideGroup groups overridden fields by scope.
+// CharacterConfigItem is the admin DTO for one character in the 5-scope config catalog.
+type CharacterConfigItem struct {
+	ID                  uint32  `json:"id"`
+	Name                string  `json:"name"`
+	DisplayName         string  `json:"display_name"`
+	InitiallyOwned      bool    `json:"initially_owned"`
+	DefaultWeaponID     uint32  `json:"default_weapon_id"`
+	BaseHP              int32   `json:"base_hp"`
+	BaseShield          int32   `json:"base_shield"`
+	BaseEnergy          int32   `json:"base_energy"`
+	Speed               float32 `json:"speed"`
+	UnlockCost          uint64  `json:"unlock_cost"`
+	ShieldRegenDelay    float32 `json:"shield_regen_delay"`
+	ShieldRegenInterval float32 `json:"shield_regen_interval"`
+	ShieldRegenAmount   int32   `json:"shield_regen_amount"`
+	SkillID             uint32  `json:"skill_id"`
+	SkillName           string  `json:"skill_name"`
+	Description         string  `json:"description,omitempty"`
+}
+
+// WeaponConfigItem is the admin DTO for one weapon in the 5-scope config catalog.
+type WeaponConfigItem struct {
+	ID              uint32  `json:"id"`
+	Name            string  `json:"name"`
+	DisplayName     string  `json:"display_name"`
+	Description     string  `json:"description,omitempty"`
+	Rarity          int32   `json:"rarity"`
+	Damage          int32   `json:"damage"`
+	CooldownSec     float32 `json:"cooldown_sec"`
+	ProjectileSpeed float32 `json:"projectile_speed"`
+	Range           float32 `json:"range"`
+	EnergyCost      int32   `json:"energy_cost"`
+	ShopPrice       uint32  `json:"shop_price"`
+	PelletCount     int     `json:"pellet_count"`
+	SpreadDeg       float32 `json:"spread_deg"`
+	PierceCount     int     `json:"pierce_count"`
+	SplashRadius    float32 `json:"splash_radius"`
+}
+
+// EnemyConfigItem is the admin DTO for one enemy/boss in the 5-scope config catalog.
+type EnemyConfigItem struct {
+	ID             uint32  `json:"id"`
+	Name           string  `json:"name"`
+	DisplayName    string  `json:"display_name"`
+	MaxHP          int32   `json:"max_hp"`
+	Speed          float32 `json:"speed"`
+	Damage         int32   `json:"damage"`
+	AttackRange    float32 `json:"attack_range"`
+	AttackCooldown float32 `json:"attack_cooldown"`
+	IsBoss         bool    `json:"is_boss"`
+}
+
+// ItemConfigItem is the admin DTO for one pickup/shop item in the 5-scope config catalog.
+type ItemConfigItem struct {
+	ID                   uint32 `json:"id"`
+	Name                 string `json:"name"`
+	DisplayName          string `json:"display_name"`
+	EffectType           int32  `json:"effect_type"`
+	EffectValue          int32  `json:"effect_value"`
+	SecondaryEffectValue int32  `json:"secondary_effect_value"`
+	ShopPrice            uint32 `json:"shop_price"`
+}
+
+// ConfigCatalogData holds all 5 config domains for base or effective snapshots.
+type ConfigCatalogData struct {
+	Runtime    RuntimeParams         `json:"runtime"`
+	Characters []CharacterConfigItem `json:"characters"`
+	Weapons    []WeaponConfigItem    `json:"weapons"`
+	Enemies    []EnemyConfigItem     `json:"enemies"`
+	Items      []ItemConfigItem      `json:"items"`
+}
+
+// ConfigOverrideGroup groups overridden fields across all 5 config scopes.
 type ConfigOverrideGroup struct {
-	Runtime RuntimeParamsOverride `json:"runtime"`
+	Runtime   RuntimeParamsOverride     `json:"runtime"`
+	Character map[string]map[string]any `json:"character"`
+	Weapon    map[string]map[string]any `json:"weapon"`
+	Enemy     map[string]map[string]any `json:"enemy"`
+	Item      map[string]map[string]any `json:"item"`
+}
+
+// RuntimeOverrideRow represents one override entry passed to ConfigCatalogController.
+type RuntimeOverrideRow struct {
+	Scope     string          `json:"scope"`
+	ItemKey   string          `json:"item_key"`
+	PatchJSON json.RawMessage `json:"patch_json"`
+	Version   uint32          `json:"version,omitempty"`
+	UpdatedBy string          `json:"updated_by,omitempty"`
+	UpdatedAt time.Time       `json:"updated_at,omitempty"`
+}
+
+// ---------------------------------------------------------------- Spectator & GM DTOs
+
+// GMCommand carries a validated live battle room GM director command.
+type GMCommand struct {
+	Command  string `json:"command"`
+	UID      uint64 `json:"uid,omitempty"`
+	ConfigID uint32 `json:"config_id,omitempty"`
+	Reason   string `json:"reason"`
+}
+
+// RadarFloorNode describes one node in the 5x5 dungeon floor topology.
+type RadarFloorNode struct {
+	NodeID    uint32 `json:"node_id"`
+	GridX     int    `json:"grid_x"`
+	GridY     int    `json:"grid_y"`
+	Role      string `json:"role"`
+	RoleName  string `json:"role_name"`
+	Visited   bool   `json:"visited"`
+	Cleared   bool   `json:"cleared"`
+	DoorsMask uint32 `json:"doors_mask"`
+	Current   bool   `json:"current"`
+}
+
+// RadarPlayer describes one player entity in a live spectator radar frame.
+type RadarPlayer struct {
+	UID         uint64  `json:"uid,string"`
+	Name        string  `json:"name"`
+	CharacterID uint32  `json:"character_id"`
+	WeaponID    uint32  `json:"weapon_id"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	AimAngle    float64 `json:"aim_angle"`
+	HP          int32   `json:"hp"`
+	MaxHP       int32   `json:"max_hp"`
+	Shield      int32   `json:"shield"`
+	MaxShield   int32   `json:"max_shield"`
+	Energy      int32   `json:"energy"`
+	MaxEnergy   int32   `json:"max_energy"`
+	Gold        uint32  `json:"gold"`
+	Alive       bool    `json:"alive"`
+}
+
+// RadarEnemy describes one enemy or boss entity in a live spectator radar frame.
+type RadarEnemy struct {
+	ID       uint32  `json:"id"`
+	ConfigID uint32  `json:"config_id"`
+	Name     string  `json:"name"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	HP       int32   `json:"hp"`
+	MaxHP    int32   `json:"max_hp"`
+	Elite    bool    `json:"elite"`
+	Boss     bool    `json:"boss"`
+	AIState  string  `json:"ai_state"`
+}
+
+// RadarShopStand describes one shop stand in a live spectator radar frame.
+type RadarShopStand struct {
+	ID           uint32  `json:"id"`
+	Slot         uint32  `json:"slot"`
+	X            float64 `json:"x"`
+	Y            float64 `json:"y"`
+	ItemConfigID uint32  `json:"item_config_id"`
+	Price        uint32  `json:"price"`
+	Sold         bool    `json:"sold"`
+}
+
+// RadarOre describes one destructible ore node in a live spectator radar frame.
+type RadarOre struct {
+	ID       uint32  `json:"id"`
+	ConfigID uint32  `json:"config_id"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	HP       int32   `json:"hp"`
+	MaxHP    int32   `json:"max_hp"`
+}
+
+// RadarPickup describes one dropped pickup in a live spectator radar frame.
+type RadarPickup struct {
+	ID       uint32  `json:"id"`
+	ConfigID uint32  `json:"config_id"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+}
+
+// RadarProjectile describes one in-flight projectile in a live spectator radar frame.
+type RadarProjectile struct {
+	ID         uint32  `json:"id"`
+	X          float64 `json:"x"`
+	Y          float64 `json:"y"`
+	VX         float64 `json:"vx"`
+	VY         float64 `json:"vy"`
+	FromPlayer bool    `json:"from_player"`
+}
+
+// RadarFrame is emitted as SSE `event: radar` by GET /api/admin/stream/rooms/{roomId}.
+type RadarFrame struct {
+	RoomID        uint32            `json:"room_id"`
+	Stage         string            `json:"stage"`
+	MajorStage    uint32            `json:"major_stage"`
+	MinorStage    uint32            `json:"minor_stage"`
+	Seed          uint64            `json:"seed,string"`
+	ElapsedSec    uint32            `json:"elapsed_sec"`
+	MapID         uint32            `json:"map_id"`
+	RoomName      string            `json:"room_name"`
+	Width         int               `json:"width"`
+	Height        int               `json:"height"`
+	Walls         [][4]float64      `json:"walls"`
+	DoorsMask     uint32            `json:"doors_mask"`
+	DoorOpen      bool              `json:"door_open"`
+	CurrentNodeID uint32            `json:"current_node_id"`
+	FloorNodes    []RadarFloorNode  `json:"floor_nodes"`
+	Players       []RadarPlayer     `json:"players"`
+	Enemies       []RadarEnemy      `json:"enemies"`
+	ShopStands    []RadarShopStand  `json:"shop_stands"`
+	Ores          []RadarOre        `json:"ores"`
+	Pickups       []RadarPickup     `json:"pickups"`
+	Projectiles   []RadarProjectile `json:"projectiles"`
+}
+
+// ---------------------------------------------------------------- Seed Lab DTOs
+
+// SeedInspectNode describes one generated dungeon room node in SeedInspectResult.
+type SeedInspectNode struct {
+	NodeID        uint32 `json:"node_id"`
+	GridX         int    `json:"grid_x"`
+	GridY         int    `json:"grid_y"`
+	MapID         uint32 `json:"map_id"`
+	Role          string `json:"role"`
+	RoleName      string `json:"role_name"`
+	DoorsMask     uint32 `json:"doors_mask"`
+	DistFromStart int    `json:"dist_from_start"`
+	OnMainPath    bool   `json:"on_main_path"`
+}
+
+// SeedFloorInspect describes one generated stage floor (1-1, 1-2, 1-3) for a seed.
+type SeedFloorInspect struct {
+	Stage           string            `json:"stage"`
+	MajorStage      uint32            `json:"major_stage"`
+	MinorStage      uint32            `json:"minor_stage"`
+	RoomCount       int               `json:"room_count"`
+	MainPathLen     int               `json:"main_path_len"`
+	MainPathNodeIDs []uint32          `json:"main_path_node_ids"`
+	Nodes           []SeedInspectNode `json:"nodes"`
+}
+
+// SeedInspectResult is the response body for POST /api/admin/seed/inspect.
+type SeedInspectResult struct {
+	Seed     uint64             `json:"seed,string"`
+	BossID   uint32             `json:"boss_id"`
+	BossName string             `json:"boss_name"`
+	Floors   []SeedFloorInspect `json:"floors"`
+}
+
+// BossDistItem summarizes one boss's share in a batch seed benchmark.
+type BossDistItem struct {
+	BossID uint32  `json:"boss_id"`
+	Name   string  `json:"name"`
+	Count  int     `json:"count"`
+	Ratio  float64 `json:"ratio"`
+}
+
+// SeedBenchmarkResult is the response body for POST /api/admin/seed/benchmark.
+type SeedBenchmarkResult struct {
+	StartSeed             uint64                        `json:"start_seed,string"`
+	Count                 int                           `json:"count"`
+	TotalDurationMs       float64                       `json:"total_duration_ms"`
+	AvgMicrosPerRun       float64                       `json:"avg_micros_per_run"`
+	ConstraintPassCount   int                           `json:"constraint_pass_count"`
+	ConstraintPassRate    float64                       `json:"constraint_pass_rate"`
+	RoomCountHistogram    map[string]map[string]int     `json:"room_count_histogram"`
+	RoleFrequency         map[string]map[string]float64 `json:"role_frequency"`
+	MainPathDistHistogram map[string]int                `json:"main_path_dist_histogram"`
+	BossDistribution      []BossDistItem                `json:"boss_distribution"`
 }
 
 // RuntimeOverrideRecord mirrors one row in runtime_config_overrides.

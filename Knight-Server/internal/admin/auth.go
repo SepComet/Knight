@@ -119,7 +119,7 @@ type meResponse struct {
 	Operator        string `json:"operator"`
 	DevDesignSync   bool   `json:"dev_design_sync"`
 	DebugAPIEnabled bool   `json:"debug_api_enabled"`
-	ConfigVersion   uint32 `json:"config_version"`
+	ConfigVersion   uint64 `json:"config_version"`
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
