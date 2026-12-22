@@ -1,0 +1,61 @@
+# Knight 统一三服务编排：mysql + server + admin
+# 用法：docker compose up --build
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-knight-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-knight}
+      MYSQL_USER: ${MYSQL_USER:-knight}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-knight}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uknight", "-pknight"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build: ./Knight-Server
+    environment:
+      KNIGHT_HTTP_PORT: "37780"
+      KNIGHT_KCP_PORT: "37777"
+      KNIGHT_MYSQL_HOST: mysql
+      KNIGHT_MYSQL_PORT: "3306"
+      KNIGHT_MYSQL_USER: ${MYSQL_USER:-knight}
+      KNIGHT_MYSQL_PASSWORD: ${MYSQL_PASSWORD:-knight}
+      KNIGHT_MYSQL_DB: ${MYSQL_DATABASE:-knight}
+      KNIGHT_SNOWFLAKE_WORKER_ID: "${KNIGHT_SNOWFLAKE_WORKER_ID:-0}"
+      KNIGHT_TICK_RATE: "${KNIGHT_TICK_RATE:-30}"
+      KNIGHT_DEBUG_API_ENABLED: "${KNIGHT_DEBUG_API_ENABLED:-true}"
+      # 运营管理后台内网服务（仅 Docker 内网可达，不暴露至宿主机）
+      KNIGHT_ADMIN_ENABLED: "${KNIGHT_ADMIN_ENABLED:-true}"
+      KNIGHT_ADMIN_PORT: "37782"
+      KNIGHT_ADMIN_USER: "${KNIGHT_ADMIN_USER:-admin}"
+      KNIGHT_ADMIN_PASSWORD: "${KNIGHT_ADMIN_PASSWORD:-knight-admin}"
+      KNIGHT_ADMIN_TOKEN_TTL: "${KNIGHT_ADMIN_TOKEN_TTL:-12h}"
+      KNIGHT_DEV_DESIGN_SYNC: "false"
+    expose:
+      - "37782"
+    ports:
+      - "37780:37780"
+      - "37777:37777/udp"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  admin:
+    build: ./Knight-Admin
+    ports:
+      - "37781:80/tcp"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  mysql-data:

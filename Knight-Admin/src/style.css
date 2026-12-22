@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+    background-color: #0d1117;
+    color: #e6edf3;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a313c #0d1117;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #0d1117;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #2a313c;
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #3d4654;
+  }
+}
+
+@layer utilities {
+  .pixelated {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  .ops-card {
+    @apply bg-panel border border-border rounded-lg;
+  }
+
+  .ops-input {
+    @apply bg-obsidian border border-border rounded-md px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-gold/80 focus:ring-1 focus:ring-gold/40 transition-colors;
+  }
+
+  .ops-btn {
+    @apply inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors disabled:opacity-45 disabled:cursor-not-allowed;
+  }
+
+  .ops-btn-gold {
+    @apply ops-btn bg-gold text-obsidian hover:bg-amber-300 font-semibold;
+  }
+
+  .ops-btn-ghost {
+    @apply ops-btn bg-panel-elevated border border-border text-slate-200 hover:border-slate-500 hover:bg-slate-800/80;
+  }
+
+  .ops-btn-danger {
+    @apply ops-btn bg-hp/15 border border-hp/50 text-hp hover:bg-hp/25;
+  }
+
+  .ops-btn-shield {
+    @apply ops-btn bg-shield/15 border border-shield/50 text-shield hover:bg-shield/25;
+  }
+
+  .ops-btn-gems {
+    @apply ops-btn bg-gems/15 border border-gems/50 text-purple-300 hover:bg-gems/25;
+  }
+}
+
+@keyframes pulse-amber {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(242, 184, 75, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(242, 184, 75, 0);
+  }
+}
+
+@keyframes pulse-hp {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 83, 75, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(229, 83, 75, 0);
+  }
+}
+
+.animate-netem-warn {
+  animation: pulse-amber 1.8s infinite;
+}
+
+.animate-netem-danger {
+  animation: pulse-hp 1.3s infinite;
+}
