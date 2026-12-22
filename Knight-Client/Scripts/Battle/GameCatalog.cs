@@ -171,9 +171,66 @@ public sealed record DestructibleCatalogEntry(
     string PrimaryColorHex,
     string HighlightColorHex);
 
+/// <summary>服务端运行时热更参数（对齐 GET /api/v1/catalog runtime_params）。</summary>
+public sealed record CatalogRuntimeParams(
+    int MinPlayers = 2,
+    double CoinMultiplier = 1.0);
+
+/// <summary>服务端下发的角色数值覆盖项（仅非空有效字段覆盖 Luban 基线，保留客户端视觉配置）。</summary>
+public sealed record CharacterCatalogOverride(
+    uint Id,
+    string? CodeName = null,
+    string? DisplayName = null,
+    bool? InitiallyOwned = null,
+    uint? DefaultWeaponId = null,
+    int? BaseHp = null,
+    int? BaseShield = null,
+    int? BaseEnergy = null,
+    float? Speed = null,
+    float? ColliderRadius = null,
+    uint? SkillId = null,
+    string? SkillName = null,
+    int? UnlockCost = null,
+    float? ShieldRegenDelay = null,
+    float? ShieldRegenInterval = null,
+    int? ShieldRegenAmount = null,
+    bool? ShieldOverflowProtection = null,
+    string? Description = null);
+
+/// <summary>服务端下发的武器数值覆盖项（仅非空有效字段覆盖 Luban 基线，保留客户端视觉配置）。</summary>
+public sealed record WeaponCatalogOverride(
+    uint Id,
+    string? CodeName = null,
+    string? DisplayName = null,
+    string? Description = null,
+    int? Rarity = null,
+    int? ShopPrice = null,
+    float? CooldownSec = null,
+    int? Damage = null,
+    float? ProjectileSpeed = null,
+    float? Range = null,
+    int? PelletCount = null,
+    float? SpreadDeg = null,
+    int? PierceCount = null,
+    float? SplashRadius = null,
+    int? EnergyCost = null);
+
+/// <summary>服务端 /api/v1/catalog 热更覆盖补丁。</summary>
+public sealed record RemoteCatalogPatch(
+    ulong ConfigVersion,
+    CatalogRuntimeParams? RuntimeParams = null,
+    int? MaxCharacterLevel = null,
+    int? HpPerLevel = null,
+    float? DamageBonusPerLevel = null,
+    int? UpgradeCostPerLevel = null,
+    IReadOnlyList<CharacterCatalogOverride>? Characters = null,
+    IReadOnlyList<WeaponCatalogOverride>? Weapons = null,
+    string? ETag = null);
+
 /// <summary>
 /// 客户端玩法数据目录（纯 C#，以 Luban 数据表为唯一真源，不保留硬编码业务兜底）。
 /// 运行时由 <see cref="SepCore.Procedure.ProcedureLaunch"/> 调用 <see cref="ApplyTables"/> 装配；
+/// 服务端热更数值经 <see cref="ApplyRemoteOverrides"/> 覆盖至内存态，并可随时通过 <see cref="ResetRemoteOverrides"/> 安全回退至 Luban 基线。
 /// 单元测试由测试程序集初始化器加载导出的 <c>DataTable/*.tres</c> 或显式注入测试表。
 /// </summary>
 public static class GameCatalog
@@ -205,14 +262,53 @@ public static class GameCatalog
         IReadOnlyList<T> List,
         Dictionary<uint, T> ById);
 
+    private sealed record RemoteMetaState(
+        ulong ConfigVersion,
+        string? ETag,
+        bool HasOverrides,
+        CatalogRuntimeParams RuntimeParams,
+        int? MaxCharacterLevel,
+        int? HpPerLevel,
+        float? DamageBonusPerLevel,
+        int? UpgradeCostPerLevel);
+
+    private static readonly RemoteMetaState EmptyRemoteMeta = new(
+        ConfigVersion: 0,
+        ETag: null,
+        HasOverrides: false,
+        RuntimeParams: new CatalogRuntimeParams(MinPlayers: 2, CoinMultiplier: 1.0),
+        MaxCharacterLevel: null,
+        HpPerLevel: null,
+        DamageBonusPerLevel: null,
+        UpgradeCostPerLevel: null);
+
+    private static readonly object _syncLock = new();
     private static GlobalConfig? _globalConfig;
+    private static CatalogState<CharacterCatalogEntry>? _baseCharacterState;
     private static CatalogState<CharacterCatalogEntry>? _characterState;
     private static CatalogState<ProjectileCatalogEntry>? _projectileState;
+    private static CatalogState<WeaponCatalogEntry>? _baseWeaponState;
     private static CatalogState<WeaponCatalogEntry>? _weaponState;
     private static CatalogState<SkillCatalogEntry>? _skillState;
     private static CatalogState<EnemyCatalogEntry>? _enemyState;
     private static CatalogState<ItemCatalogEntry>? _itemState;
     private static CatalogState<DestructibleCatalogEntry>? _destructibleState;
+    private static RemoteMetaState _remoteMeta = EmptyRemoteMeta;
+
+    /// <summary>当前生效的服务端热更配置版本号（0 表示尚未同步远端，使用本地 Luban 基线）。</summary>
+    public static ulong CurrentConfigVersion => Volatile.Read(ref _remoteMeta).ConfigVersion;
+
+    /// <summary>当前缓存的目录 ETag（如 <c>"v3"</c>，用于 If-None-Match 条件请求）。</summary>
+    public static string? CurrentETag => Volatile.Read(ref _remoteMeta).ETag;
+
+    /// <summary>当前是否已应用服务端热更覆盖层。</summary>
+    public static bool HasRemoteOverrides => Volatile.Read(ref _remoteMeta).HasOverrides;
+
+    /// <summary>当前生效的服务端运行时参数（min_players / coin_multiplier）。</summary>
+    public static CatalogRuntimeParams RuntimeParams => Volatile.Read(ref _remoteMeta).RuntimeParams;
+
+    /// <summary>服务端热更目录应用成功后触发（参数为最新 ConfigVersion）。</summary>
+    public static event Action<ulong>? RemoteCatalogUpdated;
 
     /// <summary>是否已完成全部核心 Luban 业务表装配。</summary>
     public static bool IsLoaded =>
@@ -230,10 +326,10 @@ public static class GameCatalog
         Volatile.Read(ref _globalConfig)
         ?? throw new InvalidOperationException("GameCatalog 尚未加载 Luban TbGlobalConfig，请先执行 ApplyTables。");
 
-    public static int MaxCharacterLevel => Global.MaxCharacterLevel;
-    public static int HpPerLevel => Global.HpPerCharacterLevel;
-    public static float DamageBonusPerLevel => Global.DamageBonusPerLevel;
-    public static int UpgradeCostPerLevel => Global.UpgradeCostPerLevel;
+    public static int MaxCharacterLevel => Volatile.Read(ref _remoteMeta).MaxCharacterLevel ?? Global.MaxCharacterLevel;
+    public static int HpPerLevel => Volatile.Read(ref _remoteMeta).HpPerLevel ?? Global.HpPerCharacterLevel;
+    public static float DamageBonusPerLevel => Volatile.Read(ref _remoteMeta).DamageBonusPerLevel ?? Global.DamageBonusPerLevel;
+    public static int UpgradeCostPerLevel => Volatile.Read(ref _remoteMeta).UpgradeCostPerLevel ?? Global.UpgradeCostPerLevel;
     public static uint DefaultCharacterId => (uint)Global.DefaultCharacterId;
     public static uint DefaultWeaponId => (uint)Global.DefaultWeaponId;
     public static uint DefaultSkillId => (uint)Global.DefaultSkillId;
@@ -267,6 +363,11 @@ public static class GameCatalog
             throw new InvalidOperationException("Luban TbItemConfig 为空或无有效记录。");
         if (ApplyDestructibleTable(tables.TbDestructibleConfig) == 0)
             throw new InvalidOperationException("Luban TbDestructibleConfig 为空或无有效记录。");
+
+        lock (_syncLock)
+        {
+            Volatile.Write(ref _remoteMeta, EmptyRemoteMeta);
+        }
     }
 
     public static void ApplyGlobalTable(TbGlobalConfig? table)
@@ -337,7 +438,12 @@ public static class GameCatalog
 
         var sorted = new List<CharacterCatalogEntry>(byId.Values);
         sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
-        Volatile.Write(ref _characterState, new CatalogState<CharacterCatalogEntry>(sorted.AsReadOnly(), byId));
+        var state = new CatalogState<CharacterCatalogEntry>(sorted.AsReadOnly(), byId);
+        lock (_syncLock)
+        {
+            Volatile.Write(ref _baseCharacterState, state);
+            Volatile.Write(ref _characterState, state);
+        }
         return sorted.Count;
     }
 
@@ -423,7 +529,12 @@ public static class GameCatalog
 
         var sorted = new List<WeaponCatalogEntry>(byId.Values);
         sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
-        Volatile.Write(ref _weaponState, new CatalogState<WeaponCatalogEntry>(sorted.AsReadOnly(), byId));
+        var state = new CatalogState<WeaponCatalogEntry>(sorted.AsReadOnly(), byId);
+        lock (_syncLock)
+        {
+            Volatile.Write(ref _baseWeaponState, state);
+            Volatile.Write(ref _weaponState, state);
+        }
         return sorted.Count;
     }
 
@@ -575,6 +686,153 @@ public static class GameCatalog
         sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
         Volatile.Write(ref _destructibleState, new CatalogState<DestructibleCatalogEntry>(sorted.AsReadOnly(), byId));
         return sorted.Count;
+    }
+
+    /// <summary>
+    /// 将服务端 <c>/api/v1/catalog</c> 返回的热更数值覆盖到内存目录（始终基于 Luban 基线合并，避免旧版本残留）。
+    /// 客户端专属视觉字段（颜色、弹道特效、枪管偏移等）保留 Luban <c>.tres</c> 基线值。
+    /// </summary>
+    public static void ApplyRemoteOverrides(RemoteCatalogPatch patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+
+        ulong appliedVersion;
+        lock (_syncLock)
+        {
+            var baseChars = RequireState(_baseCharacterState, "TbCharacterStatsConfig");
+            var baseWeapons = RequireState(_baseWeaponState, "TbWeaponConfig");
+            var g = Volatile.Read(ref _globalConfig);
+            var minSpeed = g != null && g.MinCharacterSpeed > 0f ? g.MinCharacterSpeed : 0.1f;
+            var minRegenInterval = g != null && g.MinShieldRegenInterval > 0f ? g.MinShieldRegenInterval : 0.05f;
+
+            var charById = new Dictionary<uint, CharacterCatalogEntry>(baseChars.ById);
+            if (patch.Characters != null)
+            {
+                foreach (var ov in patch.Characters)
+                {
+                    if (ov == null || ov.Id == 0 || !charById.TryGetValue(ov.Id, out var cur))
+                        continue;
+
+                    var baseHp = ov.BaseHp is > 0 ? ov.BaseHp.Value : cur.BaseHp;
+                    var baseShield = ov.BaseShield is >= 0 ? ov.BaseShield.Value : cur.BaseShield;
+                    var baseEnergy = ov.BaseEnergy is >= 0 ? ov.BaseEnergy.Value : cur.BaseEnergy;
+                    var speed = ov.Speed is float spd && float.IsFinite(spd) && spd > 0f
+                        ? Math.Max(minSpeed, spd)
+                        : cur.Speed;
+                    var colliderRadius = ov.ColliderRadius is float rad && float.IsFinite(rad) && rad > 0f
+                        ? rad
+                        : cur.ColliderRadius;
+                    var unlockCost = ov.UnlockCost is >= 0 ? ov.UnlockCost.Value : cur.UnlockCost;
+                    var regenDelay = ov.ShieldRegenDelay is float delay && float.IsFinite(delay) && delay >= 0f
+                        ? delay
+                        : cur.ShieldRegenDelay;
+                    var regenAmount = ov.ShieldRegenAmount is >= 0 ? ov.ShieldRegenAmount.Value : cur.ShieldRegenAmount;
+                    var regenInterval = ov.ShieldRegenInterval is float interval && float.IsFinite(interval) && interval >= 0f
+                        ? interval
+                        : cur.ShieldRegenInterval;
+                    if (regenAmount > 0 && regenInterval < minRegenInterval)
+                        regenInterval = minRegenInterval;
+
+                    charById[ov.Id] = cur with
+                    {
+                        CodeName = !string.IsNullOrWhiteSpace(ov.CodeName) ? ov.CodeName : cur.CodeName,
+                        DisplayName = !string.IsNullOrWhiteSpace(ov.DisplayName) ? ov.DisplayName : cur.DisplayName,
+                        InitiallyOwned = ov.InitiallyOwned ?? cur.InitiallyOwned,
+                        DefaultWeaponId = ov.DefaultWeaponId is > 0 ? ov.DefaultWeaponId.Value : cur.DefaultWeaponId,
+                        BaseHp = baseHp,
+                        BaseShield = baseShield,
+                        BaseEnergy = baseEnergy,
+                        Speed = speed,
+                        ColliderRadius = colliderRadius,
+                        SkillId = ov.SkillId ?? cur.SkillId,
+                        SkillName = !string.IsNullOrWhiteSpace(ov.SkillName) ? ov.SkillName : cur.SkillName,
+                        UnlockCost = unlockCost,
+                        ShieldRegenDelay = regenDelay,
+                        ShieldRegenInterval = regenInterval,
+                        ShieldRegenAmount = regenAmount,
+                        ShieldOverflowProtection = ov.ShieldOverflowProtection ?? cur.ShieldOverflowProtection,
+                        Description = !string.IsNullOrWhiteSpace(ov.Description) ? ov.Description : cur.Description,
+                    };
+                }
+            }
+
+            var weaponById = new Dictionary<uint, WeaponCatalogEntry>(baseWeapons.ById);
+            if (patch.Weapons != null)
+            {
+                foreach (var ov in patch.Weapons)
+                {
+                    if (ov == null || ov.Id == 0 || !weaponById.TryGetValue(ov.Id, out var cur))
+                        continue;
+
+                    weaponById[ov.Id] = cur with
+                    {
+                        CodeName = !string.IsNullOrWhiteSpace(ov.CodeName) ? ov.CodeName : cur.CodeName,
+                        DisplayName = !string.IsNullOrWhiteSpace(ov.DisplayName) ? ov.DisplayName : cur.DisplayName,
+                        Description = !string.IsNullOrWhiteSpace(ov.Description) ? ov.Description : cur.Description,
+                        Rarity = ov.Rarity is > 0 ? ov.Rarity.Value : cur.Rarity,
+                        ShopPrice = ov.ShopPrice is >= 0 ? ov.ShopPrice.Value : cur.ShopPrice,
+                        CooldownSec = ov.CooldownSec is float cd && float.IsFinite(cd) && cd > 0f ? cd : cur.CooldownSec,
+                        Damage = ov.Damage is > 0 ? ov.Damage.Value : cur.Damage,
+                        ProjectileSpeed = ov.ProjectileSpeed is float ps && float.IsFinite(ps) && ps > 0f ? ps : cur.ProjectileSpeed,
+                        Range = ov.Range is float rng && float.IsFinite(rng) && rng > 0f ? rng : cur.Range,
+                        PelletCount = ov.PelletCount is > 0 ? ov.PelletCount.Value : cur.PelletCount,
+                        SpreadDeg = ov.SpreadDeg is float spr && float.IsFinite(spr) && spr >= 0f ? spr : cur.SpreadDeg,
+                        PierceCount = ov.PierceCount is > 0 ? ov.PierceCount.Value : cur.PierceCount,
+                        SplashRadius = ov.SplashRadius is float splash && float.IsFinite(splash) && splash >= 0f ? splash : cur.SplashRadius,
+                        EnergyCost = ov.EnergyCost is >= 0 ? ov.EnergyCost.Value : cur.EnergyCost,
+                    };
+                }
+            }
+
+            var sortedChars = new List<CharacterCatalogEntry>(charById.Values);
+            sortedChars.Sort((a, b) => a.Id.CompareTo(b.Id));
+            var sortedWeapons = new List<WeaponCatalogEntry>(weaponById.Values);
+            sortedWeapons.Sort((a, b) => a.Id.CompareTo(b.Id));
+
+            appliedVersion = patch.ConfigVersion > 0 ? patch.ConfigVersion : 1UL;
+            var etag = !string.IsNullOrWhiteSpace(patch.ETag)
+                ? patch.ETag.Trim()
+                : $"\"v{appliedVersion}\"";
+            var rtMinPlayers = patch.RuntimeParams is { MinPlayers: > 0 } ? patch.RuntimeParams.MinPlayers : 2;
+            var rtCoinMult = patch.RuntimeParams is { CoinMultiplier: var cm } && double.IsFinite(cm) && cm > 0
+                ? cm
+                : 1.0;
+
+            var nextMeta = new RemoteMetaState(
+                ConfigVersion: appliedVersion,
+                ETag: etag,
+                HasOverrides: true,
+                RuntimeParams: new CatalogRuntimeParams(rtMinPlayers, rtCoinMult),
+                MaxCharacterLevel: patch.MaxCharacterLevel is > 0 ? patch.MaxCharacterLevel : null,
+                HpPerLevel: patch.HpPerLevel is > 0 ? patch.HpPerLevel : null,
+                DamageBonusPerLevel: patch.DamageBonusPerLevel is float dmgBonus && float.IsFinite(dmgBonus) && dmgBonus > 0f
+                    ? dmgBonus
+                    : null,
+                UpgradeCostPerLevel: patch.UpgradeCostPerLevel is > 0 ? patch.UpgradeCostPerLevel : null);
+
+            Volatile.Write(ref _characterState, new CatalogState<CharacterCatalogEntry>(sortedChars.AsReadOnly(), charById));
+            Volatile.Write(ref _weaponState, new CatalogState<WeaponCatalogEntry>(sortedWeapons.AsReadOnly(), weaponById));
+            Volatile.Write(ref _remoteMeta, nextMeta);
+        }
+
+        RemoteCatalogUpdated?.Invoke(appliedVersion);
+    }
+
+    /// <summary>清除所有服务端热更覆盖，安全还原至本地 Luban <c>.tres</c> 基线默认值。</summary>
+    public static void ResetRemoteOverrides()
+    {
+        lock (_syncLock)
+        {
+            var baseChars = Volatile.Read(ref _baseCharacterState);
+            if (baseChars != null)
+                Volatile.Write(ref _characterState, baseChars);
+
+            var baseWeapons = Volatile.Read(ref _baseWeaponState);
+            if (baseWeapons != null)
+                Volatile.Write(ref _weaponState, baseWeapons);
+
+            Volatile.Write(ref _remoteMeta, EmptyRemoteMeta);
+        }
     }
 
     public static CharacterCatalogEntry GetCharacter(uint id)

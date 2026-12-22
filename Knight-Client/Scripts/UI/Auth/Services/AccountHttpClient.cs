@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using SepCore.Battle;
 
 namespace SepCore.UI.Auth.Services;
 
@@ -66,14 +67,48 @@ public sealed record LeaderboardData(
     string Type,
     IReadOnlyList<LeaderboardEntryData> Entries);
 
-/// <summary>服务端公开目录摘要（对齐 GET /api/v1/catalog）。</summary>
+/// <summary>服务端公开目录摘要与热更覆盖数据（对齐 GET /api/v1/catalog）。</summary>
 public sealed record RemoteCatalogData(
     int MaxCharacterLevel,
     int HpPerLevel,
     float DamageBonusPerLevel,
     int UpgradeCostPerLevel,
     int CharacterCount,
-    int WeaponCount);
+    int WeaponCount,
+    ulong ConfigVersion = 1,
+    CatalogRuntimeParams? RuntimeParams = null,
+    IReadOnlyList<CharacterCatalogOverride>? Characters = null,
+    IReadOnlyList<WeaponCatalogOverride>? Weapons = null,
+    string? ETag = null)
+{
+    public CatalogRuntimeParams EffectiveRuntimeParams => RuntimeParams ?? new CatalogRuntimeParams();
+    public IReadOnlyList<CharacterCatalogOverride> CharacterOverrides => Characters ?? Array.Empty<CharacterCatalogOverride>();
+    public IReadOnlyList<WeaponCatalogOverride> WeaponOverrides => Weapons ?? Array.Empty<WeaponCatalogOverride>();
+
+    public RemoteCatalogPatch ToCatalogPatch() => new(
+        ConfigVersion: ConfigVersion > 0 ? ConfigVersion : 1UL,
+        RuntimeParams: EffectiveRuntimeParams,
+        MaxCharacterLevel: MaxCharacterLevel > 0 ? MaxCharacterLevel : null,
+        HpPerLevel: HpPerLevel > 0 ? HpPerLevel : null,
+        DamageBonusPerLevel: float.IsFinite(DamageBonusPerLevel) && DamageBonusPerLevel > 0f ? DamageBonusPerLevel : null,
+        UpgradeCostPerLevel: UpgradeCostPerLevel > 0 ? UpgradeCostPerLevel : null,
+        Characters: CharacterOverrides,
+        Weapons: WeaponOverrides,
+        ETag: ETag);
+}
+
+/// <summary>条件请求 GET /api/v1/catalog 的结果（支持 ETag 与 304 Not Modified）。</summary>
+public sealed record RemoteCatalogFetchResult(
+    bool NotModified,
+    string? ETag,
+    RemoteCatalogData? Catalog);
+
+/// <summary>目录同步至 <see cref="GameCatalog"/> 的执行结果。</summary>
+public sealed record CatalogSyncOutcome(
+    bool Updated,
+    bool NotModified,
+    ulong ConfigVersion,
+    string? ETag);
 
 public sealed class AccountHttpException : Exception
 {
@@ -92,12 +127,24 @@ public sealed class AccountHttpClient
     private readonly Uri _baseUri;
     private const int MaxResponseBytes = 256 * 1024;
 
+    /// <summary>最近一次 /api/v1/catalog 响应缓存的 ETag。</summary>
+    public string? CachedCatalogETag { get; private set; }
+
+    /// <summary>最近一次 /api/v1/catalog 响应缓存的配置版本号。</summary>
+    public ulong CachedCatalogVersion { get; private set; }
+
     public AccountHttpClient(HttpClient client, Uri baseUri)
     {
         if (!baseUri.IsAbsoluteUri || (baseUri.Scheme != "http" && baseUri.Scheme != "https"))
             throw new ArgumentException("HTTP API address must be an absolute HTTP(S) URL.", nameof(baseUri));
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _baseUri = baseUri;
+    }
+
+    public void ClearCatalogCache()
+    {
+        CachedCatalogETag = null;
+        CachedCatalogVersion = 0;
     }
 
     public async Task<UserProfileData> GetProfileAsync(
@@ -156,9 +203,105 @@ public sealed class AccountHttpClient
 
     public async Task<RemoteCatalogData> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
+        var result = await FetchCatalogCoreAsync(ifNoneMatch: null, cancellationToken).ConfigureAwait(false);
+        return result.Catalog ?? throw new AccountHttpException("服务端目录响应为空");
+    }
+
+    /// <summary>
+    /// 条件拉取服务端目录（支持 ETag / If-None-Match 与 304 Not Modified）。
+    /// 当未显式传入 <paramref name="ifNoneMatch"/> 时，自动使用本实例已缓存的 ETag 或版本号。
+    /// </summary>
+    public Task<RemoteCatalogFetchResult> FetchCatalogAsync(
+        string? ifNoneMatch = null,
+        CancellationToken cancellationToken = default)
+    {
+        var effectiveETag = !string.IsNullOrWhiteSpace(ifNoneMatch)
+            ? ifNoneMatch.Trim()
+            : !string.IsNullOrWhiteSpace(CachedCatalogETag)
+                ? CachedCatalogETag
+                : CachedCatalogVersion > 0
+                    ? $"\"v{CachedCatalogVersion}\""
+                    : null;
+        return FetchCatalogCoreAsync(effectiveETag, cancellationToken);
+    }
+
+    /// <summary>
+    /// 拉取服务端热更目录并直接应用到 <see cref="GameCatalog"/>。
+    /// 若服务端返回 304 Not Modified，直接跳过 JSON 解析与覆盖写入。
+    /// </summary>
+    public async Task<CatalogSyncOutcome> SyncCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        var cachedETag = GameCatalog.CurrentETag ?? CachedCatalogETag;
+        var fetched = await FetchCatalogAsync(cachedETag, cancellationToken);
+        if (fetched.NotModified)
+        {
+            var ver = GameCatalog.CurrentConfigVersion > 0 ? GameCatalog.CurrentConfigVersion : CachedCatalogVersion;
+            return new CatalogSyncOutcome(
+                Updated: false,
+                NotModified: true,
+                ConfigVersion: ver,
+                ETag: fetched.ETag ?? cachedETag);
+        }
+
+        var catalog = fetched.Catalog ?? throw new AccountHttpException("服务端目录响应为空");
+        GameCatalog.ApplyRemoteOverrides(catalog.ToCatalogPatch());
+        return new CatalogSyncOutcome(
+            Updated: true,
+            NotModified: false,
+            ConfigVersion: GameCatalog.CurrentConfigVersion,
+            ETag: GameCatalog.CurrentETag);
+    }
+
+    private async Task<RemoteCatalogFetchResult> FetchCatalogCoreAsync(
+        string? ifNoneMatch,
+        CancellationToken cancellationToken)
+    {
         var endpoint = new Uri(_baseUri, "/api/v1/catalog");
-        using var doc = await SendJsonAsync(HttpMethod.Get, endpoint, token: null, bodyJson: null, cancellationToken);
-        return ParseCatalog(doc.RootElement);
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+            request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+
+        using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var responseETag = ExtractETag(response);
+
+        if (response.StatusCode == HttpStatusCode.NotModified)
+        {
+            var effectiveETag = !string.IsNullOrWhiteSpace(responseETag) ? responseETag : ifNoneMatch;
+            if (!string.IsNullOrWhiteSpace(effectiveETag))
+                CachedCatalogETag = effectiveETag;
+            return new RemoteCatalogFetchResult(NotModified: true, ETag: effectiveETag, Catalog: null);
+        }
+
+        var rawBytes = await ReadBoundedResponseBytesAsync(response, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            var serverMessage = TryExtractErrorMessage(rawBytes);
+            throw new AccountHttpException(
+                !string.IsNullOrWhiteSpace(serverMessage) ? serverMessage : MapStatusMessage(response.StatusCode),
+                response.StatusCode);
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(rawBytes);
+        }
+        catch (JsonException)
+        {
+            throw new AccountHttpException("服务端返回的数据格式错误");
+        }
+
+        using (doc)
+        {
+            var catalog = ParseCatalog(doc.RootElement, responseETag);
+            CachedCatalogVersion = catalog.ConfigVersion;
+            CachedCatalogETag = !string.IsNullOrWhiteSpace(catalog.ETag)
+                ? catalog.ETag
+                : catalog.ConfigVersion > 0
+                    ? $"\"v{catalog.ConfigVersion}\""
+                    : null;
+            return new RemoteCatalogFetchResult(NotModified: false, ETag: CachedCatalogETag, Catalog: catalog);
+        }
     }
 
     public static UserProfileData ParseProfile(JsonElement root)
@@ -251,17 +394,93 @@ public sealed class AccountHttpClient
         return new LeaderboardData(type, Array.AsReadOnly(list.ToArray()));
     }
 
-    public static RemoteCatalogData ParseCatalog(JsonElement root)
+    public static RemoteCatalogData ParseCatalog(JsonElement root, string? etag = null)
     {
         if (root.ValueKind != JsonValueKind.Object)
             throw new AccountHttpException("目录响应格式错误");
 
-        var charCount = root.TryGetProperty("characters", out var charsEl) && charsEl.ValueKind == JsonValueKind.Array
-            ? charsEl.GetArrayLength()
-            : 0;
-        var weaponCount = root.TryGetProperty("weapons", out var weaponsEl) && weaponsEl.ValueKind == JsonValueKind.Array
-            ? weaponsEl.GetArrayLength()
-            : 0;
+        var configVersion = ReadNullableUlong(root, "config_version") is > 0 and var ver ? ver : 1UL;
+        var minPlayers = 2;
+        var coinMultiplier = 1.0;
+        if (root.TryGetProperty("runtime_params", out var rtEl) && rtEl.ValueKind == JsonValueKind.Object)
+        {
+            if (ReadNullableInt(rtEl, "min_players") is > 0 and var mp)
+                minPlayers = mp;
+            if (ReadNullableDouble(rtEl, "coin_multiplier") is var cm && cm.HasValue && double.IsFinite(cm.Value) && cm.Value > 0)
+                coinMultiplier = cm.Value;
+        }
+
+        var charCount = 0;
+        var characters = new List<CharacterCatalogOverride>();
+        if (root.TryGetProperty("characters", out var charsEl) && charsEl.ValueKind == JsonValueKind.Array)
+        {
+            charCount = charsEl.GetArrayLength();
+            foreach (var item in charsEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+                var id = ReadUint(item, "id");
+                if (id == 0)
+                    continue;
+
+                characters.Add(new CharacterCatalogOverride(
+                    Id: id,
+                    CodeName: ReadNullableString(item, "name"),
+                    DisplayName: ReadNullableString(item, "display_name"),
+                    InitiallyOwned: ReadNullableBool(item, "initially_owned"),
+                    DefaultWeaponId: ReadNullableUint(item, "default_weapon_id"),
+                    BaseHp: ReadNullableInt(item, "base_hp"),
+                    BaseShield: ReadNullableInt(item, "base_shield"),
+                    BaseEnergy: ReadNullableInt(item, "base_energy"),
+                    Speed: ReadNullableFloat(item, "speed"),
+                    ColliderRadius: ReadNullableFloat(item, "collider_radius"),
+                    SkillId: ReadNullableUint(item, "skill_id"),
+                    SkillName: ReadNullableString(item, "skill_name"),
+                    UnlockCost: ReadNullableInt(item, "unlock_cost"),
+                    ShieldRegenDelay: ReadNullableFloat(item, "shield_regen_delay"),
+                    ShieldRegenInterval: ReadNullableFloat(item, "shield_regen_interval"),
+                    ShieldRegenAmount: ReadNullableInt(item, "shield_regen_amount"),
+                    ShieldOverflowProtection: ReadNullableBool(item, "shield_overflow_protection"),
+                    Description: ReadNullableString(item, "description")));
+            }
+        }
+
+        var weaponCount = 0;
+        var weapons = new List<WeaponCatalogOverride>();
+        if (root.TryGetProperty("weapons", out var weaponsEl) && weaponsEl.ValueKind == JsonValueKind.Array)
+        {
+            weaponCount = weaponsEl.GetArrayLength();
+            foreach (var item in weaponsEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                    continue;
+                var id = ReadUint(item, "id");
+                if (id == 0)
+                    continue;
+
+                var pellets = ReadNullableInt(item, "pellets") ?? ReadNullableInt(item, "pellet_count");
+                weapons.Add(new WeaponCatalogOverride(
+                    Id: id,
+                    CodeName: ReadNullableString(item, "name"),
+                    DisplayName: ReadNullableString(item, "display_name"),
+                    Description: ReadNullableString(item, "description"),
+                    Rarity: ReadNullableInt(item, "rarity"),
+                    ShopPrice: ReadNullableInt(item, "shop_price"),
+                    CooldownSec: ReadNullableFloat(item, "cooldown_sec"),
+                    Damage: ReadNullableInt(item, "damage"),
+                    ProjectileSpeed: ReadNullableFloat(item, "projectile_speed"),
+                    Range: ReadNullableFloat(item, "range"),
+                    PelletCount: pellets,
+                    SpreadDeg: ReadNullableFloat(item, "spread_deg"),
+                    PierceCount: ReadNullableInt(item, "pierce_count"),
+                    SplashRadius: ReadNullableFloat(item, "splash_radius"),
+                    EnergyCost: ReadNullableInt(item, "energy_cost")));
+            }
+        }
+
+        var normalizedETag = !string.IsNullOrWhiteSpace(etag)
+            ? etag.Trim()
+            : $"\"v{configVersion}\"";
 
         return new RemoteCatalogData(
             MaxCharacterLevel: ReadInt(root, "max_character_level"),
@@ -269,7 +488,12 @@ public sealed class AccountHttpClient
             DamageBonusPerLevel: ReadFloat(root, "damage_bonus_per_level"),
             UpgradeCostPerLevel: ReadInt(root, "upgrade_cost_per_level"),
             CharacterCount: charCount,
-            WeaponCount: weaponCount);
+            WeaponCount: weaponCount,
+            ConfigVersion: configVersion,
+            RuntimeParams: new CatalogRuntimeParams(minPlayers, coinMultiplier),
+            Characters: Array.AsReadOnly(characters.ToArray()),
+            Weapons: Array.AsReadOnly(weapons.ToArray()),
+            ETag: normalizedETag);
     }
 
     private static OwnedCharacterData ParseOwnedCharacter(JsonElement obj)
@@ -295,18 +519,7 @@ public sealed class AccountHttpClient
             request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var body = new MemoryStream();
-        var buffer = new byte[4096];
-        int count;
-        while ((count = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
-        {
-            if (body.Length + count > MaxResponseBytes)
-                throw new AccountHttpException("服务端响应过大，请重试");
-            body.Write(buffer, 0, count);
-        }
-
-        var rawBytes = body.ToArray();
+        var rawBytes = await ReadBoundedResponseBytesAsync(response, cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK)
         {
             var serverMessage = TryExtractErrorMessage(rawBytes);
@@ -323,6 +536,38 @@ public sealed class AccountHttpClient
         {
             throw new AccountHttpException("服务端返回的数据格式错误");
         }
+    }
+
+    private static async Task<byte[]> ReadBoundedResponseBytesAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var body = new MemoryStream();
+        var buffer = new byte[4096];
+        int count;
+        while ((count = await stream.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (body.Length + count > MaxResponseBytes)
+                throw new AccountHttpException("服务端响应过大，请重试");
+            body.Write(buffer, 0, count);
+        }
+        return body.ToArray();
+    }
+
+    private static string? ExtractETag(HttpResponseMessage response)
+    {
+        if (response.Headers.ETag != null)
+            return response.Headers.ETag.ToString();
+        if (response.Headers.TryGetValues("ETag", out var values))
+        {
+            foreach (var v in values)
+            {
+                if (!string.IsNullOrWhiteSpace(v))
+                    return v.Trim();
+            }
+        }
+        return null;
     }
 
     private static string MapStatusMessage(HttpStatusCode statusCode) => statusCode switch
@@ -426,5 +671,78 @@ public sealed class AccountHttpClient
         if (el.ValueKind == JsonValueKind.String && float.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
             return parsed;
         return 0f;
+    }
+
+    private static string? ReadNullableString(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el) || el.ValueKind != JsonValueKind.String)
+            return null;
+        return el.GetString();
+    }
+
+    private static bool? ReadNullableBool(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.True)
+            return true;
+        if (el.ValueKind == JsonValueKind.False)
+            return false;
+        return null;
+    }
+
+    private static int? ReadNullableInt(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
+    }
+
+    private static uint? ReadNullableUint(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetUInt32(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && uint.TryParse(el.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
+    }
+
+    private static ulong? ReadNullableUlong(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetUInt64(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && ulong.TryParse(el.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
+    }
+
+    private static float? ReadNullableFloat(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && float.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
+    }
+
+    private static double? ReadNullableDouble(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetDouble(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && double.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
     }
 }

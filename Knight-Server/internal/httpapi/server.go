@@ -26,12 +26,13 @@ type Pinger interface {
 
 // Server HTTP 接口服务。
 type Server struct {
-	db           Pinger
-	accounts     Accounts
-	meta         MetaProgression
-	tokens       TokenLookup
-	netem        NetEmController
-	debugEnabled bool
+	db             Pinger
+	accounts       Accounts
+	meta           MetaProgression
+	tokens         TokenLookup
+	netem          NetEmController
+	debugEnabled   bool
+	catalogRuntime func() (configVersion uint64, minPlayers int, coinMultiplier float64)
 }
 
 // NewServer 构造 HTTP 接口服务。
@@ -58,6 +59,12 @@ func (s *Server) SetDebugEnabled(enabled bool) {
 // SetNetEm 注入运行时弱网控制器（需配合 SetDebugEnabled(true) 生效；未注入时返回 503）。
 func (s *Server) SetNetEm(netem NetEmController) {
 	s.netem = netem
+}
+
+// SetCatalogRuntimeProvider 注入 /api/v1/catalog 运行时版本与参数提供者（支持热更与 ETag/304）。
+// 未注入时默认返回 version=1, minPlayers=2, coinMultiplier=1.0。
+func (s *Server) SetCatalogRuntimeProvider(fn func() (configVersion uint64, minPlayers int, coinMultiplier float64)) {
+	s.catalogRuntime = fn
 }
 
 // Handler 返回全部路由（含访问日志中间件）。

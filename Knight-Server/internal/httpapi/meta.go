@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -79,7 +81,15 @@ type MetaProgression interface {
 	KillsLeaderboard(ctx context.Context, limit int) ([]KillsLeaderboardEntry, error)
 }
 
+// CatalogRuntimeParams 服务端运行时热更参数（供客户端同步展示与校验）。
+type CatalogRuntimeParams struct {
+	MinPlayers     int     `json:"min_players"`
+	CoinMultiplier float64 `json:"coin_multiplier"`
+}
+
 type catalogResponse struct {
+	ConfigVersion       uint64                  `json:"config_version"`
+	RuntimeParams       CatalogRuntimeParams    `json:"runtime_params"`
 	MaxCharacterLevel   uint32                  `json:"max_character_level"`
 	HPPerLevel          int32                   `json:"hp_per_level"`
 	DamageBonusPerLevel float64                 `json:"damage_bonus_per_level"`
@@ -145,9 +155,39 @@ func (s *Server) authOwnerUID(w http.ResponseWriter, r *http.Request) (uint64, b
 	return pathUID, true
 }
 
-// handleCatalog GET /api/v1/catalog（公开）→ 返回全部角色/武器配置与养成公式。
-func (s *Server) handleCatalog(w http.ResponseWriter, _ *http.Request) {
+// handleCatalog GET /api/v1/catalog（公开）→ 返回全部角色/武器配置、养成公式与运行时热更参数。
+// 支持 ETag: "v<config_version>" 与 If-None-Match（命中返回 304 Not Modified）。
+func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
+	configVersion := uint64(1)
+	minPlayers := 2
+	coinMultiplier := 1.0
+	if provider := s.catalogRuntime; provider != nil {
+		v, mp, cm := provider()
+		if v > 0 {
+			configVersion = v
+		}
+		if mp > 0 {
+			minPlayers = mp
+		}
+		if cm > 0 && !math.IsNaN(cm) && !math.IsInf(cm, 0) {
+			coinMultiplier = cm
+		}
+	}
+
+	etag := fmt.Sprintf(`"v%d"`, configVersion)
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-cache")
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, catalogResponse{
+		ConfigVersion: configVersion,
+		RuntimeParams: CatalogRuntimeParams{
+			MinPlayers:     minPlayers,
+			CoinMultiplier: coinMultiplier,
+		},
 		MaxCharacterLevel:   world.MaxCharacterLevel,
 		HPPerLevel:          world.HPPerCharacterLevel,
 		DamageBonusPerLevel: world.DamageBonusPerLevel,
@@ -155,6 +195,27 @@ func (s *Server) handleCatalog(w http.ResponseWriter, _ *http.Request) {
 		Characters:          world.AllCharacters(),
 		Weapons:             world.AllWeapons(),
 	})
+}
+
+// etagMatches 按 RFC 9110 弱比较规则匹配 If-None-Match 与当前 ETag。
+func etagMatches(ifNoneMatch, currentETag string) bool {
+	if strings.TrimSpace(ifNoneMatch) == "" {
+		return false
+	}
+	for _, part := range strings.Split(ifNoneMatch, ",") {
+		candidate := strings.TrimSpace(part)
+		if candidate == "" {
+			continue
+		}
+		if candidate == "*" {
+			return true
+		}
+		candidate = strings.TrimPrefix(candidate, "W/")
+		if candidate == currentETag || `"`+candidate+`"` == currentETag {
+			return true
+		}
+	}
+	return false
 }
 
 // handleProfile GET /api/v1/users/{uid}/profile（Bearer + 本人校验）。

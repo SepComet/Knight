@@ -41,16 +41,101 @@ func TestCatalogEndpoint(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body)
 	}
+	if got := rec.Header().Get("ETag"); got != `"v1"` {
+		t.Fatalf("ETag = %q, want %q", got, `"v1"`)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Fatalf("Cache-Control = %q, want no-cache", got)
+	}
 	var body struct {
-		MaxCharacterLevel uint32 `json:"max_character_level"`
-		Characters        []any  `json:"characters"`
-		Weapons           []any  `json:"weapons"`
+		ConfigVersion     uint64               `json:"config_version"`
+		RuntimeParams     CatalogRuntimeParams `json:"runtime_params"`
+		MaxCharacterLevel uint32               `json:"max_character_level"`
+		Characters        []any                `json:"characters"`
+		Weapons           []any                `json:"weapons"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
+	if body.ConfigVersion != 1 || body.RuntimeParams.MinPlayers != 2 || body.RuntimeParams.CoinMultiplier != 1.0 {
+		t.Fatalf("unexpected default runtime catalog fields: version=%d runtime=%+v", body.ConfigVersion, body.RuntimeParams)
+	}
 	if body.MaxCharacterLevel != 5 || len(body.Characters) != 4 || len(body.Weapons) != 7 {
 		t.Fatalf("unexpected catalog: %+v", body)
+	}
+}
+
+func TestCatalogRuntimeProviderAndETag304(t *testing.T) {
+	version := uint64(5)
+	minPlayers := 1
+	coinMultiplier := 1.75
+
+	srv := NewServer(nil, nil, nil)
+	srv.SetCatalogRuntimeProvider(func() (uint64, int, float64) {
+		return version, minPlayers, coinMultiplier
+	})
+	h := srv.Handler()
+
+	// 首次请求（无 If-None-Match）-> 200 + ETag "v5"
+	rec := getJSON(t, h, "/api/v1/catalog", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("initial status = %d body=%s", rec.Code, rec.Body)
+	}
+	if got := rec.Header().Get("ETag"); got != `"v5"` {
+		t.Fatalf("ETag = %q, want %q", got, `"v5"`)
+	}
+	var body struct {
+		ConfigVersion uint64               `json:"config_version"`
+		RuntimeParams CatalogRuntimeParams `json:"runtime_params"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if body.ConfigVersion != 5 || body.RuntimeParams.MinPlayers != 1 || body.RuntimeParams.CoinMultiplier != 1.75 {
+		t.Fatalf("unexpected catalog body: %+v", body)
+	}
+
+	// 命中 If-None-Match（强/弱/多值/通配）-> 304 Not Modified 且无响应体
+	for _, hdr := range []string{`"v5"`, `W/"v5"`, `"v3", "v5"`, `*`} {
+		rec304 := getJSON(t, h, "/api/v1/catalog", map[string]string{"If-None-Match": hdr})
+		if rec304.Code != http.StatusNotModified {
+			t.Fatalf("If-None-Match=%s status = %d, want 304", hdr, rec304.Code)
+		}
+		if got := rec304.Header().Get("ETag"); got != `"v5"` {
+			t.Fatalf("If-None-Match=%s ETag = %q, want %q", hdr, got, `"v5"`)
+		}
+		if rec304.Body.Len() != 0 {
+			t.Fatalf("If-None-Match=%s body len = %d, want 0", hdr, rec304.Body.Len())
+		}
+	}
+
+	// 不匹配旧版本 -> 200
+	recStale := getJSON(t, h, "/api/v1/catalog", map[string]string{"If-None-Match": `"v4"`})
+	if recStale.Code != http.StatusOK {
+		t.Fatalf("stale If-None-Match status = %d, want 200", recStale.Code)
+	}
+
+	// 服务端热更版本升级到 v6 -> 旧 "v5" 重新返回 200 + "v6"，新 "v6" 返回 304
+	version = 6
+	minPlayers = 3
+	coinMultiplier = 2.5
+	recBumped := getJSON(t, h, "/api/v1/catalog", map[string]string{"If-None-Match": `"v5"`})
+	if recBumped.Code != http.StatusOK {
+		t.Fatalf("bumped status = %d, want 200", recBumped.Code)
+	}
+	if got := recBumped.Header().Get("ETag"); got != `"v6"` {
+		t.Fatalf("bumped ETag = %q, want %q", got, `"v6"`)
+	}
+	if err := json.Unmarshal(recBumped.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal bumped: %v", err)
+	}
+	if body.ConfigVersion != 6 || body.RuntimeParams.MinPlayers != 3 || body.RuntimeParams.CoinMultiplier != 2.5 {
+		t.Fatalf("unexpected bumped body: %+v", body)
+	}
+
+	recBumped304 := getJSON(t, h, "/api/v1/catalog", map[string]string{"If-None-Match": `"v6"`})
+	if recBumped304.Code != http.StatusNotModified {
+		t.Fatalf("bumped 304 status = %d, want 304", recBumped304.Code)
 	}
 }
 
