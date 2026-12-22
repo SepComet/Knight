@@ -33,14 +33,18 @@
   *::-webkit-scrollbar-thumb:hover {
     background-color: #3d4654;
   }
+
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #0d1117 inset;
+    -webkit-text-fill-color: #f1f5f9;
+    caret-color: #f1f5f9;
+    transition: background-color 5000s ease-in-out 0s;
+  }
 }
 
-@layer utilities {
-  .pixelated {
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-  }
-
+@layer components {
   .ops-card {
     @apply bg-panel border border-border rounded-lg;
   }
@@ -71,6 +75,13 @@
 
   .ops-btn-gems {
     @apply ops-btn bg-gems/15 border border-gems/50 text-purple-300 hover:bg-gems/25;
+  }
+}
+
+@layer utilities {
+  .pixelated {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
   }
 }
 
