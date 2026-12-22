@@ -311,7 +311,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		proj.RemainingDist -= float32(hypot(stepX, stepY))
 
 		// 1. 碰墙检测
-		if circleHitsAnyWall(proj.Pos, proj.Radius, r.mapDef) {
+		if circleHitsAnyWall(proj.Pos, proj.Radius, r.geom) {
 			if proj.AOERadius > 0 {
 				r.triggerAOE(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage)
 			}
@@ -635,7 +635,7 @@ func (r *Room) spawnScatteredPickups(origin Vec2, cfgIDs []uint32, scatterRadius
 		pk := &PickupEntity{
 			EntityID:  r.allocEntityID(),
 			ConfigID:  cfgID,
-			Pos:       resolveCollisions(pos, g.PickupPlacementRadius, r.mapDef),
+			Pos:       resolveCollisions(pos, g.PickupPlacementRadius, r.geom),
 			SpawnTick: r.tickNum,
 		}
 		r.pickups = append(r.pickups, pk)
@@ -680,8 +680,8 @@ func (r *Room) dropResourcesForEnemy(e *EnemyEntity) {
 	r.spawnScatteredPickups(e.Pos, cfgIDs, scatterRadius)
 }
 
-// safeChestSpawnPos 为清房奖励宝箱挑选不与内部障碍墙重叠的安全中心坐标。
-func safeChestSpawnPos(m MapDef) Vec2 {
+// safeChestSpawnPos 为清房奖励宝箱挑选不与生效墙体重叠的安全中心坐标（布局未指定 reward_chest 时的兜底）。
+func safeChestSpawnPos(m CollisionGeom) Vec2 {
 	cx, cy := m.Width/2, m.Height/2
 	r := globalCfg.PickupPlacementRadius
 	clearRadius := r + 0.25
@@ -707,12 +707,20 @@ func safeChestSpawnPos(m MapDef) Vec2 {
 	return resolveCollisions(Vec2{X: cx, Y: cy}, r, m)
 }
 
+// rewardChestSpawnPos 清房宝箱坐标：优先布局 reward_chest 点位，缺省走 safeChestSpawnPos 兜底。
+func (r *Room) rewardChestSpawnPos() Vec2 {
+	if r.mapDef.RewardChest != nil {
+		return resolveCollisions(*r.mapDef.RewardChest, globalCfg.PickupPlacementRadius, r.geom)
+	}
+	return safeChestSpawnPos(r.geom)
+}
+
 // spawnRoomClearRewardChest 战斗房首次清怪后在安全坐标生成 1 个奖励宝箱（31）并广播 EntitySpawn。
 func (r *Room) spawnRoomClearRewardChest() *PickupEntity {
 	pk := &PickupEntity{
 		EntityID: r.allocEntityID(),
 		ConfigID: PickupConfigRewardChest,
-		Pos:      safeChestSpawnPos(r.mapDef),
+		Pos:      r.rewardChestSpawnPos(),
 	}
 	r.pickups = append(r.pickups, pk)
 	r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
@@ -1025,7 +1033,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 			dropped := &PickupEntity{
 				EntityID:  r.allocEntityID(),
 				ConfigID:  PickupConfigWeaponBase + droppedWeaponID,
-				Pos:       resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
+				Pos:       resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.geom),
 				SpawnTick: r.tickNum,
 			}
 			r.pickups = append(r.pickups, dropped)
@@ -1082,7 +1090,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 		dropped := &PickupEntity{
 			EntityID:  r.allocEntityID(),
 			ConfigID:  PickupConfigWeaponBase + droppedWeaponID,
-			Pos:       resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.mapDef),
+			Pos:       resolveCollisions(p.Pos, globalCfg.PickupPlacementRadius, r.geom),
 			SpawnTick: r.tickNum,
 		}
 		r.pickups = append(r.pickups, dropped)

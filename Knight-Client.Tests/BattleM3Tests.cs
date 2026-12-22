@@ -23,7 +23,7 @@ namespace SepCore.Tests;
 public sealed class BattleM3Tests
 {
     [Fact]
-    public void BattleMapCatalogHasTwelveIsomorphicRoomTemplates()
+    public void BattleMapCatalogHasTwelveRoomTemplatesFromLayoutCatalog()
     {
         Assert.Equal(12, BattleMapCatalog.AllMaps.Count);
         var ids = new HashSet<uint>();
@@ -32,27 +32,27 @@ public sealed class BattleM3Tests
             Assert.True(ids.Add(map.MapId), $"Duplicate map id {map.MapId}");
             Assert.Equal(30f, map.WidthTiles);
             Assert.Equal(20f, map.HeightTiles);
-            Assert.True(map.Walls.Count >= 6, $"Map {map.MapId} should have 4 boundary walls + obstacles");
-            Assert.Equal(BattleMapCatalog.DefaultExitZone, map.ExitZone);
-            Assert.True(map.ExitZone.ContainsPoint(27.5f, 10f));
-            Assert.False(map.ExitZone.ContainsPoint(10f, 10f));
+            Assert.True(map.StaticWalls.Count >= 6, $"Map {map.MapId} should have outer ring walls + obstacles");
             Assert.Same(map, BattleMapCatalog.Get(map.MapId));
+            Assert.Same(RoomLayoutCatalog.Current.Get(map.MapId), map.Layout);
         }
 
-        Assert.Equal(BattleRoomKind.Start, BattleMapCatalog.Map1.Kind);
-        Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Map6.Kind);
-        Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Map7.Kind);
-        Assert.Equal(BattleRoomKind.Elite, BattleMapCatalog.Map8.Kind);
-        Assert.Equal(BattleRoomKind.Boss, BattleMapCatalog.Map9.Kind);
-        Assert.Equal(BattleRoomKind.Shop, BattleMapCatalog.Map10.Kind);
-        Assert.Equal(BattleRoomKind.Ore, BattleMapCatalog.Map11.Kind);
-        Assert.Equal(BattleRoomKind.Portal, BattleMapCatalog.Map12.Kind);
+        Assert.Equal(BattleRoomKind.Start, BattleMapCatalog.Get(1).Kind);
+        Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Get(6).Kind);
+        Assert.Equal(BattleRoomKind.Supply, BattleMapCatalog.Get(7).Kind);
+        Assert.Equal(BattleRoomKind.Elite, BattleMapCatalog.Get(8).Kind);
+        Assert.Equal(BattleRoomKind.Boss, BattleMapCatalog.Get(9).Kind);
+        Assert.Equal(BattleRoomKind.Shop, BattleMapCatalog.Get(10).Kind);
+        Assert.Equal(BattleRoomKind.Ore, BattleMapCatalog.Get(11).Kind);
+        Assert.Equal(BattleRoomKind.Portal, BattleMapCatalog.Get(12).Kind);
+        Assert.Equal("出生前厅", BattleMapCatalog.Get(1).Name);
+        Assert.Same(BattleMapCatalog.Get(1), BattleMapCatalog.Get(999));
     }
 
     [Fact]
-    public void ProtoVersionIsTwelveAndSkillEventRoundTrips()
+    public void ProtoVersionIsThirteenAndSkillEventRoundTrips()
     {
-        Assert.Equal(12u, NetworkClient.ProtoVersion);
+        Assert.Equal(13u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
 
         var original = new SkillEvent

@@ -61,9 +61,9 @@ public sealed class DungeonGridAndEventsTests
     // ---------------------------------------------------------------- Proto v11 Round-Trip
 
     [Fact]
-    public void ProtoVersion12_FloorLayoutAndTransitionExtensions_RoundTrip()
+    public void ProtoVersion13_FloorLayoutAndTransitionExtensions_RoundTrip()
     {
-        Assert.Equal(12u, NetworkClient.ProtoVersion);
+        Assert.Equal(13u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgFloorLayout, EnvelopeCodec.MsgIdFor<FloorLayout>());
 
         var layout = new FloorLayout
@@ -236,53 +236,45 @@ public sealed class DungeonGridAndEventsTests
     // ---------------------------------------------------------------- Four-Way Doors & Backtracking Reload
 
     [Fact]
-    public void BattleMapCatalog_AllTwelveTemplatesClearDoorZones_AndVisualWallsMatchDoorsMask()
+    public void BattleMapCatalog_AllTwelveTemplates_DoorsAtContractCells_AndStaticWallsAvoidDoorsAndPortal()
     {
-        var doorZones = new[]
-        {
-            BattleMapCatalog.NorthDoorZone,
-            BattleMapCatalog.SouthDoorZone,
-            BattleMapCatalog.EastDoorZone,
-            BattleMapCatalog.WestDoorZone,
-        };
-
         foreach (var map in BattleMapCatalog.AllMaps)
         {
-            // Inner walls (index >= 4) must NOT overlap any of the 4 door trigger zones
-            for (var i = 4; i < map.Walls.Count; i++)
+            var n = map.GetDoor(BattleMapCatalog.DoorNorth);
+            var s = map.GetDoor(BattleMapCatalog.DoorSouth);
+            var e = map.GetDoor(BattleMapCatalog.DoorEast);
+            var w = map.GetDoor(BattleMapCatalog.DoorWest);
+
+            // Contract §4: N/S doors occupy x∈[14,16), E/W doors occupy y∈[9,11), 2 cells wide on the outer ring
+            Assert.Equal(new BattleWallAabb(14f, 19f, 16f, 20f), n.Trigger);
+            Assert.Equal(new BattleWallAabb(14f, 0f, 16f, 1f), s.Trigger);
+            Assert.Equal(new BattleWallAabb(29f, 9f, 30f, 11f), e.Trigger);
+            Assert.Equal(new BattleWallAabb(0f, 9f, 1f, 11f), w.Trigger);
+            Assert.Equal(new[] { new RoomCell(14, 19), new RoomCell(15, 19) }, n.Cells);
+            Assert.Equal(new[] { new RoomCell(29, 9), new RoomCell(29, 10) }, e.Cells);
+            Assert.Equal(new[] { new BattleWallAabb(14f, 19f, 16f, 20f) }, n.Blockers);
+            Assert.Equal(new[] { new BattleWallAabb(0f, 9f, 1f, 11f) }, w.Blockers);
+
+            foreach (var wall in map.StaticWalls)
             {
-                var wall = map.Walls[i];
-                foreach (var dz in doorZones)
-                {
-                    var overlaps = wall.MinX < dz.MaxX && wall.MaxX > dz.MinX
-                        && wall.MinY < dz.MaxY && wall.MaxY > dz.MinY;
-                    Assert.False(overlaps, $"Map {map.MapId} inner wall {wall} overlaps door zone {dz}");
-                }
+                // All baked walls are tile aligned
+                Assert.Equal(MathF.Floor(wall.MinX), wall.MinX);
+                Assert.Equal(MathF.Floor(wall.MinY), wall.MinY);
+                Assert.Equal(MathF.Floor(wall.MaxX), wall.MaxX);
+                Assert.Equal(MathF.Floor(wall.MaxY), wall.MaxY);
+                foreach (var door in new[] { n, s, e, w })
+                    Assert.False(wall.Overlaps(door.Trigger), $"Map {map.MapId} wall {wall} overlaps door {door.DirBit}");
+                if (map.PortalZone is { } pz)
+                    Assert.False(wall.Overlaps(pz), $"Map {map.MapId} wall {wall} overlaps portal zone");
             }
         }
 
-        // Map 12 Portal room inner walls must not overlap PortalZone
-        for (var i = 4; i < BattleMapCatalog.Map12.Walls.Count; i++)
-        {
-            var wall = BattleMapCatalog.Map12.Walls[i];
-            var pz = BattleMapCatalog.PortalZone;
-            var overlaps = wall.MinX < pz.MaxX && wall.MaxX > pz.MinX && wall.MinY < pz.MaxY && wall.MaxY > pz.MinY;
-            Assert.False(overlaps);
-        }
+        Assert.Equal(new BattleWallAabb(13f, 8f, 17f, 12f), BattleMapCatalog.Get(12).PortalZone);
+        Assert.Null(BattleMapCatalog.Get(1).PortalZone);
 
-        // Visual outer walls split strictly on directions set in doorsMask:
-        // Base Map10 has 4 outer + 4 inner = 8 walls.
-        // N|E opens 2 sides -> +2 split segments => 10 visual walls.
-        var neVisual = BattleMapCatalog.BuildVisualWalls(BattleMapCatalog.Map10, BattleMapCatalog.DoorNorth | BattleMapCatalog.DoorEast);
-        Assert.Equal(10, neVisual.Count);
-
-        // All 4 doors open -> +4 split segments => 12 visual walls.
-        var allVisual = BattleMapCatalog.BuildVisualWalls(BattleMapCatalog.Map10, DungeonDoorMask.All);
-        Assert.Equal(12, allVisual.Count);
-
-        // Collision still keeps solid outer boundary walls so predictor stays inside [1+r, 29-r] x [1+r, 19-r]
+        // Closed room keeps the door gap solid: player is pushed back inside [1+r, 19-r]
         var r = BattleCollision.DefaultPlayerRadius;
-        var pushedNorth = BattleCollision.ResolveCollisions(new BattleVec2(15f, 19.5f), r, BattleMapCatalog.Map10);
+        var pushedNorth = BattleCollision.ResolveCollisions(new BattleVec2(15f, 19.5f), r, BattleMapCatalog.Get(10));
         Assert.Equal(19f - r, pushedNorth.Y, precision: 4);
     }
 
@@ -290,32 +282,29 @@ public sealed class DungeonGridAndEventsTests
     public void BattleMapLoader_ReloadsOnBacktrackSameMapId_AndDoorsMaskChange()
     {
         var loader = new BattleMapLoader();
-        var clearCount = 0;
-        var addedRects = new List<Rect2>();
+        var map1 = BattleMapCatalog.Get(1);
 
-        // Load Map 1 with East door (seq=1)
-        Assert.True(loader.TryLoad(1, BattleMapCatalog.DoorEast, 1, () => { clearCount++; addedRects.Clear(); }, addedRects.Add));
-        Assert.Equal(1, clearCount);
-        Assert.Equal(7, loader.WallRects.Count);       // 4 solid outer + 3 inner
-        Assert.Equal(8, loader.VisualWallRects.Count); // East wall split -> +1
+        // Load Map 1 with East door (seq=1); door closed -> all 4 blockers active
+        Assert.True(loader.TryLoad(1, BattleMapCatalog.DoorEast, 1));
+        Assert.Equal(map1.StaticWalls.Count + 4, loader.GetCollisionWorld(doorOpen: false).CollisionWalls.Count);
+        // Door open -> only the East blocker is lifted
+        var open = loader.GetCollisionWorld(doorOpen: true).CollisionWalls;
+        Assert.Equal(map1.StaticWalls.Count + 3, open.Count);
+        Assert.DoesNotContain(map1.GetDoor(BattleMapCatalog.DoorEast).Blockers[0], open);
 
         // Duplicate same (mapId, doorsMask, seq) is skipped
-        Assert.False(loader.TryLoad(1, BattleMapCatalog.DoorEast, 1, () => clearCount++, addedRects.Add));
-        Assert.Equal(1, clearCount);
+        Assert.False(loader.TryLoad(1, BattleMapCatalog.DoorEast, 1));
 
         // Move to Map 2 with West|North doors (seq=2)
-        Assert.True(loader.TryLoad(2, BattleMapCatalog.DoorWest | BattleMapCatalog.DoorNorth, 2, () => { clearCount++; addedRects.Clear(); }, addedRects.Add));
-        Assert.Equal(2, clearCount);
-        Assert.Equal(10, loader.VisualWallRects.Count); // 4 outer + 2 splits + 4 inner
+        Assert.True(loader.TryLoad(2, BattleMapCatalog.DoorWest | BattleMapCatalog.DoorNorth, 2));
+        Assert.Equal(BattleMapCatalog.Get(2).StaticWalls.Count + 2, loader.GetCollisionWorld(true).CollisionWalls.Count);
 
         // Backtrack to Map 1 with seq=3 -> must reload!
-        Assert.True(loader.TryLoad(1, BattleMapCatalog.DoorEast, 3, () => { clearCount++; addedRects.Clear(); }, addedRects.Add));
-        Assert.Equal(3, clearCount);
+        Assert.True(loader.TryLoad(1, BattleMapCatalog.DoorEast, 3));
         Assert.Equal(3u, loader.CurrentTransitionSeq);
 
         // Same Map 2 template reused by another node with different doorsMask & seq=4 -> must reload!
-        Assert.True(loader.TryLoad(2, BattleMapCatalog.DoorSouth, 4, () => { clearCount++; addedRects.Clear(); }, addedRects.Add));
-        Assert.Equal(4, clearCount);
+        Assert.True(loader.TryLoad(2, BattleMapCatalog.DoorSouth, 4));
         Assert.Equal(BattleMapCatalog.DoorSouth, loader.CurrentDoorsMask);
     }
 

@@ -14,10 +14,9 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 	// 1. 校验全部战斗房（Map 2..5 Normal, Map 8 Elite）清怪后均刷 1 个 RewardChest(31) 且坐标绝不碰墙
 	for _, mapID := range []uint32{2, 3, 4, 5, 8} {
 		sender := newFakeSender()
-		room, _ := newRoom(roomConfig{
+		room, _ := newRoomOnMap(roomConfig{
 			roomID:             1200 + mapID,
 			seed:               20260 + uint64(mapID),
-			mapIDs:             []uint32{mapID},
 			playerUIDs:         []uint64{101},
 			loadedTimeoutTicks: 90,
 			snapshotEveryTicks: 30,
@@ -25,7 +24,7 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 			playerRadius:       DefaultPlayerRadius,
 			playerHP:           DefaultPlayerHP,
 			uidSender:          sender,
-		})
+		}, mapID)
 		room.handleRoomLoaded(101, mapID)
 		p := room.byUID[101]
 		p.Pos = Vec2{X: 3, Y: 10}
@@ -51,7 +50,7 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 			t.Fatalf("map %d: expected exactly 1 RewardChest(31), got %d", mapID, len(chests))
 		}
 		chest := chests[0]
-		if circleHitsAnyWall(chest.Pos, globalCfg.PickupPlacementRadius, room.mapDef) {
+		if circleHitsAnyWall(chest.Pos, globalCfg.PickupPlacementRadius, room.geom) {
 			t.Fatalf("map %d: RewardChest spawned inside/touching wall at %+v", mapID, chest.Pos)
 		}
 		// Map 4 横墙 [12..18, 9..10] 与 Map 8 中心柱 [14..16, 9..11] 必须避开 (15, 10)
@@ -90,10 +89,9 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 	// 2. 非战斗房（Start=1, Supply=6/7, Shop=10, Ore=11, Portal=12, Boss=9）绝不刷清房奖励宝箱
 	for _, mapID := range []uint32{1, 6, 7, 9, 10, 11, 12} {
 		sender := newFakeSender()
-		room, _ := newRoom(roomConfig{
+		room, _ := newRoomOnMap(roomConfig{
 			roomID:             1300 + mapID,
 			seed:               30360 + uint64(mapID),
-			mapIDs:             []uint32{mapID},
 			playerUIDs:         []uint64{101},
 			loadedTimeoutTicks: 90,
 			snapshotEveryTicks: 30,
@@ -101,7 +99,7 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 			playerRadius:       DefaultPlayerRadius,
 			playerHP:           DefaultPlayerHP,
 			uidSender:          sender,
-		})
+		}, mapID)
 		room.handleRoomLoaded(101, mapID)
 		p := room.byUID[101]
 		for _, e := range room.enemies {
@@ -128,10 +126,9 @@ func TestRewardChestOpenFullStatsAndThreeTierDistribution(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sender := newFakeSender()
-			room, _ := newRoom(roomConfig{
+			room, _ := newRoomOnMap(roomConfig{
 				roomID:             1400 + tc.mapID,
 				seed:               778899 + uint64(tc.mapID),
-				mapIDs:             []uint32{tc.mapID},
 				playerUIDs:         []uint64{101},
 				playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 				loadedTimeoutTicks: 90,
@@ -140,13 +137,13 @@ func TestRewardChestOpenFullStatsAndThreeTierDistribution(t *testing.T) {
 				playerRadius:       DefaultPlayerRadius,
 				playerHP:           DefaultPlayerHP,
 				uidSender:          sender,
-			})
+			}, tc.mapID)
 			room.handleRoomLoaded(101, tc.mapID)
 			p := room.byUID[101]
 			p.SecondaryWeaponID = WeaponConfigShotgun
 			p.HP = p.MaxHP
 			p.Energy = p.MaxEnergy
-			p.Pos = safeChestSpawnPos(room.mapDef)
+			p.Pos = safeChestSpawnPos(room.geom)
 
 			// 满血满蓝可开启宝箱，不拒收
 			if ok, reason := evaluateItemApply(p, PickupConfigRewardChest); !ok || reason != knight.PickupRejectReason_PICKUP_REJECT_NONE {
@@ -290,10 +287,9 @@ func TestRewardChestOpenFullStatsAndThreeTierDistribution(t *testing.T) {
 func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *testing.T) {
 	for _, mapID := range []uint32{6, 7} {
 		sender := newFakeSender()
-		room, _ := newRoom(roomConfig{
+		room, _ := newRoomOnMap(roomConfig{
 			roomID:             1500 + mapID,
 			seed:               88800 + uint64(mapID),
-			mapIDs:             []uint32{mapID},
 			playerUIDs:         []uint64{101, 102},
 			playerLoadouts: []event.PlayerLoadout{
 				{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
@@ -305,7 +301,7 @@ func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *test
 			playerRadius:       DefaultPlayerRadius,
 			playerHP:           DefaultPlayerHP,
 			uidSender:          sender,
-		})
+		}, mapID)
 		room.handleRoomLoaded(101, mapID)
 		room.handleRoomLoaded(102, mapID)
 
@@ -346,10 +342,9 @@ func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *test
 		// 全队持有全部 7 把武器时兜底返回有效武器，绝不 panic
 		allW := AllWeapons()
 		if len(allW) <= 8 {
-			extraRoom, _ := newRoom(roomConfig{
+			extraRoom, _ := newRoomOnMap(roomConfig{
 				roomID:             1550 + mapID,
 				seed:               99900 + uint64(mapID),
-				mapIDs:             []uint32{mapID},
 				playerUIDs:         []uint64{1, 2, 3, 4},
 				loadedTimeoutTicks: 90,
 				snapshotEveryTicks: 30,
@@ -357,7 +352,7 @@ func TestWeaponChestSupplyRoomGuaranteedUnownedWeaponAndAllOwnedFallback(t *test
 				playerRadius:       DefaultPlayerRadius,
 				playerHP:           DefaultPlayerHP,
 				uidSender:          sender,
-			})
+			}, mapID)
 			for idx, w := range allW {
 				pl := extraRoom.players[idx/2]
 				if idx%2 == 0 {
@@ -382,7 +377,6 @@ func TestChestBacktrackPersistenceAndSameTickDualContest(t *testing.T) {
 	room, _ := newRoom(roomConfig{
 		roomID:             1601,
 		seed:               202612,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
@@ -475,10 +469,9 @@ func TestChestBacktrackPersistenceAndSameTickDualContest(t *testing.T) {
 	//    推进到下一 Tick 后，玩家 2 再按 BTN_INTERACT 可正常拾取地面战利品。
 	for _, chestCfg := range []uint32{PickupConfigRewardChest, PickupConfigWeaponChest} {
 		sender2 := newFakeSender()
-		room2, _ := newRoom(roomConfig{
+		room2, _ := newRoomOnMap(roomConfig{
 			roomID:             1610 + chestCfg,
 			seed:               99000 + uint64(chestCfg),
-			mapIDs:             []uint32{6},
 			playerUIDs:         []uint64{101, 102},
 			playerLoadouts: []event.PlayerLoadout{
 				{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
@@ -490,7 +483,7 @@ func TestChestBacktrackPersistenceAndSameTickDualContest(t *testing.T) {
 			playerRadius:       DefaultPlayerRadius,
 			playerHP:           DefaultPlayerHP,
 			uidSender:          sender2,
-		})
+		}, 6)
 		room2.handleRoomLoaded(101, 6)
 		room2.handleRoomLoaded(102, 6)
 
@@ -614,10 +607,9 @@ func TestSameTickDualContestRewardChestPotionNoBlindPickupOrSpuriousReject(t *te
 	// 找到一个在 Map 2（普通房）必出药水档的确定性种子，确保测试稳定覆盖药水盲拾与误拒收两条路径
 	var potionSeed uint64
 	for seed := uint64(1); seed <= 500; seed++ {
-		probeRoom, _ := newRoom(roomConfig{
+		probeRoom, _ := newRoomOnMap(roomConfig{
 			roomID:             1700,
 			seed:               seed,
-			mapIDs:             []uint32{2},
 			playerUIDs:         []uint64{101, 102},
 			loadedTimeoutTicks: 90,
 			snapshotEveryTicks: 30,
@@ -625,7 +617,7 @@ func TestSameTickDualContestRewardChestPotionNoBlindPickupOrSpuriousReject(t *te
 			playerRadius:       DefaultPlayerRadius,
 			playerHP:           DefaultPlayerHP,
 			uidSender:          newFakeSender(),
-		})
+		}, 2)
 		probeRoom.handleRoomLoaded(101, 2)
 		probeRoom.handleRoomLoaded(102, 2)
 		probeRoom.pickups = nil
@@ -653,10 +645,9 @@ func TestSameTickDualContestRewardChestPotionNoBlindPickupOrSpuriousReject(t *te
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sender := newFakeSender()
-			room, _ := newRoom(roomConfig{
+			room, _ := newRoomOnMap(roomConfig{
 				roomID:             1710,
 				seed:               potionSeed,
-				mapIDs:             []uint32{2},
 				playerUIDs:         []uint64{101, 102},
 				loadedTimeoutTicks: 90,
 				snapshotEveryTicks: 30,
@@ -664,7 +655,7 @@ func TestSameTickDualContestRewardChestPotionNoBlindPickupOrSpuriousReject(t *te
 				playerRadius:       DefaultPlayerRadius,
 				playerHP:           DefaultPlayerHP,
 				uidSender:          sender,
-			})
+			}, 2)
 			room.handleRoomLoaded(101, 2)
 			room.handleRoomLoaded(102, 2)
 			// 标记房间已清怪，避免空转 Tick 触发清房刷第二个 RewardChest 或怪物干扰血量/能量断言

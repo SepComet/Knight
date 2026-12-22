@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
+using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Runtime.Network;
 using Xunit;
@@ -86,7 +87,7 @@ public class ServerInteropTests
     /// <summary>已订阅收件箱的客户端：按类型收集入站消息。</summary>
     private sealed class Inbox : IDisposable
     {
-        public NetworkClient Client { get; } = new();
+        public NetworkClient Client { get; } = new() { RoomLayoutHash = RoomLayoutCatalog.Current.LayoutHash };
         public Queue<RoomStatePush> Pushes { get; } = new();
         public Queue<GameStart> Starts { get; } = new();
         public Queue<Error> Errors { get; } = new();
@@ -136,7 +137,7 @@ public class ServerInteropTests
         using var http = new HttpClient { BaseAddress = new Uri(HttpBase()) };
         var (uid, name, token) = await RegisterAndLoginAsync(http, $"interop-conn-{Environment.TickCount64}");
 
-        var client = new NetworkClient();
+        var client = new NetworkClient { RoomLayoutHash = RoomLayoutCatalog.Current.LayoutHash };
         var connected = new ManualResetEventSlim(false);
         string? disconnectReason = null;
         client.Connected += () => connected.Set();
@@ -237,5 +238,39 @@ public class ServerInteropTests
         // 全程无错误应答
         Assert.Empty(a.Errors);
         Assert.Empty(b.Errors);
+    }
+
+    [InteropFact]
+    public async System.Threading.Tasks.Task Handshake_RejectsMismatchedRoomLayoutHash()
+    {
+        var (host, port) = SplitTarget();
+        using var http = new HttpClient { BaseAddress = new Uri(HttpBase()) };
+        var (_, _, token) = await RegisterAndLoginAsync(http, $"interop-badhash-{Environment.TickCount64}");
+
+        var client = new NetworkClient
+        {
+            RoomLayoutHash = "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        };
+        string? disconnectReason = null;
+        var disconnected = new ManualResetEventSlim(false);
+        client.Disconnected += reason =>
+        {
+            disconnectReason = reason;
+            disconnected.Set();
+        };
+
+        client.Connect(host, port, token);
+        try
+        {
+            Assert.True(PumpUntil(() => disconnected.IsSet, TimeSpan.FromSeconds(10), client),
+                "服务端应在 10s 内因 room_layout_hash 不匹配断开连接");
+            Assert.Equal(NetworkState.Disconnected, client.State);
+            Assert.NotNull(disconnectReason);
+            Assert.Contains(nameof(ErrorCode.ErrRoomLayoutMismatch), disconnectReason!, StringComparison.Ordinal);
+        }
+        finally
+        {
+            client.Disconnect("测试结束");
+        }
     }
 }

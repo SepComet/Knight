@@ -3,7 +3,6 @@ package world
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -55,66 +54,11 @@ func (f *fakeMatchRecorder) first() recordedMatch {
 	return f.records[0]
 }
 
-func TestDungeonGeneratorAndPrefabPool(t *testing.T) {
-	ids := AllMapIDs()
-	if len(ids) != 12 {
-		t.Fatalf("expected 12 prefab rooms, got %d", len(ids))
-	}
-	for _, id := range ids {
-		m, ok := GetMap(id)
-		if !ok {
-			t.Fatalf("map %d missing", id)
-		}
-		if m.Width != 30 || m.Height != 20 {
-			t.Fatalf("map %d unexpected size %.0fx%.0f", id, m.Width, m.Height)
-		}
-		if len(m.Spawns) < 4 {
-			t.Fatalf("map %d needs at least 4 spawns", id)
-		}
-		for i, sp := range m.Spawns {
-			if circleHitsAnyWall(sp, DefaultPlayerRadius, m) {
-				t.Fatalf("map %d spawn[%d] %+v overlaps wall", id, i, sp)
-			}
-		}
-	}
-
-	// 同 Seed 确定性复现
-	seqA := GenerateDungeon(123456)
-	seqB := GenerateDungeon(123456)
-	if len(seqA) != 4 || fmt.Sprint(seqA) != fmt.Sprint(seqB) {
-		t.Fatalf("non-deterministic dungeon: %v vs %v", seqA, seqB)
-	}
-	if seqA[0] != Map1ID || seqA[len(seqA)-1] != BossMapID {
-		t.Fatalf("dungeon must start at %d and end at %d, got %v", Map1ID, BossMapID, seqA)
-	}
-
-	// 不同 Seed 组合不同且单局模板不重复
-	seen := make(map[string]struct{})
-	for s := uint64(1); s <= 50; s++ {
-		seq := GenerateDungeon(s * 9973)
-		if len(seq) != 4 {
-			t.Fatalf("seed %d: len=%d", s, len(seq))
-		}
-		uniq := make(map[uint32]struct{}, len(seq))
-		for _, id := range seq {
-			if _, dup := uniq[id]; dup {
-				t.Fatalf("seed %d produced duplicate map_id %d in %v", s, id, seq)
-			}
-			uniq[id] = struct{}{}
-		}
-		seen[fmt.Sprint(seq)] = struct{}{}
-	}
-	if len(seen) < 4 {
-		t.Fatalf("expected multiple distinct dungeon combinations across seeds, got %d", len(seen))
-	}
-}
-
 func TestCombatWeaponsAndKillStats(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             1,
 		seed:               42,
-		mapIDs:             []uint32{6}, // 补给房默认 0 怪，方便精确摆放测试靶子
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 2,
@@ -122,7 +66,7 @@ func TestCombatWeaponsAndKillStats(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	sender.drain(101)
 
@@ -194,10 +138,9 @@ func TestCombatWeaponsAndKillStats(t *testing.T) {
 
 func TestActiveSkillsAndCooldown(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             2,
 		seed:               7,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 2,
@@ -205,7 +148,7 @@ func TestActiveSkillsAndCooldown(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 	sender.drain(101)
@@ -272,10 +215,9 @@ func TestActiveSkillsAndCooldown(t *testing.T) {
 
 func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             3,
 		seed:               99,
-		mapIDs:             []uint32{1, 6, 9},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 2,
@@ -283,14 +225,15 @@ func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
-	room.handleRoomLoaded(101, 1)
+	}, 2)
+	linkNeighbor(room, DoorEast, 6)
+	room.handleRoomLoaded(101, 2)
 	if room.doorOpen {
-		t.Fatal("map 1 has enemies; door should start locked")
+		t.Fatal("map 2 has enemies; door should start locked")
 	}
 	sender.drain(101)
 
-	// 清空 Map 1 全部怪物 → 门解锁
+	// 清空 Map 2 全部怪物 → 门解锁
 	for _, e := range room.enemies {
 		room.damageEnemy(room.byUID[101].EntityID, 101, e, e.HP, e.Pos)
 	}
@@ -308,20 +251,20 @@ func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 		t.Fatal("expected DoorState{DOOR_OPEN}")
 	}
 
-	// 玩家进入出口区 → 触发 RoomTransition 到 Map 6（补给房）
-	room.byUID[101].Pos = Vec2{X: 27.5, Y: 10.0}
+	// 玩家进入东门洞 trigger → 触发 RoomTransition 到 Map 6（补给房）
+	room.byUID[101].Pos = Vec2{X: 29.5, Y: 10.0}
 	room.Tick(time.Second / 30)
 	if room.phase != phaseLoading || room.mapDef.ID != 6 {
 		t.Fatalf("expected transition to map 6 loading, phase=%v map=%d", room.phase, room.mapDef.ID)
 	}
 	gotTransition := false
 	for _, m := range sender.drain(101) {
-		if rt := m.GetRoomTransition(); rt != nil && rt.MapId == 6 && rt.RoomIndex == 1 && rt.TotalRooms == 3 {
+		if rt := m.GetRoomTransition(); rt != nil && rt.MapId == 6 && rt.EntryDir == DoorWest && rt.TransitionSeq == 2 {
 			gotTransition = true
 		}
 	}
 	if !gotTransition {
-		t.Fatal("expected RoomTransition(map=6, idx=1, total=3)")
+		t.Fatal("expected RoomTransition(map=6, entry=W, seq=2)")
 	}
 
 	// 加载 Map 6 宝箱房：0 怪 → 立即开门且含 1 个武器宝箱（32）
@@ -367,10 +310,10 @@ func TestBossPhase2VictoryAndMatchPersistence(t *testing.T) {
 	const testSeed uint64 = 777888998 // 偶数种子 -> Boss 101 地牢领主
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     99,
-		MapIDs:     []uint32{BossMapID},
 		Seed:       testSeed,
 		PlayerUIDs: []uint64{101, 102},
 	})
+	forceManagerRoomMap(t, mgr, 101, BossMapID)
 	mgr.Route(101, "a", "c1", &knight.Envelope{MsgId: knight.MsgId_MSG_ROOM_LOADED, Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: BossMapID}}})
 	mgr.Route(102, "b", "c2", &knight.Envelope{MsgId: knight.MsgId_MSG_ROOM_LOADED, Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: BossMapID}}})
 	runner.Step(1)
@@ -456,7 +399,6 @@ func TestAllPlayersDeadTriggersDefeat(t *testing.T) {
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: rec}, runner, sender, nil, bus)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     100,
-		MapIDs:     []uint32{1},
 		Seed:       555,
 		PlayerUIDs: []uint64{101},
 	})
@@ -495,10 +437,9 @@ func (failingMatchRecorder) RecordMatch(context.Context, knight.GameOutcome, uin
 // 多人局 1 人阵亡后 Snapshot 不再包含已 despawn 的阵亡玩家，且存活队友可正常清怪切房。
 func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             201,
 		seed:               1001,
-		mapIDs:             []uint32{1, 6},
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 1,
@@ -506,9 +447,10 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
-	room.handleRoomLoaded(101, 1)
-	room.handleRoomLoaded(102, 1)
+	}, 2)
+	linkNeighbor(room, DoorEast, 6)
+	room.handleRoomLoaded(101, 2)
+	room.handleRoomLoaded(102, 2)
 	sender.drain(101)
 	sender.drain(102)
 
@@ -533,7 +475,7 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 		}
 	}
 
-	// 存活队友 101 清光怪物并走进出口区 → 正常切换至 Map 6（不被已阵亡的 102 阻塞）
+	// 存活队友 101 清光怪物并走进东门洞 → 正常切换至 Map 6（不被已阵亡的 102 阻塞）
 	for _, e := range room.enemies {
 		room.damageEnemy(room.byUID[101].EntityID, 101, e, e.HP, e.Pos)
 	}
@@ -541,7 +483,7 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 	if !room.doorOpen {
 		t.Fatal("door should unlock after alive teammate clears room")
 	}
-	room.byUID[101].Pos = Vec2{X: 27.5, Y: 10.0}
+	room.byUID[101].Pos = Vec2{X: 29.5, Y: 10.0}
 	room.Tick(time.Second / 30)
 	if room.phase != phaseLoading || room.mapDef.ID != 6 {
 		t.Fatalf("expected transition to map 6, phase=%v map=%d", room.phase, room.mapDef.ID)
@@ -565,10 +507,10 @@ func TestMatchRecorderErrorFallsBackToSequenceAndBroadcastsResult(t *testing.T) 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: failingMatchRecorder{}}, runner, sender, nil, bus)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     202,
-		MapIDs:     []uint32{BossMapID},
 		Seed:       4242,
 		PlayerUIDs: []uint64{101},
 	})
+	forceManagerRoomMap(t, mgr, 101, BossMapID)
 	mgr.Route(101, "a", "c1", &knight.Envelope{MsgId: knight.MsgId_MSG_ROOM_LOADED, Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: BossMapID}}})
 	runner.Step(1)
 
@@ -623,10 +565,10 @@ func TestDisconnectedPlayerIncludedAsDeadInResultAndNotSentResult(t *testing.T) 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: rec}, runner, sender, nil, bus)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     203,
-		MapIDs:     []uint32{BossMapID},
 		Seed:       8888,
 		PlayerUIDs: []uint64{101, 102},
 	})
+	forceManagerRoomMap(t, mgr, 101, BossMapID)
 	mgr.Route(101, "a", "c1", &knight.Envelope{MsgId: knight.MsgId_MSG_ROOM_LOADED, Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: BossMapID}}})
 	mgr.Route(102, "b", "c2", &knight.Envelope{MsgId: knight.MsgId_MSG_ROOM_LOADED, Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: BossMapID}}})
 	runner.Step(1)
@@ -699,10 +641,9 @@ func TestDisconnectedPlayerIncludedAsDeadInResultAndNotSentResult(t *testing.T) 
 // 玩家紧贴 1-tile 内部墙体（Map 1 竖墙 x=[10,11], y=[9,15]）朝墙体释放冲刺斩，不得穿墙。
 func TestDashSlashDoesNotClipThroughThinWall(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             204,
 		seed:               321,
-		mapIDs:             []uint32{1},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 2,
@@ -710,7 +651,7 @@ func TestDashSlashDoesNotClipThroughThinWall(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 1)
 	room.handleRoomLoaded(101, 1)
 
 	p := room.byUID[101]
@@ -728,7 +669,7 @@ func TestDashSlashDoesNotClipThroughThinWall(t *testing.T) {
 	if p.Pos.X > 10.0-DefaultPlayerRadius+1e-3 {
 		t.Fatalf("dash clipped through 1-tile wall: pos=%+v", p.Pos)
 	}
-	if circleHitsAnyWall(p.Pos, DefaultPlayerRadius, room.mapDef) {
+	if circleHitsAnyWall(p.Pos, DefaultPlayerRadius, room.geom) {
 		t.Fatalf("player stuck inside wall after dash: pos=%+v", p.Pos)
 	}
 }

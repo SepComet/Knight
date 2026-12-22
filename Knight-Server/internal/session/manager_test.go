@@ -125,9 +125,14 @@ func (r *rig) pumpUntil(cond func() bool, desc string) {
 // 先泵到 kcp2k bare 握手完成——与真实客户端一致：HandshakeReq 在 kcp2k
 // 通道建立后才可发送（NetworkClient.OnKcpConnected）。
 func (r *rig) sendHandshakeReq(version uint32, token string) {
+	r.sendHandshakeReqWithLayout(version, token, "")
+}
+
+// sendHandshakeReqWithLayout 发送携带 room_layout_hash 的握手请求（PROTO_VERSION 13）。
+func (r *rig) sendHandshakeReqWithLayout(version uint32, token, layoutHash string) {
 	r.pumpUntil(func() bool { return r.cli.State() == kcp2k.PeerAuthenticated }, "kcp2k handshake")
 	data, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_HandshakeReq{
-		HandshakeReq: &knight.HandshakeReq{ProtoVersion: version, Token: token},
+		HandshakeReq: &knight.HandshakeReq{ProtoVersion: version, Token: token, RoomLayoutHash: layoutHash},
 	}})
 	if err != nil {
 		r.t.Fatal(err)
@@ -201,6 +206,43 @@ func TestHandshakeVersionMismatch(t *testing.T) {
 	r.pumpUntil(func() bool { return r.cliDisc && len(r.ended) == 1 }, "disconnect")
 	if r.ended[0].reason != event.SessionEndRejected {
 		t.Fatalf("end reason = %q, want %q", r.ended[0].reason, event.SessionEndRejected)
+	}
+}
+
+func TestHandshakeRoomLayoutHashMismatchRejected(t *testing.T) {
+	cfg := session.Config{RoomLayoutHash: "sha256:server"}
+	r := newRig(t, mapValidator{"tok-a": 1}, cfg)
+	r.dial()
+	r.sendHandshakeReqWithLayout(6, "tok-a", "sha256:stale-client")
+
+	e := r.expectError()
+	if e.Code != knight.ErrorCode_ERR_ROOM_LAYOUT_MISMATCH {
+		t.Fatalf("code = %v, want ERR_ROOM_LAYOUT_MISMATCH", e.Code)
+	}
+	r.pumpUntil(func() bool { return r.cliDisc && len(r.ended) == 1 }, "disconnect")
+	if r.ended[0].reason != event.SessionEndRejected {
+		t.Fatalf("end reason = %q, want %q", r.ended[0].reason, event.SessionEndRejected)
+	}
+	if len(r.ready) != 0 {
+		t.Fatalf("mismatched layout must not establish session, ready=%+v", r.ready)
+	}
+}
+
+func TestHandshakeRoomLayoutHashCheckedAfterVersion(t *testing.T) {
+	r := newRig(t, mapValidator{"tok-a": 1}, session.Config{RoomLayoutHash: "sha256:server"})
+	r.dial()
+	r.sendHandshakeReqWithLayout(2, "tok-a", "sha256:stale-client")
+	if e := r.expectError(); e.Code != knight.ErrorCode_ERR_VERSION_MISMATCH {
+		t.Fatalf("code = %v, want ERR_VERSION_MISMATCH first", e.Code)
+	}
+}
+
+func TestHandshakeRoomLayoutHashMatchAccepted(t *testing.T) {
+	r := newRig(t, mapValidator{"tok-a": 1}, session.Config{RoomLayoutHash: "sha256:server"})
+	r.dial()
+	r.sendHandshakeReqWithLayout(6, "tok-a", "sha256:server")
+	if ack := r.awaitHandshakeAck(); ack.Uid != 1 {
+		t.Fatalf("ack uid = %d", ack.Uid)
 	}
 }
 

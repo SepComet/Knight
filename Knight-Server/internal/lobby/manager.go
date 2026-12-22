@@ -15,7 +15,6 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"log"
-	mathrand "math/rand/v2"
 	"sort"
 	"strings"
 	"sync"
@@ -43,11 +42,9 @@ type Config struct {
 	MaxRooms   int // 同时存在房间数上限
 	// SeedGenerator 可选随机种子生成器（测试可注入固定种子）；为空时使用加密随机数。
 	SeedGenerator func() uint64
-	// DungeonGenerator 可选程序化地牢生成器（由上层注入，避免 lobby 耦合 world）；
-	// 生产环境应注入与 1-1 网格图拓扑一致的生成器，为空时回落为默认 4 房线性序列 [1, 2..5, 6..8, 9]。
+	// DungeonGenerator 可选 GameStart.map_ids 生成器（须与 world 侧 1-1 网格图拓扑一致）；
+	// 为空时按 world 默认大关/小关数生成 1-1 网格图节点 map_id 列表。
 	DungeonGenerator func(seed uint64) []uint32
-	// UseGridDungeon 控制开局是否启用 3.1~3.4 大关-小关 2D 网格地牢模式（生产入口默认启用 true）。
-	UseGridDungeon bool
 	// CharacterChecker 可选角色持有与等级校验器；为空时放行 1..4 全部角色（Lv1）。
 	CharacterChecker CharacterChecker
 	// LoadoutMinInterval 单玩家 SetLoadout 最小间隔；<=0 时默认 200ms。
@@ -594,13 +591,13 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 
 	room.State = knight.RoomSessionState_ROOM_RUNNING
 
-	// 基于随机种子从预制房间模板池生成程序化地牢序列（同局不重复、必达 Boss 房）
+	// 基于随机种子生成 1-1 小关网格图，GameStart.map_ids = 全部节点 map_id（按 node_id 升序）
 	seed := m.nextSeed()
 	var mapIDs []uint32
 	if m.cfg.DungeonGenerator != nil {
 		mapIDs = m.cfg.DungeonGenerator(seed)
 	} else {
-		mapIDs = defaultGenerateDungeon(seed)
+		mapIDs = world.GenerateFloorGraph(seed, world.DefaultMajorStage, 1, world.DefaultTotalMinorStages).MapIDs()
 	}
 	if data, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_GameStart{
 		GameStart: &knight.GameStart{MapIds: mapIDs, Seed: seed},
@@ -646,7 +643,6 @@ func (m *Manager) handleStart(uid uint64, connID string) []func() {
 			Seed:           seed,
 			PlayerUIDs:     playerUIDs,
 			PlayerLoadouts: playerLoadouts,
-			UseGridDungeon: m.cfg.UseGridDungeon,
 		})
 	}}
 }
@@ -664,15 +660,6 @@ func (m *Manager) nextSeed() uint64 {
 		}
 	}
 	return uint64(time.Now().UnixNano())
-}
-
-// defaultGenerateDungeon 在未注入 DungeonGenerator 时提供兜底 4 房序列生成，
-// 保持与 world.GenerateDungeon 一致的规则（[1, 2..5, 6..8, 9]），解耦 lobby 与 world。
-func defaultGenerateDungeon(seed uint64) []uint32 {
-	rng := mathrand.New(mathrand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
-	normalPool := []uint32{2, 3, 4, 5}
-	specialPool := []uint32{6, 7, 8}
-	return []uint32{1, normalPool[rng.IntN(len(normalPool))], specialPool[rng.IntN(len(specialPool))], 9}
 }
 
 // ---------------------------------------------------------------- 广播/应答

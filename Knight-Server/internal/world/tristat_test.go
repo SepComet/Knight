@@ -236,10 +236,9 @@ func TestParseCharacterStatsTableValidation(t *testing.T) {
 
 func TestShieldDamageAbsorptionAndOverflowProtection(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             301,
 		seed:               42,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -248,7 +247,7 @@ func TestShieldDamageAbsorptionAndOverflowProtection(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	sender.drain(101)
 
@@ -314,10 +313,9 @@ func TestShieldDamageAbsorptionAndOverflowProtection(t *testing.T) {
 
 func TestShieldRegenAndHitReset(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             302,
 		seed:               43,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -326,7 +324,7 @@ func TestShieldRegenAndHitReset(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	dt := time.Second / 30
@@ -402,10 +400,9 @@ func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 	}
 
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             303,
 		seed:               44,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -414,7 +411,7 @@ func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 
@@ -464,10 +461,9 @@ func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 
 func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             304,
 		seed:               45,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		playerLoadouts: []event.PlayerLoadout{
 			{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
@@ -479,7 +475,7 @@ func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 
@@ -544,10 +540,9 @@ func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 
 func TestPlayerEntitySnapshotTriStats(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             305,
 		seed:               46,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigMage, WeaponID: WeaponConfigPlasma, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -556,7 +551,7 @@ func TestPlayerEntitySnapshotTriStats(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 
 	snaps := sender.snapshots(101)

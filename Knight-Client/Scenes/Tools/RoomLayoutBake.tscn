@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/Map/Bake/RoomLayoutBakeTool.cs" id="1_bg8og"]
+
+[node name="RoomLayoutBake" type="Node" unique_id=207194986]
+script = ExtResource("1_bg8og")

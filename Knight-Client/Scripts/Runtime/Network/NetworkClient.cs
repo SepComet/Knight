@@ -38,7 +38,13 @@ public sealed class NetworkClientConfig
 public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionClient
 {
     /// <summary>当前协议版本,与 Knight-Proto/knight.proto 中 HandshakeReq 注释的 PROTO_VERSION 保持同步(文件头规则 2)。</summary>
-    public const uint ProtoVersion = 12;
+    public const uint ProtoVersion = 13;
+
+    /// <summary>
+    /// 客户端房间布局哈希（room_layouts.json 的 layout_hash，原样上送 HandshakeReq.room_layout_hash）。
+    /// 由启动流程在装配 RoomLayoutCatalog 后注入；服务端不一致时回 ERR_ROOM_LAYOUT_MISMATCH。
+    /// </summary>
+    public string RoomLayoutHash { get; set; } = "";
 
     public NetworkState State { get; private set; } = NetworkState.Disconnected;
 
@@ -180,6 +186,7 @@ public sealed class NetworkClient : INetworkConnectionEvents, INetworkSessionCli
         {
             ProtoVersion = ProtoVersion,
             Token = _token,
+            RoomLayoutHash = RoomLayoutHash ?? "",
         });
     }
 

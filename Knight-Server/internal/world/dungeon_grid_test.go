@@ -12,14 +12,25 @@ import (
 	knight "knight-server/protogen"
 )
 
-// TestAll12MapsDoorAndSpawnGeometry 验证全部 12 张预制房模板的四向门触发区、五组出生点及特殊交互点均无墙体阻挡，
-// 且各入口出生点严格位于对应方向门触发区之外（杜绝切房回弹）。
-func TestAll12MapsDoorAndSpawnGeometry(t *testing.T) {
+// TestAll12MapsLayoutValid 验证内嵌 room_layouts.json 全部 12 张房间：门洞位置符合契约 §4、
+// solid 网格与 walls/blockers 一致、外圈在全部挡板生效时闭合、五组出生点与全部点位不卡墙且不落入触发区。
+func TestAll12MapsLayoutValid(t *testing.T) {
+	if LayoutHash() == "" {
+		t.Fatal("embedded layout_hash is empty")
+	}
 	ids := AllMapIDs()
 	if len(ids) != 12 {
 		t.Fatalf("AllMapIDs len = %d, want 12", len(ids))
 	}
 	entryDirs := []uint32{DoorNone, DoorNorth, DoorSouth, DoorEast, DoorWest}
+	inAny := func(p Vec2, rects []Rect) bool {
+		for _, r := range rects {
+			if p.X > r.MinX && p.X < r.MaxX && p.Y > r.MinY && p.Y < r.MaxY {
+				return true
+			}
+		}
+		return false
+	}
 
 	for _, id := range ids {
 		m, ok := GetMap(id)
@@ -29,62 +40,143 @@ func TestAll12MapsDoorAndSpawnGeometry(t *testing.T) {
 		if m.Width != 30 || m.Height != 20 {
 			t.Fatalf("map %d size = %.0fx%.0f, want 30x20", id, m.Width, m.Height)
 		}
+		W, H := int(m.Width), int(m.Height)
 
-		// 1. 内部墙体（index >= 4）不得与四向门触发区重叠
-		innerWalls := m.Walls[len(outerBoundaryWalls):]
+		// 1. 门洞：N/S 占 x∈[14,16)，E/W 占 y∈[9,11)，贯通到房间边界；静态墙不得侵入触发区。
 		for _, dir := range AllDoorDirs {
-			zone, _ := DoorTriggerZone(dir)
-			for wi, w := range innerWalls {
-				if rectsOverlapStrict(zone, w) {
-					t.Fatalf("map %d (%s) inner wall[%d] %+v overlaps door dir=%d trigger %+v", id, m.Name, wi, w, dir, zone)
+			d, ok := m.Doors[dir]
+			if !ok {
+				t.Fatalf("map %d door %d missing", id, dir)
+			}
+			tr := d.Trigger
+			switch dir {
+			case DoorNorth:
+				if tr.MinX != 14 || tr.MaxX != 16 || tr.MaxY != m.Height {
+					t.Fatalf("map %d N trigger %+v, want x∈[14,16) touching top", id, tr)
+				}
+			case DoorSouth:
+				if tr.MinX != 14 || tr.MaxX != 16 || tr.MinY != 0 {
+					t.Fatalf("map %d S trigger %+v, want x∈[14,16) touching bottom", id, tr)
+				}
+			case DoorEast:
+				if tr.MinY != 9 || tr.MaxY != 11 || tr.MaxX != m.Width {
+					t.Fatalf("map %d E trigger %+v, want y∈[9,11) touching right", id, tr)
+				}
+			case DoorWest:
+				if tr.MinY != 9 || tr.MaxY != 11 || tr.MinX != 0 {
+					t.Fatalf("map %d W trigger %+v, want y∈[9,11) touching left", id, tr)
+				}
+			}
+			for wi, w := range m.Walls {
+				if rectsOverlapStrict(tr, w) {
+					t.Fatalf("map %d static wall[%d] %+v overlaps door %d trigger %+v", id, wi, w, dir, tr)
 				}
 			}
 		}
 
-		// 2. 五组出生点均不与墙体碰撞，且不落入任何方向门触发区内
+		// 2. solid 网格与 walls / blockers 一致（采样格中心）。
+		closed := m.ClosedGeom().Walls
+		for k, row := range m.Solid {
+			y := H - 1 - k
+			for x := 0; x < W; x++ {
+				c := Vec2{X: float32(x) + 0.5, Y: float32(y) + 0.5}
+				switch ch := row[x]; ch {
+				case '#':
+					if !inAny(c, m.Walls) {
+						t.Fatalf("map %d solid '#' cell (%d,%d) not covered by walls", id, x, y)
+					}
+				case '.':
+					if inAny(c, closed) {
+						t.Fatalf("map %d floor cell (%d,%d) covered by wall/blocker", id, x, y)
+					}
+				case 'N', 'S', 'E', 'W':
+					dir := map[byte]uint32{'N': DoorNorth, 'S': DoorSouth, 'E': DoorEast, 'W': DoorWest}[ch]
+					if inAny(c, m.Walls) || !inAny(c, m.Doors[dir].Blockers) {
+						t.Fatalf("map %d door cell %c (%d,%d) must be blocker-only", id, ch, x, y)
+					}
+				default:
+					t.Fatalf("map %d unknown solid char %q", id, ch)
+				}
+			}
+		}
+
+		// 3. 外圈闭合：全部挡板生效时，边界每一格都被墙覆盖。
+		for x := 0; x < W; x++ {
+			for _, y := range []int{0, H - 1} {
+				if !inAny(Vec2{X: float32(x) + 0.5, Y: float32(y) + 0.5}, closed) {
+					t.Fatalf("map %d boundary cell (%d,%d) open with all doors closed", id, x, y)
+				}
+			}
+		}
+		for y := 0; y < H; y++ {
+			for _, x := range []int{0, W - 1} {
+				if !inAny(Vec2{X: float32(x) + 0.5, Y: float32(y) + 0.5}, closed) {
+					t.Fatalf("map %d boundary cell (%d,%d) open with all doors closed", id, x, y)
+				}
+			}
+		}
+
+		// 4. 五组出生点各 4 个，不卡墙，且不落入任何门触发区 / 传送门区。
+		geom := m.ClosedGeom()
 		for _, ed := range entryDirs {
-			spawns := EntrySpawnsForDir(ed)
-			if len(spawns) < 4 {
-				t.Fatalf("entry_dir=%d spawns len=%d < 4", ed, len(spawns))
+			spawns := m.EntrySpawnsFor(ed)
+			if len(spawns) != 4 {
+				t.Fatalf("map %d entry_dir=%d spawns len=%d, want 4", id, ed, len(spawns))
 			}
 			for si, sp := range spawns {
-				if circleHitsAnyWall(sp, DefaultPlayerRadius, m) {
+				if circleHitsAnyWall(sp, DefaultPlayerRadius, geom) {
 					t.Fatalf("map %d (%s) entry_dir=%d spawn[%d] %+v hits wall", id, m.Name, ed, si, sp)
 				}
 				for _, dir := range AllDoorDirs {
-					zone, _ := DoorTriggerZone(dir)
-					if pointInRect(sp, zone) {
-						t.Fatalf("entry_dir=%d spawn[%d] %+v falls inside door dir=%d trigger %+v", ed, si, sp, dir, zone)
+					if zone, _ := m.DoorTrigger(dir); pointInRect(sp, zone) {
+						t.Fatalf("map %d entry_dir=%d spawn[%d] %+v inside door %d trigger %+v", id, ed, si, sp, dir, zone)
 					}
 				}
-				if id == PortalMapID && pointInRect(sp, PortalTriggerZone) {
-					t.Fatalf("portal map entry_dir=%d spawn[%d] %+v falls inside PortalTriggerZone", ed, si, sp)
+				if m.PortalZone != nil && pointInRect(sp, *m.PortalZone) {
+					t.Fatalf("map %d entry_dir=%d spawn[%d] %+v inside portal zone", id, ed, si, sp)
 				}
 			}
 		}
 
-		// 3. 特殊模板点位校验
-		if id == ShopMapID {
-			for i, pos := range defaultShopStandPositions {
-				if circleHitsAnyWall(pos, 0.35, m) {
-					t.Fatalf("shop map stand[%d] %+v hits wall", i, pos)
+		// 5. 怪物 / 道具 / 展台 / 矿石点位不卡墙。
+		for i, e := range m.EnemySpawns {
+			if circleHitsAnyWall(e.Pos, DefaultPlayerRadius, geom) {
+				t.Fatalf("map %d enemy[%d] %+v hits wall", id, i, e.Pos)
+			}
+		}
+		for i, p := range m.PickupSpawns {
+			if circleHitsAnyWall(p.Pos, globalCfg.PickupPlacementRadius, geom) {
+				t.Fatalf("map %d pickup[%d] %+v hits wall", id, i, p.Pos)
+			}
+		}
+		for i, pos := range m.ShopStands {
+			if circleHitsAnyWall(pos, globalCfg.PickupPlacementRadius, geom) {
+				t.Fatalf("map %d shop stand[%d] %+v hits wall", id, i, pos)
+			}
+		}
+		for i, o := range m.OreSpawns {
+			if circleHitsAnyWall(o.Pos, DefaultOreRadius, geom) {
+				t.Fatalf("map %d ore[%d] %+v hits wall", id, i, o.Pos)
+			}
+		}
+		if m.PortalZone != nil {
+			for wi, w := range m.Walls {
+				if rectsOverlapStrict(*m.PortalZone, w) {
+					t.Fatalf("map %d wall[%d] %+v overlaps portal zone", id, wi, w)
 				}
 			}
 		}
-		if id == OreMapID {
-			for i, spec := range defaultOreSpawns {
-				if circleHitsAnyWall(spec.Pos, DefaultOreRadius, m) {
-					t.Fatalf("ore map ore[%d] %+v hits wall", i, spec.Pos)
-				}
-			}
-		}
-		if id == PortalMapID {
-			for wi, w := range innerWalls {
-				if rectsOverlapStrict(PortalTriggerZone, w) {
-					t.Fatalf("portal map inner wall[%d] %+v overlaps PortalTriggerZone", wi, w)
-				}
-			}
-		}
+	}
+
+	// 6. 关键角色房点位来自布局。
+	if shop, _ := GetMap(ShopMapID); len(shop.ShopStands) != 3 {
+		t.Fatalf("shop map stands = %d, want 3", len(shop.ShopStands))
+	}
+	if ore, _ := GetMap(OreMapID); len(ore.OreSpawns) == 0 {
+		t.Fatal("ore map has no ores")
+	}
+	if portal, _ := GetMap(PortalMapID); portal.PortalZone == nil {
+		t.Fatal("portal map has no portal zone")
 	}
 }
 
@@ -345,10 +437,9 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 
 	const seed uint64 = 424242
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
-		RoomID:         801,
-		Seed:           seed,
-		PlayerUIDs:     []uint64{101},
-		UseGridDungeon: true,
+		RoomID:     801,
+		Seed:       seed,
+		PlayerUIDs: []uint64{101},
 	})
 
 	// 1. 开局即收到 1-1 的 FloorLayout 与 RoomTransition(seq=1, node=1)
@@ -404,7 +495,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 				}
 			}
 		}
-		zone, _ := DoorTriggerZone(firstDir)
+		zone, _ := room.mapDef.DoorTrigger(firstDir)
 		room.byUID[101].Pos = Vec2{X: (zone.MinX + zone.MaxX) / 2, Y: (zone.MinY + zone.MaxY) / 2}
 	})
 	runner.Step(1)
@@ -419,7 +510,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		t.Fatalf("unexpected transition to neighbor %d: %+v (want entry_dir=%d seq=2)", combatNodeID, nextRT, OppositeDoor(firstDir))
 	}
 	// 验证出生点位于对应反方向门口且在触发区外侧
-	wantSpawns := EntrySpawnsForDir(OppositeDoor(firstDir))
+	wantSpawns := room.mapDef.EntrySpawnsFor(OppositeDoor(firstDir))
 	if nextRT.Spawns[0].PosX != wantSpawns[0].X || nextRT.Spawns[0].PosY != wantSpawns[0].Y {
 		t.Fatalf("spawn mismatch: got (%.2f,%.2f), want (%.2f,%.2f)", nextRT.Spawns[0].PosX, nextRT.Spawns[0].PosY, wantSpawns[0].X, wantSpawns[0].Y)
 	}
@@ -455,7 +546,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		if !room.doorOpen {
 			t.Errorf("door should be open after clearing room")
 		}
-		zone, _ := DoorTriggerZone(backDir)
+		zone, _ := room.mapDef.DoorTrigger(backDir)
 		room.byUID[101].Pos = Vec2{X: (zone.MinX + zone.MaxX) / 2, Y: (zone.MinY + zone.MaxY) / 2}
 	})
 	runner.Step(1)
@@ -477,7 +568,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 
 	// 再次进入刚才清过的邻接房 → 0 怪、门即开、残留大血瓶仍在、roomsCleared 不重复增加
 	runner.Post(func() {
-		zone, _ := DoorTriggerZone(firstDir)
+		zone, _ := room.mapDef.DoorTrigger(firstDir)
 		room.byUID[101].Pos = Vec2{X: (zone.MinX + zone.MaxX) / 2, Y: (zone.MinY + zone.MaxY) / 2}
 	})
 	runner.Step(1)
@@ -534,7 +625,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 				t.Fatalf("stage %d-%d: no path to role %d", room.floor.MajorStage, room.floor.MinorStage, targetRole)
 			}
 			runner.Post(func() {
-				zone, _ := DoorTriggerZone(nextDir)
+				zone, _ := room.mapDef.DoorTrigger(nextDir)
 				room.byUID[101].Pos = Vec2{X: (zone.MinX + zone.MaxX) / 2, Y: (zone.MinY + zone.MaxY) / 2}
 			})
 			runner.Step(1)
@@ -660,7 +751,6 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 	room, _ := newRoom(roomConfig{
 		roomID:             810,
 		seed:               123456,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
@@ -842,7 +932,6 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 	room, _ := newRoom(roomConfig{
 		roomID:             820,
 		seed:               556677,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
@@ -1020,7 +1109,6 @@ func TestShopSecondaryDuplicateRejectedFullSlotsSwapAndSameTickRace(t *testing.T
 	room, _ := newRoom(roomConfig{
 		roomID:             830,
 		seed:               778899,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
@@ -1217,7 +1305,6 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 				room, _ := newRoom(roomConfig{
 					roomID:             840,
 					seed:               seed,
-					useGridDungeon:     true,
 					totalMinorStages:   3,
 					playerUIDs:         []uint64{101, 102},
 					loadedTimeoutTicks: 90,
@@ -1228,6 +1315,7 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 					uidSender:          sender,
 				})
 				room.mapDef = mapDef
+				room.refreshGeom()
 				room.entryDir = dir
 				node := &FloorNodeState{
 					NodeID:    99,
@@ -1240,9 +1328,9 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 				if len(room.enemies) != len(mapDef.EnemySpawns) {
 					t.Fatalf("map=%d dir=%d spawned %d enemies, want %d", mapID, dir, len(room.enemies), len(mapDef.EnemySpawns))
 				}
-				spawns := EntrySpawnsForDir(dir)
+				spawns := mapDef.EntrySpawnsFor(dir)
 				for _, e := range room.enemies {
-					if circleHitsAnyWall(e.Pos, e.Radius, mapDef) {
+					if circleHitsAnyWall(e.Pos, e.Radius, mapDef.ClosedGeom()) {
 						t.Fatalf("map=%d (%s) seed=%d dir=%d enemy cfg=%d pos=%+v (r=%.2f) hits wall",
 							mapID, mapDef.Name, seed, dir, e.ConfigID, e.Pos, e.Radius)
 					}
@@ -1267,7 +1355,6 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 	room, _ := newRoom(roomConfig{
 		roomID:             841,
 		seed:               2026,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101, 102, 103},
 		loadedTimeoutTicks: 90,
@@ -1286,7 +1373,9 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 	p3.InvulnTimer = 0
 
 	map2, _ := GetMap(2)
-	room.resetPlayersForTransition(EntrySpawnsForDir(DoorNorth), map2)
+	room.mapDef = map2
+	room.refreshGeom()
+	room.resetPlayersForTransition(map2.EntrySpawnsFor(DoorNorth))
 	if p1.InvulnTimer < 0.8 {
 		t.Fatalf("alive player p1 InvulnTimer = %.2f, want >= 0.8", p1.InvulnTimer)
 	}
@@ -1315,10 +1404,9 @@ func TestLateRoomLoadedAfterTimeoutResendsDoorStateAndFloorLayout(t *testing.T) 
 	}, runner, sender, nil, bus)
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
-		RoomID:         850,
-		Seed:           909090,
-		PlayerUIDs:     []uint64{101, 102},
-		UseGridDungeon: true,
+		RoomID:     850,
+		Seed:       909090,
+		PlayerUIDs: []uint64{101, 102},
 	})
 	sender.drain(101)
 	sender.drain(102)
@@ -1389,40 +1477,5 @@ func TestLateRoomLoadedAfterTimeoutResendsDoorStateAndFloorLayout(t *testing.T) 
 		if m.GetDoorState() != nil || m.GetFloorLayout() != nil {
 			t.Fatalf("duplicate late RoomLoaded must not re-send DoorState/FloorLayout: %+v", m)
 		}
-	}
-
-	// 4. 非网格兼容模式：transitionSeq == 0 && mapID == r.mapDef.ID 同样单播补发 DoorState(DOOR_OPEN)
-	linearSender := newFakeSender()
-	linearRoom, _ := newRoom(roomConfig{
-		roomID:             851,
-		seed:               1234,
-		mapIDs:             []uint32{6}, // 0 怪补给房，激活即 DOOR_OPEN
-		useGridDungeon:     false,
-		playerUIDs:         []uint64{201, 202},
-		loadedTimeoutTicks: 2,
-		snapshotEveryTicks: 2,
-		moveSpeed:          DefaultMoveSpeed,
-		playerRadius:       DefaultPlayerRadius,
-		playerHP:           DefaultPlayerHP,
-		uidSender:          linearSender,
-	})
-	linearRoom.handleRoomLoadedWithSeq(201, 6, 0)
-	linearRoom.Tick(time.Second / 30)
-	linearRoom.Tick(time.Second / 30) // 超时激活
-	if linearRoom.phase != phaseActive || !linearRoom.doorOpen {
-		t.Fatalf("linear room expected active+open, got phase=%v doorOpen=%v", linearRoom.phase, linearRoom.doorOpen)
-	}
-	linearSender.drain(201)
-	linearSender.drain(202)
-
-	linearRoom.handleRoomLoadedWithSeq(202, 6, 0)
-	linearDoorOpen := false
-	for _, m := range linearSender.drain(202) {
-		if ds := m.GetDoorState(); ds != nil && ds.State == knight.DoorStateValue_DOOR_OPEN {
-			linearDoorOpen = true
-		}
-	}
-	if !linearDoorOpen {
-		t.Fatal("non-grid late RoomLoaded(seq=0, mapID=6) must unicast DoorState(DOOR_OPEN)")
 	}
 }

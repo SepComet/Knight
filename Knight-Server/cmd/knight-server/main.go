@@ -120,6 +120,7 @@ func main() {
 			ProtoVersion:     cfg.ProtoVersion,
 			SessionLimit:     cfg.SessionLimit,
 			HeartbeatTimeout: cfg.HeartbeatTimeout,
+			RoomLayoutHash:   world.LayoutHash(),
 		},
 		tokenValidator(cfg, tokens),
 		gate,
@@ -128,10 +129,9 @@ func main() {
 
 	// ---- 大厅（房间消息域 32~63）----
 	lobbyMgr := lobby.NewManager(lobby.Config{
-		MaxPlayers:     cfg.MaxPlayers,
-		MinPlayers:     cfg.MinPlayers,
-		MaxRooms:       cfg.MaxRooms,
-		UseGridDungeon: true,
+		MaxPlayers: cfg.MaxPlayers,
+		MinPlayers: cfg.MinPlayers,
+		MaxRooms:   cfg.MaxRooms,
 		DungeonGenerator: func(seed uint64) []uint32 {
 			return world.GenerateFloorGraph(seed, world.DefaultMajorStage, 1, world.DefaultTotalMinorStages).MapIDs()
 		},

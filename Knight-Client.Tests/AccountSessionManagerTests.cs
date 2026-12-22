@@ -31,12 +31,13 @@ public class AccountSessionManagerTests
         public event Action? Connected;
         public event Action<string>? Disconnected;
         public bool Reject;
+        public string RejectReason = "握手被拒绝:ErrInvalidToken";
         public int Attempts;
         public void Connect(string host, ushort port, string token)
         {
             Attempts++;
             State = NetworkState.Connecting;
-            if (Reject) Disconnect("握手被拒绝:ErrInvalidToken");
+            if (Reject) Disconnect(RejectReason);
             else { State = NetworkState.Connected; Connected?.Invoke(); }
         }
         public void Disconnect(string reason = "test")
@@ -132,5 +133,17 @@ public class AccountSessionManagerTests
         await task;
         Assert.Equal(0, network.Attempts); Assert.Null(store.Value);
         Assert.Equal(AccountStatus.SignedOut, manager.Status);
+    }
+
+    [Fact]
+    public async Task RoomLayoutMismatchDisconnectShowsUpdateClientMessage()
+    {
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(LoginResponse())));
+        var store = new Store();
+        var network = new Connection { Reject = true, RejectReason = "握手被拒绝:ErrRoomLayoutMismatch" };
+        using var manager = Manager(http, store, network);
+        await manager.SubmitAsync(new AuthSubmission(AuthMode.Login, "Local", "password"));
+        Assert.False(manager.IsAuthenticated);
+        Assert.Equal("地图数据版本不一致，请更新客户端", manager.Message);
     }
 }

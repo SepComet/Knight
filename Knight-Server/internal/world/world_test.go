@@ -97,27 +97,28 @@ func TestRoomTransitionAndAllRoomLoaded(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     10,
-		MapIDs:     []uint32{1, 2, 3},
 		PlayerUIDs: []uint64{101, 102},
 	})
 	if mgr.RoomCount() != 1 {
 		t.Fatalf("RoomCount = %d, want 1", mgr.RoomCount())
 	}
 
-	// 双方均应立即收到 RoomTransition(map_id=1) 且包含两人出生点
+	// 双方均应立即收到 FloorLayout + RoomTransition(map_id=1) 且包含两人出生点（布局 start 组）
+	start, _ := GetMap(Map1ID)
+	startSpawns := start.EntrySpawnsFor(DoorNone)
 	for _, uid := range []uint64{101, 102} {
 		msgs := sender.drain(uid)
-		if len(msgs) != 1 || msgs[0].GetRoomTransition() == nil {
-			t.Fatalf("uid=%d expected 1 RoomTransition, got %d msgs", uid, len(msgs))
+		if len(msgs) != 2 || msgs[0].GetFloorLayout() == nil || msgs[1].GetRoomTransition() == nil {
+			t.Fatalf("uid=%d expected FloorLayout + RoomTransition, got %d msgs", uid, len(msgs))
 		}
-		rt := msgs[0].GetRoomTransition()
+		rt := msgs[1].GetRoomTransition()
 		if rt.MapId != 1 || len(rt.Spawns) != 2 {
 			t.Fatalf("unexpected RoomTransition: %+v", rt)
 		}
-		if rt.Spawns[0].Uid != 101 || rt.Spawns[0].PosX != 4 || rt.Spawns[0].PosY != 12 {
+		if rt.Spawns[0].Uid != 101 || rt.Spawns[0].PosX != startSpawns[0].X || rt.Spawns[0].PosY != startSpawns[0].Y {
 			t.Fatalf("spawn[0] = %+v", rt.Spawns[0])
 		}
-		if rt.Spawns[1].Uid != 102 || rt.Spawns[1].PosX != 4 || rt.Spawns[1].PosY != 8 {
+		if rt.Spawns[1].Uid != 102 || rt.Spawns[1].PosX != startSpawns[1].X || rt.Spawns[1].PosY != startSpawns[1].Y {
 			t.Fatalf("spawn[1] = %+v", rt.Spawns[1])
 		}
 	}
@@ -174,7 +175,6 @@ func TestRoomLoadedTimeoutForcesActivation(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     11,
-		MapIDs:     []uint32{1, 2, 3},
 		PlayerUIDs: []uint64{101, 102},
 	})
 	sender.drain(101)
@@ -205,7 +205,6 @@ func TestInputBatchMovementAndUnicastSnapshot15Hz(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     12,
-		MapIDs:     []uint32{1, 2, 3},
 		PlayerUIDs: []uint64{101, 102},
 	})
 	mgr.Route(101, "a", "c1", &knight.Envelope{
@@ -351,7 +350,6 @@ func TestInputValidationAndClamping(t *testing.T) {
 	// 移动向量超模长钳制与 NaN 保护
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     13,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101},
 	})
 	mgr.Route(101, "a", "c1", &knight.Envelope{
@@ -382,10 +380,11 @@ func TestInputValidationAndClamping(t *testing.T) {
 }
 
 func TestWallAABBCollisionAndSliding(t *testing.T) {
-	m, ok := GetMap(Map1ID)
+	md, ok := GetMap(Map1ID)
 	if !ok {
 		t.Fatal("map 1 missing")
 	}
+	m := md.ClosedGeom()
 	rad := DefaultPlayerRadius
 
 	// 1. 冲向左侧外墙 [0,0,1,20]：应停在 x = 1 + rad
@@ -424,7 +423,6 @@ func TestPlayerDisconnectDuringBattleAndRoomCleanup(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     14,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101, 102},
 	})
 	mgr.Route(101, "a", "c1", &knight.Envelope{
@@ -485,7 +483,6 @@ func TestPlayerDisconnectDuringLoadingActivatesRemaining(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     15,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101, 102},
 	})
 	sender.drain(101)
@@ -527,7 +524,6 @@ func TestInputRateBudgetAntiSpeedHackAndBurstRecovery(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     20,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101},
 	})
 	mgr.Route(101, "a", "c1", &knight.Envelope{
@@ -592,7 +588,6 @@ func TestInputRateBudgetAntiSpeedHackAndBurstRecovery(t *testing.T) {
 	mgr2, runner2, bus2, sender2, _ := newWorldFixture(t)
 	event.Publish(bus2, event.GameStarted, event.GameStartedArgs{
 		RoomID:     21,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{201},
 	})
 	mgr2.Route(201, "b", "c2", &knight.Envelope{
@@ -639,7 +634,6 @@ func TestPendingInputsZeroLeakAndBoundedCapacity(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     22,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101},
 	})
 	mgr.Route(101, "a", "c1", &knight.Envelope{
@@ -696,7 +690,6 @@ func TestWorldPublishesGameEndedWhenRoomEmpties(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     23,
-		MapIDs:     []uint32{1},
 		PlayerUIDs: []uint64{101},
 	})
 	runner.Step(1)

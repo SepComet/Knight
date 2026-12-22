@@ -22,13 +22,13 @@ public static class BattleCollision
     /// 将圆心为 <paramref name="pos"/>、半径为 <paramref name="radius"/> 的圆形约束在房间范围内且不穿透任何墙体 AABB。
     /// 迭代解算多墙拐角接触，沿最短穿透法线推出，天然支持贴墙滑动。
     /// </summary>
-    public static BattleVec2 ResolveCollisions(BattleVec2 pos, float radius, BattleMapDefinition map)
+    public static BattleVec2 ResolveCollisions(BattleVec2 pos, float radius, IBattleCollisionWorld world)
     {
-        ArgumentNullException.ThrowIfNull(map);
-        return ResolveCollisions(pos, radius, map.WidthTiles, map.HeightTiles, map.Walls);
+        ArgumentNullException.ThrowIfNull(world);
+        return ResolveCollisions(pos, radius, world.WidthTiles, world.HeightTiles, world.CollisionWalls);
     }
 
-    /// <inheritdoc cref="ResolveCollisions(BattleVec2, float, BattleMapDefinition)"/>
+    /// <inheritdoc cref="ResolveCollisions(BattleVec2, float, IBattleCollisionWorld)"/>
     public static BattleVec2 ResolveCollisions(
         BattleVec2 pos,
         float radius,

@@ -191,6 +191,7 @@ public sealed class AccountSessionManager : IDisposable
         => reason.Contains("ErrInvalidToken", StringComparison.Ordinal) ? "登录信息已失效，请重新登录" :
            reason.Contains("ErrAlreadyOnline", StringComparison.Ordinal) ? "账号已在线，请稍后重试" :
            reason.Contains("ErrVersionMismatch", StringComparison.Ordinal) ? "客户端与服务器协议版本不一致" :
+           reason.Contains("ErrRoomLayoutMismatch", StringComparison.Ordinal) ? "地图数据版本不一致，请更新客户端" :
            "无法建立游戏连接，请重试";
 
     public void Dispose()

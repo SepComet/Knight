@@ -192,6 +192,7 @@ const (
 	ErrorCode_ERR_SERVER_FULL            ErrorCode = 9  // 服务端会话数达上限（握手，关闭连接）
 	ErrorCode_ERR_KICKED_TIMEOUT         ErrorCode = 10 // 心跳超时踢出（关闭连接）
 	ErrorCode_ERR_ROOM_PASSWORD_MISMATCH ErrorCode = 11 // 加入房间：密码缺失或不匹配
+	ErrorCode_ERR_ROOM_LAYOUT_MISMATCH   ErrorCode = 12 // room_layout_hash 与服务端内嵌布局不一致（握手，关闭连接）
 )
 
 // Enum value maps for ErrorCode.
@@ -209,6 +210,7 @@ var (
 		9:  "ERR_SERVER_FULL",
 		10: "ERR_KICKED_TIMEOUT",
 		11: "ERR_ROOM_PASSWORD_MISMATCH",
+		12: "ERR_ROOM_LAYOUT_MISMATCH",
 	}
 	ErrorCode_value = map[string]int32{
 		"ERR_OK":                     0,
@@ -223,6 +225,7 @@ var (
 		"ERR_SERVER_FULL":            9,
 		"ERR_KICKED_TIMEOUT":         10,
 		"ERR_ROOM_PASSWORD_MISMATCH": 11,
+		"ERR_ROOM_LAYOUT_MISMATCH":   12,
 	}
 )
 
@@ -739,13 +742,14 @@ func (InputButtons) EnumDescriptor() ([]byte, []int) {
 	return file_knight_proto_rawDescGZIP(), []int{10}
 }
 
-// PROTO_VERSION = 12（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 13（任何改动 +1，见文件头规则 2）
 type HandshakeReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProtoVersion  uint32                 `protobuf:"varint,1,opt,name=proto_version,json=protoVersion,proto3" json:"proto_version,omitempty"`
-	Token         string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"` // HTTP /api/v1/login 返回的会话令牌
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProtoVersion   uint32                 `protobuf:"varint,1,opt,name=proto_version,json=protoVersion,proto3" json:"proto_version,omitempty"`
+	Token          string                 `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`                                           // HTTP /api/v1/login 返回的会话令牌
+	RoomLayoutHash string                 `protobuf:"bytes,3,opt,name=room_layout_hash,json=roomLayoutHash,proto3" json:"room_layout_hash,omitempty"` // 客户端 room_layouts.json 的 layout_hash（见 Docs/room-layout-bake.md §5）
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *HandshakeReq) Reset() {
@@ -788,6 +792,13 @@ func (x *HandshakeReq) GetProtoVersion() uint32 {
 func (x *HandshakeReq) GetToken() string {
 	if x != nil {
 		return x.Token
+	}
+	return ""
+}
+
+func (x *HandshakeReq) GetRoomLayoutHash() string {
+	if x != nil {
+		return x.RoomLayoutHash
 	}
 	return ""
 }
@@ -3781,10 +3792,11 @@ var File_knight_proto protoreflect.FileDescriptor
 
 const file_knight_proto_rawDesc = "" +
 	"\n" +
-	"\fknight.proto\x12\x06knight\"I\n" +
+	"\fknight.proto\x12\x06knight\"s\n" +
 	"\fHandshakeReq\x12#\n" +
 	"\rproto_version\x18\x01 \x01(\rR\fprotoVersion\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\"4\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\x12(\n" +
+	"\x10room_layout_hash\x18\x03 \x01(\tR\x0eroomLayoutHash\"4\n" +
 	"\fHandshakeAck\x12\x10\n" +
 	"\x03uid\x18\x01 \x01(\x04R\x03uid\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\v\n" +
@@ -4066,7 +4078,7 @@ const file_knight_proto_rawDesc = "" +
 	"\x10MSG_FLOOR_LAYOUT\x10K\x12\x17\n" +
 	"\x13MSG_PICKUP_REJECTED\x10L\x12\x10\n" +
 	"\fMSG_SNAPSHOT\x10`\x12\x13\n" +
-	"\x0fMSG_INPUT_BATCH\x10a*\xa7\x02\n" +
+	"\x0fMSG_INPUT_BATCH\x10a*\xc5\x02\n" +
 	"\tErrorCode\x12\n" +
 	"\n" +
 	"\x06ERR_OK\x10\x00\x12\x18\n" +
@@ -4081,7 +4093,8 @@ const file_knight_proto_rawDesc = "" +
 	"\x0fERR_SERVER_FULL\x10\t\x12\x16\n" +
 	"\x12ERR_KICKED_TIMEOUT\x10\n" +
 	"\x12\x1e\n" +
-	"\x1aERR_ROOM_PASSWORD_MISMATCH\x10\v*~\n" +
+	"\x1aERR_ROOM_PASSWORD_MISMATCH\x10\v\x12\x1c\n" +
+	"\x18ERR_ROOM_LAYOUT_MISMATCH\x10\f*~\n" +
 	"\x10RoomSessionState\x12\x10\n" +
 	"\fROOM_WAITING\x10\x00\x12\x12\n" +
 	"\x0eROOM_PREPARING\x10\x01\x12\x10\n" +

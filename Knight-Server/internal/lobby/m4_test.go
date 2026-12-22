@@ -29,7 +29,9 @@ type fakeUIDSender struct {
 	sent map[uint64][]*knight.Envelope
 }
 
-func newFakeUIDSender() *fakeUIDSender { return &fakeUIDSender{sent: make(map[uint64][]*knight.Envelope)} }
+func newFakeUIDSender() *fakeUIDSender {
+	return &fakeUIDSender{sent: make(map[uint64][]*knight.Envelope)}
+}
 
 func (u *fakeUIDSender) SendToUID(uid uint64, data []byte, _ kcp2k.Channel) bool {
 	if env, err := protocol.Decode(data); err == nil {
@@ -343,11 +345,10 @@ func TestStartGameGridDungeonConfigPropagation(t *testing.T) {
 	})
 
 	mgr := NewManager(Config{
-		MaxPlayers:     4,
-		MinPlayers:     1,
-		MaxRooms:       8,
-		UseGridDungeon: true,
-		SeedGenerator:  func() uint64 { return fixedSeed },
+		MaxPlayers:    4,
+		MinPlayers:    1,
+		MaxRooms:      8,
+		SeedGenerator: func() uint64 { return fixedSeed },
 		DungeonGenerator: func(seed uint64) []uint32 {
 			if seed != fixedSeed {
 				t.Errorf("DungeonGenerator got seed=%d, want %d", seed, fixedSeed)
@@ -383,9 +384,6 @@ func TestStartGameGridDungeonConfigPropagation(t *testing.T) {
 		if gs.MapIds[i] != wantMaps[i] {
 			t.Fatalf("GameStart.MapIds[%d]=%d, want %d", i, gs.MapIds[i], wantMaps[i])
 		}
-	}
-	if !started.UseGridDungeon {
-		t.Fatal("expected GameStartedArgs.UseGridDungeon=true when configured")
 	}
 	if len(started.MapIDs) != len(wantMaps) {
 		t.Fatalf("GameStartedArgs.MapIDs=%v, want %v", started.MapIDs, wantMaps)

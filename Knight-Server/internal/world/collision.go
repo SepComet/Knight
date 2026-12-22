@@ -2,9 +2,10 @@ package world
 
 import "math"
 
-// resolveCollisions 将圆心为 pos、半径为 radius 的实体约束在房间范围内且不穿透任何墙体 AABB。
+// resolveCollisions 将圆心为 pos、半径为 radius 的实体约束在房间范围内且不穿透任何生效墙体 AABB
+// （静态墙 + 生效门挡板，见 MapDef.ActiveWalls）。
 // 迭代解算多墙拐角接触，沿最短穿透法线推出，天然支持贴墙滑动。
-func resolveCollisions(pos Vec2, radius float32, m MapDef) Vec2 {
+func resolveCollisions(pos Vec2, radius float32, m CollisionGeom) Vec2 {
 	pos = clampToRoomBounds(pos, radius, m)
 	iterations := globalCfg.CollisionMaxIterations
 	if iterations < 1 {
@@ -26,8 +27,8 @@ func resolveCollisions(pos Vec2, radius float32, m MapDef) Vec2 {
 	return clampToRoomBounds(pos, radius, m)
 }
 
-// circleHitsAnyWall 检测圆是否与房间边界外或任一墙体 AABB 相交（子弹碰墙判定）。
-func circleHitsAnyWall(pos Vec2, radius float32, m MapDef) bool {
+// circleHitsAnyWall 检测圆是否与房间边界外或任一生效墙体 AABB 相交（子弹碰墙 / 关门挡弹判定）。
+func circleHitsAnyWall(pos Vec2, radius float32, m CollisionGeom) bool {
 	if pos.X-radius < 0 || pos.X+radius > m.Width || pos.Y-radius < 0 || pos.Y+radius > m.Height {
 		return true
 	}
@@ -73,7 +74,7 @@ func degToDir(deg float32) Vec2 {
 	return Vec2{X: float32(math.Cos(rad)), Y: float32(math.Sin(rad))}
 }
 
-func clampToRoomBounds(pos Vec2, radius float32, m MapDef) Vec2 {
+func clampToRoomBounds(pos Vec2, radius float32, m CollisionGeom) Vec2 {
 	minX, maxX := radius, m.Width-radius
 	minY, maxY := radius, m.Height-radius
 	if minX <= maxX {

@@ -173,7 +173,7 @@ func (r *Room) spawnEnemy(spec EnemySpawnSpec) *EnemyEntity {
 		damage = int32(math.Round(float64(damage) * globalCfg.EliteDamageMultiplier))
 	}
 
-	pos := resolveCollisions(spec.Pos, cfg.Radius, r.mapDef)
+	pos := resolveCollisions(spec.Pos, cfg.Radius, r.geom)
 	e := &EnemyEntity{
 		EntityID:    r.allocEntityID(),
 		ConfigID:    cfg.ConfigID,
@@ -279,7 +279,7 @@ func (r *Room) moveEnemyToward(e *EnemyEntity, dir Vec2, speed, dtSec float32) {
 		X: e.Pos.X + dir.X*speed*dtSec,
 		Y: e.Pos.Y + dir.Y*speed*dtSec,
 	}
-	e.Pos = resolveCollisions(next, e.Radius, r.mapDef)
+	e.Pos = resolveCollisions(next, e.Radius, r.geom)
 	e.AnimState = knight.EntityAnimState_ANIM_MOVING
 }
 
@@ -637,7 +637,7 @@ func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec fl
 	switch pattern {
 	case 0: // 瞬移换位 + 射线弹幕
 		anchor := voidArchmageAnchors[e.PatternIndex%len(voidArchmageAnchors)]
-		e.Pos = resolveCollisions(anchor, e.Radius, r.mapDef)
+		e.Pos = resolveCollisions(anchor, e.Radius, r.geom)
 		rays := cfg.BurstCount
 		if e.Phase2 {
 			rays = cfg.EliteBurstCount

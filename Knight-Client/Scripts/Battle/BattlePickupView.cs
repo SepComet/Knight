@@ -79,7 +79,6 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         string title;
         Color color;
         string texturePath;
-        float spriteScale = 1.4f;
 
         if (IsWeaponBox)
         {
@@ -93,7 +92,6 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             title = IsAutoMagnetResource ? "" : item.DisplayName;
             color = new Color(item.AccentColorHex);
             texturePath = item.TexturePath;
-            spriteScale = item.SpriteScale;
             if (IsChest)
                 _chestEffectType = item.EffectType;
         }
@@ -104,7 +102,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
         }
 
-        ApplyVisual(title, color, texturePath, spriteScale, ResolveSpriteFrame(configId, isShopStand: false));
+        ApplyVisual(title, color, texturePath, ResolveSpriteFrame(configId, isShopStand: false));
     }
 
     public void ConfigureShopStand(uint shopItemConfigId, uint shopPrice)
@@ -125,7 +123,6 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         string title;
         Color color = new("fbbf24");
         string texturePath;
-        float spriteScale = 1.45f;
 
         if (shopItemConfigId == 0)
         {
@@ -143,19 +140,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         {
             var (itemTitle, _, _) = GroundPromptFormatter.DescribeItem(shopItemConfigId, isShop: true);
             title = $"{itemTitle} · {shopPrice}G";
-            if (GameCatalog.TryGetItem(shopItemConfigId, out var shopItem))
-            {
-                texturePath = shopItem.TexturePath;
-                spriteScale = shopItem.SpriteScale;
-            }
-            else
-            {
-                texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
-                spriteScale = 1.45f;
-            }
+            texturePath = GameCatalog.TryGetItem(shopItemConfigId, out var shopItem)
+                ? shopItem.TexturePath
+                : "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
         }
 
-        ApplyVisual(title, color, texturePath, spriteScale, ResolveSpriteFrame(shopItemConfigId, isShopStand: true));
+        ApplyVisual(title, color, texturePath, ResolveSpriteFrame(shopItemConfigId, isShopStand: true));
     }
 
     /// <summary>靠近手动可交互物时弹出大字号地面信息气泡，远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>
@@ -209,7 +199,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             _label.Visible = false;
     }
 
-    private void ApplyVisual(string title, Color color, string texturePath, float spriteScale, PickupSpriteFrameSpec frameSpec)
+    private void ApplyVisual(string title, Color color, string texturePath, PickupSpriteFrameSpec frameSpec)
     {
         _ringColor = color;
 
@@ -224,7 +214,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         _sprite.Hframes = Math.Max(1, frameSpec.Hframes);
         _sprite.Vframes = Math.Max(1, frameSpec.Vframes);
         _sprite.Frame = Math.Clamp(frameSpec.Frame, 0, _sprite.Hframes * _sprite.Vframes - 1);
-        _sprite.Scale = new Vector2(spriteScale, spriteScale);
+        _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite); // 全局 2× 像素规则
         if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
         {
             _sprite.Texture = GD.Load<Texture2D>(texturePath);

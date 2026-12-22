@@ -5,6 +5,7 @@ using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Runtime.Fsm;
 using SepCore.Runtime.Luban;
+using SepCore.Runtime.Network;
 
 namespace SepCore.Procedure;
 
@@ -24,6 +25,15 @@ public sealed class ProcedureLaunch : ProcedureBase
         var tables = luban.Tables
             ?? throw new InvalidOperationException("LubanComponent.Tables 未就绪,无法装配业务数据目录");
         GameCatalog.ApplyTables(tables);
+
+        // 房间布局烘焙产物：预测碰撞 / 点位唯一来源，并在握手时上送 layout_hash（PROTO_VERSION 13）
+        if (!FileAccess.FileExists(RoomLayoutCatalog.GodotResourcePath))
+            throw new InvalidOperationException($"缺少房间布局数据 {RoomLayoutCatalog.GodotResourcePath}");
+        var layouts = RoomLayoutCatalog.Parse(FileAccess.GetFileAsString(RoomLayoutCatalog.GodotResourcePath));
+        RoomLayoutCatalog.Apply(layouts);
+        var network = NetworkComponent.Instance
+            ?? throw new InvalidOperationException("NetworkComponent 未就绪,无法注入房间布局哈希");
+        network.Client.RoomLayoutHash = layouts.LayoutHash;
     }
 
     public override void OnUpdate(Fsm<ProcedureComponent> fsm, float delta)

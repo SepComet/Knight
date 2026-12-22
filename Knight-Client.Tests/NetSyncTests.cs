@@ -11,7 +11,7 @@ namespace SepCore.Tests;
 
 public sealed class NetSyncTests
 {
-    private static BattleMapDefinition Map1 => BattleMapCatalog.Map1;
+    private static BattleMapDefinition Map1 => BattleMapCatalog.Get(1);
 
     // ---------------------------------------------------------------- LocalPlayerPredictor
 

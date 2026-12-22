@@ -275,9 +275,9 @@ public class BattleP1FixTests
     public void BattleCollision_ResolveCollisions_CornerSlidingAndMap1Bounds()
     {
         var r = BattleCollision.DefaultPlayerRadius;
-        var map = BattleMapCatalog.Map1;
+        var map = BattleMapCatalog.Get(1);
 
-        // Corner squeeze against bottom + left perimeter walls [0,0,30,1] & [0,0,1,20]
+        // Corner squeeze against baked outer ring walls [0,0,1,9] & [1,0,14,1]
         var corner = BattleCollision.ResolveCollisions(new BattleVec2(0.95f, 0.95f), r, map);
         Assert.Equal(1f + r, corner.X, 5);
         Assert.Equal(1f + r, corner.Y, 5);
@@ -292,7 +292,7 @@ public class BattleP1FixTests
         Assert.Equal(5f - r, squeezed.X, 5);
         Assert.Equal(5f - r, squeezed.Y, 5);
 
-        // Diagonal slide along Map 1 interior Wall 1 [10, 9, 11, 15]
+        // Diagonal slide along Map 1 interior wall [10, 9, 11, 15]
         var slid = BattleCollision.ResolveCollisions(new BattleVec2(9.95f, 12.1f), r, map);
         Assert.Equal(10f - r, slid.X, 5);
         Assert.Equal(12.1f, slid.Y, 5);
@@ -311,59 +311,25 @@ public class BattleP1FixTests
     // ---------------------------------------------------------------- P1-8: BattleMapLoader idempotency
 
     [Fact]
-    public void BattleMapLoader_SkipsDuplicateMapId_AndClearsBeforeRebuildOnNewMap()
+    public void BattleMapLoader_SkipsDuplicateMapId_AndSwitchesTemplateOnNewMap()
     {
         var loader = new BattleMapLoader();
-        var events = new List<string>();
-        var clearCount = 0;
-        var addedWalls = new List<Rect2>();
 
-        // mapId == 0 is ignored
-        Assert.False(loader.TryLoad(0u, () => clearCount++, r => addedWalls.Add(r)));
+        // mapId == 0 is ignored; before any load the fallback room (1) is exposed
+        Assert.False(loader.TryLoad(0u, RoomDoorDirection.East, 0u));
         Assert.Equal(0u, loader.CurrentMapId);
-        Assert.Equal(0, clearCount);
+        Assert.Equal(1u, loader.CurrentMap.MapId);
 
-        // First LoadMap(1) builds Map 1 once
-        Assert.True(loader.TryLoad(
-            1u,
-            () =>
-            {
-                clearCount++;
-                events.Add("clear");
-            },
-            r =>
-            {
-                addedWalls.Add(r);
-                events.Add("add");
-            }));
+        Assert.True(loader.TryLoad(1u, RoomDoorDirection.East, 1u));
         Assert.Equal(1u, loader.CurrentMapId);
-        Assert.Equal(1, clearCount);
-        Assert.Equal(BattleMapCatalog.Map1.Walls.Count, addedWalls.Count);
-        Assert.Equal(BattleMapCatalog.Map1.Walls.Count, loader.WallRects.Count);
-        Assert.Equal("clear", events[0]);
+        Assert.Same(BattleMapCatalog.Get(1), loader.CurrentMap);
 
-        // Duplicate LoadMap(1) is a no-op (no duplicate colliders, no clear/rebuild)
-        Assert.False(loader.TryLoad(1u, () => clearCount++, r => addedWalls.Add(r)));
-        Assert.Equal(1, clearCount);
-        Assert.Equal(BattleMapCatalog.Map1.Walls.Count, addedWalls.Count);
+        // Duplicate (mapId, doorsMask, seq) is a no-op
+        Assert.False(loader.TryLoad(1u, RoomDoorDirection.East, 1u));
 
-        // Switching to Map 2 clears old walls before adding new walls
-        events.Clear();
-        Assert.True(loader.TryLoad(
-            2u,
-            () =>
-            {
-                clearCount++;
-                events.Add("clear");
-            },
-            r =>
-            {
-                addedWalls.Add(r);
-                events.Add("add");
-            }));
+        Assert.True(loader.TryLoad(2u, RoomDoorDirection.East, 2u));
         Assert.Equal(2u, loader.CurrentMapId);
-        Assert.Equal(2, clearCount);
-        Assert.Equal("clear", events[0]);
-        Assert.Equal("add", events[1]);
+        Assert.Same(BattleMapCatalog.Get(2), loader.CurrentMap);
     }
+
 }

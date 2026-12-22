@@ -6,15 +6,13 @@
 //   - 跨 goroutine 投递（RoomLoaded / InputBatch / 玩家离场）统一经 runner.Post 在 tick 边界串行执行。
 package world
 
-import "math/rand/v2"
-
 // Vec2 二维世界坐标（单位 = 地面 tile；+X 向右，+Y 向上，见 Docs/protocol.md §8）。
 type Vec2 struct {
 	X float32
 	Y float32
 }
 
-// Rect 轴对齐包围盒（AABB），用于房间边界、墙体碰撞与出口触发区。
+// Rect 轴对齐包围盒（AABB），用于房间边界、墙体碰撞与门 / 传送门触发区。
 type Rect struct {
 	MinX float32
 	MinY float32
@@ -80,38 +78,6 @@ func DoorDelta(dir uint32) (dx, dy int32) {
 	}
 }
 
-// DoorTriggerZone 返回指定方向的门触发区 AABB（位于 [1,29]×[1,19] 可行走区域内侧）。
-func DoorTriggerZone(dir uint32) (Rect, bool) {
-	switch dir {
-	case DoorNorth:
-		return northDoorTriggerZone, true
-	case DoorSouth:
-		return southDoorTriggerZone, true
-	case DoorEast:
-		return eastDoorTriggerZone, true
-	case DoorWest:
-		return westDoorTriggerZone, true
-	default:
-		return Rect{}, false
-	}
-}
-
-// EntrySpawnsForDir 返回按入口方向进入目标房时的 4 个不重叠玩家出生点（均位于对应门触发区外侧，防止回弹）。
-func EntrySpawnsForDir(entryDir uint32) []Vec2 {
-	switch entryDir {
-	case DoorNorth:
-		return northEntrySpawns
-	case DoorSouth:
-		return southEntrySpawns
-	case DoorEast:
-		return eastEntrySpawns
-	case DoorWest:
-		return westEntrySpawns
-	default:
-		return startEntrySpawns
-	}
-}
-
 // EnemySpawnSpec 房间内怪物/Boss 出生配置。
 type EnemySpawnSpec struct {
 	Pos      Vec2
@@ -126,19 +92,87 @@ type PickupSpawnSpec struct {
 	ConfigID uint32
 }
 
-// MapDef 单个地牢房间的几何、出生点、怪物/道具与出口区定义（世界单位 = tile）。
+// OreSpawnSpec 矿石房可破坏矿石点位（config_id 对应 TbDestructibleConfig）。
+type OreSpawnSpec struct {
+	Pos      Vec2
+	ConfigID uint32
+}
+
+// DoorDef 单个方向门洞（Docs/room-layout-bake.md §3/§4）。
+type DoorDef struct {
+	Cells    [][2]int32 // 门洞格（世界格坐标）
+	Blockers []Rect     // 门关闭 / 无邻居时生效的挡板
+	Trigger  Rect       // 切房触发区（门洞矩形）
+}
+
+// MapDef 单个预制房间模板（世界单位 = tile），全部字段来自内嵌 room_layouts.json，只读共享。
 type MapDef struct {
 	ID           uint32
 	Name         string
+	DisplayName  string
 	Role         RoomRole
 	Width        float32
 	Height       float32
-	Walls        []Rect // 外围边界墙 + 内部障碍墙
-	Spawns       []Vec2 // 玩家出生点列表（按加入顺序分配）
-	ExitZone     Rect   // 出口触发区域（右侧中央门）
+	Solid        []string           // H 行字符网格，第 k 行 = 世界 y = H-1-k（见契约 §3.1）
+	Walls        []Rect             // 静态墙（顺序即碰撞迭代顺序）
+	Doors        map[uint32]DoorDef // 键：DoorNorth/DoorSouth/DoorEast/DoorWest
+	EntrySpawns  map[uint32][]Vec2  // 键：DoorNone(start)/DoorNorth/...；每组 4 点
 	EnemySpawns  []EnemySpawnSpec
 	PickupSpawns []PickupSpawnSpec
+	ShopStands   []Vec2 // 顺序 = SlotIndex
+	OreSpawns    []OreSpawnSpec
+	PortalZone   *Rect // nil = 无传送门
+	RewardChest  *Vec2 // nil = 清房宝箱走 safeChestSpawnPos 兜底
 }
+
+// EntrySpawnsFor 返回按入口方向进入本房时的 4 个玩家出生点（DoorNone = 开局 start 组）。
+func (m MapDef) EntrySpawnsFor(entryDir uint32) []Vec2 {
+	if pts, ok := m.EntrySpawns[entryDir]; ok && len(pts) > 0 {
+		return pts
+	}
+	return m.EntrySpawns[DoorNone]
+}
+
+// DoorTrigger 返回指定方向门的切房触发区。
+func (m MapDef) DoorTrigger(dir uint32) (Rect, bool) {
+	d, ok := m.Doors[dir]
+	if !ok {
+		return Rect{}, false
+	}
+	return d.Trigger, true
+}
+
+// ActiveWalls 计算当前碰撞墙列表（契约 §4）：walls 按序 + 生效挡板按 N,S,E,W 顺序追加；
+// 某方向挡板生效当且仅当 (doorsMask&dir)==0 || !doorOpen。
+func (m MapDef) ActiveWalls(doorsMask uint32, doorOpen bool) []Rect {
+	n := len(m.Walls)
+	for _, dir := range AllDoorDirs {
+		n += len(m.Doors[dir].Blockers)
+	}
+	walls := make([]Rect, 0, n)
+	walls = append(walls, m.Walls...)
+	for _, dir := range AllDoorDirs {
+		if doorsMask&dir == 0 || !doorOpen {
+			walls = append(walls, m.Doors[dir].Blockers...)
+		}
+	}
+	return walls
+}
+
+// CollisionGeom 某一时刻生效的碰撞几何（房间尺寸 + 生效墙列表）。
+type CollisionGeom struct {
+	Width  float32
+	Height float32
+	Walls  []Rect
+}
+
+// Geom 构造指定门掩码 / 门状态下的碰撞几何。
+func (m MapDef) Geom(doorsMask uint32, doorOpen bool) CollisionGeom {
+	return CollisionGeom{Width: m.Width, Height: m.Height, Walls: m.ActiveWalls(doorsMask, doorOpen)}
+}
+
+// ClosedGeom 全部门挡板生效时的碰撞几何（加载期 / 无门房间）。
+func (m MapDef) ClosedGeom() CollisionGeom { return m.Geom(DoorNone, false) }
 
 // 内置关键预制房模板 ID。
 const (
@@ -149,307 +183,7 @@ const (
 	PortalMapID uint32 = 12
 )
 
-var (
-	// 统一 30×20 外围 1 tile 厚边界墙，围出 [1, 29] × [1, 19] 可行走区域。
-	outerBoundaryWalls = []Rect{
-		{MinX: 0, MinY: 0, MaxX: 30, MaxY: 1},   // 底墙
-		{MinX: 0, MinY: 19, MaxX: 30, MaxY: 20}, // 顶墙
-		{MinX: 0, MinY: 0, MaxX: 1, MaxY: 20},   // 左墙
-		{MinX: 29, MinY: 0, MaxX: 30, MaxY: 20}, // 右墙
-	}
-
-	// 四向门触发区（与客户端 BattleMapCatalog 100% 同构）。
-	northDoorTriggerZone = Rect{MinX: 13.5, MinY: 16.5, MaxX: 16.5, MaxY: 19.0}
-	southDoorTriggerZone = Rect{MinX: 13.5, MinY: 1.0, MaxX: 16.5, MaxY: 3.5}
-	eastDoorTriggerZone  = Rect{MinX: 26.5, MinY: 8.5, MaxX: 29.0, MaxY: 11.5}
-	westDoorTriggerZone  = Rect{MinX: 1.0, MinY: 8.5, MaxX: 3.5, MaxY: 11.5}
-
-	// RolePortal 中央传送门触发区（3×3，中心 (15, 10)）。
-	PortalTriggerZone = Rect{MinX: 13.5, MinY: 8.5, MaxX: 16.5, MaxY: 11.5}
-
-	// 兼容旧线性模式的右侧默认出口区域。
-	defaultExitZone = eastDoorTriggerZone
-
-	// 各入口方向 4 人出生点（均严格位于对应方向门触发区外侧，防切房回弹）。
-	startEntrySpawns = []Vec2{
-		{X: 4.0, Y: 12.0},
-		{X: 4.0, Y: 8.0},
-		{X: 6.0, Y: 12.0},
-		{X: 6.0, Y: 8.0},
-	}
-	northEntrySpawns = []Vec2{
-		{X: 14.2, Y: 15.6},
-		{X: 15.8, Y: 15.6},
-		{X: 14.2, Y: 14.8},
-		{X: 15.8, Y: 14.8},
-	}
-	southEntrySpawns = []Vec2{
-		{X: 14.2, Y: 4.4},
-		{X: 15.8, Y: 4.4},
-		{X: 14.2, Y: 5.2},
-		{X: 15.8, Y: 5.2},
-	}
-	eastEntrySpawns = []Vec2{
-		{X: 25.5, Y: 10.8},
-		{X: 25.5, Y: 9.2},
-		{X: 24.5, Y: 10.8},
-		{X: 24.5, Y: 9.2},
-	}
-	westEntrySpawns = []Vec2{
-		{X: 4.5, Y: 10.8},
-		{X: 4.5, Y: 9.2},
-		{X: 5.5, Y: 10.8},
-		{X: 5.5, Y: 9.2},
-	}
-
-	// 通用左侧安全出生点。
-	defaultSpawns = []Vec2{
-		{X: 3, Y: 11.5},
-		{X: 3, Y: 8.5},
-		{X: 5, Y: 11.5},
-		{X: 5, Y: 8.5},
-	}
-)
-
-func withOuterWalls(inner ...Rect) []Rect {
-	walls := make([]Rect, 0, len(outerBoundaryWalls)+len(inner))
-	walls = append(walls, outerBoundaryWalls...)
-	walls = append(walls, inner...)
-	return walls
-}
-
-// map1Def Map 1（出生前厅，保留 M1/M2 原障碍与出生点几何完全兼容）。
-var map1Def = MapDef{
-	ID:     1,
-	Name:   "Entry Hall",
-	Role:   RoleStart,
-	Width:  30,
-	Height: 20,
-	Walls: withOuterWalls(
-		Rect{MinX: 10, MinY: 9, MaxX: 11, MaxY: 15},  // 左中竖墙
-		Rect{MinX: 15, MinY: 8, MaxX: 20, MaxY: 9},   // 中下横墙
-		Rect{MinX: 23, MinY: 11, MaxX: 24, MaxY: 15}, // 右上竖墙
-	),
-	Spawns: []Vec2{
-		{X: 4, Y: 12},
-		{X: 4, Y: 8},
-		{X: 6, Y: 12},
-		{X: 6, Y: 8},
-	},
-	ExitZone: defaultExitZone,
-	EnemySpawns: []EnemySpawnSpec{
-		{Pos: Vec2{X: 18, Y: 14}, ConfigID: EnemyConfigMelee},
-		{Pos: Vec2{X: 21, Y: 6}, ConfigID: EnemyConfigMelee},
-	},
-}
-
 var builtinMaps map[uint32]MapDef
-
-func initBuiltinMaps() {
-	builtinMaps = map[uint32]MapDef{
-	1: map1Def,
-	2: {
-		ID:       2,
-		Name:     "Four Pillars Temple",
-		Role:     RoleNormal,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 9, MinY: 13, MaxX: 11, MaxY: 15},
-			Rect{MinX: 9, MinY: 5, MaxX: 11, MaxY: 7},
-			Rect{MinX: 19, MinY: 13, MaxX: 21, MaxY: 15},
-			Rect{MinX: 19, MinY: 5, MaxX: 21, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 15, Y: 14}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 15, Y: 6}, ConfigID: EnemyConfigKamikaze},
-			{Pos: Vec2{X: 23, Y: 10}, ConfigID: EnemyConfigRanged},
-		},
-	},
-	3: {
-		ID:       3,
-		Name:     "Cross Corridor",
-		Role:     RoleNormal,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 14, MinY: 11, MaxX: 16, MaxY: 13.5},
-			Rect{MinX: 14, MinY: 6.5, MaxX: 16, MaxY: 9},
-			Rect{MinX: 9, MinY: 9, MaxX: 13, MaxY: 11},
-			Rect{MinX: 17, MinY: 9, MaxX: 21, MaxY: 11},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 19, Y: 15}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 19, Y: 5}, ConfigID: EnemyConfigSniper},
-			{Pos: Vec2{X: 24, Y: 10}, ConfigID: EnemyConfigTurret},
-		},
-	},
-	4: {
-		ID:       4,
-		Name:     "Twin Wings",
-		Role:     RoleNormal,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 8, MinY: 13, MaxX: 14, MaxY: 14},
-			Rect{MinX: 16, MinY: 6, MaxX: 22, MaxY: 7},
-			Rect{MinX: 12, MinY: 9, MaxX: 18, MaxY: 10},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 17, Y: 15}, ConfigID: EnemyConfigPriest},
-			{Pos: Vec2{X: 22, Y: 12}, ConfigID: EnemyConfigMelee},
-			{Pos: Vec2{X: 22, Y: 4}, ConfigID: EnemyConfigSniper},
-		},
-	},
-	5: {
-		ID:       5,
-		Name:     "U-Fortress",
-		Role:     RoleNormal,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 11, MinY: 6, MaxX: 12, MaxY: 14},
-			Rect{MinX: 12, MinY: 13, MaxX: 19, MaxY: 14},
-			Rect{MinX: 12, MinY: 6, MaxX: 19, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 16, Y: 10}, ConfigID: EnemyConfigTurret},
-			{Pos: Vec2{X: 22, Y: 15}, ConfigID: EnemyConfigKamikaze},
-			{Pos: Vec2{X: 22, Y: 5}, ConfigID: EnemyConfigRanged},
-		},
-	},
-	6: {
-		ID:       6,
-		Name:     "Fountain Shrine",
-		Role:     RoleSupply,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 11, MinY: 13, MaxX: 13, MaxY: 15},
-			Rect{MinX: 17, MinY: 13, MaxX: 19, MaxY: 15},
-			Rect{MinX: 11, MinY: 5, MaxX: 13, MaxY: 7},
-			Rect{MinX: 17, MinY: 5, MaxX: 19, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		PickupSpawns: []PickupSpawnSpec{
-			{Pos: Vec2{X: 15, Y: 10}, ConfigID: PickupConfigWeaponChest},
-		},
-	},
-	7: {
-		ID:       7,
-		Name:     "Armory Vault",
-		Role:     RoleSupply,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 9, MinY: 14, MaxX: 12, MaxY: 15},
-			Rect{MinX: 18, MinY: 14, MaxX: 21, MaxY: 15},
-			Rect{MinX: 9, MinY: 5, MaxX: 12, MaxY: 6},
-			Rect{MinX: 18, MinY: 5, MaxX: 21, MaxY: 6},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		PickupSpawns: []PickupSpawnSpec{
-			{Pos: Vec2{X: 15, Y: 10}, ConfigID: PickupConfigWeaponChest},
-		},
-	},
-	8: {
-		ID:       8,
-		Name:     "Gladiator Altar",
-		Role:     RoleElite,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 8, MinY: 14, MaxX: 10, MaxY: 16},
-			Rect{MinX: 20, MinY: 14, MaxX: 22, MaxY: 16},
-			Rect{MinX: 8, MinY: 4, MaxX: 10, MaxY: 6},
-			Rect{MinX: 20, MinY: 4, MaxX: 22, MaxY: 6},
-			Rect{MinX: 14, MinY: 9, MaxX: 16, MaxY: 11},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			{Pos: Vec2{X: 18, Y: 13}, ConfigID: EnemyConfigElite, IsElite: true},
-			{Pos: Vec2{X: 18, Y: 7}, ConfigID: EnemyConfigPriest},
-			{Pos: Vec2{X: 24, Y: 14}, ConfigID: EnemyConfigRanged, IsElite: true},
-			{Pos: Vec2{X: 24, Y: 6}, ConfigID: EnemyConfigSniper},
-		},
-	},
-	9: {
-		ID:       9,
-		Name:     "Lava Throne",
-		Role:     RoleBoss,
-		Width:    30,
-		Height:   20,
-		Walls: withOuterWalls(
-			Rect{MinX: 10, MinY: 13, MaxX: 12, MaxY: 16},
-			Rect{MinX: 10, MinY: 4, MaxX: 12, MaxY: 7},
-			Rect{MinX: 20, MinY: 13, MaxX: 22, MaxY: 16},
-			Rect{MinX: 20, MinY: 4, MaxX: 22, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-		EnemySpawns: []EnemySpawnSpec{
-			// ConfigID=0 + IsBoss=true：进房时按 seed % 2 确定性选择 101(地牢领主) 或 102(虚空大法师)
-			{Pos: Vec2{X: 22, Y: 10}, ConfigID: 0, IsBoss: true},
-		},
-	},
-	10: {
-		ID:     10,
-		Name:   "Dungeon Shop",
-		Role:   RoleShop,
-		Width:  30,
-		Height: 20,
-		Walls: withOuterWalls(
-			Rect{MinX: 7, MinY: 14, MaxX: 9, MaxY: 16},
-			Rect{MinX: 21, MinY: 14, MaxX: 23, MaxY: 16},
-			Rect{MinX: 7, MinY: 4, MaxX: 9, MaxY: 6},
-			Rect{MinX: 21, MinY: 4, MaxX: 23, MaxY: 6},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-	},
-	11: {
-		ID:     11,
-		Name:   "Crystal Mine",
-		Role:   RoleOre,
-		Width:  30,
-		Height: 20,
-		Walls: withOuterWalls(
-			Rect{MinX: 8, MinY: 13, MaxX: 10, MaxY: 15},
-			Rect{MinX: 20, MinY: 13, MaxX: 22, MaxY: 15},
-			Rect{MinX: 8, MinY: 5, MaxX: 10, MaxY: 7},
-			Rect{MinX: 20, MinY: 5, MaxX: 22, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-	},
-	12: {
-		ID:     12,
-		Name:   "Dimensional Portal",
-		Role:   RolePortal,
-		Width:  30,
-		Height: 20,
-		Walls: withOuterWalls(
-			Rect{MinX: 9, MinY: 13, MaxX: 11, MaxY: 15},
-			Rect{MinX: 19, MinY: 13, MaxX: 21, MaxY: 15},
-			Rect{MinX: 9, MinY: 5, MaxX: 11, MaxY: 7},
-			Rect{MinX: 19, MinY: 5, MaxX: 21, MaxY: 7},
-		),
-		Spawns:   defaultSpawns,
-		ExitZone: defaultExitZone,
-	},
-	}
-}
 
 // GetMap 按 map_id 查找内置地图定义；未命中时返回 false。
 func GetMap(id uint32) (MapDef, bool) {
@@ -457,20 +191,19 @@ func GetMap(id uint32) (MapDef, bool) {
 	return m, ok
 }
 
-// AllMapIDs 返回内置全部预制房间模板 ID（升序）。
-func AllMapIDs() []uint32 {
-	return []uint32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+// mapOrStart 查找地图，未命中时回退出生前厅（Map 1）。
+func mapOrStart(id uint32) MapDef {
+	if m, ok := builtinMaps[id]; ok {
+		return m
+	}
+	return builtinMaps[Map1ID]
 }
 
-// GenerateDungeon 基于随机种子从 9 张预制房间模板池中生成 4 房地牢序列：
-// [1(出生房), rand(2..5 普通战斗房), rand(6..8 补给/精英房), 9(Boss 房)]。
-// 保证同局模板不重复、必达 Boss 房、同 Seed 100% 确定性复现。
-func GenerateDungeon(seed uint64) []uint32 {
-	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
-	normalPool := []uint32{2, 3, 4, 5}
-	specialPool := []uint32{6, 7, 8}
-
-	normalID := normalPool[rng.IntN(len(normalPool))]
-	specialID := specialPool[rng.IntN(len(specialPool))]
-	return []uint32{Map1ID, normalID, specialID, BossMapID}
+// AllMapIDs 返回内置全部预制房间模板 ID（升序）。
+func AllMapIDs() []uint32 {
+	ids := make([]uint32, 0, roomLayoutCount)
+	for id := uint32(1); id <= roomLayoutCount; id++ {
+		ids = append(ids, id)
+	}
+	return ids
 }

@@ -608,7 +608,7 @@ func TestConcurrentGateAndRunnerGracefulShutdown(t *testing.T) {
 }
 
 // TestGridDungeonGameStartMapIDsMatchFloorLayout 回归验证 P1-4：
-// 按 cmd/knight-server/main.go 生产接线配置 lobby.Config{UseGridDungeon: true, DungeonGenerator: GenerateFloorGraph(...).MapIDs()}，
+// 按 cmd/knight-server/main.go 生产接线配置 lobby.Config{DungeonGenerator: GenerateFloorGraph(...).MapIDs()}，
 // 断言 GameStart.MapIds 与 world.GenerateFloorGraph(seed, 1, 1, 3).MapIDs() 及首包 FloorLayout.Nodes 逐元素一致。
 func TestGridDungeonGameStartMapIDsMatchFloorLayout(t *testing.T) {
 	const fixedSeed uint64 = 20260417
@@ -641,7 +641,6 @@ func TestGridDungeonGameStartMapIDsMatchFloorLayout(t *testing.T) {
 		MaxPlayers:     4,
 		MinPlayers:     1,
 		MaxRooms:       8,
-		UseGridDungeon: true,
 		SeedGenerator:  func() uint64 { return fixedSeed },
 		DungeonGenerator: func(seed uint64) []uint32 {
 			return world.GenerateFloorGraph(seed, world.DefaultMajorStage, 1, world.DefaultTotalMinorStages).MapIDs()

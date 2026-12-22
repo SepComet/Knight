@@ -11,63 +11,49 @@ namespace SepCore.Battle;
 
 /// <summary>
 /// 战斗房间地图加载状态机（纯 C#，可脱离 Godot 单元测试）：
-/// 按 (mapId, doorsMask, transitionSeq) 判断是否重建墙体，支持回溯同 mapId 或多节点复用同模板，
-/// 并同步生成四向动态门视觉墙体与服务端 100% 同构的碰撞墙体。
+/// 按 (mapId, doorsMask, transitionSeq) 判断是否切房，支持回溯同 mapId 或多节点复用同模板；
+/// 几何来自 <see cref="RoomLayoutCatalog"/>，碰撞世界按门掩码 + 门状态由 <see cref="BattleMapDefinition.GetCollisionWorld"/> 组合。
 /// </summary>
 public sealed class BattleMapLoader
 {
-    private readonly List<Rect2> _wallRects = new();
-    private readonly List<Rect2> _visualWallRects = new();
+    private BattleMapDefinition? _currentMap;
 
     public uint CurrentMapId { get; private set; }
     public uint CurrentDoorsMask { get; private set; }
     public uint CurrentTransitionSeq { get; private set; }
-    public BattleMapDefinition CurrentMap { get; private set; } = BattleMapCatalog.Map1;
-    public IReadOnlyList<Rect2> WallRects => _wallRects;
-    public IReadOnlyList<Rect2> VisualWallRects => _visualWallRects.Count > 0 ? _visualWallRects : _wallRects;
 
-    public bool TryLoad(uint mapId, Action clearWallNodes, Action<Rect2> addWallNode)
-        => TryLoad(mapId, BattleMapCatalog.DoorEast, 0u, clearWallNodes, addWallNode);
+    /// <summary>当前房间定义；尚未切房时为回退房间（出生前厅）。</summary>
+    public BattleMapDefinition CurrentMap => _currentMap ??= BattleMapCatalog.Get(BattleMapCatalog.FallbackMapId);
 
-    public bool TryLoad(
-        uint mapId,
-        uint doorsMask,
-        uint transitionSeq,
-        Action clearWallNodes,
-        Action<Rect2> addWallNode)
+    /// <summary>当前门掩码 + 门状态下的碰撞世界（静态墙 + 生效挡板，契约 §4）。</summary>
+    public BattleCollisionWorld GetCollisionWorld(bool doorOpen)
+        => CurrentMap.GetCollisionWorld(CurrentDoorsMask, doorOpen);
+
+    public bool TryLoad(uint mapId, uint doorsMask, uint transitionSeq)
     {
-        ArgumentNullException.ThrowIfNull(clearWallNodes);
-        ArgumentNullException.ThrowIfNull(addWallNode);
-
         if (mapId == 0)
             return false;
 
-        var effectiveMask = BattleMapCatalog.ResolveEffectiveDoorsMask(doorsMask);
+        var mask = doorsMask & RoomDoorDirection.All;
         if (CurrentMapId == mapId
-            && CurrentDoorsMask == effectiveMask
+            && CurrentDoorsMask == mask
             && CurrentTransitionSeq == transitionSeq)
             return false;
 
         CurrentMapId = mapId;
-        CurrentDoorsMask = effectiveMask;
+        CurrentDoorsMask = mask;
         CurrentTransitionSeq = transitionSeq;
-        CurrentMap = BattleMapCatalog.Get(mapId);
-
-        _wallRects.Clear();
-        _visualWallRects.Clear();
-        clearWallNodes();
-
-        foreach (var wall in CurrentMap.Walls)
-        {
-            var rect = CurrentMap.WallToGodotRect(wall);
-            _wallRects.Add(rect);
-            addWallNode(rect);
-        }
-
-        foreach (var visualWall in BattleMapCatalog.BuildVisualWalls(CurrentMap, effectiveMask))
-            _visualWallRects.Add(CurrentMap.WallToGodotRect(visualWall));
-
+        _currentMap = BattleMapCatalog.Get(mapId);
         return true;
+    }
+
+    /// <summary>清空当前已加载房间状态（退出战场 / 解绑会话时调用，防止下次进局跳过同参切房）。</summary>
+    public void Reset()
+    {
+        CurrentMapId = 0;
+        CurrentDoorsMask = 0;
+        CurrentTransitionSeq = 0;
+        _currentMap = null;
     }
 }
 
@@ -83,7 +69,7 @@ public partial class BattleWorld : Node2D
     private const float NetDebugRefreshIntervalSeconds = 0.1f;
     private static float PickupInteractRadiusTiles => GameCatalog.Global.PickupInteractRadius;
 
-    private Node2D _wallsRoot = null!;
+    private BattleRoomView _roomView = null!;
     private Node2D _entitiesRoot = null!;
     private PlayerCamera _camera = null!;
     private PackedScene _playerScene = null!;
@@ -96,8 +82,10 @@ public partial class BattleWorld : Node2D
     private IReadOnlyDictionary<ulong, string>? _memberNames;
 
     private readonly BattleMapLoader _mapLoader = new();
-    private readonly BattleRoomRenderer _roomRenderer = new();
     private BattleMapDefinition CurrentMap => _mapLoader.CurrentMap;
+
+    /// <summary>本地预测碰撞：静态墙 + 按 doors_mask / 门状态生效的挡板（与服务端 ActiveWalls 一致）。</summary>
+    private IBattleCollisionWorld CurrentCollision => _mapLoader.GetCollisionWorld(DoorOpen);
     private readonly Dictionary<uint, IBattleEntityView> _entityViews = new();
     private readonly LocalPlayerPredictor _localPredictor = new();
     private readonly Dictionary<uint, RemoteEntityInterpolator> _remoteInterpolators = new();
@@ -121,7 +109,6 @@ public partial class BattleWorld : Node2D
     private bool _interpolationEnabled = true;
     private double _syncClockSeconds;
     private float _netDebugRefreshAccumulator;
-    private float _doorPulseTime;
     private bool _clearingEntities;
 
     private const float InsufficientEnergyHintDurationSeconds = 0.8f;
@@ -191,7 +178,7 @@ public partial class BattleWorld : Node2D
     public override void _Ready()
     {
         RenderingServer.SetDefaultClearColor(new Color("101b25"));
-        _wallsRoot = GetNode<Node2D>("%WallsRoot");
+        _roomView = GetNode<BattleRoomView>("%RoomView");
         _entitiesRoot = GetNode<Node2D>("%EntitiesRoot");
         _camera = GetNode<PlayerCamera>("%PlayerCamera");
         _playerScene = GD.Load<PackedScene>(PlayerPrefabPath);
@@ -210,12 +197,6 @@ public partial class BattleWorld : Node2D
             : 0.0;
         if (clampedDelta > 0.0)
             _syncClockSeconds += clampedDelta;
-
-        if (DoorOpen || EffectiveRoomRole == BattleRoomKind.Portal)
-        {
-            _doorPulseTime += (float)clampedDelta * 3.5f;
-            QueueRedraw();
-        }
 
         if (_localPlayerEntityId != 0
             && _localPredictor.HasState
@@ -352,6 +333,9 @@ public partial class BattleWorld : Node2D
         }
 
         ClearEntities();
+        _mapLoader.Reset();
+        if (_roomView != null && IsInstanceValid(_roomView))
+            _roomView.ClearRoom();
         _localResources = BattleResourceState.Empty;
         _localGold = 0;
         _localSecondaryWeaponId = 0;
@@ -462,7 +446,7 @@ public partial class BattleWorld : Node2D
     {
         _localPredictor.Enabled = enabled;
         if (enabled && _localPredictor.HasState && _session != null)
-            _localPredictor.RebuildFromUnacked(_session.PendingInputs, CurrentMap);
+            _localPredictor.RebuildFromUnacked(_session.PendingInputs, CurrentCollision);
 
         if (_localPlayerEntityId != 0
             && _localPredictor.HasState
@@ -566,27 +550,12 @@ public partial class BattleWorld : Node2D
 
     private void LoadMap(uint mapId, uint doorsMask, uint transitionSeq)
     {
-        if (!_mapLoader.TryLoad(mapId, doorsMask, transitionSeq, ClearWallNodes, AddWallNode))
-            return;
-
-        _camera.SetRoomBounds(CurrentMap.RoomBoundsGodot);
-        QueueRedraw();
-    }
-
-    private void ClearWallNodes()
-    {
-        foreach (var child in _wallsRoot.GetChildren())
+        if (_mapLoader.TryLoad(mapId, doorsMask, transitionSeq))
         {
-            _wallsRoot.RemoveChild(child);
-            child.QueueFree();
+            _roomView.ShowRoom(CurrentMap);
+            _camera.SetRoomBounds(CurrentMap.RoomBoundsGodot);
         }
-    }
-
-    private void AddWallNode(Rect2 rect)
-    {
-        var body = new StaticBody2D { Position = rect.GetCenter() };
-        body.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = rect.Size } });
-        _wallsRoot.AddChild(body);
+        _roomView.ApplyDoors(_mapLoader.CurrentDoorsMask, DoorOpen);
     }
 
     private void OnRoomTransition(RoomTransition transition)
@@ -594,7 +563,6 @@ public partial class BattleWorld : Node2D
         ClearEntities();
         _syncMetrics.Reset();
         LoadMap(transition.MapId, transition.DoorsMask, transition.TransitionSeq);
-        QueueRedraw();
 
         // 镜头先对准本地玩家出生点，避免首帧快照到达前视野停在原点
         if (_session != null && _session.Spawns.TryGetValue(_session.LocalUid, out var localSpawn))
@@ -873,7 +841,7 @@ public partial class BattleWorld : Node2D
                 alive,
                 _session?.LastAckedInputSeq ?? 0u,
                 _session?.PendingInputs ?? Array.Empty<InputCmd>(),
-                CurrentMap);
+                CurrentCollision);
 
             if (!alive)
                 ClearLocalInteractionHint();
@@ -1018,7 +986,7 @@ public partial class BattleWorld : Node2D
     private void OnDoorStateChanged(DoorStateValue state)
     {
         PushDungeonProgressToHud();
-        QueueRedraw();
+        _roomView.ApplyDoors(_mapLoader.CurrentDoorsMask, DoorOpen);
         if (state == DoorStateValue.DoorOpen)
             _vfx.PlayDoorOpenSfx();
     }
@@ -1148,7 +1116,7 @@ public partial class BattleWorld : Node2D
         var cmd = _session.SampleAndSendInput(moveX, moveY, aimDeg, buttons);
         if (cmd != null && _localPlayerEntityId != 0 && _localPredictor.HasState)
         {
-            _localPredictor.ApplyLocalInput(cmd, CurrentMap);
+            _localPredictor.ApplyLocalInput(cmd, CurrentCollision);
             if (_localPredictor.Enabled
                 && _entityViews.TryGetValue(_localPlayerEntityId, out var localView)
                 && IsInstanceValid(localView.Node))
@@ -1452,19 +1420,6 @@ public partial class BattleWorld : Node2D
         {
             _clearingEntities = false;
         }
-    }
-
-    public override void _Draw()
-    {
-        TextureFilter = TextureFilterEnum.Nearest;
-        _roomRenderer.DrawRoom(
-            this,
-            CurrentMap,
-            _mapLoader.VisualWallRects,
-            DoorOpen,
-            _doorPulseTime,
-            _mapLoader.CurrentDoorsMask,
-            EffectiveRoomRole);
     }
 
     public override void _ExitTree()

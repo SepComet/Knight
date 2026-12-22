@@ -153,8 +153,6 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 	room, spawns = newRoom(roomConfig{
 		roomID:             args.RoomID,
 		seed:               args.Seed,
-		mapIDs:             args.MapIDs,
-		useGridDungeon:     args.UseGridDungeon,
 		totalMinorStages:   m.cfg.TotalMinorStages,
 		sharedResourceDrop: m.cfg.SharedResourceDrop,
 		playerUIDs:         args.PlayerUIDs,
@@ -178,7 +176,7 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 	m.mu.Unlock()
 
 	// 网格地牢模式：先下发首小关 FloorLayout，再紧随下发首房间 RoomTransition（同一可靠通道保序）
-	if room.gridMode && room.floor != nil {
+	if room.floor != nil {
 		if layoutData, err := protocol.Encode(&knight.Envelope{Payload: &knight.Envelope_FloorLayout{
 			FloorLayout: room.floor.ToProto(),
 		}}); err == nil {

@@ -31,7 +31,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     private float _facingRadians;
     private bool _moving;
     private float _radiusPixels = 14f;
-    private float _baseSpriteScale = 1f;
+    private float _baseSpriteScale = BattlePixelScale.Sprite;
     private Vector2 _squashScale = Vector2.One;
     private Color _baseColor = new("e05a47");
     private Color _tintColor = Colors.White;
@@ -68,7 +68,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             AddChild(_sprite);
         }
 
-        _baseSpriteScale = spec.SpriteScale;
+        _baseSpriteScale = BattlePixelScale.Sprite; // 全局 2× 像素规则，忽略表内非整数 SpriteScale
         var tex = !string.IsNullOrEmpty(spec.TexturePath) && ResourceLoader.Exists(spec.TexturePath)
             ? GD.Load<Texture2D>(spec.TexturePath)
             : null;

@@ -70,10 +70,11 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 12（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 13（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
+  string room_layout_hash = 3;  // 客户端 room_layouts.json 的 layout_hash（见 Docs/room-layout-bake.md §5）
 }
 
 message HandshakeAck {
@@ -102,6 +103,7 @@ enum ErrorCode {
   ERR_SERVER_FULL = 9;       // 服务端会话数达上限（握手，关闭连接）
   ERR_KICKED_TIMEOUT = 10;   // 心跳超时踢出（关闭连接）
   ERR_ROOM_PASSWORD_MISMATCH = 11;  // 加入房间：密码缺失或不匹配
+  ERR_ROOM_LAYOUT_MISMATCH = 12;    // room_layout_hash 与服务端内嵌布局不一致（握手，关闭连接）
 }
 
 // ----------------------------------------------------------------------------

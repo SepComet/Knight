@@ -22,9 +22,9 @@ namespace SepCore.Tests;
 public class M4ClientTests
 {
     [Fact]
-    public void ProtoVersion_Is12_AndM4FieldsRoundTrip()
+    public void ProtoVersion_Is13_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(12u, NetworkClient.ProtoVersion);
+        Assert.Equal(13u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);
@@ -250,7 +250,7 @@ public class M4ClientTests
     [Fact]
     public void LocalPlayerPredictor_SetMoveSpeed_AlignsAllFourCharactersWithZeroReconciliation()
     {
-        var map = BattleMapCatalog.Map1;
+        var map = BattleMapCatalog.Get(1);
         var start = new BattleVec2(4.0f, 10.0f);
 
         foreach (var character in GameCatalog.Characters)

@@ -13,24 +13,6 @@ const (
 	DestructibleConfigEnergyOre uint32 = 202 // 能量矿
 )
 
-var (
-	// 商店房（Map 10）3 个展台标准坐标（P2 地图布局数据）。
-	defaultShopStandPositions = []Vec2{
-		{X: 11.0, Y: 10.0},
-		{X: 15.0, Y: 10.0},
-		{X: 19.0, Y: 10.0},
-	}
-
-	// 矿石房（Map 11）金币矿与能量矿标准坐标（P2 地图布局数据）。
-	defaultOreSpawns = []struct {
-		Pos      Vec2
-		ConfigID uint32
-	}{
-		{Pos: Vec2{X: 12.0, Y: 10.5}, ConfigID: DestructibleConfigGoldOre},
-		{Pos: Vec2{X: 18.0, Y: 9.5}, ConfigID: DestructibleConfigEnergyOre},
-	}
-)
-
 // ShopStandEntity 地牢商店商品展台实体（ENTITY_SHOP_STAND）。
 type ShopStandEntity struct {
 	EntityID     uint32
@@ -139,13 +121,16 @@ func (r *Room) generateShopStands(majorStage, minorStage, nodeID uint32) []*Shop
 	stands := make([]*ShopStandEntity, 0, len(items))
 	placeR := globalCfg.PickupPlacementRadius
 	for i, cfgID := range items {
-		pos := defaultShopStandPositions[i]
+		if i >= len(r.mapDef.ShopStands) {
+			break
+		}
+		pos := r.mapDef.ShopStands[i]
 		stands = append(stands, &ShopStandEntity{
 			EntityID:     r.allocEntityID(),
 			SlotIndex:    i,
 			ItemConfigID: cfgID,
 			Price:        ShopPriceForItem(cfgID),
-			Pos:          resolveCollisions(pos, placeR, r.mapDef),
+			Pos:          resolveCollisions(pos, placeR, r.geom),
 		})
 	}
 	return stands
@@ -217,13 +202,13 @@ func (r *Room) pickUnownedWeaponID(rng *rand.Rand, preferHighTier bool) uint32 {
 
 // generateOreEntities 在矿石房（RoleOre）依据 TbDestructibleConfig 生成金币矿与能量矿。
 func (r *Room) generateOreEntities() []*DestructibleEntity {
-	ores := make([]*DestructibleEntity, 0, len(defaultOreSpawns))
-	for _, spec := range defaultOreSpawns {
+	ores := make([]*DestructibleEntity, 0, len(r.mapDef.OreSpawns))
+	for _, spec := range r.mapDef.OreSpawns {
 		cfg := mustDestructible(spec.ConfigID)
 		ores = append(ores, &DestructibleEntity{
 			EntityID: r.allocEntityID(),
 			ConfigID: cfg.ID,
-			Pos:      resolveCollisions(spec.Pos, cfg.ColliderRadius, r.mapDef),
+			Pos:      resolveCollisions(spec.Pos, cfg.ColliderRadius, r.geom),
 			Radius:   cfg.ColliderRadius,
 			HP:       cfg.MaxHP,
 			MaxHP:    cfg.MaxHP,
@@ -460,7 +445,7 @@ func (r *Room) appendOreDrops(origin Vec2, configID uint32, count int, baseRadiu
 		pk := &PickupEntity{
 			EntityID: r.allocEntityID(),
 			ConfigID: configID,
-			Pos:      resolveCollisions(pos, placeR, r.mapDef),
+			Pos:      resolveCollisions(pos, placeR, r.geom),
 		}
 		r.pickups = append(r.pickups, pk)
 		spawned = append(spawned, pk.toProto())

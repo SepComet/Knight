@@ -100,7 +100,7 @@ func (skillDashSlash) Execute(r *Room, p *PlayerEntity, cmd *knight.InputCmd) (f
 	stepDist := cfg.DashDistance / float32(steps)
 	for i := 0; i < steps; i++ {
 		next := Vec2{X: p.Pos.X + dir.X*stepDist, Y: p.Pos.Y + dir.Y*stepDist}
-		p.Pos = resolveCollisions(next, r.playerRadius, r.mapDef)
+		p.Pos = resolveCollisions(next, r.playerRadius, r.geom)
 	}
 
 	p.InvulnTimer = cfg.InvulnSec

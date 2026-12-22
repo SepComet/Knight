@@ -11,6 +11,7 @@ import (
 	"knight-server/internal/lobby"
 	"knight-server/internal/protocol"
 	"knight-server/internal/session"
+	"knight-server/internal/world"
 
 	knight "knight-server/protogen"
 )
@@ -206,14 +207,14 @@ func TestLobbyCreateJoinReadyStart(t *testing.T) {
 	r.clearInbox(a)
 	r.clearInbox(b)
 
-	// 房主开局：双方收 GameStart{[1,2,3]} + RoomStatePush{RUNNING}
+	// 房主开局：双方收 GameStart{1-1 网格节点 map_ids} + RoomStatePush{RUNNING}
 	r.send(a, &knight.Envelope{Payload: &knight.Envelope_StartGame{StartGame: &knight.StartGame{}}})
 
 	for _, idx := range []int{a, b} {
 		env := r.takeNext(idx)
 		gs := env.GetGameStart()
-		if gs == nil || len(gs.MapIds) != 4 || gs.MapIds[0] != 1 || gs.MapIds[len(gs.MapIds)-1] != 9 || gs.Seed == 0 {
-			t.Fatalf("client %d: expected GameStart(4 maps, seed!=0), got %+v", idx, gs)
+		if gs == nil || len(gs.MapIds) < 2 || gs.MapIds[0] != world.Map1ID || gs.Seed == 0 {
+			t.Fatalf("client %d: expected GameStart(1-1 grid map ids starting with Map1, seed!=0), got %+v", idx, gs)
 		}
 		env = r.takeNext(idx)
 		p := env.GetRoomStatePush()

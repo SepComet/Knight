@@ -90,10 +90,9 @@ func TestLubanItemsAndGlobalConfigContractV12(t *testing.T) {
 
 func TestFivePotionsAndRestorePotionDualRecovery(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             901,
 		seed:               1001,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -102,7 +101,7 @@ func TestFivePotionsAndRestorePotionDualRecovery(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 10, Y: 10}
@@ -182,10 +181,9 @@ func TestFivePotionsAndRestorePotionDualRecovery(t *testing.T) {
 
 func TestPickupRejectedUnicastAndValidTargetPriority(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             902,
 		seed:               1002,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -194,7 +192,7 @@ func TestPickupRejectedUnicastAndValidTargetPriority(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 	p1 := room.byUID[101]
@@ -306,10 +304,9 @@ func TestPickupRejectedUnicastAndValidTargetPriority(t *testing.T) {
 
 func TestAutoMagnetAccelerationClampAndReset(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             903,
 		seed:               1003,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -317,7 +314,7 @@ func TestAutoMagnetAccelerationClampAndReset(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 10, Y: 10}
@@ -377,10 +374,9 @@ func TestDropMatrixSupplyRoomsShopAndOreShatterNoCores(t *testing.T) {
 	}
 
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             904,
 		seed:               424242,
-		mapIDs:             []uint32{2},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -388,7 +384,7 @@ func TestDropMatrixSupplyRoomsShopAndOreShatterNoCores(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 2)
 	room.handleRoomLoaded(101, 2)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 3, Y: 3}
@@ -557,6 +553,9 @@ func TestDropMatrixSupplyRoomsShopAndOreShatterNoCores(t *testing.T) {
 
 	// 5. 地牢商店多轮刷新：槽位 1∈{1..4}，槽位 2 为复原药水(5)或互补药水池，绝不刷已删除的核心道具
 	var seenShopRestore bool
+	savedMap := room.mapDef
+	room.mapDef, _ = GetMap(ShopMapID) // 展台坐标来自商店房布局 shop_stands
+	defer func() { room.mapDef = savedMap }()
 	for seedIdx := uint32(1); seedIdx <= 200; seedIdx++ {
 		stands := room.generateShopStands(1, 3, seedIdx)
 		if len(stands) != 3 {
@@ -649,10 +648,9 @@ func TestSameTickDualGroundPotionContest(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			sender := newFakeSender()
-			room, _ := newRoom(roomConfig{
+			room, _ := newRoomOnMap(roomConfig{
 				roomID:             905,
 				seed:               1005,
-				mapIDs:             []uint32{6},
 				playerUIDs:         []uint64{101, 102},
 				playerLoadouts: []event.PlayerLoadout{
 					{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
@@ -664,7 +662,7 @@ func TestSameTickDualGroundPotionContest(t *testing.T) {
 				playerRadius:       DefaultPlayerRadius,
 				playerHP:           DefaultPlayerHP,
 				uidSender:          sender,
-			})
+			}, 6)
 			room.handleRoomLoaded(101, 6)
 			room.handleRoomLoaded(102, 6)
 
@@ -742,7 +740,6 @@ func TestMagnetizingPickupResetAndNoNilPollutionOnRoomBacktrack(t *testing.T) {
 	room, _ := newRoom(roomConfig{
 		roomID:             906,
 		seed:               1006,
-		useGridDungeon:     true,
 		totalMinorStages:   3,
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
@@ -852,10 +849,9 @@ func TestMagnetizingPickupResetAndNoNilPollutionOnRoomBacktrack(t *testing.T) {
 
 func TestShopStandOverlapPreventsCrossPurchase(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             907,
 		seed:               1007,
-		mapIDs:             []uint32{10},
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -863,7 +859,7 @@ func TestShopStandOverlapPreventsCrossPurchase(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 10)
 	room.handleRoomLoaded(101, 10)
 	room.handleRoomLoaded(102, 10)
 	p1 := room.byUID[101]
@@ -1009,10 +1005,9 @@ func TestParseDestructibleTableBoundsAndDamageTotalDropMaxClamp(t *testing.T) {
 
 	// 验证 damageDestructible 破碎掉落绝不突破 TotalDropMax 且绝不为负
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             908,
 		seed:               1008,
-		mapIDs:             []uint32{11},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -1020,7 +1015,7 @@ func TestParseDestructibleTableBoundsAndDamageTotalDropMaxClamp(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 11)
 	room.handleRoomLoaded(101, 11)
 	p := room.byUID[101]
 	goldCfg := mustDestructible(DestructibleConfigGoldOre)

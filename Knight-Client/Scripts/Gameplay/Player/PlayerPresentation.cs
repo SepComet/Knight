@@ -19,7 +19,8 @@ public partial class PlayerPresentation : Node2D
     [Export] public Texture2D WalkTexture { get; set; } = null!;
     [Export] public Texture2D DeadTexture { get; set; } = null!;
     [Export(PropertyHint.Range, "1,30,1")] public float WalkFramesPerSecond { get; set; } = 8;
-    [Export(PropertyHint.Range, "0.5,3,0.05")] public float SpriteScale { get; set; } = 1.5f;
+    /// <summary>全局 2× 像素规则（1 源像素 = 2 世界像素），见 <see cref="SepCore.Battle.BattlePixelScale"/>。</summary>
+    [Export(PropertyHint.Range, "1,4,1")] public float SpriteScale { get; set; } = SepCore.Battle.BattlePixelScale.Sprite;
 
     private Sprite2D _sprite = null!;
     private ShaderMaterial? _flashMaterial;
@@ -54,6 +55,7 @@ public partial class PlayerPresentation : Node2D
 
         _dustParticles = CreateDustParticles();
         AddChild(_dustParticles);
+        MoveChild(_dustParticles, 0);
 
         _weaponRig = new WeaponRigNode { Position = new Vector2(0f, -6.5f) };
         AddChild(_weaponRig);
@@ -230,11 +232,10 @@ public partial class PlayerPresentation : Node2D
             Vframes = _sprite.Vframes,
             Frame = _sprite.Frame,
             TextureFilter = TextureFilterEnum.Nearest,
-            GlobalPosition = _sprite.GlobalPosition,
+            GlobalPosition = _sprite.GlobalPosition - new Vector2(0f, 0.5f),
             Scale = _sprite.Scale,
             Rotation = _sprite.Rotation,
             Modulate = new Color(0.55f, 0.85f, 1.0f, 0.55f),
-            ZIndex = _sprite.ZIndex - 1,
         };
         parent.AddChild(ghost);
 
@@ -261,7 +262,6 @@ public partial class PlayerPresentation : Node2D
             ScaleAmountMin = 1.6f,
             ScaleAmountMax = 3.0f,
             Color = new Color(0.86f, 0.84f, 0.78f, 0.55f),
-            ZIndex = -1,
         };
         var ramp = new Gradient();
         ramp.SetColor(0, new Color(0.9f, 0.88f, 0.82f, 0.6f));
@@ -310,7 +310,6 @@ public partial class PlayerPresentation : Node2D
             Rotation = facingRadians;
             var dir = Vector2.FromAngle(facingRadians);
             Scale = new Vector2(1f, dir.X < -0.05f ? -1f : 1f);
-            ZIndex = 1;
 
             var needsRedraw = false;
             if (_recoilOffset > 0.01f)

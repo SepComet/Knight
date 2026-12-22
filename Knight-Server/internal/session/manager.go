@@ -24,7 +24,10 @@ type TokenValidator interface {
 
 // Config 会话层配置。
 type Config struct {
-	ProtoVersion     uint32        // 握手版本校验值（与 knight.proto 头部一致，当前 5）
+	ProtoVersion uint32 // 握手版本校验值（与 knight.proto 头部 PROTO_VERSION 一致）
+	// RoomLayoutHash 服务端内嵌 room_layouts.json 的 layout_hash（Docs/room-layout-bake.md §5）；
+	// 非空时在版本校验之后比对 HandshakeReq.room_layout_hash，不一致回 ERR_ROOM_LAYOUT_MISMATCH 并关闭。
+	RoomLayoutHash   string
 	SessionLimit     int           // 同时在线会话上限
 	HeartbeatTimeout time.Duration // 无任何 Envelope 的踢出时限（协议 10s）
 	// DisconnectDelay 发出错误应答后延迟关闭连接的时长。
@@ -168,7 +171,7 @@ func (m *Manager) handleEnvelope(connID string, env *knight.Envelope) {
 }
 
 // handleHandshake 校验顺序对齐 protocol.md §4.1：
-// 版本 → token → 同 uid 在线（拒绝新连接，旧会话保留）→ 会话数上限。
+// 版本 → 房间布局哈希 → token → 同 uid 在线（拒绝新连接，旧会话保留）→ 会话数上限。
 func (m *Manager) handleHandshake(s *sess, env *knight.Envelope) {
 	req := env.GetHandshakeReq()
 	if req == nil {
@@ -179,6 +182,11 @@ func (m *Manager) handleHandshake(s *sess, env *knight.Envelope) {
 
 	if req.ProtoVersion != m.cfg.ProtoVersion {
 		m.reject(s.connID, knight.ErrorCode_ERR_VERSION_MISMATCH, "proto version mismatch", event.SessionEndRejected)
+		return
+	}
+
+	if m.cfg.RoomLayoutHash != "" && req.RoomLayoutHash != m.cfg.RoomLayoutHash {
+		m.reject(s.connID, knight.ErrorCode_ERR_ROOM_LAYOUT_MISMATCH, "room layout hash mismatch", event.SessionEndRejected)
 		return
 	}
 

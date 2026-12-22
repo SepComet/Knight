@@ -131,7 +131,7 @@ public sealed class LocalPlayerPredictor
     /// <summary>
     /// 基于最新权威位置重放当前在途未确认输入并重建历史预测缓冲（用于预测开关 OFF→ON 切换）。
     /// </summary>
-    public void RebuildFromUnacked(IReadOnlyList<InputCmd> unacked, BattleMapDefinition map)
+    public void RebuildFromUnacked(IReadOnlyList<InputCmd> unacked, IBattleCollisionWorld map)
     {
         ArgumentNullException.ThrowIfNull(unacked);
         ArgumentNullException.ThrowIfNull(map);
@@ -232,7 +232,7 @@ public sealed class LocalPlayerPredictor
         float moveSpeedTiles,
         float stepSeconds,
         float playerRadius,
-        BattleMapDefinition map,
+        IBattleCollisionWorld map,
         out bool moved)
     {
         ArgumentNullException.ThrowIfNull(map);
@@ -251,7 +251,7 @@ public sealed class LocalPlayerPredictor
     }
 
     /// <summary>本地 30Hz 采样输入后立即推进预测位置（预测关闭时仅忽略本地推进，等待服务端快照）。</summary>
-    public void ApplyLocalInput(InputCmd cmd, BattleMapDefinition map)
+    public void ApplyLocalInput(InputCmd cmd, IBattleCollisionWorld map)
     {
         ArgumentNullException.ThrowIfNull(cmd);
         ArgumentNullException.ThrowIfNull(map);
@@ -297,7 +297,7 @@ public sealed class LocalPlayerPredictor
         bool authAlive,
         uint lastInputSeq,
         IReadOnlyList<InputCmd> unackedInputs,
-        BattleMapDefinition map)
+        IBattleCollisionWorld map)
     {
         ArgumentNullException.ThrowIfNull(unackedInputs);
         ArgumentNullException.ThrowIfNull(map);

@@ -38,10 +38,9 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 
 	// 验证 newRoom 使用 PlayerLoadout 正确初始化角色属性
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:     10,
 		seed:       42,
-		mapIDs:     []uint32{6},
 		playerUIDs: []uint64{101, 102},
 		playerLoadouts: []event.PlayerLoadout{
 			{UID: 101, CharacterID: CharacterConfigRanger, WeaponID: WeaponConfigSniper, CharacterLevel: 5},
@@ -53,7 +52,7 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	p1 := room.byUID[101]
 	if p1.ConfigID != CharacterConfigRanger || p1.WeaponID != WeaponConfigSniper || p1.MaxHP != 135 || p1.MoveSpeed != 5.8 || p1.SkillID != SkillConfigShield {
 		t.Fatalf("p1 loadout mismatch: %+v", p1)
@@ -69,10 +68,9 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 
 func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:     11,
 		seed:       7,
-		mapIDs:     []uint32{6},
 		playerUIDs: []uint64{201},
 		playerLoadouts: []event.PlayerLoadout{
 			{UID: 201, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigSniper, CharacterLevel: 1},
@@ -83,7 +81,7 @@ func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(201, 6)
 	p := room.byUID[201]
 	p.Pos = Vec2{X: 6, Y: 10}
@@ -142,10 +140,9 @@ func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 
 func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             12,
 		seed:               101, // 奇数种子 -> Boss 102 虚空大法师
-		mapIDs:             []uint32{9},
 		playerUIDs:         []uint64{301},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 2,
@@ -153,7 +150,7 @@ func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 9)
 	room.handleRoomLoaded(301, 9)
 
 	// 验证 seed % 2 == 1 生成 102 虚空大法师
@@ -263,13 +260,13 @@ func TestM4MatchCoinsEarnedInGameResult(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     99,
-		MapIDs:     []uint32{9},
 		Seed:       2, // 偶数种子 -> Boss 101
 		PlayerUIDs: []uint64{401},
 		PlayerLoadouts: []event.PlayerLoadout{
 			{UID: 401, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},
 		},
 	})
+	forceManagerRoomMap(t, mgr, 401, 9)
 	mgr.Route(401, "hero", "c1", &knight.Envelope{
 		MsgId:   knight.MsgId_MSG_ROOM_LOADED,
 		Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 9}},

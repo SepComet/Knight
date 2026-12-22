@@ -13,10 +13,9 @@ import (
 
 func TestPlayerGoldAuthorityAndSnapshotSync(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             401,
 		seed:               1001,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -25,7 +24,7 @@ func TestPlayerGoldAuthorityAndSnapshotSync(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 
@@ -79,10 +78,9 @@ func TestPlayerGoldAuthorityAndSnapshotSync(t *testing.T) {
 
 func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             402,
 		seed:               2026,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -91,7 +89,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 	room.pickups = nil
@@ -104,7 +102,7 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 
 	countResourcePickups := func() (smallGold, largeGold, energyOrb int) {
 		for _, pk := range room.pickups {
-			if circleHitsAnyWall(pk.Pos, 0.35, room.mapDef) {
+			if circleHitsAnyWall(pk.Pos, 0.35, room.geom) {
 				t.Errorf("dropped pickup %d stuck in wall at %+v", pk.ConfigID, pk.Pos)
 			}
 			switch pk.ConfigID {
@@ -298,10 +296,9 @@ func TestEnemyDeathDropsAndAutoMagnetCollection(t *testing.T) {
 
 func TestManualInteractSkipsAutoMagnetResources(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             403,
 		seed:               2027,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -309,7 +306,7 @@ func TestManualInteractSkipsAutoMagnetResources(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 10, Y: 10}
@@ -347,10 +344,9 @@ func TestManualInteractSkipsAutoMagnetResources(t *testing.T) {
 
 func TestDualWeaponSlotPickupAndSwapEdgeTrigger(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             404,
 		seed:               2028,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -359,7 +355,7 @@ func TestDualWeaponSlotPickupAndSwapEdgeTrigger(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 10, Y: 10}
@@ -460,17 +456,19 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 		Recorder: recorder,
 	}, runner, sender, nil, bus)
 
-	// 3 人局：Map 1(战斗房) -> Map 6(0怪补给房) -> Map 9(Boss房)
+	// 3 人局：Map 2(普通战斗房，裁为 2 普通+1 精英) -> Map 6(0怪补给房) -> Map 9(Boss房)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     501,
-		MapIDs:     []uint32{1, 6, 9},
 		Seed:       42,
 		PlayerUIDs: []uint64{101, 102, 103},
 	})
+	// 起始节点换为 Map 2（普通战斗房），东门依次挂 Map 6 / Map 9
+	forceManagerRoomMap(t, mgr, 101, 2)
+	linkNeighbor(mgr.roomForUID(101), DoorEast, 6)
 	for _, uid := range []uint64{101, 102, 103} {
 		mgr.Route(uid, "p", "c", &knight.Envelope{
 			MsgId:   knight.MsgId_MSG_ROOM_LOADED,
-			Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 1}},
+			Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 2}},
 		})
 	}
 	runner.Step(1)
@@ -480,11 +478,14 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 		t.Fatal("room missing")
 	}
 
-	// Map 1：101 击杀 2 只普通怪，102 击杀额外刷出的 1 只精英怪，且各自获得金币；清怪后开门计 roomsCleared=1
+	// Map 2：保留 2 只普通怪由 101 击杀，102 击杀额外刷出的 1 只精英怪，且各自获得金币；清怪后开门计 roomsCleared=1
 	runner.Post(func() {
 		p1 := room.byUID[101]
 		p2 := room.byUID[102]
 		p3 := room.byUID[103]
+		if len(room.enemies) > 2 {
+			room.enemies = room.enemies[:2]
+		}
 		elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 20, Y: 10}, ConfigID: EnemyConfigElite, IsElite: true})
 		for _, e := range room.enemies {
 			if e == elite {
@@ -499,13 +500,13 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 	})
 	runner.Step(3) // 多推进几 tick 确认同一房间不重复计 roomsCleared
 
-	// 全员进出口切换到 Map 6（补给房）
+	// 全员进东门洞切换到 Map 6（补给房）
 	runner.Post(func() {
 		if room.roomsCleared != 1 {
-			t.Errorf("after clearing map 1: roomsCleared = %d, want 1", room.roomsCleared)
+			t.Errorf("after clearing map 2: roomsCleared = %d, want 1", room.roomsCleared)
 		}
 		for _, p := range room.players {
-			p.Pos = Vec2{X: 27.5, Y: 10.0}
+			p.Pos = Vec2{X: 29.5, Y: 10.0}
 		}
 	})
 	runner.Step(1)
@@ -522,13 +523,14 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 	event.Publish(bus, event.MemberLeft, event.MemberLeftArgs{RoomID: 501, UID: 102, Reason: event.LeaveDisconnect})
 	runner.Step(1)
 
-	// 存活在场的 101、103 进入出口切换到 Map 9（Boss 房）
+	// 存活在场的 101、103 进入东门洞切换到 Map 9（Boss 房）
 	runner.Post(func() {
 		if room.roomsCleared != 2 {
 			t.Errorf("after map 6 supply room: roomsCleared = %d, want 2", room.roomsCleared)
 		}
+		linkNeighbor(room, DoorEast, BossMapID)
 		for _, p := range room.players {
-			p.Pos = Vec2{X: 27.5, Y: 10.0}
+			p.Pos = Vec2{X: 29.5, Y: 10.0}
 		}
 	})
 	runner.Step(1)
@@ -614,10 +616,9 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 
 func TestFullEnergySkipsOrbMagnetAndTeammateCollects(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             405,
 		seed:               2030,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
@@ -625,7 +626,7 @@ func TestFullEnergySkipsOrbMagnetAndTeammateCollects(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 	room.pickups = nil
@@ -690,10 +691,9 @@ func TestFullEnergySkipsOrbMagnetAndTeammateCollects(t *testing.T) {
 
 func TestFullHPSkipsHealthPotionAndDoesNotBlockAdjacentCrate(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             406,
 		seed:               2031,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -702,7 +702,7 @@ func TestFullHPSkipsHealthPotionAndDoesNotBlockAdjacentCrate(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 	p.Pos = Vec2{X: 10.0, Y: 10.0}
@@ -747,10 +747,9 @@ func TestFullHPSkipsHealthPotionAndDoesNotBlockAdjacentCrate(t *testing.T) {
 
 func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             407,
 		seed:               2032,
-		mapIDs:             []uint32{6, 6},
 		playerUIDs:         []uint64{101},
 		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
@@ -759,8 +758,12 @@ func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
+	// 东门挂一个同为 Map 6 的未初始化邻居节点
+	openDoorsTo(room, DoorEast)
+	nb := room.floor.ByID[room.floor.CurrentNode().Neighbors[DoorEast]]
+	nb.MapID, nb.Role, nb.Initialized, nb.Cleared = 6, RoleSupply, false, false
 	p := room.byUID[101]
 	p.SecondaryWeaponID = WeaponConfigShotgun
 	p.HP = p.MaxHP - 20
@@ -768,20 +771,20 @@ func TestRoomTransitionResetsPrevButtonsAndBurstTimer(t *testing.T) {
 	p.BurstTimer = 0.06
 	// 切房瞬间按住切枪键与交互键，使 PrevButtons 置位
 	p.PrevButtons = uint32(knight.InputButtons_BTN_SWAP_WEAPON) | uint32(knight.InputButtons_BTN_INTERACT)
-	p.Pos = Vec2{X: 27.5, Y: 10.0}
+	p.Pos = Vec2{X: 29.5, Y: 10.0} // 东门洞 trigger [29,9,30,11]
 
-	// 补给房默认 doorOpen=true，推进 1 tick 触发 transitionToNextRoom
+	// 补给房默认 doorOpen=true，推进 1 tick 触发东门切房
 	room.Tick(time.Second / 30)
-	if room.phase != phaseLoading || room.currentIdx != 1 {
-		t.Fatalf("expected transition to room idx=1 loading, got phase=%d idx=%d", room.phase, room.currentIdx)
+	if room.phase != phaseLoading || room.transitionSeq != 2 {
+		t.Fatalf("expected door transition to loading seq=2, got phase=%d seq=%d", room.phase, room.transitionSeq)
 	}
 	if p.PrevButtons != 0 || p.BurstRemaining != 0 || p.BurstTimer != 0 {
-		t.Fatalf("transitionToNextRoom must reset PrevButtons/BurstRemaining/BurstTimer, got prev=%d burst=%d timer=%v",
+		t.Fatalf("door transition must reset PrevButtons/BurstRemaining/BurstTimer, got prev=%d burst=%d timer=%v",
 			p.PrevButtons, p.BurstRemaining, p.BurstTimer)
 	}
 
 	// 加载进入新房，在首帧立即按 BTN_SWAP_WEAPON 和 BTN_INTERACT，验证上升沿不被吞
-	room.handleRoomLoaded(101, 6)
+	room.handleRoomLoadedWithSeq(101, 6, room.transitionSeq)
 	if len(room.pickups) != 1 || room.pickups[0].ConfigID != PickupConfigWeaponChest {
 		t.Fatalf("expected Map 6 to spawn 1 WeaponChest(32), got %+v", room.pickups)
 	}
@@ -815,10 +818,10 @@ func TestBossKillSpawnsNoInvalidDropsAndTriggersVictory(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     408,
-		MapIDs:     []uint32{9},
 		Seed:       2033,
 		PlayerUIDs: []uint64{101},
 	})
+	forceManagerRoomMap(t, mgr, 101, 9)
 	mgr.Route(101, "p", "c", &knight.Envelope{
 		MsgId:   knight.MsgId_MSG_ROOM_LOADED,
 		Payload: &knight.Envelope_RoomLoaded{RoomLoaded: &knight.RoomLoaded{MapId: 9}},
@@ -882,10 +885,9 @@ func TestBossKillSpawnsNoInvalidDropsAndTriggersVictory(t *testing.T) {
 
 func TestFullWeaponSlotsDropOldPrimaryAndSkipDuplicatePrimary(t *testing.T) {
 	sender := newFakeSender()
-	room, _ := newRoom(roomConfig{
+	room, _ := newRoomOnMap(roomConfig{
 		roomID:             409,
 		seed:               2034,
-		mapIDs:             []uint32{6},
 		playerUIDs:         []uint64{101, 102},
 		playerLoadouts: []event.PlayerLoadout{
 			{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigShotgun, CharacterLevel: 1},
@@ -897,7 +899,7 @@ func TestFullWeaponSlotsDropOldPrimaryAndSkipDuplicatePrimary(t *testing.T) {
 		playerRadius:       DefaultPlayerRadius,
 		playerHP:           DefaultPlayerHP,
 		uidSender:          sender,
-	})
+	}, 6)
 	room.handleRoomLoaded(101, 6)
 	room.handleRoomLoaded(102, 6)
 	p1 := room.byUID[101]
@@ -939,7 +941,7 @@ func TestFullWeaponSlotsDropOldPrimaryAndSkipDuplicatePrimary(t *testing.T) {
 	if dropped.ConfigID != PickupConfigWeaponBase+WeaponConfigShotgun {
 		t.Fatalf("dropped crate config=%d, want %d", dropped.ConfigID, PickupConfigWeaponBase+WeaponConfigShotgun)
 	}
-	if circleHitsAnyWall(dropped.Pos, 0.35, room.mapDef) {
+	if circleHitsAnyWall(dropped.Pos, 0.35, room.geom) {
 		t.Fatalf("dropped weapon crate stuck in wall at %+v", dropped.Pos)
 	}
 

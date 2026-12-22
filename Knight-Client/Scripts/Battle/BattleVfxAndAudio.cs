@@ -174,8 +174,7 @@ public partial class BattleVfxAndAudio : Node2D
 
     public void SpawnImpactEffect(Vector2 godotPos, Color color, bool big = false)
     {
-        var scale = big ? 0.9f : 0.62f;
-        SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 22f, scale, (float)GD.RandRange(0.0, Math.Tau), new Color(color.R, color.G, color.B, 0.85f));
+        SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 22f, (float)GD.RandRange(0.0, Math.Tau), new Color(color.R, color.G, color.B, 0.85f));
         SpawnSparkBurst(godotPos, color, big ? 8 : 5, big ? 26f : 16f);
     }
 
@@ -191,7 +190,7 @@ public partial class BattleVfxAndAudio : Node2D
         if (destroyed)
         {
             SpawnRingEffect(godotPos, 38f, primary, 0.34f);
-            SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, 1.0f, (float)GD.RandRange(0.0, Math.Tau), new Color(primary.R, primary.G, primary.B, 0.72f));
+            SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, (float)GD.RandRange(0.0, Math.Tau), new Color(primary.R, primary.G, primary.B, 0.72f));
             PlaySfx(SfxBuff);
         }
     }
@@ -202,7 +201,7 @@ public partial class BattleVfxAndAudio : Node2D
         var gold = new Color("fbbf24");
         SpawnRingEffect(godotPos, 36f, gold, 0.38f);
         SpawnSparkBurst(godotPos, gold, 10, 26f);
-        SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.3f, 0f, gold);
+        SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, gold);
         var label = shopPrice > 0 ? $"购买 -{shopPrice}G" : "已购买!";
         SpawnFloatingText(godotPos + new Vector2(0, -24), label, new Color("fde047"), 1.05f);
         PlaySfx(SfxBuff);
@@ -253,7 +252,7 @@ public partial class BattleVfxAndAudio : Node2D
             {
                 case PickupPopupKind.Weapon:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset - 2f), entry.Text, color, entry.Scale);
-                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.4f, 0f, color);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     SpawnRingEffect(godotPos, 30f, color, 0.36f);
                     PlaySfx(SfxBuff);
                     yOffset -= 16f;
@@ -266,7 +265,7 @@ public partial class BattleVfxAndAudio : Node2D
                     break;
                 case PickupPopupKind.Heal:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
-                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     if (!playedHealSfx)
                     {
                         PlaySfx(SfxHeal);
@@ -276,7 +275,7 @@ public partial class BattleVfxAndAudio : Node2D
                     break;
                 case PickupPopupKind.Energy:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
-                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     if (!playedHealSfx)
                     {
                         PlaySfx(SfxHeal);
@@ -286,7 +285,7 @@ public partial class BattleVfxAndAudio : Node2D
                     break;
                 case PickupPopupKind.Buff:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
-                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.25f, 0f, color);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     PlaySfx(SfxBuff);
                     yOffset -= 16f;
                     break;
@@ -294,7 +293,7 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset - 4f), entry.Text, color, entry.Scale, lifetime: 0.92f);
                     SpawnRingEffect(godotPos, 36f, color, 0.40f);
                     SpawnSparkBurst(godotPos, color, 12, 30f);
-                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 1.45f, 0f, color);
+                    SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     PlaySfx(SfxBuff);
                     yOffset -= 18f;
                     break;
@@ -309,25 +308,25 @@ public partial class BattleVfxAndAudio : Node2D
         switch (skill.Id)
         {
             case 2:
-                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 15f, 1.85f, 0f, color);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 15f, 0f, color);
                 SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
             case 3:
-                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 2.2f, 0f, color);
-                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 1.45f, 0f, new Color("e879f9"));
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 0f, color);
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 0f, new Color("e879f9"));
                 SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.15f);
                 break;
             case 4:
-                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 2.0f, 0f, color);
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 0f, color);
                 SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
             default:
                 var slashOffset = Vector2.FromAngle(facingRadians) * 18f;
-                SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, 1.65f, facingRadians, color);
-                SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, 1.35f, facingRadians, new Color("bae6fd"));
+                SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, facingRadians, color);
+                SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, facingRadians, new Color("bae6fd"));
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
                 break;
         }
@@ -372,13 +371,13 @@ public partial class BattleVfxAndAudio : Node2D
         AddChild(burst);
     }
 
-    private void SpawnSpriteSheetFx(Vector2 pos, string texturePath, int hframes, float fps, float scale, float rotation, Color tint)
+    private void SpawnSpriteSheetFx(Vector2 pos, string texturePath, int hframes, float fps, float rotation, Color tint)
     {
         var tex = LoadCachedTexture(texturePath);
         if (tex == null)
             return;
 
-        var fx = new SpriteSheetFxNode(tex, hframes, fps, scale, rotation, tint) { Position = pos };
+        var fx = new SpriteSheetFxNode(tex, hframes, fps, rotation, tint) { Position = pos };
         AddChild(fx);
     }
 
@@ -417,14 +416,14 @@ public partial class BattleVfxAndAudio : Node2D
         private readonly float _fps;
         private float _elapsed;
 
-        public SpriteSheetFxNode(Texture2D texture, int hframes, float fps, float scale, float rotation, Color tint)
+        public SpriteSheetFxNode(Texture2D texture, int hframes, float fps, float rotation, Color tint)
         {
             Texture = texture;
             Hframes = Math.Max(1, hframes);
             Vframes = 1;
             Frame = 0;
             TextureFilter = TextureFilterEnum.Nearest;
-            Scale = new Vector2(scale, scale);
+            Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite); // 全局 2× 像素规则
             Rotation = rotation;
             Modulate = tint;
             _fps = Math.Max(1f, fps);

@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.9（《元气骑士》原版低概率怪掉、清房奖励宝箱 `31` 与独立武器宝箱 `32`；`proto_version = 12`）
+**文档版本：** V0.10（房间布局烘焙：服务端几何 / 门 / 点位唯一来源为 `room_layouts.json`，握手校验 `room_layout_hash`；`proto_version = 13`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -114,7 +114,7 @@ sequenceDiagram
 
     C->>H: POST /api/v1/login {name, password}
     H-->>C: 200 {uid, token}
-    C->>S: HandshakeReq{proto_version, token}
+    C->>S: HandshakeReq{proto_version, token, room_layout_hash}
     alt 校验通过
         S-->>C: HandshakeAck{uid, name}
         Note over C,S: uid 绑定到本 KCP 会话，<br/>此后所有消息不再携带身份
@@ -127,9 +127,10 @@ sequenceDiagram
 握手校验顺序与错误码：
 
 1. `proto_version` 不等于服务端当前版本 → `ERR_VERSION_MISMATCH`。
-2. token 无效/过期 → `ERR_INVALID_TOKEN`。
-3. 该 uid 已有活跃 KCP 会话 → `ERR_ALREADY_ONLINE`（拒绝**新**连接，旧会话不受影响）。
-4. 服务端会话数达上限 → `ERR_SERVER_FULL`。
+2. `room_layout_hash` 不等于服务端内嵌 `room_layouts.json` 的 `layout_hash`（字符串精确比对，形如 `sha256:<hex>`）→ `ERR_ROOM_LAYOUT_MISMATCH`，客户端提示「地图数据版本不一致，请更新客户端」。布局契约见 [room-layout-bake.md](./room-layout-bake.md) §5。
+3. token 无效/过期 → `ERR_INVALID_TOKEN`。
+4. 该 uid 已有活跃 KCP 会话 → `ERR_ALREADY_ONLINE`（拒绝**新**连接，旧会话不受影响）。
+5. 服务端会话数达上限 → `ERR_SERVER_FULL`。
 
 ### 4.2 心跳与超时
 
@@ -206,7 +207,7 @@ sequenceDiagram
 ```
 
 - **开局加载与房间切换共用同一序列**：`GameStart` 之后按序紧跟首小关 `FloorLayout` 与首房间的 `RoomTransition`，客户端只有一条"进房"代码路径。
-- `GameStart.map_ids` 在网格地牢模式下与 `1-1` 小关 `FloorLayout.nodes`（按 `node_id` 升序）的 `map_id` 列表逐元素一致；`map_id` 由客户端本地映射为内置预制房模板（协议不传地图几何数据）。
+- `GameStart.map_ids` 与 `1-1` 小关 `FloorLayout.nodes`（按 `node_id` 升序）的 `map_id` 列表逐元素一致（旧线性 4 房模式已删除，仅保留网格地牢）；`map_id` 由两端各自从 `room_layouts.json`（字节一致、握手校验 `layout_hash`）映射为预制房几何与点位，协议不传地图几何数据。
 
 ### 5.4 游戏内事件语义
 
@@ -281,7 +282,7 @@ sequenceDiagram
     participant C as 各客户端
     Note over S: 敌人清空（或 0 怪房 / 回溯已清房）
     S-->>C: EntityDespawn(KILLED) + DoorState{DOOR_OPEN} + FloorLayout
-    Note over S: 全员存活玩家进入某已开方向门触发区（N/S/E/W）<br/>或进入 RolePortal 中央传送门触发区（1-1→1-2→1-3）
+    Note over S: 门开且该方向有邻居时全员存活玩家圆心落入该方向门洞 trigger（N/S/E/W）<br/>或进入 RolePortal 布局 portal_zone（1-1→1-2→1-3）
     S->>S: 保存当前节点持久化状态 → 暂停模拟
     S-->>C: EntityDespawn{DESPAWN_ROOM_CLEANUP}（清理旧房实体）
     S-->>C: FloorLayout（更新 current_node_id / visited 或新小关拓扑）
@@ -292,7 +293,8 @@ sequenceDiagram
     S-->>C: EntitySpawn + DoorState + Snapshot（新房间首帧）
 ```
 
-- **四向动态门与反方向出生**：玩家从方向 `dir`（`N=1, S=2, E=4, W=8`）离开当前节点时，服务端置目标房 `entry_dir = OppositeDoor(dir)` 并分配该入口门触发区外侧的 4 人出生点（防切房回弹），同时给予存活玩家至少 `0.8s` 进房短暂无敌保护；首次生成战斗房/Boss 房敌怪时自动校验并调整与当前入口出生组的安全距离，杜绝四向进房贴脸受击。
+- **门洞碰撞（room-layout-bake.md §4）**：碰撞墙列表 = 布局 `walls` 按序 + 生效门挡板按 `N,S,E,W` 追加；方向 `dir` 挡板生效当且仅当 `(doors_mask & dir) == 0 || !door_open`。玩家 / 怪物 / 子弹 / 掉落放置统一使用该列表，切房与 `DoorState` 变化时重算；客户端预测必须逐字节同规则。
+- **四向动态门与反方向出生**：玩家从方向 `dir`（`N=1, S=2, E=4, W=8`）离开当前节点时，服务端置目标房 `entry_dir = OppositeDoor(dir)` 并分配布局 `entry_spawns[入口方向]` 的 4 人出生点（位于门洞 trigger 外，防切房回弹），同时给予存活玩家至少 `0.8s` 进房短暂无敌保护；首次生成战斗房/Boss 房敌怪时自动校验并调整与当前入口出生组的安全距离，杜绝四向进房贴脸受击。
 - **`transition_seq` 回溯防错配**：网格地牢支持自由回溯与跨小关复用同一 `map_id`，每次切房/切小关服务端单调递增 `RoomTransition.transition_seq`（初始为 `1`，跨小关不归零）。客户端 `RoomLoaded` 必须同时回显 `map_id` 与 `transition_seq`；当 `transition_seq > 0` 时服务端严格按 `transition_seq == current` 匹配，重复或过期确认一律忽略。
 - **3s 超时防卡红门双保险**：若慢速客户端加载超过 3s 触发服务端超时激活，客户端过渡守卫缓存过渡期到达的 `DoorState`；同时服务端在 `phaseActive` 下收到在场玩家匹配当前 `transition_seq` 的迟到 `RoomLoaded` 时，向该玩家单播补发当前 `FloorLayout` 与 `DoorState`，确保客户端永不卡死在锁定红门状态。
 - **节点持久化**：同小关内离开节点时保留存活敌怪、未拾取掉落（含满槽置换掉落的旧武器箱）、未售商店展台与矿石剩余血量/已毁状态；回溯已清房时 0 刷怪且立即 `DOOR_OPEN`。跨小关（经 `RolePortal` 中央传送门 `1-1 → 1-2 → 1-3`）时生成全新 `FloorLayout` 并重置节点集合。
@@ -352,6 +354,8 @@ Boss 被击败 / 全员被击败
 
 #### 8.1 内置 12 张预制房间模板总表（30×20 世界单位）
 
+几何（墙 / 门洞 / 触发区）与点位（出生点 / 怪物 / 道具 / 展台 / 矿石 / 传送门 / 清房宝箱）全部来自烘焙产物 `room_layouts.json`（契约见 [room-layout-bake.md](./room-layout-bake.md)）；下表仅为角色与玩法说明，坐标以产物为准。门洞固定：N/S 占 `x∈[14,16)`，E/W 占 `y∈[9,11)`。
+
 | `map_id` | 名称 | 角色 (`room_role`) | 说明 |
 |---|---|---|---|
 | `1` | Entry Hall（出生前厅） | `0` (`RoleStart`) | 起点固定 `(2, 2)`，0 怪安全房，进房门即开 |
@@ -365,7 +369,7 @@ Boss 被击败 / 全员被击败
 | `9` | Lava Throne（熔岩王座） | `4` (`RoleBoss`) | Boss 房（1-3 最远叶节点；按 `seed % 2` 确定性刷出领主 101 或大法师 102） |
 | `10` | Dungeon Shop（地牢商店） | `5` (`RoleShop`) | 0 怪事件房；3 个 `ENTITY_SHOP_STAND` 展台（间距 4u），1-3 必含 |
 | `11` | Crystal Mine（晶簇矿洞） | `6` (`RoleOre`) | 0 怪事件房；金币矿(`201`) + 能量矿(`202`) 各 1 颗（80 HP） |
-| `12` | Dimensional Portal（次元传送门） | `7` (`RolePortal`) | 0 怪终点房（1-1 / 1-2 最远叶节点）；中央 `[13.5, 8.5, 16.5, 11.5]` 传送门推进下一小关 |
+| `12` | Dimensional Portal（次元传送门） | `7` (`RolePortal`) | 0 怪终点房（1-1 / 1-2 最远叶节点）；布局 `portal_zone` 传送门推进下一小关 |
 
 ---
 
@@ -393,7 +397,7 @@ Boss 被击败 / 全员被击败
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 12 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 13 | 双端 | 随 proto 改动递增 |
 
 ---
 
@@ -402,6 +406,7 @@ Boss 被击败 / 全员被击败
 | 错误码 | 触发场景 | 连接处理 |
 |---|---|---|
 | `ERR_VERSION_MISMATCH` | 握手版本不一致 | 关闭 |
+| `ERR_ROOM_LAYOUT_MISMATCH` | 握手 `room_layout_hash` 与服务端内嵌布局不一致 | 关闭 |
 | `ERR_INVALID_TOKEN` | token 无效/过期 | 关闭 |
 | `ERR_ALREADY_ONLINE` | 同账号二次握手 | 关闭（旧会话保留） |
 | `ERR_SERVER_FULL` | 会话数上限 | 关闭 |

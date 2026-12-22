@@ -88,10 +88,18 @@ func allTools() []tool {
 			description: "一键部署 Knight-Server Docker 栈（Knight-Server/docker-compose.yml，含 mysql + server 两个服务）。" +
 				"默认 docker compose up -d --build server 并 --force-recreate（改 Go 代码后的日常更新路径，规避镜像同名不换容器的坑），" +
 				"service=all 时重建整栈（首次部署）。默认等待 server 的 kcp listening 日志后返回 compose ps 与近期日志。" +
-				"需要 Docker Desktop 运行中。",
+				"需要 Docker Desktop 运行中。构建镜像前自动执行 map_bake mode=check（房间布局产物过期则拒绝部署），skip_map_check=true 可跳过。",
 			schema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
+					"skip_map_check": map[string]any{
+						"type":        "boolean",
+						"description": "可选，默认 false；true 时跳过部署前的 map_bake mode=check 门禁（仅限无 Godot 环境的紧急部署）",
+					},
+					"godot_path": map[string]any{
+						"type":        "string",
+						"description": "可选，map_bake 门禁使用的 Godot mono 可执行文件路径（默认自动解析，同 clients_launch）",
+					},
 					"service": map[string]any{
 						"type":        "string",
 						"description": "可选，要重建的服务：server（默认，含 force-recreate）或 all（整栈首次部署）",
@@ -107,6 +115,34 @@ func allTools() []tool {
 				},
 			},
 			fn: toolDeploy,
+		},
+		{
+			name: "map_bake",
+			description: "房间布局烘焙（Docs/room-layout-bake.md §8）。先 dotnet build Knight-Client，再以 Godot headless 运行 " +
+				"res://Scenes/Tools/RoomLayoutBake.tscn（-- --out-server=<abs> --out-client=<abs>），从 Prefabs/Map/Rooms/Room_NNN.tscn 生成 " +
+				"Knight-Server/internal/world/data/room_layouts.json 与 Knight-Client/DataTable/room_layouts.json（两份字节一致）。" +
+				"mode=bake：写入两份入库产物并报告 git 变更；mode=check（默认）：烘焙到临时目录并与入库产物逐字节比对，不一致即失败。" +
+				"改完任何 Room_*.tscn / DungeonTileSet.tres 后调用 bake，禁止手改 room_layouts.json。",
+			schema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"mode": map[string]any{
+						"type":        "string",
+						"enum":        []string{"bake", "check"},
+						"description": "bake = 烘焙并写入入库产物；check = 重烘到临时目录逐字节比对（默认）",
+					},
+					"godot_path": map[string]any{
+						"type":        "string",
+						"description": "可选，Godot mono 可执行文件路径；默认按 KNIGHT_GODOT_PATH → ~/bin/godot-mono → PATH 解析",
+					},
+					"timeout_sec": map[string]any{
+						"type":        "number",
+						"description": "可选，dotnet build 与烘焙各自的超时秒数，默认 600",
+					},
+				},
+				"additionalProperties": false,
+			},
+			fn: toolMapBake,
 		},
 		{
 			name: "godot_verify",

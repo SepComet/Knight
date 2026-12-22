@@ -88,7 +88,7 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView
             BeginCapMode = Line2D.LineCapMode.Round,
             EndCapMode = Line2D.LineCapMode.Round,
             JointMode = Line2D.LineJointMode.Round,
-            ZIndex = -1,
+            ShowBehindParent = true,
         };
         var curve = new Curve();
         curve.AddPoint(new Vector2(0f, 0.05f));

@@ -21,10 +21,13 @@ internal static class LubanTestBootstrap
         "..", "..", "..", "..",
         "Knight-Client", "DataTable"));
 
+    public static string RoomLayoutsPath => Path.Combine(DataTableDir, "room_layouts.json");
+
     [ModuleInitializer]
     internal static void Initialize()
     {
         ReloadFromExportedTres();
+        RoomLayoutCatalog.Apply(RoomLayoutCatalog.LoadFile(RoomLayoutsPath));
     }
 
     public static Tables LoadTablesFromExportedTres()
