@@ -26,7 +26,7 @@ const navItems = [
   { path: '/rooms', name: 'rooms', label: '战局与种子实验', sub: 'Rooms & Seed Lab', icon: Swords },
   { path: '/netem', name: 'netem', label: '弱网实验台', sub: 'NetEm Lab', icon: WifiOff },
   { path: '/config', name: 'config', label: '数值热更中心', sub: 'Config Studio', icon: Sliders },
-  { path: '/audit', name: 'audit', label: '审计日志', sub: 'Audit Logs', icon: FileClock },
+  { path: '/audit', name: 'audit', label: '审计&压测', sub: 'Audit & Load Test', icon: FileClock },
 ]
 
 onMounted(async () => {

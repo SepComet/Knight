@@ -49,7 +49,7 @@ const router = createRouter({
           path: 'audit',
           name: 'audit',
           component: () => import('@/views/AuditLogsView.vue'),
-          meta: { title: '审计日志' },
+          meta: { title: '审计日志与并发压测' },
         },
       ],
     },

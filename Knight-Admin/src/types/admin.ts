@@ -1,4 +1,4 @@
-// Exact M5-P0 / M5-P1 API & SSE contracts (matching Knight-Server/internal/admin)
+// Exact M5-P0 / M5-P1 / M5-P2 API & SSE contracts (matching Knight-Server/internal/admin)
 
 export interface ApiErrorPayload {
   error?: string
@@ -672,4 +672,87 @@ export interface AuditLogItem {
   reason: string
   remote_ip: string
   created_at: string
+}
+
+// ===== NetEm Client Telemetry (M5-P2) =====
+export interface TelemetryBucket {
+  count: number
+  avg_pos_error: number
+  avg_reconciliations_per_sec: number
+  avg_rtt_ms: number
+  avg_fps: number
+}
+
+export interface TelemetrySample {
+  ts: string
+  session_id: string
+  uid: string
+  room_id: number
+  netem_delay_ms: number
+  netem_jitter_ms: number
+  netem_loss_percent: number
+  prediction_enabled: boolean
+  interpolation_enabled: boolean
+  fps: number
+  rtt_ms: number
+  avg_pos_error: number
+  reconciliations_per_sec: number
+  tick_avg_ms: number
+  tick_p99_ms: number
+}
+
+export interface TelemetrySummary {
+  prediction_on: TelemetryBucket
+  prediction_off: TelemetryBucket
+}
+
+export interface TelemetryMetricsResponse {
+  debug_api_enabled: boolean
+  total_samples: number
+  summary: TelemetrySummary
+  samples: TelemetrySample[]
+}
+
+export interface ClearTelemetryResponse {
+  ok: boolean
+  cleared: number
+}
+
+// ===== Virtual Room Concurrent Load Test (M5-P2) =====
+export interface LoadTestPoint {
+  ts: string
+  elapsed_sec: number
+  active_rooms: number
+  total_entities: number
+  tick_avg_ms: number
+  tick_p95_ms: number
+  tick_p99_ms: number
+  tick_max_ms: number
+  overrun_total: number
+  goroutines: number
+}
+
+export interface LoadTestStatus {
+  running: boolean
+  rooms: number
+  players_per_room: number
+  duration_sec: number
+  started_at?: string | null
+  finished_at?: string | null
+  elapsed_sec: number
+  remaining_sec: number
+  active_rooms: number
+  total_entities: number
+  points: LoadTestPoint[]
+}
+
+export interface StartLoadTestRequest {
+  rooms: number
+  players_per_room: number
+  duration_sec: number
+  reason: string
+}
+
+export interface StopLoadTestRequest {
+  reason: string
 }

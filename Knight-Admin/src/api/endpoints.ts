@@ -8,12 +8,14 @@ import type {
   AuditLogItem,
   BanPlayerRequest,
   BanPlayerResponse,
+  ClearTelemetryResponse,
   CloseRoomResponse,
   ConfigScope,
   DashboardBalanceResponse,
   DashboardOverviewResponse,
   GMCommandRequest,
   GMCommandResponse,
+  LoadTestStatus,
   LoginRequest,
   LoginResponse,
   MatchDetailResponse,
@@ -27,10 +29,70 @@ import type {
   SeedInspectResult,
   SetCharacterRequest,
   SetCharacterResponse,
+  StartLoadTestRequest,
+  StopLoadTestRequest,
+  TelemetryMetricsResponse,
   UpdateDomainConfigRequest,
   UpdateRuntimeConfigRequest,
   UpdateRuntimeConfigResponse,
 } from '@/types/admin'
+
+async function downloadAuthenticatedFile(
+  path: string,
+  filename: string,
+  options: {
+    query?: Record<string, string | number | boolean | undefined | null>
+    accept?: string
+  } = {},
+): Promise<void> {
+  let url = `/api/admin${path}`
+  if (options.query) {
+    const params = new URLSearchParams()
+    for (const [k, v] of Object.entries(options.query)) {
+      if (v !== undefined && v !== null && v !== '') {
+        params.set(k, String(v))
+      }
+    }
+    const qs = params.toString()
+    if (qs) url += `?${qs}`
+  }
+
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    Accept: options.accept ?? '*/*',
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const res = await fetch(url, {
+    method: 'GET',
+    headers,
+  })
+  if (!res.ok) {
+    let msg = `导出失败 (HTTP ${res.status})`
+    try {
+      const data = (await res.json()) as { error?: string }
+      if (data?.error) msg = data.error
+    } catch {
+      // ignore non-json error body
+    }
+    throw new ApiError(res.status, msg)
+  }
+
+  const blob = await res.blob()
+  const objectUrl = URL.createObjectURL(blob)
+  try {
+    const a = document.createElement('a')
+    a.href = objectUrl
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+}
 
 // ===== Auth =====
 export function loginAdmin(req: LoginRequest) {
@@ -171,7 +233,7 @@ export function getMatchDetail(matchId: string) {
   return apiRequest<MatchDetailResponse>(`/matches/${encodeURIComponent(matchId)}`)
 }
 
-// ===== NetEm =====
+// ===== NetEm & Client Telemetry (M5-P2) =====
 export function getNetEm() {
   return apiRequest<NetEmResponse>('/netem')
 }
@@ -180,6 +242,39 @@ export function updateNetEm(req: NetEmUpdateRequest) {
   return apiRequest<NetEmResponse>('/netem', {
     method: 'POST',
     body: req,
+  })
+}
+
+export interface NetEmMetricsQuery {
+  limit?: number
+  session_id?: string
+}
+
+export function getNetEmMetrics(query: NetEmMetricsQuery = {}) {
+  return apiRequest<TelemetryMetricsResponse>('/netem/metrics', {
+    query: {
+      limit: query.limit ?? 500,
+      session_id: query.session_id?.trim() || undefined,
+    },
+  })
+}
+
+export function downloadNetEmMetricsCsv(query: NetEmMetricsQuery = {}): Promise<void> {
+  return downloadAuthenticatedFile('/netem/metrics', 'netem-telemetry.csv', {
+    query: {
+      format: 'csv',
+      session_id: query.session_id?.trim() || undefined,
+      limit: query.limit,
+    },
+    accept: 'text/csv',
+  })
+}
+
+export function clearNetEmMetrics(reason: string) {
+  return apiRequest<ClearTelemetryResponse>('/netem/metrics', {
+    method: 'DELETE',
+    query: { reason },
+    body: { reason },
   })
 }
 
@@ -229,42 +324,10 @@ export function resetAllConfigOverrides(reason?: string) {
   })
 }
 
-export async function downloadConfigExportPatch(): Promise<void> {
-  const token = getStoredToken()
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-  }
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-
-  const res = await fetch('/api/admin/config/export-patch', {
-    method: 'GET',
-    headers,
+export function downloadConfigExportPatch(): Promise<void> {
+  return downloadAuthenticatedFile('/config/export-patch', 'overrides-patch.json', {
+    accept: 'application/json',
   })
-  if (!res.ok) {
-    let msg = `导出失败 (HTTP ${res.status})`
-    try {
-      const data = (await res.json()) as { error?: string }
-      if (data?.error) msg = data.error
-    } catch {
-      // ignore non-json error body
-    }
-    throw new ApiError(res.status, msg)
-  }
-
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
-  try {
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'overrides-patch.json'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
 }
 
 // ===== Audit Logs =====
@@ -287,5 +350,31 @@ export function listAuditLogs(query: AuditLogsQuery) {
       page: query.page ?? 1,
       page_size: query.page_size ?? 20,
     },
+  })
+}
+
+// ===== Virtual Room Concurrent Load Test (M5-P2) =====
+export function getLoadTestStatus() {
+  return apiRequest<LoadTestStatus>('/loadtest/status')
+}
+
+export function startLoadTest(req: StartLoadTestRequest) {
+  return apiRequest<LoadTestStatus>('/loadtest/start', {
+    method: 'POST',
+    body: req,
+  })
+}
+
+export function stopLoadTest(req: StopLoadTestRequest) {
+  return apiRequest<LoadTestStatus>('/loadtest/stop', {
+    method: 'POST',
+    body: req,
+  })
+}
+
+export function downloadLoadTestCsv(): Promise<void> {
+  return downloadAuthenticatedFile('/loadtest/status', 'loadtest-metrics.csv', {
+    query: { format: 'csv' },
+    accept: 'text/csv',
   })
 }
