@@ -24,6 +24,9 @@ var projectileTableJSON []byte
 //go:embed data/tbskillconfig.json
 var skillTableJSON []byte
 
+//go:embed data/tbpassiveconfig.json
+var passiveTableJSON []byte
+
 //go:embed data/tbenemyconfig.json
 var enemyTableJSON []byte
 
@@ -110,12 +113,6 @@ type GlobalConfig struct {
 	RewardChestGoldMax          int     `json:"rewardChestGoldMax"`
 	ChestLootScatterRadius      float32 `json:"chestLootScatterRadius"`
 	SharedGoldDropDefault       bool    `json:"sharedGoldDropDefault"`
-	BossChargeSpeedMult       float32 `json:"bossChargeSpeedMult"`
-	BossChargeDurationSec     float32 `json:"bossChargeDurationSec"`
-	BossLordRingShotCount     int     `json:"bossLordRingShotCount"`
-	BossArchmageSpiralStepDeg float32 `json:"bossArchmageSpiralStepDeg"`
-	BossArchmageSpiralP1Count int     `json:"bossArchmageSpiralP1Count"`
-	BossArchmageSpiralP2Count int     `json:"bossArchmageSpiralP2Count"`
 
 	CoinsPerRoomCleared       uint32 `json:"coinsPerRoomCleared"`
 	CoinsVictoryBonus         uint32 `json:"coinsVictoryBonus"`
@@ -139,31 +136,199 @@ type GlobalConfig struct {
 	LeaderboardMaxLimit     int     `json:"leaderboardMaxLimit"`
 	RoomLoadedTimeoutSec    float32 `json:"roomLoadedTimeoutSec"`
 
-	// 以下阶梯养成与被动调优参数为进程启动基线配置（不走 runtime config_registry 热更覆盖）。
-	UpgradeCostLv2                uint64  `json:"upgradeCostLv2"`
-	UpgradeCostLv3                uint64  `json:"upgradeCostLv3"`
-	UpgradeCostLv4                uint64  `json:"upgradeCostLv4"`
-	UpgradeCostLv5                uint64  `json:"upgradeCostLv5"`
-	UpgradeCostLv6                uint64  `json:"upgradeCostLv6"`
-	UpgradeCostLv7                uint64  `json:"upgradeCostLv7"`
-	Lv2HPBonus                    int32   `json:"lv2HpBonus"`
-	Lv3ShieldBonus                int32   `json:"lv3ShieldBonus"`
-	Lv4EnergyBonus                int32   `json:"lv4EnergyBonus"`
-	Lv5SkillCooldownScale         float32 `json:"lv5SkillCooldownScale"`
-	Lv7DamageBonus                float64 `json:"lv7DamageBonus"`
-	Lv7CritBonus                  float32 `json:"lv7CritBonus"`
-	PaladinPassiveRegenDelay      float32 `json:"paladinPassiveRegenDelay"`
-	KnightPassiveBreakInvulnSec   float32 `json:"knightPassiveBreakInvulnSec"`
-	MagePassiveEnergyRestore      int32   `json:"magePassiveEnergyRestore"`
-	PriestPassivePotionMult       float32 `json:"priestPassivePotionMult"`
-	AssassinPassiveMeleeRangeMult float32 `json:"assassinPassiveMeleeRangeMult"`
+	// 以下阶梯养成参数为进程启动基线配置（不走 runtime config_registry 热更覆盖）。
+	UpgradeCostLv2        uint64  `json:"upgradeCostLv2"`
+	UpgradeCostLv3        uint64  `json:"upgradeCostLv3"`
+	UpgradeCostLv4        uint64  `json:"upgradeCostLv4"`
+	UpgradeCostLv5        uint64  `json:"upgradeCostLv5"`
+	UpgradeCostLv6        uint64  `json:"upgradeCostLv6"`
+	UpgradeCostLv7        uint64  `json:"upgradeCostLv7"`
+	Lv2HPBonus            int32   `json:"lv2HpBonus"`
+	Lv3ShieldBonus        int32   `json:"lv3ShieldBonus"`
+	Lv4EnergyBonus        int32   `json:"lv4EnergyBonus"`
+	Lv5SkillCooldownScale float32 `json:"lv5SkillCooldownScale"`
+	Lv7DamageBonus        float64 `json:"lv7DamageBonus"`
+	Lv7CritBonus          float32 `json:"lv7CritBonus"`
 }
 
-// ProjectileConfig 权威弹道碰撞配置（由 Luban tbprojectileconfig.json 驱动）。
+// ProjectileConfig 权威弹道碰撞与运动配置（由 Luban tbprojectileconfig.json 驱动）。
 type ProjectileConfig struct {
 	ID             uint32  `json:"id"`
 	CodeName       string  `json:"codeName"`
 	ColliderRadius float32 `json:"colliderRadius"`
+	Speed          float32 `json:"speed"`
+	Range          float32 `json:"range"`
+}
+
+// EnemyStatType 敌人特殊属性键（对齐 Luban __enums__.xlsx EnemyStatType，整型定点：计数/治疗量×1，连续量×1000）。
+type EnemyStatType uint8
+
+const (
+	EnemyStatFixedScale float32 = 1000.0
+
+	EnemyStatNone                   EnemyStatType = 0
+	EnemyStatPreferredMinDist       EnemyStatType = 1
+	EnemyStatPreferredMaxDist       EnemyStatType = 2
+	EnemyStatKiteSpeedMult          EnemyStatType = 3
+	EnemyStatBurstCount             EnemyStatType = 10
+	EnemyStatBurstSpreadDeg         EnemyStatType = 11
+	EnemyStatEliteBurstCount        EnemyStatType = 12
+	EnemyStatEliteBurstSpreadDeg    EnemyStatType = 13
+	EnemyStatSelfDestructRadius     EnemyStatType = 20
+	EnemyStatHealRadius             EnemyStatType = 21
+	EnemyStatHealAmount             EnemyStatType = 22
+	EnemyStatSummonMaxCount         EnemyStatType = 23
+	EnemyStatPhase2HpRatio          EnemyStatType = 30
+	EnemyStatPhase2SpeedMult        EnemyStatType = 31
+	EnemyStatPhase2CooldownScale    EnemyStatType = 32
+	EnemyStatPhase2ShieldDurationMs EnemyStatType = 33
+	EnemyStatPhase2BurstCount       EnemyStatType = 34
+	EnemyStatPhase2BurstSpreadDeg   EnemyStatType = 35
+	EnemyStatBossChargeSpeedMult    EnemyStatType = 36
+	EnemyStatBossChargeDurationMs   EnemyStatType = 37
+	EnemyStatBossRingShotCount      EnemyStatType = 38
+	EnemyStatBossSpiralStepDeg      EnemyStatType = 39
+	EnemyStatBossSpiralP1Count      EnemyStatType = 40
+	EnemyStatBossSpiralP2Count      EnemyStatType = 41
+)
+
+// lubanEnemyStatMap 兼容 Luban JSON 导出的二维数组 [[key, val], ...] 与对象 {"key": val} 以及 null/空集合。
+type lubanEnemyStatMap map[EnemyStatType]int32
+
+func (m *lubanEnemyStatMap) UnmarshalJSON(data []byte) error {
+	out := make(map[EnemyStatType]int32)
+	trimmed := string(data)
+	if len(trimmed) == 0 || trimmed == "null" {
+		*m = out
+		return nil
+	}
+	// 优先按 Luban 默认二维数组格式 [[k, v], ...] 解析
+	var pairs [][]int32
+	if err := json.Unmarshal(data, &pairs); err == nil {
+		for _, pair := range pairs {
+			if len(pair) != 2 {
+				return fmt.Errorf("invalid specialStats pair length %d", len(pair))
+			}
+			if pair[0] < 0 || pair[0] > math.MaxUint8 {
+				return fmt.Errorf("invalid EnemyStatType key %d", pair[0])
+			}
+			out[EnemyStatType(pair[0])] = pair[1]
+		}
+		*m = out
+		return nil
+	}
+	// 回退按对象格式 {"k": v} 解析
+	var obj map[string]int32
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return fmt.Errorf("invalid specialStats json: %w", err)
+	}
+	for kStr, v := range obj {
+		var k int32
+		if _, err := fmt.Sscanf(kStr, "%d", &k); err != nil || k < 0 || k > math.MaxUint8 {
+			return fmt.Errorf("invalid EnemyStatType key %q", kStr)
+		}
+		out[EnemyStatType(k)] = v
+	}
+	*m = out
+	return nil
+}
+
+// PassiveStatType 被动天赋参数键（对齐 Luban __enums__.xlsx PassiveStatType，整型定点：计数/能量×1，时长/倍率×1000）。
+type PassiveStatType uint8
+
+const (
+	PassiveStatFixedScale float32 = 1000.0
+
+	PassiveStatNone                PassiveStatType = 0
+	PassiveStatShieldBreakInvulnMs PassiveStatType = 1
+	PassiveStatCritPierceBonus     PassiveStatType = 2
+	PassiveStatEnergyRestore       PassiveStatType = 3
+	PassiveStatPotionMult          PassiveStatType = 4
+	PassiveStatShieldRegenDelayMs  PassiveStatType = 5
+	PassiveStatMeleeRangeMult      PassiveStatType = 6
+)
+
+// lubanPassiveStatMap 兼容 Luban JSON 导出的二维数组 [[key, val], ...] 与对象 {"key": val} 以及 null/空集合。
+type lubanPassiveStatMap map[PassiveStatType]int32
+
+func (m *lubanPassiveStatMap) UnmarshalJSON(data []byte) error {
+	out := make(map[PassiveStatType]int32)
+	trimmed := string(data)
+	if len(trimmed) == 0 || trimmed == "null" {
+		*m = out
+		return nil
+	}
+	var pairs [][]int32
+	if err := json.Unmarshal(data, &pairs); err == nil {
+		for _, pair := range pairs {
+			if len(pair) != 2 {
+				return fmt.Errorf("invalid passive stats pair length %d", len(pair))
+			}
+			if pair[0] < 0 || pair[0] > math.MaxUint8 {
+				return fmt.Errorf("invalid PassiveStatType key %d", pair[0])
+			}
+			out[PassiveStatType(pair[0])] = pair[1]
+		}
+		*m = out
+		return nil
+	}
+	var obj map[string]int32
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return fmt.Errorf("invalid passive stats json: %w", err)
+	}
+	for kStr, v := range obj {
+		var k int32
+		if _, err := fmt.Sscanf(kStr, "%d", &k); err != nil || k < 0 || k > math.MaxUint8 {
+			return fmt.Errorf("invalid PassiveStatType key %q", kStr)
+		}
+		out[PassiveStatType(k)] = v
+	}
+	*m = out
+	return nil
+}
+
+// PassiveConfig 权威角色被动天赋配置（由 Luban tbpassiveconfig.json 驱动）。
+type PassiveConfig struct {
+	ID          uint32
+	CodeName    string
+	DisplayName string
+	Description string
+	Stats       map[PassiveStatType]int32
+}
+
+// StatInt32 读取整型计数/能量类被动参数（原值 ×1）。
+func (c PassiveConfig) StatInt32(key PassiveStatType, defaultVal int32) int32 {
+	if c.Stats == nil {
+		return defaultVal
+	}
+	if v, ok := c.Stats[key]; ok {
+		return v
+	}
+	return defaultVal
+}
+
+// StatInt 读取整型计数类被动参数（原值 ×1）。
+func (c PassiveConfig) StatInt(key PassiveStatType, defaultVal int) int {
+	return int(c.StatInt32(key, int32(defaultVal)))
+}
+
+// StatFixed 读取定点连续量被动参数（存储值 / 1000.0）。
+func (c PassiveConfig) StatFixed(key PassiveStatType, defaultVal float32) float32 {
+	if c.Stats == nil {
+		return defaultVal
+	}
+	if v, ok := c.Stats[key]; ok {
+		return float32(v) / PassiveStatFixedScale
+	}
+	return defaultVal
+}
+
+type lubanPassiveRow struct {
+	ID          uint32              `json:"id"`
+	CodeName    string              `json:"codeName"`
+	DisplayName string              `json:"displayName"`
+	Description string              `json:"description"`
+	Stats       lubanPassiveStatMap `json:"stats"`
 }
 
 // SkillConfig 权威主动技能数值配置（由 Luban tbskillconfig.json 驱动）。
@@ -253,33 +418,18 @@ type lubanWeaponRow struct {
 }
 
 type lubanEnemyRow struct {
-	ID                      uint32  `json:"id"`
-	CodeName                string  `json:"codeName"`
-	DisplayName             string  `json:"displayName"`
-	IsBoss                  bool    `json:"isBoss"`
-	MaxHP                   int32   `json:"maxHp"`
-	ColliderRadius          float32 `json:"colliderRadius"`
-	Speed                   float32 `json:"speed"`
-	Damage                  int32   `json:"damage"`
-	AttackCooldownSec       float32 `json:"attackCooldownSec"`
-	AttackRange             float32 `json:"attackRange"`
-	ProjectileSpeed         float32 `json:"projectileSpeed"`
-	ProjectileRange         float32 `json:"projectileRange"`
-	ProjectileConfigID      uint32  `json:"projectileConfigId"`
-	PreferredMinDist        float32 `json:"preferredMinDist"`
-	PreferredMaxDist        float32 `json:"preferredMaxDist"`
-	KiteSpeedMult           float32 `json:"kiteSpeedMult"`
-	BurstCount              int     `json:"burstCount"`
-	BurstSpreadDeg          float32 `json:"burstSpreadDeg"`
-	EliteBurstCount         int     `json:"eliteBurstCount"`
-	EliteBurstSpreadDeg     float32 `json:"eliteBurstSpreadDeg"`
-	SpecialRadius           float32 `json:"specialRadius"`
-	SpecialValue            int32   `json:"specialValue"`
-	SummonMaxCount          int     `json:"summonMaxCount"`
-	Phase2HPRatio           float32 `json:"phase2HpRatio"`
-	Phase2SpeedMult         float32 `json:"phase2SpeedMult"`
-	Phase2CooldownScale     float32 `json:"phase2CooldownScale"`
-	Phase2ShieldDurationSec float32 `json:"phase2ShieldDurationSec"`
+	ID                uint32            `json:"id"`
+	CodeName          string            `json:"codeName"`
+	DisplayName       string            `json:"displayName"`
+	IsBoss            bool              `json:"isBoss"`
+	MaxHP             int32             `json:"maxHp"`
+	ColliderRadius    float32           `json:"colliderRadius"`
+	Speed             float32           `json:"speed"`
+	Damage            int32             `json:"damage"`
+	AttackCooldownSec float32           `json:"attackCooldownSec"`
+	AttackRange       float32           `json:"attackRange"`
+	ProjectileID      uint32            `json:"projectileId"`
+	SpecialStats      lubanEnemyStatMap `json:"specialStats"`
 }
 
 var (
@@ -289,6 +439,8 @@ var (
 	projectileConfigs     map[uint32]ProjectileConfig
 	skillConfigs          map[uint32]SkillConfig
 	skillOrder            []uint32
+	passiveConfigs        map[uint32]PassiveConfig
+	passiveOrder          []uint32
 	enemyConfigs          map[uint32]EnemyConfig
 	enemyOrder            []uint32
 	itemConfigs           map[uint32]ItemConfig
@@ -342,6 +494,20 @@ func init() {
 	}
 	globalCfg = g
 
+	skills, sOrder, err := parseSkillTable(skillTableJSON)
+	if err != nil {
+		panic(fmt.Sprintf("world: failed to load embedded tbskillconfig.json: %v", err))
+	}
+	skillConfigs = skills
+	skillOrder = sOrder
+
+	passives, pOrder, err := parsePassiveTable(passiveTableJSON)
+	if err != nil {
+		panic(fmt.Sprintf("world: failed to load embedded tbpassiveconfig.json: %v", err))
+	}
+	passiveConfigs = passives
+	passiveOrder = pOrder
+
 	chars, charOrder, err := parseCharacterStatsTable(characterStatsTableJSON)
 	if err != nil {
 		panic(fmt.Sprintf("world: failed to load embedded tbcharacterstatsconfig.json: %v", err))
@@ -369,13 +535,6 @@ func init() {
 	}
 	builtinWeapons = weapons
 	weaponOrder = wOrder
-
-	skills, sOrder, err := parseSkillTable(skillTableJSON)
-	if err != nil {
-		panic(fmt.Sprintf("world: failed to load embedded tbskillconfig.json: %v", err))
-	}
-	skillConfigs = skills
-	skillOrder = sOrder
 
 	enemies, eOrder, err := parseEnemyTable(enemyTableJSON)
 	if err != nil {
@@ -514,6 +673,39 @@ func AllSkills() []SkillConfig {
 		out = append(out, skillConfigs[id])
 	}
 	return out
+}
+
+// GetPassiveConfig 按被动天赋 ID 查询配置。
+func GetPassiveConfig(id uint32) (PassiveConfig, bool) {
+	c, ok := passiveConfigs[id]
+	return c, ok
+}
+
+// AllPassives 按 ID 升序返回全部被动天赋配置。
+func AllPassives() []PassiveConfig {
+	out := make([]PassiveConfig, 0, len(passiveOrder))
+	for _, id := range passiveOrder {
+		out = append(out, passiveConfigs[id])
+	}
+	return out
+}
+
+func passiveStatInt32(passiveID uint32, key PassiveStatType, defaultVal int32) int32 {
+	if p, ok := passiveConfigs[passiveID]; ok {
+		return p.StatInt32(key, defaultVal)
+	}
+	return defaultVal
+}
+
+func passiveStatInt(passiveID uint32, key PassiveStatType, defaultVal int) int {
+	return int(passiveStatInt32(passiveID, key, int32(defaultVal)))
+}
+
+func passiveStatFixed(passiveID uint32, key PassiveStatType, defaultVal float32) float32 {
+	if p, ok := passiveConfigs[passiveID]; ok {
+		return p.StatFixed(key, defaultVal)
+	}
+	return defaultVal
 }
 
 // GetEnemyConfig 按 ID 查询敌人/Boss 配置（优先读取当前生效配置快照）。
@@ -674,11 +866,6 @@ func parseGlobalTable(raw []byte) (GlobalConfig, error) {
 	if !isValidNonNegFloat32(g.Lv7CritBonus) || g.Lv7CritBonus > 1.0 {
 		return GlobalConfig{}, fmt.Errorf("invalid lv7CritBonus=%v (must be in [0, 1])", g.Lv7CritBonus)
 	}
-	if !isValidNonNegFloat32(g.PaladinPassiveRegenDelay) || !isValidNonNegFloat32(g.KnightPassiveBreakInvulnSec) ||
-		g.MagePassiveEnergyRestore < 0 || !isValidPositiveFloat32(g.PriestPassivePotionMult) ||
-		!isValidPositiveFloat32(g.AssassinPassiveMeleeRangeMult) {
-		return GlobalConfig{}, fmt.Errorf("invalid passive tuning constants in global config")
-	}
 	return g, nil
 }
 
@@ -700,6 +887,9 @@ func parseProjectileTable(raw []byte) (map[uint32]ProjectileConfig, error) {
 		}
 		if !isValidPositiveFloat32(r.ColliderRadius) {
 			return nil, fmt.Errorf("projectile id=%d: invalid colliderRadius=%v", r.ID, r.ColliderRadius)
+		}
+		if !isValidPositiveFloat32(r.Speed) || !isValidPositiveFloat32(r.Range) {
+			return nil, fmt.Errorf("projectile id=%d: invalid speed=%v range=%v", r.ID, r.Speed, r.Range)
 		}
 		out[r.ID] = r
 	}
@@ -827,6 +1017,40 @@ func parseSkillTable(raw []byte) (map[uint32]SkillConfig, []uint32, error) {
 	return out, order, nil
 }
 
+func parsePassiveTable(raw []byte) (map[uint32]PassiveConfig, []uint32, error) {
+	var rows []lubanPassiveRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil, fmt.Errorf("passive table is empty")
+	}
+	out := make(map[uint32]PassiveConfig, len(rows))
+	order := make([]uint32, 0, len(rows))
+	for _, r := range rows {
+		if r.ID == 0 {
+			return nil, nil, fmt.Errorf("invalid passive id=0")
+		}
+		if _, dup := out[r.ID]; dup {
+			return nil, nil, fmt.Errorf("duplicate passive id=%d", r.ID)
+		}
+		statsCopy := make(map[PassiveStatType]int32, len(r.Stats))
+		for k, v := range r.Stats {
+			statsCopy[k] = v
+		}
+		out[r.ID] = PassiveConfig{
+			ID:          r.ID,
+			CodeName:    r.CodeName,
+			DisplayName: r.DisplayName,
+			Description: r.Description,
+			Stats:       statsCopy,
+		}
+		order = append(order, r.ID)
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
+	return out, order, nil
+}
+
 func parseEnemyTable(raw []byte) (map[uint32]EnemyConfig, []uint32, error) {
 	var rows []lubanEnemyRow
 	if err := json.Unmarshal(raw, &rows); err != nil {
@@ -847,34 +1071,28 @@ func parseEnemyTable(raw []byte) (map[uint32]EnemyConfig, []uint32, error) {
 		if r.MaxHP <= 0 || !isValidPositiveFloat32(r.ColliderRadius) || !isValidNonNegFloat32(r.Speed) || !isValidPositiveFloat32(r.AttackCooldownSec) {
 			return nil, nil, fmt.Errorf("enemy id=%d: invalid stats", r.ID)
 		}
+		if r.ProjectileID != 0 {
+			if _, ok := projectileConfigs[r.ProjectileID]; !ok {
+				return nil, nil, fmt.Errorf("enemy id=%d: projectileId=%d not found in tbprojectileconfig.json", r.ID, r.ProjectileID)
+			}
+		}
+		statsCopy := make(map[EnemyStatType]int32, len(r.SpecialStats))
+		for k, v := range r.SpecialStats {
+			statsCopy[k] = v
+		}
 		out[r.ID] = EnemyConfig{
-			ConfigID:                r.ID,
-			CodeName:                r.CodeName,
-			DisplayName:             r.DisplayName,
-			IsBoss:                  r.IsBoss,
-			MaxHP:                   r.MaxHP,
-			Radius:                  r.ColliderRadius,
-			MoveSpeed:               r.Speed,
-			Damage:                  r.Damage,
-			AttackCD:                r.AttackCooldownSec,
-			AttackRange:             r.AttackRange,
-			ProjSpeed:               r.ProjectileSpeed,
-			ProjRange:               r.ProjectileRange,
-			ProjConfigID:            r.ProjectileConfigID,
-			PreferredMinDist:        r.PreferredMinDist,
-			PreferredMaxDist:        r.PreferredMaxDist,
-			KiteSpeedMult:           r.KiteSpeedMult,
-			BurstCount:              r.BurstCount,
-			BurstSpreadDeg:          r.BurstSpreadDeg,
-			EliteBurstCount:         r.EliteBurstCount,
-			EliteBurstSpreadDeg:     r.EliteBurstSpreadDeg,
-			SpecialRadius:           r.SpecialRadius,
-			SpecialValue:            r.SpecialValue,
-			SummonMaxCount:          r.SummonMaxCount,
-			Phase2HPRatio:           r.Phase2HPRatio,
-			Phase2SpeedMult:         r.Phase2SpeedMult,
-			Phase2CooldownScale:     r.Phase2CooldownScale,
-			Phase2ShieldDurationSec: r.Phase2ShieldDurationSec,
+			ConfigID:     r.ID,
+			CodeName:     r.CodeName,
+			DisplayName:  r.DisplayName,
+			IsBoss:       r.IsBoss,
+			MaxHP:        r.MaxHP,
+			Radius:       r.ColliderRadius,
+			MoveSpeed:    r.Speed,
+			Damage:       r.Damage,
+			AttackCD:     r.AttackCooldownSec,
+			AttackRange:  r.AttackRange,
+			ProjConfigID: r.ProjectileID,
+			SpecialStats: statsCopy,
 		}
 		order = append(order, r.ID)
 	}

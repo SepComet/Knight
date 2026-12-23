@@ -2,6 +2,7 @@
 using System;
 using Godot;
 using SepCore.Definition;
+using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
 
@@ -14,7 +15,7 @@ namespace SepCore.Battle;
 /// - 单向转换光盾（FieldConversionShield）：朝向 Facing 的弧形青蓝光壁 + 蓄能高亮
 /// - 暗影残像（FieldShadowClone）：暗红半透明残影 + 队友增速圈
 /// </summary>
-public partial class BattleFieldView : Node2D, IBattleEntityView
+public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
 {
     public Node2D Node => this;
     public FieldKind FieldKind { get; private set; }
@@ -46,6 +47,25 @@ public partial class BattleFieldView : Node2D, IBattleEntityView
     {
         ZIndex = 8;
         TextureFilter = TextureFilterEnum.Nearest;
+    }
+
+    public void OnSpawn()
+    {
+        Alive = true;
+        Visible = true;
+        _animTime = 0f;
+    }
+
+    public void OnDespawn()
+    {
+        Alive = false;
+        Visible = false;
+        ChargeRatio = 0f;
+        _animTime = 0f;
+        _facingRadians = 0f;
+        FieldKind = default;
+        OwnerId = 0;
+        Tier = 1u;
     }
 
     public void Configure(

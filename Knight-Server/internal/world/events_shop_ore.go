@@ -365,7 +365,7 @@ func applyItemEffectWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigS
 	}
 	potionMult := float64(1.0)
 	if p.PassiveUnlocked && p.PassiveID == PassivePriestPotionMastery {
-		potionMult = float64(globalCfg.PriestPassivePotionMult)
+		potionMult = float64(passiveStatFixed(p.PassiveID, PassiveStatPotionMult, 1.0))
 	}
 	scalePotion := func(v int32) int32 {
 		if potionMult == 1.0 || v <= 0 {

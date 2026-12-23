@@ -63,12 +63,6 @@
     "rewardChestGoldMax": 4,
     "chestLootScatterRadius": 0.95,
     "sharedGoldDropDefault": true,
-    "bossChargeSpeedMult": 2.6,
-    "bossChargeDurationSec": 0.65,
-    "bossLordRingShotCount": 8,
-    "bossArchmageSpiralStepDeg": 22.5,
-    "bossArchmageSpiralP1Count": 6,
-    "bossArchmageSpiralP2Count": 10,
     "coinsPerRoomCleared": 20,
     "coinsVictoryBonus": 60,
     "coinsPerNormalKill": 3,
@@ -100,11 +94,6 @@
     "lv4EnergyBonus": 40,
     "lv5SkillCooldownScale": 0.8,
     "lv7DamageBonus": 0.1,
-    "lv7CritBonus": 0.05,
-    "paladinPassiveRegenDelay": 2.5,
-    "knightPassiveBreakInvulnSec": 0.5,
-    "magePassiveEnergyRestore": 20,
-    "priestPassivePotionMult": 1.5,
-    "assassinPassiveMeleeRangeMult": 1.2
+    "lv7CritBonus": 0.05
   }
 ]

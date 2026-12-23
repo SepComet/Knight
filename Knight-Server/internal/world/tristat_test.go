@@ -41,6 +41,15 @@ func TestEmbeddedCharacterStatsTable(t *testing.T) {
 		if c.ShieldRegenDelay != w.regenDelay || c.ShieldRegenInterval != w.regenInt || c.ShieldRegenAmount != w.regenAmt || c.ShieldOverflowProtection != w.overflow {
 			t.Fatalf("char[%d] shield regen mismatch: got %+v, want %+v", i, c, w)
 		}
+		if c.SkillName == "" || c.PassiveName == "" || c.PassiveDescription == "" {
+			t.Fatalf("char[%d] derived skill/passive display fields must not be empty: %+v", i, c)
+		}
+		if sk, ok := GetSkillConfig(c.SkillID); !ok || sk.DisplayName != c.SkillName {
+			t.Fatalf("char[%d] SkillName=%q does not match skill %d", i, c.SkillName, c.SkillID)
+		}
+		if pv, ok := GetPassiveConfig(c.PassiveID); !ok || pv.DisplayName != c.PassiveName || pv.Description != c.PassiveDescription {
+			t.Fatalf("char[%d] Passive fields mismatch for passive %d", i, c.PassiveID)
+		}
 	}
 
 	// 验证 /api/v1/catalog JSON 字段名契约
@@ -88,12 +97,12 @@ func TestParseCharacterStatsTableValidation(t *testing.T) {
 			Speed:                    5.0,
 			ColliderRadius:           0.15625,
 			SkillID:                  1,
-			SkillName:                "旋风斩",
 			UnlockCost:               0,
 			ShieldRegenDelay:         4.0,
 			ShieldRegenInterval:      1.0,
 			ShieldRegenAmount:        10,
 			ShieldOverflowProtection: true,
+			PassiveID:                1,
 		}
 	}
 	marshalRows := func(rows ...lubanCharacterStatsRow) []byte {

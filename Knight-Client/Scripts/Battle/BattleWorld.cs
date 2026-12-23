@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using Godot;
 using SepCore.Definition;
 using SepCore.Gameplay.Player;
+using SepCore.Runtime.Entity;
+using SepCore.Runtime.Sound;
 using SepCore.Runtime.UI;
 using SepCore.UI.Battle;
 using SepCore.UI.Common;
@@ -76,7 +78,7 @@ public partial class BattleWorld : Node2D
     private BattleRoomView _roomView = null!;
     private Node2D _entitiesRoot = null!;
     private PlayerCamera _camera = null!;
-    private PackedScene _playerScene = null!;
+    private PackedScene? _playerScene;
     private BattleVfxAndAudio _vfx = null!;
     private CanvasLayer _nameTagLayer = null!;
     private AutoAimReticleOverlay? _reticleOverlay;
@@ -203,13 +205,20 @@ public partial class BattleWorld : Node2D
         _entitiesRoot = GetNode<Node2D>("%EntitiesRoot");
         _camera = GetNode<PlayerCamera>("%PlayerCamera");
         _camera.ManualUpdate = true;
-        _playerScene = GD.Load<PackedScene>(PlayerPrefabPath);
         _vfx = new BattleVfxAndAudio { Name = "BattleVfxAndAudio" };
         AddChild(_vfx);
         _nameTagLayer = new CanvasLayer { Name = "NameTagLayer", Layer = 5 };
         AddChild(_nameTagLayer);
         _reticleOverlay = new AutoAimReticleOverlay { Name = "AutoAimReticleOverlay" };
         AddChild(_reticleOverlay);
+
+        if (EntityComponent.Instance != null)
+        {
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.BattleProjectile, 24, 160);
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.EnemyMelee, 8, 32);
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.EnemyRanged, 6, 24);
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.BattlePickup, 12, 64);
+        }
     }
 
     private const double MaxSyncDeltaSeconds = 0.05;
@@ -740,6 +749,10 @@ public partial class BattleWorld : Node2D
         _syncMetrics.Reset();
         LoadMap(transition.MapId, transition.DoorsMask, transition.TransitionSeq);
 
+        var isBossRoom = (BattleRoomKind)transition.RoomRole == BattleRoomKind.Boss
+            || EffectiveRoomRole == BattleRoomKind.Boss;
+        SoundComponent.Instance?.PlayMusic(isBossRoom ? MusicId.Boss : MusicId.Dungeon);
+
         // 镜头先对准本地玩家出生点，避免首帧快照到达前视野停在原点
         if (_session != null && _session.Spawns.TryGetValue(_session.LocalUid, out var localSpawn))
             _camera.SnapToPosition(CurrentMap.WorldToGodot(localSpawn.PosX, localSpawn.PosY));
@@ -900,19 +913,47 @@ public partial class BattleWorld : Node2D
         };
     }
 
+    private T SpawnEntityView<T>(string assetName, Func<T> fallbackFactory, bool usePool = true) where T : Node
+    {
+        if (EntityComponent.Instance?.ShowEntity<T>(assetName, _entitiesRoot, usePool) is { } managed)
+            return managed;
+
+        var fallback = fallbackFactory();
+        _entitiesRoot.AddChild(fallback);
+        return fallback;
+    }
+
+    private static void ReleaseEntityView(Node? node)
+    {
+        if (node == null || !IsInstanceValid(node))
+            return;
+
+        if (EntityComponent.Instance != null && EntityComponent.Instance.HideEntity(node))
+            return;
+
+        node.QueueFree();
+    }
+
     private IBattleEntityView CreatePlayerEntityView(EntityState entity, out bool isLocal)
     {
         isLocal = _session != null && entity.PlayerUid != 0 && entity.PlayerUid == _session.LocalUid;
         var characterId = entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId;
-        var moveSpeedTiles = GameCatalog.GetCharacter(characterId).Speed;
-        var motor = _playerScene.Instantiate<PlayerMotor>();
+        var charCfg = GameCatalog.GetCharacter(characterId);
+        var moveSpeedTiles = charCfg.Speed;
+        var motor = SpawnEntityView(
+            charCfg.EntityName,
+            () =>
+            {
+                _playerScene ??= GD.Load<PackedScene>(PlayerPrefabPath);
+                return _playerScene.Instantiate<PlayerMotor>();
+            },
+            usePool: false);
         motor.Name = $"Player_{entity.EntityId}";
         motor.AuthoritativeDrive = true;
         motor.MoveSpeed = moveSpeedTiles * CurrentMap.TileSizePixels;
 
         var godotPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         motor.GlobalPosition = godotPos;
-        _entitiesRoot.AddChild(motor);
         motor.GetNodeOrNull<PlayerPresentation>("Presentation")?.SetCharacterAppearance(characterId);
 
         var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
@@ -954,9 +995,10 @@ public partial class BattleWorld : Node2D
 
     private IBattleEntityView CreateEnemyEntityView(EntityState entity, bool isBoss)
     {
-        var view = new BattleEnemyView { Name = $"{(isBoss ? "Boss" : "Enemy")}_{entity.EntityId}" };
+        var enemyCfg = GameCatalog.GetEnemy(entity.ConfigId, isBoss);
+        var view = SpawnEntityView(enemyCfg.EntityName, () => new BattleEnemyView());
+        view.Name = $"{(isBoss ? "Boss" : "Enemy")}_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.Configure(isBoss, entity.ConfigId, entity.Hp, entity.MaxHp);
         view.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
         view.UpdateMarks(entity.MarkMask, entity.MarkStacks);
@@ -1008,9 +1050,9 @@ public partial class BattleWorld : Node2D
 
     private IBattleEntityView CreateProjectileEntityView(EntityState entity)
     {
-        var view = new BattleProjectileView { Name = $"Proj_{entity.EntityId}" };
+        var view = SpawnEntityView(EntityAssetNames.BattleProjectile, () => new BattleProjectileView());
+        view.Name = $"Proj_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.Configure(entity.ConfigId);
         view.UpdateEnhancement(entity.ProjectileEnhance);
         return view;
@@ -1018,36 +1060,36 @@ public partial class BattleWorld : Node2D
 
     private IBattleEntityView CreatePickupEntityView(EntityState entity)
     {
-        var view = new BattlePickupView { Name = $"Pickup_{entity.EntityId}" };
+        var view = SpawnEntityView(EntityAssetNames.BattlePickup, () => new BattlePickupView());
+        view.Name = $"Pickup_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.Configure(entity.ConfigId);
         return view;
     }
 
     private IBattleEntityView CreateDestructibleEntityView(EntityState entity)
     {
-        var view = new BattleDestructibleView { Name = $"Ore_{entity.EntityId}" };
+        var view = SpawnEntityView(EntityAssetNames.BattleDestructible, () => new BattleDestructibleView());
+        view.Name = $"Ore_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.Configure(entity.ConfigId, entity.Hp, entity.MaxHp);
         return view;
     }
 
     private IBattleEntityView CreateShopStandEntityView(EntityState entity)
     {
-        var view = new BattlePickupView { Name = $"ShopStand_{entity.EntityId}" };
+        var view = SpawnEntityView(EntityAssetNames.BattlePickup, () => new BattlePickupView());
+        view.Name = $"ShopStand_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.ConfigureShopStand(entity.ShopItemConfigId, entity.ShopPrice);
         return view;
     }
 
     private IBattleEntityView CreateFieldEntityView(EntityState entity)
     {
-        var view = new BattleFieldView { Name = $"Field_{entity.EntityId}" };
+        var view = SpawnEntityView(EntityAssetNames.BattleField, () => new BattleFieldView());
+        view.Name = $"Field_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
-        _entitiesRoot.AddChild(view);
         view.Configure(
             entity.FieldKind,
             entity.FieldOwnerId,
@@ -1159,12 +1201,11 @@ public partial class BattleWorld : Node2D
             if (view.Node is PlayerMotor localMotor)
             {
                 localMotor.MoveSpeed = moveSpeedTiles * CurrentMap.TileSizePixels;
-                var baseTint = GetCharacterTint(_localCharacterId, isLocal: true);
                 localMotor.Modulate = (entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0
                     ? new Color("7dd3fc")
                     : (hasShadowBoost
                         ? new Color("fda4af")
-                        : ((entity.StatusFlags & GameCatalog.StatusFlagHasteBuff) != 0 ? new Color("fde047") : baseTint));
+                        : ((entity.StatusFlags & GameCatalog.StatusFlagHasteBuff) != 0 ? new Color("fde047") : Colors.White));
             }
 
             UpdateHudFromEntity(entity);
@@ -1309,8 +1350,7 @@ public partial class BattleWorld : Node2D
                 _camera.Target = null;
         }
 
-        if (IsInstanceValid(view.Node))
-            view.Node.QueueFree();
+        ReleaseEntityView(view.Node);
     }
 
     private void OnDamageEvent(DamageEvent damage)
@@ -1780,12 +1820,6 @@ public partial class BattleWorld : Node2D
         }
     }
 
-    private static Color GetCharacterTint(uint characterId, bool isLocal)
-    {
-        var baseColor = new Color(GameCatalog.GetCharacter(characterId).SpriteTintHex);
-        return isLocal ? baseColor : baseColor.Lerp(new Color("b8e3ff"), 0.35f);
-    }
-
     private void UpdateHudFromEntity(EntityState entity)
     {
         var character = GameCatalog.GetCharacter(_localCharacterId);
@@ -1901,10 +1935,7 @@ public partial class BattleWorld : Node2D
                 _camera.Target = null;
 
             foreach (var view in _entityViews.Values)
-            {
-                if (IsInstanceValid(view.Node))
-                    view.Node.QueueFree();
-            }
+                ReleaseEntityView(view.Node);
             _entityViews.Clear();
             ClearNameTags();
 

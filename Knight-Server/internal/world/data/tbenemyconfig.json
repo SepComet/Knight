@@ -10,23 +10,8 @@
     "damage": 12,
     "attackCooldownSec": 1,
     "attackRange": 1.15,
-    "projectileSpeed": 0,
-    "projectileRange": 0,
-    "projectileConfigId": 0,
-    "preferredMinDist": 0,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 0,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 0,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 0,
+    "specialStats": []
   },
   {
     "id": 2,
@@ -39,23 +24,33 @@
     "damage": 10,
     "attackCooldownSec": 1.6,
     "attackRange": 12,
-    "projectileSpeed": 9.5,
-    "projectileRange": 16,
-    "projectileConfigId": 11,
-    "preferredMinDist": 4.5,
-    "preferredMaxDist": 9.5,
-    "kiteSpeedMult": 0.85,
-    "burstCount": 1,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 3,
-    "eliteBurstSpreadDeg": 24,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 11,
+    "specialStats": [
+      [
+        1,
+        4500
+      ],
+      [
+        2,
+        9500
+      ],
+      [
+        3,
+        850
+      ],
+      [
+        10,
+        1
+      ],
+      [
+        12,
+        3
+      ],
+      [
+        13,
+        24000
+      ]
+    ]
   },
   {
     "id": 3,
@@ -68,23 +63,8 @@
     "damage": 18,
     "attackCooldownSec": 0.9,
     "attackRange": 1.35,
-    "projectileSpeed": 0,
-    "projectileRange": 0,
-    "projectileConfigId": 0,
-    "preferredMinDist": 0,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 0,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 0,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 0,
+    "specialStats": []
   },
   {
     "id": 4,
@@ -97,23 +77,29 @@
     "damage": 22,
     "attackCooldownSec": 2.4,
     "attackRange": 18,
-    "projectileSpeed": 22,
-    "projectileRange": 24,
-    "projectileConfigId": 13,
-    "preferredMinDist": 8,
-    "preferredMaxDist": 16,
-    "kiteSpeedMult": 0.85,
-    "burstCount": 1,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 1,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 13,
+    "specialStats": [
+      [
+        1,
+        8000
+      ],
+      [
+        2,
+        16000
+      ],
+      [
+        3,
+        850
+      ],
+      [
+        10,
+        1
+      ],
+      [
+        12,
+        1
+      ]
+    ]
   },
   {
     "id": 5,
@@ -126,23 +112,25 @@
     "damage": 10,
     "attackCooldownSec": 2,
     "attackRange": 13,
-    "projectileSpeed": 8.5,
-    "projectileRange": 15,
-    "projectileConfigId": 11,
-    "preferredMinDist": 0,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 5,
-    "burstSpreadDeg": 60,
-    "eliteBurstCount": 7,
-    "eliteBurstSpreadDeg": 80,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 14,
+    "specialStats": [
+      [
+        10,
+        5
+      ],
+      [
+        11,
+        60000
+      ],
+      [
+        12,
+        7
+      ],
+      [
+        13,
+        80000
+      ]
+    ]
   },
   {
     "id": 6,
@@ -155,23 +143,13 @@
     "damage": 30,
     "attackCooldownSec": 0.5,
     "attackRange": 1.5,
-    "projectileSpeed": 0,
-    "projectileRange": 0,
-    "projectileConfigId": 0,
-    "preferredMinDist": 0,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 0,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 0,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 2.8,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 0,
+    "specialStats": [
+      [
+        20,
+        2800
+      ]
+    ]
   },
   {
     "id": 7,
@@ -184,23 +162,41 @@
     "damage": 9,
     "attackCooldownSec": 2.8,
     "attackRange": 11,
-    "projectileSpeed": 8.5,
-    "projectileRange": 14,
-    "projectileConfigId": 11,
-    "preferredMinDist": 6,
-    "preferredMaxDist": 11,
-    "kiteSpeedMult": 0.85,
-    "burstCount": 1,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 1,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 10,
-    "specialValue": 25,
-    "summonMaxCount": 2,
-    "phase2HpRatio": 0,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 1,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 15,
+    "specialStats": [
+      [
+        1,
+        6000
+      ],
+      [
+        2,
+        11000
+      ],
+      [
+        3,
+        850
+      ],
+      [
+        10,
+        1
+      ],
+      [
+        12,
+        1
+      ],
+      [
+        21,
+        10000
+      ],
+      [
+        22,
+        25
+      ],
+      [
+        23,
+        2
+      ]
+    ]
   },
   {
     "id": 101,
@@ -213,23 +209,53 @@
     "damage": 20,
     "attackCooldownSec": 1.8,
     "attackRange": 14,
-    "projectileSpeed": 8.5,
-    "projectileRange": 20,
-    "projectileConfigId": 12,
-    "preferredMinDist": 5,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 3,
-    "burstSpreadDeg": 30,
-    "eliteBurstCount": 5,
-    "eliteBurstSpreadDeg": 50,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 0,
-    "phase2HpRatio": 0.5,
-    "phase2SpeedMult": 1.3,
-    "phase2CooldownScale": 0.75,
-    "phase2ShieldDurationSec": 0
+    "projectileId": 12,
+    "specialStats": [
+      [
+        1,
+        5000
+      ],
+      [
+        10,
+        3
+      ],
+      [
+        11,
+        30000
+      ],
+      [
+        34,
+        5
+      ],
+      [
+        35,
+        50000
+      ],
+      [
+        30,
+        500
+      ],
+      [
+        31,
+        1300
+      ],
+      [
+        32,
+        750
+      ],
+      [
+        36,
+        2600
+      ],
+      [
+        37,
+        650
+      ],
+      [
+        38,
+        8
+      ]
+    ]
   },
   {
     "id": 102,
@@ -242,22 +268,52 @@
     "damage": 18,
     "attackCooldownSec": 1.6,
     "attackRange": 16,
-    "projectileSpeed": 9,
-    "projectileRange": 22,
-    "projectileConfigId": 12,
-    "preferredMinDist": 5,
-    "preferredMaxDist": 0,
-    "kiteSpeedMult": 1,
-    "burstCount": 4,
-    "burstSpreadDeg": 0,
-    "eliteBurstCount": 8,
-    "eliteBurstSpreadDeg": 0,
-    "specialRadius": 0,
-    "specialValue": 0,
-    "summonMaxCount": 4,
-    "phase2HpRatio": 0.5,
-    "phase2SpeedMult": 1,
-    "phase2CooldownScale": 0.72,
-    "phase2ShieldDurationSec": 3
+    "projectileId": 16,
+    "specialStats": [
+      [
+        1,
+        5000
+      ],
+      [
+        10,
+        4
+      ],
+      [
+        34,
+        8
+      ],
+      [
+        23,
+        4
+      ],
+      [
+        30,
+        500
+      ],
+      [
+        31,
+        1000
+      ],
+      [
+        32,
+        720
+      ],
+      [
+        33,
+        3000
+      ],
+      [
+        39,
+        22500
+      ],
+      [
+        40,
+        6
+      ],
+      [
+        41,
+        10
+      ]
+    ]
   }
 ]

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Godot;
 using SepCore.Definition;
+using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
 
@@ -11,7 +12,7 @@ namespace SepCore.Battle;
 /// 按服务端 config_id 区分玩家武器弹道（含 7 反弹等离子球、8 制式手枪弹、9 元素法球、10 加特林密集弹等）、远程怪火球与 Boss 弹幕，
 /// 并支持 C5 子弹强化视觉（烈焰/奥术/雷电/弹反）与世界坐标渐变拖尾。
 /// </summary>
-public partial class BattleProjectileView : Node2D, IBattleEntityView
+public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
 {
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
@@ -37,6 +38,33 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView
         EnsureTrail();
     }
 
+    public void OnSpawn()
+    {
+        Visible = true;
+        _hasPosition = false;
+        _pulseTime = 0f;
+        _trailPoints.Clear();
+        Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
+        Rotation = 0f;
+        if (_trail != null)
+        {
+            _trail.Points = Array.Empty<Vector2>();
+            _trail.Visible = true;
+        }
+    }
+
+    public void OnDespawn()
+    {
+        _trailPoints.Clear();
+        _hasPosition = false;
+        Visible = false;
+        if (_trail != null)
+        {
+            _trail.Points = Array.Empty<Vector2>();
+            _trail.Visible = false;
+        }
+    }
+
     public void Configure(uint configId)
     {
         ConfigId = configId;
@@ -53,6 +81,8 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView
 
         _trailPoints.Clear();
         _hasPosition = false;
+        if (_trail != null)
+            _trail.Points = Array.Empty<Vector2>();
         ConfigureTrailAppearance();
         QueueRedraw();
     }

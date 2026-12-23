@@ -2,17 +2,11 @@
 
 [resource]
 metadata/data = [
-{ "atlasPath": "Characters.png", "key": "角色1", "spriteIndex": 0 },
-{ "atlasPath": "Monsters.png", "key": "敌人1", "spriteIndex": 0 },
-{ "atlasPath": "Items.png", "key": "短剑", "spriteIndex": 1440 },
-{ "atlasPath": "Items.png", "key": "菜刀", "spriteIndex": 1441 },
-{ "atlasPath": "Items.png", "key": "阔剑", "spriteIndex": 1448 },
-{ "atlasPath": "Items.png", "key": "小法杖", "spriteIndex": 1488 },
-{ "atlasPath": "Items.png", "key": "中法杖", "spriteIndex": 1489 },
-{ "atlasPath": "Items.png", "key": "大法杖", "spriteIndex": 1490 },
-{ "atlasPath": "Items.png", "key": "生命小药", "spriteIndex": 272 },
-{ "atlasPath": "Items.png", "key": "生命大药", "spriteIndex": 273 },
-{ "atlasPath": "Items.png", "key": "魔力小药", "spriteIndex": 275 },
-{ "atlasPath": "Items.png", "key": "魔力大药", "spriteIndex": 276 }
+{ "hFrames": 4, "key": "Char_Knight_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/Knight/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 },
+{ "hFrames": 4, "key": "Char_Ranger_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/Hunter/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 },
+{ "hFrames": 4, "key": "Char_Mage_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/NinjaMageBlack/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 },
+{ "hFrames": 4, "key": "Char_Priest_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/Monk/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 },
+{ "hFrames": 4, "key": "Char_Paladin_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/KnightGold/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 },
+{ "hFrames": 4, "key": "Char_Assassin_Portrait", "texturePath": "Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Idle.png", "tintHex": "ffffff", "vFrames": 1 }
 ]
-metadata/bin = "DAfop5LoibIxDkNoYXJhY3RlcnMucG5nAAfmlYzkuroxDE1vbnN0ZXJzLnBuZwAG55+t5YmRCUl0ZW1zLnBuZ4WgBuiPnOWIgAlJdGVtcy5wbmeFoQbpmJTliZEJSXRlbXMucG5nhagJ5bCP5rOV5p2WCUl0ZW1zLnBuZ4XQCeS4reazleadlglJdGVtcy5wbmeF0QnlpKfms5XmnZYJSXRlbXMucG5nhdIM55Sf5ZG95bCP6I2vCUl0ZW1zLnBuZ4EQDOeUn+WRveWkp+iNrwlJdGVtcy5wbmeBEQzprZTlipvlsI/oja8JSXRlbXMucG5ngRMM6a2U5Yqb5aSn6I2vCUl0ZW1zLnBuZ4EU"
+metadata/bin = "BhRDaGFyX0tuaWdodF9Qb3J0cmFpdElOaW5qYSBBZHZlbnR1cmUgLSBBc3NldCBQYWNrL0FjdG9yL0NoYXJhY3Rlci9LbmlnaHQvU2VwYXJhdGVBbmltL0lkbGUucG5nBAEGZmZmZmZmFENoYXJfUmFuZ2VyX1BvcnRyYWl0SU5pbmphIEFkdmVudHVyZSAtIEFzc2V0IFBhY2svQWN0b3IvQ2hhcmFjdGVyL0h1bnRlci9TZXBhcmF0ZUFuaW0vSWRsZS5wbmcEAQZmZmZmZmYSQ2hhcl9NYWdlX1BvcnRyYWl0UU5pbmphIEFkdmVudHVyZSAtIEFzc2V0IFBhY2svQWN0b3IvQ2hhcmFjdGVyL05pbmphTWFnZUJsYWNrL1NlcGFyYXRlQW5pbS9JZGxlLnBuZwQBBmZmZmZmZhRDaGFyX1ByaWVzdF9Qb3J0cmFpdEdOaW5qYSBBZHZlbnR1cmUgLSBBc3NldCBQYWNrL0FjdG9yL0NoYXJhY3Rlci9Nb25rL1NlcGFyYXRlQW5pbS9JZGxlLnBuZwQBBmZmZmZmZhVDaGFyX1BhbGFkaW5fUG9ydHJhaXRNTmluamEgQWR2ZW50dXJlIC0gQXNzZXQgUGFjay9BY3Rvci9DaGFyYWN0ZXIvS25pZ2h0R29sZC9TZXBhcmF0ZUFuaW0vSWRsZS5wbmcEAQZmZmZmZmYWQ2hhcl9Bc3Nhc3Npbl9Qb3J0cmFpdExOaW5qYSBBZHZlbnR1cmUgLSBBc3NldCBQYWNrL0FjdG9yL0NoYXJhY3Rlci9OaW5qYURhcmsvU2VwYXJhdGVBbmltL0lkbGUucG5nBAEGZmZmZmZm"

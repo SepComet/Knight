@@ -114,7 +114,7 @@ public sealed class ProjectileMotionTracker
         return projectileConfigId == 9u;
     }
 
-    /// <summary>按弹道 config_id 推导初始世界飞行速度（玩家武器取 Luban 权威值，敌方弹道取合理初值并随快照自校准）。</summary>
+    /// <summary>按弹道 config_id 推导初始世界飞行速度（玩家武器取热更后权威值，敌方弹道取 TbProjectileConfig.Speed 并随快照自校准）。</summary>
     public static (float SpeedTilesPerSec, bool FixedSpeed) ResolveInitialSpeed(uint projectileConfigId)
     {
         if (GameCatalog.IsLoaded)
@@ -125,6 +125,9 @@ public sealed class ProjectileMotionTracker
                 if (weapons[i].ProjectileConfigId == projectileConfigId && weapons[i].ProjectileSpeed > 0f)
                     return (weapons[i].ProjectileSpeed, true);
             }
+
+            if (GameCatalog.TryGetProjectile(projectileConfigId, out var proj) && proj.Speed > 0f)
+                return (proj.Speed, false);
         }
 
         return projectileConfigId switch
@@ -132,9 +135,12 @@ public sealed class ProjectileMotionTracker
             8u => (18.0f, true),    // Pistol
             9u => (14.0f, true),    // ElementOrb
             10u => (20.0f, true),   // GatlingTracer
-            11u => (9.0f, false),   // EnemyFireball (8.5~9.5)
-            12u => (8.75f, false),  // BossShadowOrb (8.5~9.0)
-            13u => (22.0f, true),   // EnemySniperBolt (22.0)
+            11u => (9.5f, false),   // EnemyFireball
+            12u => (8.5f, false),   // BossShadowOrb
+            13u => (22.0f, true),   // EnemySniperBolt
+            14u => (8.5f, false),   // TurretFireball
+            15u => (8.5f, false),   // PriestOrb
+            16u => (9.0f, false),   // ArchmageVoidOrb
             _ => (14.0f, false),
         };
     }

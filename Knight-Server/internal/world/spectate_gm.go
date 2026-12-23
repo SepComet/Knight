@@ -589,8 +589,8 @@ func (r *Room) gmBossPhase2() (string, error) {
 	cfg := r.enemyConfig(boss.ConfigID, true)
 	wasPhase2 := boss.Phase2
 	boss.Phase2 = true
-	if cfg.Phase2ShieldDurationSec > 0 && boss.ShieldTimer < cfg.Phase2ShieldDurationSec {
-		boss.ShieldTimer = cfg.Phase2ShieldDurationSec
+	if shieldDur := cfg.StatFixed(EnemyStatPhase2ShieldDurationMs, 0); shieldDur > 0 && boss.ShieldTimer < shieldDur {
+		boss.ShieldTimer = shieldDur
 	}
 	boss.AttackTimer = 0
 	r.broadcastSnapshots()

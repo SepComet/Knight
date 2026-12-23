@@ -2,19 +2,24 @@
 
 [resource]
 metadata/data = [
-{ "assetName": "ItemEntity", "tscnPath": "ItemEntity.tscn" },
-{ "assetName": "WorldFloatText", "tscnPath": "WorldFloatText.tscn" },
-{ "assetName": "ResourcePoint1", "tscnPath": "ResourcePoint/ResourcePoint1.tscn" },
-{ "assetName": "ResourcePoint2", "tscnPath": "ResourcePoint/ResourcePoint2.tscn" },
-{ "assetName": "ResourcePoint3", "tscnPath": "ResourcePoint/ResourcePoint3.tscn" },
-{ "assetName": "ResourcePoint4", "tscnPath": "ResourcePoint/ResourcePoint4.tscn" },
-{ "assetName": "ResourcePoint5", "tscnPath": "ResourcePoint/ResourcePoint5.tscn" },
-{ "assetName": "EnemyPartyLowThreat", "tscnPath": "EnemyUnit/EnemyPartyLowThreat.tscn" },
-{ "assetName": "EnemyPartyMiddleThreat", "tscnPath": "EnemyUnit/EnemyPartyMiddleThreat.tscn" },
-{ "assetName": "EnemyPartyHighThreat", "tscnPath": "EnemyUnit/EnemyPartyHighThreat.tscn" },
-{ "assetName": "CharacterLeader", "tscnPath": "Character/CharacterLeader.tscn" },
-{ "assetName": "CharacterRetinue", "tscnPath": "Character/CharacterRetinue.tscn" },
-{ "assetName": "EvacuatePoint", "tscnPath": "Map/EvacuatePoint.tscn" },
-{ "assetName": "MainCamera", "tscnPath": "Map/MainCamera.tscn" }
+{ "assetName": "Knight", "tscnPath": "Character/Knight.tscn" },
+{ "assetName": "Ranger", "tscnPath": "Character/Ranger.tscn" },
+{ "assetName": "Mage", "tscnPath": "Character/Mage.tscn" },
+{ "assetName": "Priest", "tscnPath": "Character/Priest.tscn" },
+{ "assetName": "Paladin", "tscnPath": "Character/Paladin.tscn" },
+{ "assetName": "Assassin", "tscnPath": "Character/Assassin.tscn" },
+{ "assetName": "EnemyMelee", "tscnPath": "Enemy/EnemyMelee.tscn" },
+{ "assetName": "EnemyRanged", "tscnPath": "Enemy/EnemyRanged.tscn" },
+{ "assetName": "EnemyElite", "tscnPath": "Enemy/EnemyElite.tscn" },
+{ "assetName": "EnemySniper", "tscnPath": "Enemy/EnemySniper.tscn" },
+{ "assetName": "EnemyTurret", "tscnPath": "Enemy/EnemyTurret.tscn" },
+{ "assetName": "EnemyKamikaze", "tscnPath": "Enemy/EnemyKamikaze.tscn" },
+{ "assetName": "EnemyPriest", "tscnPath": "Enemy/EnemyPriest.tscn" },
+{ "assetName": "BossLord", "tscnPath": "Enemy/BossLord.tscn" },
+{ "assetName": "BossVoidArchmage", "tscnPath": "Enemy/BossVoidArchmage.tscn" },
+{ "assetName": "BattleProjectile", "tscnPath": "BattleProjectile.tscn" },
+{ "assetName": "BattlePickup", "tscnPath": "BattlePickup.tscn" },
+{ "assetName": "BattleDestructible", "tscnPath": "BattleDestructible.tscn" },
+{ "assetName": "BattleField", "tscnPath": "BattleField.tscn" }
 ]
-metadata/bin = "DgpJdGVtRW50aXR5D0l0ZW1FbnRpdHkudHNjbg5Xb3JsZEZsb2F0VGV4dBNXb3JsZEZsb2F0VGV4dC50c2NuDlJlc291cmNlUG9pbnQxIVJlc291cmNlUG9pbnQvUmVzb3VyY2VQb2ludDEudHNjbg5SZXNvdXJjZVBvaW50MiFSZXNvdXJjZVBvaW50L1Jlc291cmNlUG9pbnQyLnRzY24OUmVzb3VyY2VQb2ludDMhUmVzb3VyY2VQb2ludC9SZXNvdXJjZVBvaW50My50c2NuDlJlc291cmNlUG9pbnQ0IVJlc291cmNlUG9pbnQvUmVzb3VyY2VQb2ludDQudHNjbg5SZXNvdXJjZVBvaW50NSFSZXNvdXJjZVBvaW50L1Jlc291cmNlUG9pbnQ1LnRzY24TRW5lbXlQYXJ0eUxvd1RocmVhdCJFbmVteVVuaXQvRW5lbXlQYXJ0eUxvd1RocmVhdC50c2NuFkVuZW15UGFydHlNaWRkbGVUaHJlYXQlRW5lbXlVbml0L0VuZW15UGFydHlNaWRkbGVUaHJlYXQudHNjbhRFbmVteVBhcnR5SGlnaFRocmVhdCNFbmVteVVuaXQvRW5lbXlQYXJ0eUhpZ2hUaHJlYXQudHNjbg9DaGFyYWN0ZXJMZWFkZXIeQ2hhcmFjdGVyL0NoYXJhY3RlckxlYWRlci50c2NuEENoYXJhY3RlclJldGludWUfQ2hhcmFjdGVyL0NoYXJhY3RlclJldGludWUudHNjbg1FdmFjdWF0ZVBvaW50Fk1hcC9FdmFjdWF0ZVBvaW50LnRzY24KTWFpbkNhbWVyYRNNYXAvTWFpbkNhbWVyYS50c2Nu"
+metadata/bin = "EwZLbmlnaHQVQ2hhcmFjdGVyL0tuaWdodC50c2NuBlJhbmdlchVDaGFyYWN0ZXIvUmFuZ2VyLnRzY24ETWFnZRNDaGFyYWN0ZXIvTWFnZS50c2NuBlByaWVzdBVDaGFyYWN0ZXIvUHJpZXN0LnRzY24HUGFsYWRpbhZDaGFyYWN0ZXIvUGFsYWRpbi50c2NuCEFzc2Fzc2luF0NoYXJhY3Rlci9Bc3Nhc3Npbi50c2NuCkVuZW15TWVsZWUVRW5lbXkvRW5lbXlNZWxlZS50c2NuC0VuZW15UmFuZ2VkFkVuZW15L0VuZW15UmFuZ2VkLnRzY24KRW5lbXlFbGl0ZRVFbmVteS9FbmVteUVsaXRlLnRzY24LRW5lbXlTbmlwZXIWRW5lbXkvRW5lbXlTbmlwZXIudHNjbgtFbmVteVR1cnJldBZFbmVteS9FbmVteVR1cnJldC50c2NuDUVuZW15S2FtaWthemUYRW5lbXkvRW5lbXlLYW1pa2F6ZS50c2NuC0VuZW15UHJpZXN0FkVuZW15L0VuZW15UHJpZXN0LnRzY24IQm9zc0xvcmQTRW5lbXkvQm9zc0xvcmQudHNjbhBCb3NzVm9pZEFyY2htYWdlG0VuZW15L0Jvc3NWb2lkQXJjaG1hZ2UudHNjbhBCYXR0bGVQcm9qZWN0aWxlFUJhdHRsZVByb2plY3RpbGUudHNjbgxCYXR0bGVQaWNrdXARQmF0dGxlUGlja3VwLnRzY24SQmF0dGxlRGVzdHJ1Y3RpYmxlF0JhdHRsZURlc3RydWN0aWJsZS50c2NuC0JhdHRsZUZpZWxkEEJhdHRsZUZpZWxkLnRzY24="

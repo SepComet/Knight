@@ -1,13 +1,14 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
 
 /// <summary>
 /// 可破坏场景矿石实体视图（ENTITY_DESTRUCTIBLE：201 金币矿 / 202 能量矿）。
 /// </summary>
-public partial class BattleDestructibleView : Node2D, IBattleEntityView
+public partial class BattleDestructibleView : Node2D, IBattleEntityView, IPoolable
 {
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
@@ -24,6 +25,24 @@ public partial class BattleDestructibleView : Node2D, IBattleEntityView
     private float _pulseTime;
     private const float HitShakeDuration = 0.16f;
     private const float HitShakeMaxAmplitude = 4.5f;
+
+    public void OnSpawn()
+    {
+        Visible = true;
+        _hitFlashTimer = 0f;
+        _shakeTimer = 0f;
+        _shakeOffset = Vector2.Zero;
+        _pulseTime = 0f;
+    }
+
+    public void OnDespawn()
+    {
+        _hitFlashTimer = 0f;
+        _shakeTimer = 0f;
+        _shakeOffset = Vector2.Zero;
+        _pulseTime = 0f;
+        Visible = false;
+    }
 
     public void Configure(uint configId, int hp, int maxHp)
     {

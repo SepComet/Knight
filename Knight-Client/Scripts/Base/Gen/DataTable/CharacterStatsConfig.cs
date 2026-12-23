@@ -26,19 +26,21 @@ public sealed partial class CharacterStatsConfig : BeanBase
         Speed = _buf.ReadFloat();
         ColliderRadius = _buf.ReadFloat();
         SkillId = _buf.ReadInt();
-        SkillName = _buf.ReadString();
+        SkillId_Ref = null;
         UnlockCost = _buf.ReadInt();
         ShieldRegenDelay = _buf.ReadFloat();
         ShieldRegenInterval = _buf.ReadFloat();
         ShieldRegenAmount = _buf.ReadInt();
         ShieldOverflowProtection = _buf.ReadBool();
-        AccentColorHex = _buf.ReadString();
-        SpriteTintHex = _buf.ReadString();
-        Description = _buf.ReadString();
         BaseCrit = _buf.ReadFloat();
         PassiveId = _buf.ReadInt();
-        PassiveName = _buf.ReadString();
-        PassiveDescription = _buf.ReadString();
+        PassiveId_Ref = null;
+        Description = _buf.ReadString();
+        AccentColorHex = _buf.ReadString();
+        EntityName = _buf.ReadString();
+        EntityName_Ref = null;
+        PortraitSpriteKey = _buf.ReadString();
+        PortraitSpriteKey_Ref = null;
     }
 
     public static CharacterStatsConfig DeserializeCharacterStatsConfig(ByteBuf _buf)
@@ -79,31 +81,28 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// </summary>
     public readonly int BaseEnergy;
     /// <summary>
-    /// 基础移动速度（世界单位/秒）
+    /// 基础移动速度
     /// </summary>
     public readonly float Speed;
     /// <summary>
-    /// 碰撞半径（世界单位）
+    /// 碰撞半径
     /// </summary>
     public readonly float ColliderRadius;
     /// <summary>
     /// 专属主动技能ID
     /// </summary>
     public readonly int SkillId;
-    /// <summary>
-    /// 主动技能名称
-    /// </summary>
-    public readonly string SkillName;
+    public SkillConfig SkillId_Ref;
     /// <summary>
     /// 解锁蓝币消耗
     /// </summary>
     public readonly int UnlockCost;
     /// <summary>
-    /// 护盾脱战自动回复延迟（秒）
+    /// 护盾脱战自动回复延迟
     /// </summary>
     public readonly float ShieldRegenDelay;
     /// <summary>
-    /// 护盾每次回复间隔（秒）
+    /// 护盾每次回复间隔
     /// </summary>
     public readonly float ShieldRegenInterval;
     /// <summary>
@@ -115,33 +114,32 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// </summary>
     public readonly bool ShieldOverflowProtection;
     /// <summary>
-    /// 客户端UI主题色HEX
+    /// 基础暴击率（0~1）
     /// </summary>
-    public readonly string AccentColorHex;
+    public readonly float BaseCrit;
     /// <summary>
-    /// 客户端战斗精灵染色HEX
+    /// Lv6专属被动ID
     /// </summary>
-    public readonly string SpriteTintHex;
+    public readonly int PassiveId;
+    public PassiveConfig PassiveId_Ref;
     /// <summary>
     /// 角色简介
     /// </summary>
     public readonly string Description;
     /// <summary>
-    /// 基础暴击率（0~1）
+    /// 客户端UI主题色HEX
     /// </summary>
-    public readonly float BaseCrit;
+    public readonly string AccentColorHex;
     /// <summary>
-    /// Lv6解锁专属被动天赋ID
+    /// 实体配置名（TbEntityConfig）
     /// </summary>
-    public readonly int PassiveId;
+    public readonly string EntityName;
+    public EntityConfig EntityName_Ref;
     /// <summary>
-    /// Lv6解锁专属被动天赋名称
+    /// UI头像精灵键（TbSpriteConfig）
     /// </summary>
-    public readonly string PassiveName;
-    /// <summary>
-    /// Lv6解锁专属被动天赋说明
-    /// </summary>
-    public readonly string PassiveDescription;
+    public readonly string PortraitSpriteKey;
+    public SpriteConfig PortraitSpriteKey_Ref;
    
     public const int __ID__ = 509525496;
     public override int GetTypeId() => __ID__;
@@ -158,20 +156,18 @@ public sealed partial class CharacterStatsConfig : BeanBase
         
         
         
+        SkillId_Ref = tables.TbSkillConfig.GetOrDefault(SkillId);
         
         
         
         
         
         
+        PassiveId_Ref = tables.TbPassiveConfig.GetOrDefault(PassiveId);
         
         
-        
-        
-        
-        
-        
-        
+        EntityName_Ref = tables.TbEntityConfig.GetOrDefault(EntityName);
+        PortraitSpriteKey_Ref = tables.TbSpriteConfig.GetOrDefault(PortraitSpriteKey);
     }
 
     public override string ToString()
@@ -188,19 +184,17 @@ public sealed partial class CharacterStatsConfig : BeanBase
         + "speed:" + Speed + ","
         + "colliderRadius:" + ColliderRadius + ","
         + "skillId:" + SkillId + ","
-        + "skillName:" + SkillName + ","
         + "unlockCost:" + UnlockCost + ","
         + "shieldRegenDelay:" + ShieldRegenDelay + ","
         + "shieldRegenInterval:" + ShieldRegenInterval + ","
         + "shieldRegenAmount:" + ShieldRegenAmount + ","
         + "shieldOverflowProtection:" + ShieldOverflowProtection + ","
-        + "accentColorHex:" + AccentColorHex + ","
-        + "spriteTintHex:" + SpriteTintHex + ","
-        + "description:" + Description + ","
         + "baseCrit:" + BaseCrit + ","
         + "passiveId:" + PassiveId + ","
-        + "passiveName:" + PassiveName + ","
-        + "passiveDescription:" + PassiveDescription + ","
+        + "description:" + Description + ","
+        + "accentColorHex:" + AccentColorHex + ","
+        + "entityName:" + EntityName + ","
+        + "portraitSpriteKey:" + PortraitSpriteKey + ","
         + "}";
     }
 }

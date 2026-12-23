@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "codeName": "ShieldBreakGuard",
+    "displayName": "破盾庇护",
+    "description": "护盾被击破时免疫溢出伤害并获得0.5秒无敌。",
+    "stats": [
+      [
+        1,
+        500
+      ]
+    ]
+  },
+  {
+    "id": 2,
+    "codeName": "CritPierce",
+    "displayName": "致命穿透",
+    "description": "所有远程暴击子弹额外获得+1穿透次数。",
+    "stats": [
+      [
+        2,
+        1
+      ]
+    ]
+  },
+  {
+    "id": 3,
+    "codeName": "ArcaneSiphon",
+    "displayName": "奥术虹吸",
+    "description": "释放主动技能或暴击击杀敌人时恢复20点能量。",
+    "stats": [
+      [
+        3,
+        20
+      ]
+    ]
+  },
+  {
+    "id": 4,
+    "codeName": "PotionMastery",
+    "displayName": "药水精通",
+    "description": "饮用生命、能量与复原药水的回复量提升50%。",
+    "stats": [
+      [
+        4,
+        1500
+      ]
+    ]
+  },
+  {
+    "id": 5,
+    "codeName": "BastionRegen",
+    "displayName": "坚壁再生",
+    "description": "护盾脱战自动回复延迟缩短至2.5秒。",
+    "stats": [
+      [
+        5,
+        2500
+      ]
+    ]
+  },
+  {
+    "id": 6,
+    "codeName": "DeflectMaster",
+    "displayName": "弹反大师",
+    "description": "近战范围提升20%，格挡的敌方子弹将反弹伤害敌人。",
+    "stats": [
+      [
+        6,
+        1200
+      ]
+    ]
+  }
+]

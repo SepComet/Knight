@@ -80,12 +80,6 @@ public sealed partial class GlobalConfig : BeanBase
         RewardChestGoldMax = _buf.ReadInt();
         ChestLootScatterRadius = _buf.ReadFloat();
         SharedGoldDropDefault = _buf.ReadBool();
-        BossChargeSpeedMult = _buf.ReadFloat();
-        BossChargeDurationSec = _buf.ReadFloat();
-        BossLordRingShotCount = _buf.ReadInt();
-        BossArchmageSpiralStepDeg = _buf.ReadFloat();
-        BossArchmageSpiralP1Count = _buf.ReadInt();
-        BossArchmageSpiralP2Count = _buf.ReadInt();
         CoinsPerRoomCleared = _buf.ReadInt();
         CoinsVictoryBonus = _buf.ReadInt();
         CoinsPerNormalKill = _buf.ReadInt();
@@ -124,11 +118,6 @@ public sealed partial class GlobalConfig : BeanBase
         Lv5SkillCooldownScale = _buf.ReadFloat();
         Lv7DamageBonus = _buf.ReadFloat();
         Lv7CritBonus = _buf.ReadFloat();
-        PaladinPassiveRegenDelay = _buf.ReadFloat();
-        KnightPassiveBreakInvulnSec = _buf.ReadFloat();
-        MagePassiveEnergyRestore = _buf.ReadInt();
-        PriestPassivePotionMult = _buf.ReadFloat();
-        AssassinPassiveMeleeRangeMult = _buf.ReadFloat();
     }
 
     public static GlobalConfig DeserializeGlobalConfig(ByteBuf _buf)
@@ -397,30 +386,6 @@ public sealed partial class GlobalConfig : BeanBase
     /// </summary>
     public readonly bool SharedGoldDropDefault;
     /// <summary>
-    /// 地牢领主冲锋速度倍率
-    /// </summary>
-    public readonly float BossChargeSpeedMult;
-    /// <summary>
-    /// 地牢领主冲锋持续时间（秒）
-    /// </summary>
-    public readonly float BossChargeDurationSec;
-    /// <summary>
-    /// 地牢领主二阶段环射弹数
-    /// </summary>
-    public readonly int BossLordRingShotCount;
-    /// <summary>
-    /// 虚空大法师螺旋角步进（度）
-    /// </summary>
-    public readonly float BossArchmageSpiralStepDeg;
-    /// <summary>
-    /// 虚空大法师一阶段螺旋弹数
-    /// </summary>
-    public readonly int BossArchmageSpiralP1Count;
-    /// <summary>
-    /// 虚空大法师二阶段螺旋弹数
-    /// </summary>
-    public readonly int BossArchmageSpiralP2Count;
-    /// <summary>
     /// 每通关房间蓝币奖励
     /// </summary>
     public readonly int CoinsPerRoomCleared;
@@ -572,43 +537,12 @@ public sealed partial class GlobalConfig : BeanBase
     /// Lv7里程碑基础暴击率加成
     /// </summary>
     public readonly float Lv7CritBonus;
-    /// <summary>
-    /// 圣骑士Lv6被动坚壁再生脱战延迟（秒）
-    /// </summary>
-    public readonly float PaladinPassiveRegenDelay;
-    /// <summary>
-    /// 骑士Lv6被动破盾庇护无敌时长（秒）
-    /// </summary>
-    public readonly float KnightPassiveBreakInvulnSec;
-    /// <summary>
-    /// 法师Lv6被动奥术虹吸回复能量
-    /// </summary>
-    public readonly int MagePassiveEnergyRestore;
-    /// <summary>
-    /// 牧师Lv6被动药水精通回复倍率
-    /// </summary>
-    public readonly float PriestPassivePotionMult;
-    /// <summary>
-    /// 刺客Lv6被动弹反大师近战范围倍率
-    /// </summary>
-    public readonly float AssassinPassiveMeleeRangeMult;
    
     public const int __ID__ = -958250779;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
         
         
         
@@ -782,12 +716,6 @@ public sealed partial class GlobalConfig : BeanBase
         + "rewardChestGoldMax:" + RewardChestGoldMax + ","
         + "chestLootScatterRadius:" + ChestLootScatterRadius + ","
         + "sharedGoldDropDefault:" + SharedGoldDropDefault + ","
-        + "bossChargeSpeedMult:" + BossChargeSpeedMult + ","
-        + "bossChargeDurationSec:" + BossChargeDurationSec + ","
-        + "bossLordRingShotCount:" + BossLordRingShotCount + ","
-        + "bossArchmageSpiralStepDeg:" + BossArchmageSpiralStepDeg + ","
-        + "bossArchmageSpiralP1Count:" + BossArchmageSpiralP1Count + ","
-        + "bossArchmageSpiralP2Count:" + BossArchmageSpiralP2Count + ","
         + "coinsPerRoomCleared:" + CoinsPerRoomCleared + ","
         + "coinsVictoryBonus:" + CoinsVictoryBonus + ","
         + "coinsPerNormalKill:" + CoinsPerNormalKill + ","
@@ -826,11 +754,6 @@ public sealed partial class GlobalConfig : BeanBase
         + "lv5SkillCooldownScale:" + Lv5SkillCooldownScale + ","
         + "lv7DamageBonus:" + Lv7DamageBonus + ","
         + "lv7CritBonus:" + Lv7CritBonus + ","
-        + "paladinPassiveRegenDelay:" + PaladinPassiveRegenDelay + ","
-        + "knightPassiveBreakInvulnSec:" + KnightPassiveBreakInvulnSec + ","
-        + "magePassiveEnergyRestore:" + MagePassiveEnergyRestore + ","
-        + "priestPassivePotionMult:" + PriestPassivePotionMult + ","
-        + "assassinPassiveMeleeRangeMult:" + AssassinPassiveMeleeRangeMult + ","
         + "}";
     }
 }

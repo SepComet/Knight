@@ -2,8 +2,9 @@
 
 [resource]
 metadata/data = [
-{ "assetName": "music_menu", "id": 1 },
-{ "assetName": "music_background", "id": 2 },
-{ "assetName": "music_about", "id": 3 }
+{ "assetName": "Musics/1 - Adventure Begin.ogg", "id": 1 },
+{ "assetName": "Musics/21 - Dungeon.ogg", "id": 2 },
+{ "assetName": "Musics/17 - Fight.ogg", "id": 3 },
+{ "assetName": "Musics/15 - Credit Theme.ogg", "id": 4 }
 ]
-metadata/bin = "AwEKbXVzaWNfbWVudQIQbXVzaWNfYmFja2dyb3VuZAMLbXVzaWNfYWJvdXQ="
+metadata/bin = "BAEeTXVzaWNzLzEgLSBBZHZlbnR1cmUgQmVnaW4ub2dnAhdNdXNpY3MvMjEgLSBEdW5nZW9uLm9nZwMVTXVzaWNzLzE3IC0gRmlnaHQub2dnBBxNdXNpY3MvMTUgLSBDcmVkaXQgVGhlbWUub2dn"

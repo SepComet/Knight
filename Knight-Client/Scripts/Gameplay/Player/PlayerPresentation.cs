@@ -46,6 +46,8 @@ public partial class PlayerPresentation : Node2D
         _baseSpritePos = new Vector2(_sprite.Position.X, _sprite.Position.Y * SpriteScale);
         _sprite.Position = _baseSpritePos;
         _sprite.Scale = new Vector2(SpriteScale, SpriteScale);
+        if (_sprite.Texture == null && IdleTexture != null)
+            _sprite.Texture = IdleTexture;
 
         if (ResourceLoader.Exists(HitFlashShaderPath))
         {
@@ -66,44 +68,42 @@ public partial class PlayerPresentation : Node2D
     }
 
     private uint _characterId = 1;
-    private Texture2D? _resolvedIdleTexture;
-    private Texture2D? _resolvedWalkTexture;
-    private Texture2D? _resolvedDeadTexture;
 
     public uint CharacterId => _characterId;
 
-    public static string GetCharacterFolderName(uint characterId) => characterId switch
+    public static string GetCharacterFolderName(uint characterId)
     {
-        2u => "Hunter",
-        3u => "NinjaMageBlack",
-        4u => "Monk",
-        5u => "KnightGold",
-        6u => "NinjaDark",
-        _ => "Knight",
-    };
+        if (SepCore.Battle.GameCatalog.IsLoaded)
+        {
+            var path = SepCore.Battle.GameCatalog.GetCharacter(characterId).PortraitTexturePath;
+            const string marker = "/Actor/Character/";
+            var idx = path.IndexOf(marker, StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                var start = idx + marker.Length;
+                var end = path.IndexOf('/', start);
+                if (end > start)
+                    return path[start..end];
+            }
+        }
+        return "Knight";
+    }
 
-    /// <summary>按角色 ID 加载对应 Idle/Walk/Dead 精灵表；若资源缺失则回退至导出贴图。</summary>
+    /// <summary>记录当前角色 ID，并直接使用角色预制体导出的 Idle/Walk/Dead 贴图刷新精灵。</summary>
     public void SetCharacterAppearance(uint characterId)
     {
         _characterId = characterId > 0 ? characterId : 1u;
-        var baseDir = $"res://Textures/Ninja Adventure - Asset Pack/Actor/Character/{GetCharacterFolderName(_characterId)}/SeparateAnim";
-        _resolvedIdleTexture = LoadTextureOrNull($"{baseDir}/Idle.png") ?? IdleTexture;
-        _resolvedWalkTexture = LoadTextureOrNull($"{baseDir}/Walk.png") ?? WalkTexture;
-        _resolvedDeadTexture = LoadTextureOrNull($"{baseDir}/Dead.png") ?? DeadTexture;
 
         if (_sprite != null && IsInstanceValid(_sprite))
         {
             if (Motor != null && !Motor.Alive)
-                _sprite.Texture = _resolvedDeadTexture ?? DeadTexture;
+                _sprite.Texture = DeadTexture;
             else if (Motor != null && Motor.IsMoving)
-                _sprite.Texture = _resolvedWalkTexture ?? WalkTexture;
+                _sprite.Texture = WalkTexture;
             else
-                _sprite.Texture = _resolvedIdleTexture ?? IdleTexture;
+                _sprite.Texture = IdleTexture;
         }
     }
-
-    private static Texture2D? LoadTextureOrNull(string path)
-        => ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
 
     /// <summary>Triggers a white hit-flash on the character sprite.</summary>
     public void TriggerHitFlash(float duration = 0.11f)
@@ -182,7 +182,7 @@ public partial class PlayerPresentation : Node2D
 
         if (!Motor.Alive)
         {
-            _sprite.Texture = _resolvedDeadTexture ?? DeadTexture;
+            _sprite.Texture = DeadTexture;
             _sprite.Hframes = _sprite.Vframes = 1;
             _sprite.Frame = 0;
             _sprite.Scale = _squashScale * SpriteScale;
@@ -213,7 +213,7 @@ public partial class PlayerPresentation : Node2D
             _facingLeft = false;
         var direction = _facingLeft ? 2 : 3;
 
-        _sprite.Texture = walking ? (_resolvedWalkTexture ?? WalkTexture) : (_resolvedIdleTexture ?? IdleTexture);
+        _sprite.Texture = walking ? WalkTexture : IdleTexture;
         _sprite.Hframes = 4;
         _sprite.Vframes = walking ? 4 : 1;
         _sprite.Frame = direction + (walking ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);

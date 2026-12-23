@@ -2,66 +2,113 @@
   {
     "id": 1,
     "codeName": "Rifle",
-    "colliderRadius": 0.25
+    "colliderRadius": 0.25,
+    "speed": 20,
+    "range": 16
   },
   {
     "id": 2,
     "codeName": "Shotgun",
-    "colliderRadius": 0.22
+    "colliderRadius": 0.22,
+    "speed": 16,
+    "range": 10
   },
   {
     "id": 3,
     "codeName": "Burst",
-    "colliderRadius": 0.22
+    "colliderRadius": 0.22,
+    "speed": 22,
+    "range": 16
   },
   {
     "id": 4,
     "codeName": "Grenade",
-    "colliderRadius": 0.3
+    "colliderRadius": 0.3,
+    "speed": 12,
+    "range": 14
   },
   {
     "id": 5,
     "codeName": "Sniper",
-    "colliderRadius": 0.2
+    "colliderRadius": 0.2,
+    "speed": 32,
+    "range": 24
   },
   {
     "id": 6,
     "codeName": "SMG",
-    "colliderRadius": 0.2
+    "colliderRadius": 0.2,
+    "speed": 19,
+    "range": 13
   },
   {
     "id": 7,
     "codeName": "Plasma",
-    "colliderRadius": 0.26
+    "colliderRadius": 0.26,
+    "speed": 20,
+    "range": 20
   },
   {
     "id": 8,
     "codeName": "Pistol",
-    "colliderRadius": 0.22
+    "colliderRadius": 0.22,
+    "speed": 18,
+    "range": 15
   },
   {
     "id": 9,
     "codeName": "ElementOrb",
-    "colliderRadius": 0.28
+    "colliderRadius": 0.28,
+    "speed": 14,
+    "range": 15
   },
   {
     "id": 10,
     "codeName": "GatlingTracer",
-    "colliderRadius": 0.18
+    "colliderRadius": 0.18,
+    "speed": 20,
+    "range": 14
   },
   {
     "id": 11,
     "codeName": "EnemyFireball",
-    "colliderRadius": 0.25
+    "colliderRadius": 0.25,
+    "speed": 9.5,
+    "range": 16
   },
   {
     "id": 12,
     "codeName": "BossShadowOrb",
-    "colliderRadius": 0.3
+    "colliderRadius": 0.3,
+    "speed": 8.5,
+    "range": 20
   },
   {
     "id": 13,
     "codeName": "EnemySniperBolt",
-    "colliderRadius": 0.2
+    "colliderRadius": 0.2,
+    "speed": 22,
+    "range": 24
+  },
+  {
+    "id": 14,
+    "codeName": "TurretFireball",
+    "colliderRadius": 0.25,
+    "speed": 8.5,
+    "range": 15
+  },
+  {
+    "id": 15,
+    "codeName": "PriestOrb",
+    "colliderRadius": 0.25,
+    "speed": 8.5,
+    "range": 14
+  },
+  {
+    "id": 16,
+    "codeName": "ArchmageVoidOrb",
+    "colliderRadius": 0.3,
+    "speed": 9,
+    "range": 22
   }
 ]

@@ -289,30 +289,6 @@ public partial class TbGlobalConfig
     /// </summary>
      public bool SharedGoldDropDefault => _data.SharedGoldDropDefault;
     /// <summary>
-    /// 地牢领主冲锋速度倍率
-    /// </summary>
-     public float BossChargeSpeedMult => _data.BossChargeSpeedMult;
-    /// <summary>
-    /// 地牢领主冲锋持续时间（秒）
-    /// </summary>
-     public float BossChargeDurationSec => _data.BossChargeDurationSec;
-    /// <summary>
-    /// 地牢领主二阶段环射弹数
-    /// </summary>
-     public int BossLordRingShotCount => _data.BossLordRingShotCount;
-    /// <summary>
-    /// 虚空大法师螺旋角步进（度）
-    /// </summary>
-     public float BossArchmageSpiralStepDeg => _data.BossArchmageSpiralStepDeg;
-    /// <summary>
-    /// 虚空大法师一阶段螺旋弹数
-    /// </summary>
-     public int BossArchmageSpiralP1Count => _data.BossArchmageSpiralP1Count;
-    /// <summary>
-    /// 虚空大法师二阶段螺旋弹数
-    /// </summary>
-     public int BossArchmageSpiralP2Count => _data.BossArchmageSpiralP2Count;
-    /// <summary>
     /// 每通关房间蓝币奖励
     /// </summary>
      public int CoinsPerRoomCleared => _data.CoinsPerRoomCleared;
@@ -464,26 +440,6 @@ public partial class TbGlobalConfig
     /// Lv7里程碑基础暴击率加成
     /// </summary>
      public float Lv7CritBonus => _data.Lv7CritBonus;
-    /// <summary>
-    /// 圣骑士Lv6被动坚壁再生脱战延迟（秒）
-    /// </summary>
-     public float PaladinPassiveRegenDelay => _data.PaladinPassiveRegenDelay;
-    /// <summary>
-    /// 骑士Lv6被动破盾庇护无敌时长（秒）
-    /// </summary>
-     public float KnightPassiveBreakInvulnSec => _data.KnightPassiveBreakInvulnSec;
-    /// <summary>
-    /// 法师Lv6被动奥术虹吸回复能量
-    /// </summary>
-     public int MagePassiveEnergyRestore => _data.MagePassiveEnergyRestore;
-    /// <summary>
-    /// 牧师Lv6被动药水精通回复倍率
-    /// </summary>
-     public float PriestPassivePotionMult => _data.PriestPassivePotionMult;
-    /// <summary>
-    /// 刺客Lv6被动弹反大师近战范围倍率
-    /// </summary>
-     public float AssassinPassiveMeleeRangeMult => _data.AssassinPassiveMeleeRangeMult;
     
     public void ResolveRef(Tables tables)
     {

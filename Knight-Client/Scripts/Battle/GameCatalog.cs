@@ -27,11 +27,13 @@ public sealed record CharacterCatalogEntry(
     bool InitiallyOwned = false,
     uint DefaultWeaponId = 8u,
     float ColliderRadius = 0.15625f,
-    string SpriteTintHex = "ffffff",
     float BaseCrit = 0f,
     int PassiveId = 0,
     string PassiveName = "",
-    string PassiveDescription = "")
+    string PassiveDescription = "",
+    string EntityName = "",
+    string PortraitSpriteKey = "",
+    string PortraitTexturePath = "")
 {
     public int MaxHpAtLevel(int level)
     {
@@ -159,17 +161,35 @@ public sealed record WeaponCatalogEntry(
     }
 }
 
-/// <summary>弹道视觉与碰撞配置（由 Luban TbProjectileConfig 驱动）。</summary>
+/// <summary>弹道视觉、碰撞与运动配置（由 Luban TbProjectileConfig 驱动）。</summary>
 public sealed record ProjectileCatalogEntry(
     uint Id,
     string CodeName,
     float ColliderRadius,
+    float Speed,
+    float Range,
     float VisualRadiusPx,
     string CoreColorHex,
     string GlowColorHex,
     bool Elongated,
     float LengthScale,
     bool IsExplosiveVfx);
+
+/// <summary>角色 Lv6 专属被动天赋配置（由 Luban TbPassiveConfig 驱动）。</summary>
+public sealed record PassiveCatalogEntry(
+    uint Id,
+    string CodeName,
+    string DisplayName,
+    string Description,
+    IReadOnlyDictionary<PassiveStatType, int> Stats);
+
+/// <summary>精灵图集配置（由 Luban TbSpriteConfig 驱动）。</summary>
+public sealed record SpriteCatalogEntry(
+    string Key,
+    string TexturePath,
+    int HFrames,
+    int VFrames,
+    string TintHex);
 
 /// <summary>角色主动技能配置（由 Luban TbSkillConfig 驱动）。</summary>
 public sealed record SkillCatalogEntry(
@@ -198,18 +218,12 @@ public sealed record EnemyCatalogEntry(
     uint Id,
     bool IsBoss,
     string DisplayName,
-    float RadiusPixels,
-    string FallbackColorHex,
-    string TexturePath,
-    int HFrames,
-    int VFrames,
-    float SpriteScale,
-    string TintHex,
-    string HpBarColorHex = "e84545",
-    string Phase2AuraColorHex = "ff3b5c",
+    string EntityName,
     int MaxHp = 1,
     float Speed = 1f,
-    int Damage = 1);
+    int Damage = 1,
+    uint ProjectileId = 0u,
+    IReadOnlyDictionary<EnemyStatType, int>? SpecialStats = null);
 
 /// <summary>拾取物 / 消耗品 / 资源球配置（由 Luban TbItemConfig 驱动）。</summary>
 public sealed record ItemCatalogEntry(
@@ -411,14 +425,20 @@ public static class GameCatalog
         Lv7DamageBonus: null,
         Lv7CritBonus: null);
 
+    /// <summary>敌人特殊属性整型定点缩放倍率（距离/倍率/比例/角度/时长统一 ×1000）。</summary>
+    public const float EnemyStatFixedScale = 1000f;
+
     private static readonly object _syncLock = new();
     private static GlobalConfig? _globalConfig;
     private static CatalogState<CharacterCatalogEntry>? _baseCharacterState;
     private static CatalogState<CharacterCatalogEntry>? _characterState;
     private static CatalogState<ProjectileCatalogEntry>? _projectileState;
+    private static CatalogState<SpriteCatalogEntry>? _spriteState;
+    private static Dictionary<string, SpriteCatalogEntry>? _spritesByKey;
     private static CatalogState<WeaponCatalogEntry>? _baseWeaponState;
     private static CatalogState<WeaponCatalogEntry>? _weaponState;
     private static CatalogState<SkillCatalogEntry>? _skillState;
+    private static CatalogState<PassiveCatalogEntry>? _passiveState;
     private static CatalogState<EnemyCatalogEntry>? _enemyState;
     private static CatalogState<ItemCatalogEntry>? _itemState;
     private static CatalogState<DestructibleCatalogEntry>? _destructibleState;
@@ -444,8 +464,10 @@ public static class GameCatalog
         Volatile.Read(ref _globalConfig) != null
         && Volatile.Read(ref _characterState) != null
         && Volatile.Read(ref _projectileState) != null
+        && Volatile.Read(ref _spriteState) != null
         && Volatile.Read(ref _weaponState) != null
         && Volatile.Read(ref _skillState) != null
+        && Volatile.Read(ref _passiveState) != null
         && Volatile.Read(ref _enemyState) != null
         && Volatile.Read(ref _itemState) != null
         && Volatile.Read(ref _destructibleState) != null;
@@ -472,8 +494,10 @@ public static class GameCatalog
 
     public static IReadOnlyList<CharacterCatalogEntry> Characters => RequireState(_characterState, "TbCharacterStatsConfig").List;
     public static IReadOnlyList<ProjectileCatalogEntry> Projectiles => RequireState(_projectileState, "TbProjectileConfig").List;
+    public static IReadOnlyList<SpriteCatalogEntry> Sprites => RequireState(_spriteState, "TbSpriteConfig").List;
     public static IReadOnlyList<WeaponCatalogEntry> Weapons => RequireState(_weaponState, "TbWeaponConfig").List;
     public static IReadOnlyList<SkillCatalogEntry> Skills => RequireState(_skillState, "TbSkillConfig").List;
+    public static IReadOnlyList<PassiveCatalogEntry> Passives => RequireState(_passiveState, "TbPassiveConfig").List;
     public static IReadOnlyList<EnemyCatalogEntry> Enemies => RequireState(_enemyState, "TbEnemyConfig").List;
     public static IReadOnlyList<ItemCatalogEntry> Items => RequireState(_itemState, "TbItemConfig").List;
     public static IReadOnlyList<DestructibleCatalogEntry> Destructibles => RequireState(_destructibleState, "TbDestructibleConfig").List;
@@ -484,14 +508,18 @@ public static class GameCatalog
         ArgumentNullException.ThrowIfNull(tables);
 
         ApplyGlobalTable(tables.TbGlobalConfig);
+        if (ApplySpriteTable(tables.TbSpriteConfig) == 0)
+            throw new InvalidOperationException("Luban TbSpriteConfig 为空或无有效记录。");
         if (ApplyProjectileTable(tables.TbProjectileConfig) == 0)
             throw new InvalidOperationException("Luban TbProjectileConfig 为空或无有效记录。");
+        if (ApplySkillTable(tables.TbSkillConfig) == 0)
+            throw new InvalidOperationException("Luban TbSkillConfig 为空或无有效记录。");
+        if (ApplyPassiveTable(tables.TbPassiveConfig) == 0)
+            throw new InvalidOperationException("Luban TbPassiveConfig 为空或无有效记录。");
         if (ApplyCharacterStatsTable(tables.TbCharacterStatsConfig) == 0)
             throw new InvalidOperationException("Luban TbCharacterStatsConfig 为空或无有效记录。");
         if (ApplyWeaponTable(tables.TbWeaponConfig) == 0)
             throw new InvalidOperationException("Luban TbWeaponConfig 为空或无有效记录。");
-        if (ApplySkillTable(tables.TbSkillConfig) == 0)
-            throw new InvalidOperationException("Luban TbSkillConfig 为空或无有效记录。");
         if (ApplyEnemyTable(tables.TbEnemyConfig) == 0)
             throw new InvalidOperationException("Luban TbEnemyConfig 为空或无有效记录。");
         if (ApplyItemTable(tables.TbItemConfig) == 0)
@@ -527,6 +555,21 @@ public static class GameCatalog
         var minRegenInterval = g != null && g.MinShieldRegenInterval > 0f ? g.MinShieldRegenInterval : 0.05f;
         var defaultRadius = g != null && g.DefaultPlayerColliderRadius > 0f ? g.DefaultPlayerColliderRadius : 0.15625f;
 
+        var skillsState = Volatile.Read(ref _skillState);
+        var passivesState = Volatile.Read(ref _passiveState);
+        var spritesByKey = Volatile.Read(ref _spritesByKey);
+
+        string ResolveSpritePath(uint charId, string? key, string fieldName)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return "";
+            if (spritesByKey == null)
+                return "";
+            if (!spritesByKey.TryGetValue(key, out var sprite))
+                throw new InvalidOperationException($"CharacterStatsConfig id={charId} 引用了不存在的 {fieldName}='{key}'。");
+            return sprite.TexturePath;
+        }
+
         var byId = new Dictionary<uint, CharacterCatalogEntry>(table.DataList.Count);
         foreach (var row in table.DataList)
         {
@@ -545,14 +588,27 @@ public static class GameCatalog
             if (shieldRegenAmount > 0 && shieldRegenInterval < minRegenInterval)
                 shieldRegenInterval = minRegenInterval;
 
+            var skillId = (uint)Math.Max(0, row.SkillId);
+            var skillName = skillId > 0 && skillsState != null && skillsState.ById.TryGetValue(skillId, out var sk)
+                ? sk.DisplayName
+                : "";
+            var passiveId = Math.Max(0, row.PassiveId);
+            string passiveName = "";
+            string passiveDesc = "";
+            if (passiveId > 0 && passivesState != null && passivesState.ById.TryGetValue((uint)passiveId, out var pv))
+            {
+                passiveName = pv.DisplayName;
+                passiveDesc = pv.Description;
+            }
+
             byId[id] = new CharacterCatalogEntry(
                 Id: id,
                 CodeName: row.CodeName,
                 DisplayName: row.DisplayName,
                 BaseHp: baseHp,
                 Speed: speed,
-                SkillId: (uint)Math.Max(0, row.SkillId),
-                SkillName: row.SkillName,
+                SkillId: skillId,
+                SkillName: skillName,
                 UnlockCost: Math.Max(0, row.UnlockCost),
                 AccentColorHex: row.AccentColorHex,
                 Description: row.Description,
@@ -565,11 +621,13 @@ public static class GameCatalog
                 InitiallyOwned: row.InitiallyOwned,
                 DefaultWeaponId: (uint)Math.Max(1, row.DefaultWeaponId),
                 ColliderRadius: radius,
-                SpriteTintHex: string.IsNullOrWhiteSpace(row.SpriteTintHex) ? "ffffff" : row.SpriteTintHex,
                 BaseCrit: float.IsFinite(row.BaseCrit) ? Math.Clamp(row.BaseCrit, 0f, 1f) : 0f,
-                PassiveId: Math.Max(0, row.PassiveId),
-                PassiveName: row.PassiveName ?? "",
-                PassiveDescription: row.PassiveDescription ?? "");
+                PassiveId: passiveId,
+                PassiveName: passiveName,
+                PassiveDescription: passiveDesc,
+                EntityName: row.EntityName ?? "",
+                PortraitSpriteKey: row.PortraitSpriteKey ?? "",
+                PortraitTexturePath: ResolveSpritePath(id, row.PortraitSpriteKey, nameof(row.PortraitSpriteKey)));
         }
 
         if (byId.Count == 0)
@@ -584,6 +642,44 @@ public static class GameCatalog
             Volatile.Write(ref _characterState, state);
         }
         return sorted.Count;
+    }
+
+    public static int ApplySpriteTable(TbSpriteConfig? table)
+    {
+        if (table == null || table.DataList.Count == 0)
+            return 0;
+
+        var byKey = new Dictionary<string, SpriteCatalogEntry>(table.DataList.Count, StringComparer.Ordinal);
+        var byId = new Dictionary<uint, SpriteCatalogEntry>(table.DataList.Count);
+        var list = new List<SpriteCatalogEntry>(table.DataList.Count);
+        uint idx = 1;
+        foreach (var row in table.DataList)
+        {
+            if (row == null || string.IsNullOrWhiteSpace(row.Key))
+                continue;
+
+            var rawPath = row.TexturePath?.Trim() ?? "";
+            var texPath = string.IsNullOrEmpty(rawPath) || rawPath.StartsWith("res://", StringComparison.Ordinal)
+                ? rawPath
+                : $"res://Textures/{rawPath.TrimStart('/')}";
+
+            var entry = new SpriteCatalogEntry(
+                Key: row.Key,
+                TexturePath: texPath,
+                HFrames: Math.Max(1, row.HFrames),
+                VFrames: Math.Max(1, row.VFrames),
+                TintHex: string.IsNullOrWhiteSpace(row.TintHex) ? "ffffff" : row.TintHex);
+            byKey[row.Key] = entry;
+            byId[idx++] = entry;
+            list.Add(entry);
+        }
+
+        if (list.Count == 0)
+            return 0;
+
+        Volatile.Write(ref _spritesByKey, byKey);
+        Volatile.Write(ref _spriteState, new CatalogState<SpriteCatalogEntry>(list.AsReadOnly(), byId));
+        return list.Count;
     }
 
     public static int ApplyProjectileTable(TbProjectileConfig? table)
@@ -601,6 +697,8 @@ public static class GameCatalog
                 Id: id,
                 CodeName: row.CodeName,
                 ColliderRadius: row.ColliderRadius,
+                Speed: row.Speed,
+                Range: row.Range,
                 VisualRadiusPx: row.VisualRadiusPx,
                 CoreColorHex: row.CoreColorHex,
                 GlowColorHex: row.GlowColorHex,
@@ -689,6 +787,37 @@ public static class GameCatalog
         return sorted.Count;
     }
 
+    public static int ApplyPassiveTable(TbPassiveConfig? table)
+    {
+        if (table == null || table.DataList.Count == 0)
+            return 0;
+
+        var byId = new Dictionary<uint, PassiveCatalogEntry>(table.DataList.Count);
+        foreach (var row in table.DataList)
+        {
+            if (row == null || row.Id <= 0)
+                continue;
+            var id = (uint)row.Id;
+            var stats = row.Stats != null
+                ? new Dictionary<PassiveStatType, int>(row.Stats)
+                : new Dictionary<PassiveStatType, int>();
+            byId[id] = new PassiveCatalogEntry(
+                Id: id,
+                CodeName: row.CodeName,
+                DisplayName: row.DisplayName,
+                Description: row.Description,
+                Stats: stats);
+        }
+
+        if (byId.Count == 0)
+            return 0;
+
+        var sorted = new List<PassiveCatalogEntry>(byId.Values);
+        sorted.Sort((a, b) => a.Id.CompareTo(b.Id));
+        Volatile.Write(ref _passiveState, new CatalogState<PassiveCatalogEntry>(sorted.AsReadOnly(), byId));
+        return sorted.Count;
+    }
+
     public static int ApplySkillTable(TbSkillConfig? table)
     {
         if (table == null || table.DataList.Count == 0)
@@ -741,23 +870,23 @@ public static class GameCatalog
         {
             if (row == null || row.Id <= 0)
                 continue;
+            if (string.IsNullOrWhiteSpace(row.EntityName))
+                throw new InvalidOperationException($"EnemyConfig id={row.Id} 缺少 entityName 配置。");
+
+            var stats = row.SpecialStats != null
+                ? new Dictionary<EnemyStatType, int>(row.SpecialStats)
+                : new Dictionary<EnemyStatType, int>();
             var id = (uint)row.Id;
             byId[id] = new EnemyCatalogEntry(
                 Id: id,
                 IsBoss: row.IsBoss,
                 DisplayName: row.DisplayName,
-                RadiusPixels: row.RadiusPixels,
-                FallbackColorHex: row.FallbackColorHex,
-                TexturePath: row.TexturePath,
-                HFrames: row.HFrames,
-                VFrames: row.VFrames,
-                SpriteScale: row.SpriteScale,
-                TintHex: row.TintHex,
-                HpBarColorHex: row.HpBarColorHex,
-                Phase2AuraColorHex: row.Phase2AuraColorHex,
+                EntityName: row.EntityName,
                 MaxHp: row.MaxHp,
                 Speed: row.Speed,
-                Damage: row.Damage);
+                Damage: row.Damage,
+                ProjectileId: (uint)Math.Max(0, row.ProjectileId),
+                SpecialStats: stats);
         }
 
         if (byId.Count == 0)
@@ -1052,6 +1181,22 @@ public static class GameCatalog
         return false;
     }
 
+    public static SpriteCatalogEntry GetSprite(string key)
+    {
+        var map = Volatile.Read(ref _spritesByKey)
+            ?? throw new InvalidOperationException("GameCatalog 尚未加载 Luban TbSpriteConfig，请先执行 ApplyTables。");
+        if (map.TryGetValue(key, out var entry))
+            return entry;
+        throw new KeyNotFoundException($"TbSpriteConfig 中不存在 key='{key}'。");
+    }
+
+    public static bool TryGetSprite(string key, out SpriteCatalogEntry entry)
+    {
+        var map = Volatile.Read(ref _spritesByKey)
+            ?? throw new InvalidOperationException("GameCatalog 尚未加载 Luban TbSpriteConfig，请先执行 ApplyTables。");
+        return map.TryGetValue(key, out entry!);
+    }
+
     public static ProjectileCatalogEntry GetProjectile(uint id)
     {
         var state = RequireState(_projectileState, "TbProjectileConfig");
@@ -1061,6 +1206,18 @@ public static class GameCatalog
     public static bool TryGetProjectile(uint id, out ProjectileCatalogEntry entry)
     {
         var state = RequireState(_projectileState, "TbProjectileConfig");
+        return state.ById.TryGetValue(id, out entry!);
+    }
+
+    public static PassiveCatalogEntry GetPassive(uint id)
+    {
+        var state = RequireState(_passiveState, "TbPassiveConfig");
+        return state.ById.TryGetValue(id, out var entry) ? entry : state.List[0];
+    }
+
+    public static bool TryGetPassive(uint id, out PassiveCatalogEntry entry)
+    {
+        var state = RequireState(_passiveState, "TbPassiveConfig");
         return state.ById.TryGetValue(id, out entry!);
     }
 

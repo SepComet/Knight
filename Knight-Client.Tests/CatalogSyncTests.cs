@@ -314,7 +314,9 @@ public sealed class CatalogSyncTests : IDisposable
             Assert.Equal(3, knightV5.ShieldRegenAmount);
             // 客户端视觉字段必须保留 Luban .tres 基线
             Assert.Equal(baseKnight.AccentColorHex, knightV5.AccentColorHex);
-            Assert.Equal(baseKnight.SpriteTintHex, knightV5.SpriteTintHex);
+            Assert.Equal(baseKnight.EntityName, knightV5.EntityName);
+            Assert.Equal(baseKnight.PortraitSpriteKey, knightV5.PortraitSpriteKey);
+            Assert.Equal(baseKnight.PortraitTexturePath, knightV5.PortraitTexturePath);
 
             var rangerV5 = GameCatalog.GetCharacter(2);
             Assert.Equal(250, rangerV5.UnlockCost);

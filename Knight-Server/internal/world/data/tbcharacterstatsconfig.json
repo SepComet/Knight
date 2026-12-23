@@ -11,17 +11,14 @@
     "speed": 5,
     "colliderRadius": 0.15625,
     "skillId": 1,
-    "skillName": "烈焰战旗",
     "unlockCost": 0,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "均衡火力支点：竖立烈焰战旗，友方子弹穿过强化为火焰弹并蓄能引爆冲击波。",
     "baseCrit": 0.05,
     "passiveId": 1,
-    "passiveName": "破盾庇护",
-    "passiveDescription": "护盾被击破时免疫溢出伤害并获得0.5秒无敌。"
+    "description": "均衡火力支点：竖立烈焰战旗，友方子弹穿过强化为火焰弹并蓄能引爆冲击波。"
   },
   {
     "id": 2,
@@ -35,17 +32,14 @@
     "speed": 5.8,
     "colliderRadius": 0.15625,
     "skillId": 2,
-    "skillName": "弱点信标",
     "unlockCost": 120,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "高机动高暴指挥官：无敌翻滚并挂全队共享信标，集火引爆造成爆发并返还冷却。",
     "baseCrit": 0.2,
     "passiveId": 2,
-    "passiveName": "致命穿透",
-    "passiveDescription": "所有远程暴击子弹额外获得+1穿透次数。"
+    "description": "高机动高暴指挥官：无敌翻滚并挂全队共享信标，集火引爆造成爆发并返还冷却。"
   },
   {
     "id": 3,
@@ -59,17 +53,14 @@
     "speed": 4.8,
     "colliderRadius": 0.15625,
     "skillId": 3,
-    "skillName": "奥术棱镜",
     "unlockCost": 150,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "低血高蓝折射爆发：召唤悬浮棱镜折射分裂友方子弹，蓄能结束引爆奥术新星。",
     "baseCrit": 0.1,
     "passiveId": 3,
-    "passiveName": "奥术虹吸",
-    "passiveDescription": "释放主动技能或暴击击杀敌人时恢复20点能量。"
+    "description": "低血高蓝折射爆发：召唤悬浮棱镜折射分裂友方子弹，蓄能结束引爆奥术新星。"
   },
   {
     "id": 4,
@@ -83,17 +74,14 @@
     "speed": 4.8,
     "colliderRadius": 0.15625,
     "skillId": 4,
-    "skillName": "共鸣圣光阵",
     "unlockCost": 150,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "团队双回复阵眼：光阵随圈内友军人数升档，2人增伤回蓝，3人起周期消弹。",
     "baseCrit": 0.05,
     "passiveId": 4,
-    "passiveName": "药水精通",
-    "passiveDescription": "饮用生命、能量与复原药水的回复量提升50%。"
+    "description": "团队双回复阵眼：光阵随圈内友军人数升档，2人增伤回蓝，3人起周期消弹。"
   },
   {
     "id": 5,
@@ -107,17 +95,14 @@
     "speed": 4.6,
     "colliderRadius": 0.15625,
     "skillId": 5,
-    "skillName": "单向转换光盾",
     "unlockCost": 300,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "极低血极高盾掩体：展开光壁挡敌弹并向盾后产能量球，蓄能强化穿盾友方子弹。",
     "baseCrit": 0.05,
     "passiveId": 5,
-    "passiveName": "坚壁再生",
-    "passiveDescription": "护盾脱战自动回复延迟缩短至2.5秒。"
+    "description": "极低血极高盾掩体：展开光壁挡敌弹并向盾后产能量球，蓄能强化穿盾友方子弹。"
   },
   {
     "id": 6,
@@ -131,16 +116,13 @@
     "speed": 5.5,
     "colliderRadius": 0.15625,
     "skillId": 6,
-    "skillName": "暗影裂隙",
     "unlockCost": 300,
     "shieldRegenDelay": 4,
     "shieldRegenInterval": 1,
     "shieldRegenAmount": 10,
     "shieldOverflowProtection": true,
-    "description": "近战突袭协同收割：无敌斩击留残像并挂破甲裂痕，全队助攻爆飞镖并减冷却。",
     "baseCrit": 0.15,
     "passiveId": 6,
-    "passiveName": "弹反大师",
-    "passiveDescription": "近战范围提升20%，格挡的敌方子弹将反弹伤害敌人。"
+    "description": "近战突袭协同收割：无敌斩击留残像并挂破甲裂痕，全队助攻爆飞镖并减冷却。"
   }
 ]

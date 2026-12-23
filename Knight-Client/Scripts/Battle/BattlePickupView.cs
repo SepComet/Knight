@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
 
@@ -15,7 +16,7 @@ public readonly record struct PickupSpriteFrameSpec(int Hframes, int Vframes, in
 /// - config_id = 101..107: 武器掉落箱（100 + weapon_id，2 帧水平精灵表 Frame 1 开盖展示）
 /// - EntityShopStand: 商店展台（商品图标 + 价格标签 + 靠近大字号气泡；武器展台同样采用 Frame 1 开盖态）
 /// </summary>
-public partial class BattlePickupView : Node2D, IBattleEntityView
+public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 {
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
@@ -75,6 +76,47 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     private bool _hasPrevPos;
     private Vector2 _prevGlobalPos;
     private Vector2 _flightVelocityDir;
+
+    public void OnSpawn()
+    {
+        Visible = true;
+        _hasPrevPos = false;
+        _prevGlobalPos = Vector2.Zero;
+        _flightVelocityDir = Vector2.Zero;
+        IsInteractHighlighted = false;
+        IsMagnetizing = false;
+        _bobTime = 0f;
+    }
+
+    public void OnDespawn()
+    {
+        _groundPromptVisible = false;
+        _lastGroundPrompt = default;
+        if (_bubblePanel != null)
+            _bubblePanel.Visible = false;
+        if (_label != null)
+        {
+            _label.Visible = false;
+            _label.Text = string.Empty;
+        }
+        IsInteractHighlighted = false;
+        _outlineMaterial?.SetShaderParameter("outline_enabled", 0.0f);
+        if (_sprite != null)
+            _sprite.Material = null;
+        IsMagnetizing = false;
+        IsAutoMagnetResource = false;
+        IsShopStand = false;
+        ShopPrice = 0;
+        IsWeaponBox = false;
+        IsChest = false;
+        _chestEffectType = 0;
+        ConfigId = 0;
+        _hasPrevPos = false;
+        _prevGlobalPos = Vector2.Zero;
+        _flightVelocityDir = Vector2.Zero;
+        _bobTime = 0f;
+        Visible = false;
+    }
 
     public void Configure(uint configId)
     {

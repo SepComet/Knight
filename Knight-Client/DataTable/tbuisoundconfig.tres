@@ -2,7 +2,7 @@
 
 [resource]
 metadata/data = [
-{ "assetName": "select", "id": 10000, "priority": 0, "volume": 1 },
-{ "assetName": "click", "id": 10001, "priority": 0, "volume": 1 }
+{ "assetName": "Sounds/Menu/Move1.wav", "id": 10000, "priority": 0, "volume": 0.25 },
+{ "assetName": "Sounds/Menu/Accept.wav", "id": 10001, "priority": 10, "volume": 0.45 }
 ]
-metadata/bin = "AqcQBnNlbGVjdAAAAIA/pxEFY2xpY2sAAACAPw=="
+metadata/bin = "AqcQFVNvdW5kcy9NZW51L01vdmUxLndhdgAAAIA+pxEWU291bmRzL01lbnUvQWNjZXB0LndhdgpmZuY+"

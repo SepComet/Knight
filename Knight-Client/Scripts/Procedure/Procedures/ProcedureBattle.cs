@@ -8,6 +8,7 @@ using SepCore.Definition;
 using SepCore.DevAgent;
 using SepCore.Runtime.Fsm;
 using SepCore.Runtime.Network;
+using SepCore.Runtime.Sound;
 using SepCore.Runtime.UI;
 using SepCore.UI;
 using SepCore.UI.Battle;
@@ -117,6 +118,7 @@ public sealed class ProcedureBattle : ProcedureBase
             var pendingDoorState = ctx.PendingDoorState;
             ctx.ClearBattleTransitionState();
 
+            SoundComponent.Instance?.PlayMusic(MusicId.Dungeon);
             world.BindSession(_session, _memberNames, app.Hud, touchView);
             _session.Start(pendingStart, pendingTransition, pendingFloorLayout, pendingDoorState);
 

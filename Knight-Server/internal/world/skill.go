@@ -72,7 +72,7 @@ func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
 
 	// 法师 Lv6 被动「奥术虹吸」：释放主动技能立刻恢复能量。
 	if p.PassiveUnlocked && p.PassiveID == PassiveMageArcaneSiphon {
-		p.RestoreEnergy(globalCfg.MagePassiveEnergyRestore)
+		p.RestoreEnergy(passiveStatInt32(p.PassiveID, PassiveStatEnergyRestore, 0))
 	}
 
 	px, py, dir := strat.Execute(r, p, cmd)

@@ -5,6 +5,7 @@ using HttpClient = System.Net.Http.HttpClient;
 using SepCore.Battle;
 using SepCore.Definition;
 using SepCore.Runtime.Fsm;
+using SepCore.Runtime.Sound;
 using SepCore.Runtime.UI;
 using SepCore.UI;
 using SepCore.UI.Auth.Services;
@@ -41,6 +42,7 @@ public sealed class ProcedureLobby : ProcedureBase
             _accounts.Changed += OnAccountChanged;
 
         app.EnterLobby();
+        SoundComponent.Instance?.PlayMusic(MusicId.Menu);
         TriggerCatalogSync("lobby_enter");
         Godot.GD.Print("[Procedure] 进入大厅流程");
     }

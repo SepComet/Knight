@@ -35,19 +35,17 @@ public sealed class TriStatResourceTests
         buf.WriteFloat(5.2f);
         buf.WriteFloat(0.15625f);
         buf.WriteInt(1);
-        buf.WriteString("冲刺闪避斩");
         buf.WriteInt(0);
         buf.WriteFloat(3.5f);
         buf.WriteFloat(0.8f);
         buf.WriteInt(12);
         buf.WriteBool(true);
-        buf.WriteString("60a5fa");
-        buf.WriteString("ffffff");
-        buf.WriteString("测试骑士配置");
         buf.WriteFloat(0.05f);
         buf.WriteInt(1);
-        buf.WriteString("破盾庇护");
-        buf.WriteString("护盾被击破时免疫溢出伤害并获得0.5秒无敌。");
+        buf.WriteString("测试骑士配置");
+        buf.WriteString("60a5fa");
+        buf.WriteString("Knight");
+        buf.WriteString("Char_Knight_Portrait");
 
         // Row 3: Mage
         buf.WriteInt(3);
@@ -61,19 +59,17 @@ public sealed class TriStatResourceTests
         buf.WriteFloat(4.8f);
         buf.WriteFloat(0.15625f);
         buf.WriteInt(3);
-        buf.WriteString("奥术新星");
         buf.WriteInt(150);
         buf.WriteFloat(4.0f);
         buf.WriteFloat(1.0f);
         buf.WriteInt(10);
         buf.WriteBool(false);
-        buf.WriteString("c084fc");
-        buf.WriteString("e9d5ff");
-        buf.WriteString("测试法师配置");
         buf.WriteFloat(0.10f);
         buf.WriteInt(3);
-        buf.WriteString("奥术虹吸");
-        buf.WriteString("释放主动技能或暴击击杀敌人时恢复20点能量。");
+        buf.WriteString("测试法师配置");
+        buf.WriteString("c084fc");
+        buf.WriteString("Mage");
+        buf.WriteString("Char_Mage_Portrait");
 
         return buf;
     }
@@ -571,19 +567,17 @@ public sealed class TriStatResourceTests
         buf.WriteFloat(speed);
         buf.WriteFloat(0.15625f);
         buf.WriteInt(skillId);
-        buf.WriteString(skillName);
         buf.WriteInt(unlockCost);
         buf.WriteFloat(regenDelay);
         buf.WriteFloat(regenInterval);
         buf.WriteInt(regenAmount);
         buf.WriteBool(overflowProtection);
-        buf.WriteString("60a5fa");
-        buf.WriteString("ffffff");
-        buf.WriteString("test");
         buf.WriteFloat(0.05f);
         buf.WriteInt(Math.Max(0, id));
-        buf.WriteString($"Passive_{id}");
-        buf.WriteString($"PassiveDesc_{id}");
+        buf.WriteString("test");
+        buf.WriteString("60a5fa");
+        buf.WriteString("Knight");
+        buf.WriteString("Char_Knight_Portrait");
     }
 
     private static void AssertCharacterTriStats(

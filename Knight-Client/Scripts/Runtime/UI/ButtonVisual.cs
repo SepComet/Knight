@@ -1,6 +1,6 @@
 #nullable enable
-using System.Collections.Generic;
 using Godot;
+using SepCore.Runtime.Sound;
 
 namespace SepCore.Runtime.UI;
 
@@ -8,12 +8,6 @@ namespace SepCore.Runtime.UI;
 [Tool]
 public partial class ButtonVisual : Panel
 {
-    private const string HoverSfxPath = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Menu/Move1.wav";
-    private const string ClickSfxPath = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Menu/Accept.wav";
-
-    private static AudioStreamPlayer? _sfxPlayer;
-    private static readonly Dictionary<string, AudioStream?> _sfxCache = new();
-
     [Export] public StringName StyleType { get; set; } = "PrimaryButton";
     [Export] public StringName CaptionName { get; set; } = "Label";
     [Export] public StyleBox? NormalStyle { get; set; }
@@ -192,41 +186,11 @@ public partial class ButtonVisual : Panel
         if (next is BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed
             && previous is not (BaseButton.DrawMode.Pressed or BaseButton.DrawMode.HoverPressed))
         {
-            PlayUiSfx(ClickSfxPath, -10f);
+            SoundComponent.Instance?.PlayUISound(UISoundId.Click);
         }
         else if (next == BaseButton.DrawMode.Hover && previous == BaseButton.DrawMode.Normal)
         {
-            PlayUiSfx(HoverSfxPath, -16f);
-        }
-    }
-
-    private void PlayUiSfx(string path, float volumeDb)
-    {
-        if (!ResourceLoader.Exists(path))
-            return;
-
-        if (!_sfxCache.TryGetValue(path, out var stream))
-        {
-            stream = GD.Load<AudioStream>(path);
-            _sfxCache[path] = stream;
-        }
-        if (stream == null)
-            return;
-
-        if (!IsInstanceValid(_sfxPlayer))
-        {
-            var root = GetTree()?.Root;
-            if (root == null)
-                return;
-            _sfxPlayer = new AudioStreamPlayer { Name = "UiButtonSfx" };
-            root.CallDeferred(Node.MethodName.AddChild, _sfxPlayer);
-        }
-
-        if (_sfxPlayer.IsInsideTree())
-        {
-            _sfxPlayer.Stream = stream;
-            _sfxPlayer.VolumeDb = volumeDb;
-            _sfxPlayer.Play();
+            SoundComponent.Instance?.PlayUISound(UISoundId.Hover);
         }
     }
 }

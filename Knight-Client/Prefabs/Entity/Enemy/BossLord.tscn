@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/BattleEnemy.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Boss/DemonCyclop/Idle.png" id="tex"]
+
+[node name="BossLord" instance=ExtResource("base")]
+RadiusPixels = 30.0
+FallbackColor = Color(0.752941, 0.223529, 0.168627, 1)
+TintColor = Color(1, 1, 1, 1)
+Phase2AuraColor = Color(1, 0.231373, 0.360784, 1)
+
+[node name="Sprite" parent="." index="0"]
+texture = ExtResource("tex")
+hframes = 5
+vframes = 1

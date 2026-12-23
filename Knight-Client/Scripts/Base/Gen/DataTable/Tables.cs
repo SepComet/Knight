@@ -72,6 +72,10 @@ public partial class Tables
     /// 可破坏物与矿石配置
     /// </summary>
     public TbDestructibleConfig TbDestructibleConfig {get; }
+    /// <summary>
+    /// 角色Lv6专属被动天赋配置
+    /// </summary>
+    public TbPassiveConfig TbPassiveConfig {get; }
 
     public Tables(System.Func<string, ByteBuf> loader)
     {
@@ -91,6 +95,7 @@ public partial class Tables
         TbProjectileConfig = new TbProjectileConfig(loader("tbprojectileconfig"));
         TbSkillConfig = new TbSkillConfig(loader("tbskillconfig"));
         TbDestructibleConfig = new TbDestructibleConfig(loader("tbdestructibleconfig"));
+        TbPassiveConfig = new TbPassiveConfig(loader("tbpassiveconfig"));
         ResolveRef();
     }
     
@@ -112,6 +117,7 @@ public partial class Tables
         TbProjectileConfig.ResolveRef(this);
         TbSkillConfig.ResolveRef(this);
         TbDestructibleConfig.ResolveRef(this);
+        TbPassiveConfig.ResolveRef(this);
     }
 }
 

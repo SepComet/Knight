@@ -1,0 +1,12 @@
+[gd_resource type="Resource" format=3]
+
+[resource]
+metadata/data = [
+{ "codeName": "ShieldBreakGuard", "description": "护盾被击破时免疫溢出伤害并获得0.5秒无敌。", "displayName": "破盾庇护", "id": 1, "stats": [[1, 500]] },
+{ "codeName": "CritPierce", "description": "所有远程暴击子弹额外获得+1穿透次数。", "displayName": "致命穿透", "id": 2, "stats": [[2, 1]] },
+{ "codeName": "ArcaneSiphon", "description": "释放主动技能或暴击击杀敌人时恢复20点能量。", "displayName": "奥术虹吸", "id": 3, "stats": [[3, 20]] },
+{ "codeName": "PotionMastery", "description": "饮用生命、能量与复原药水的回复量提升50%。", "displayName": "药水精通", "id": 4, "stats": [[4, 1500]] },
+{ "codeName": "BastionRegen", "description": "护盾脱战自动回复延迟缩短至2.5秒。", "displayName": "坚壁再生", "id": 5, "stats": [[5, 2500]] },
+{ "codeName": "DeflectMaster", "description": "近战范围提升20%，格挡的敌方子弹将反弹伤害敌人。", "displayName": "弹反大师", "id": 6, "stats": [[6, 1200]] }
+]
+metadata/bin = "BgEQU2hpZWxkQnJlYWtHdWFyZAznoLTnm77luofmiqQ85oqk55u+6KKr5Ye756C05pe25YWN55ar5rqi5Ye65Lyk5a6z5bm26I635b6XMC4156eS5peg5pWM44CCAQGB9AIKQ3JpdFBpZXJjZQzoh7Tlkb3nqb/pgI815omA5pyJ6L+c56iL5pq05Ye75a2Q5by56aKd5aSW6I635b6XKzHnqb/pgI/mrKHmlbDjgIIBAgEDDEFyY2FuZVNpcGhvbgzlpaXmnK/ombnlkLg+6YeK5pS+5Li75Yqo5oqA6IO95oiW5pq05Ye75Ye75p2A5pWM5Lq65pe25oGi5aSNMjDngrnog73ph4/jgIIBAxQEDVBvdGlvbk1hc3RlcnkM6I2v5rC057K+6YCaPOmlrueUqOeUn+WRveOAgeiDvemHj+S4juWkjeWOn+iNr+awtOeahOWbnuWkjemHj+aPkOWNhzUwJeOAggEEhdwFDEJhc3Rpb25SZWdlbgzlnZrlo4Hlho3nlJ8w5oqk55u+6ISx5oiY6Ieq5Yqo5Zue5aSN5bu26L+f57yp55+t6IezMi4156eS44CCAQWJxAYNRGVmbGVjdE1hc3RlcgzlvLnlj43lpKfluIhF6L+R5oiY6IyD5Zu05o+Q5Y2HMjAl77yM5qC85oyh55qE5pWM5pa55a2Q5by55bCG5Y+N5by55Lyk5a6z5pWM5Lq644CCAQaEsA=="

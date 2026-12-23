@@ -18,6 +18,8 @@ public sealed partial class ProjectileConfig : BeanBase
         Id = _buf.ReadInt();
         CodeName = _buf.ReadString();
         ColliderRadius = _buf.ReadFloat();
+        Speed = _buf.ReadFloat();
+        Range = _buf.ReadFloat();
         VisualRadiusPx = _buf.ReadFloat();
         CoreColorHex = _buf.ReadString();
         GlowColorHex = _buf.ReadString();
@@ -40,9 +42,17 @@ public sealed partial class ProjectileConfig : BeanBase
     /// </summary>
     public readonly string CodeName;
     /// <summary>
-    /// 服务端碰撞半径（世界单位）
+    /// 服务端碰撞半径
     /// </summary>
     public readonly float ColliderRadius;
+    /// <summary>
+    /// 弹丸飞行速度（世界单位/秒）
+    /// </summary>
+    public readonly float Speed;
+    /// <summary>
+    /// 弹丸最大射程
+    /// </summary>
+    public readonly float Range;
     /// <summary>
     /// 客户端渲染半径（像素）
     /// </summary>
@@ -82,6 +92,8 @@ public sealed partial class ProjectileConfig : BeanBase
         
         
         
+        
+        
     }
 
     public override string ToString()
@@ -90,6 +102,8 @@ public sealed partial class ProjectileConfig : BeanBase
         + "id:" + Id + ","
         + "codeName:" + CodeName + ","
         + "colliderRadius:" + ColliderRadius + ","
+        + "speed:" + Speed + ","
+        + "range:" + Range + ","
         + "visualRadiusPx:" + VisualRadiusPx + ","
         + "coreColorHex:" + CoreColorHex + ","
         + "glowColorHex:" + GlowColorHex + ","

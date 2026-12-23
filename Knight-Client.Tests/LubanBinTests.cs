@@ -27,19 +27,17 @@ public class LubanBinTests
         buf.WriteFloat(5.0f);      // Speed
         buf.WriteFloat(0.15625f);  // ColliderRadius
         buf.WriteInt(1);           // SkillId
-        buf.WriteString("冲刺闪避斩");
         buf.WriteInt(0);           // UnlockCost
         buf.WriteFloat(4.0f);      // ShieldRegenDelay
         buf.WriteFloat(1.0f);      // ShieldRegenInterval
         buf.WriteInt(10);          // ShieldRegenAmount
         buf.WriteBool(true);       // ShieldOverflowProtection
-        buf.WriteString("60a5fa"); // AccentColorHex
-        buf.WriteString("ffffff"); // SpriteTintHex
-        buf.WriteString("测试角色");
         buf.WriteFloat(0.05f);     // BaseCrit
         buf.WriteInt(1);           // PassiveId
-        buf.WriteString("破盾庇护"); // PassiveName
-        buf.WriteString("护盾被击破时免疫溢出伤害并获得0.5秒无敌。"); // PassiveDescription
+        buf.WriteString("测试角色"); // Description
+        buf.WriteString("60a5fa"); // AccentColorHex
+        buf.WriteString("Knight"); // EntityName
+        buf.WriteString("Char_Knight_Portrait"); // PortraitSpriteKey
         return buf;
     }
 
@@ -57,6 +55,8 @@ public class LubanBinTests
         Assert.Equal(120, cfg.BaseHp);
         Assert.Equal(5.0f, cfg.Speed, precision: 3);
         Assert.Equal(0.15625f, cfg.ColliderRadius, precision: 5);
+        Assert.Equal("Knight", cfg.EntityName);
+        Assert.Equal("Char_Knight_Portrait", cfg.PortraitSpriteKey);
         Assert.Same(cfg, table.DataList[0]);
         Assert.Null(table.GetOrDefault(9999));
     }
@@ -134,12 +134,15 @@ public class LubanBinTests
         using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbprojectileconfig.json"))))
         {
             var serverMap = IndexById(doc.RootElement);
+            Assert.Equal(16, tables.TbProjectileConfig.DataList.Count);
             Assert.Equal(serverMap.Count, tables.TbProjectileConfig.DataList.Count);
             foreach (var c in tables.TbProjectileConfig.DataList)
             {
                 var s = serverMap[c.Id];
                 Assert.Equal(s.GetProperty("codeName").GetString(), c.CodeName);
                 Assert.Equal((float)s.GetProperty("colliderRadius").GetDouble(), c.ColliderRadius, precision: 4);
+                Assert.Equal((float)s.GetProperty("speed").GetDouble(), c.Speed, precision: 3);
+                Assert.Equal((float)s.GetProperty("range").GetDouble(), c.Range, precision: 3);
             }
         }
 
@@ -161,6 +164,18 @@ public class LubanBinTests
         }
 
         // 5. TbEnemyConfig
+        var expectedOldMaxHp = new Dictionary<int, int>
+        {
+            [1] = 60,
+            [2] = 50,
+            [3] = 110,
+            [4] = 48,
+            [5] = 85,
+            [6] = 42,
+            [7] = 70,
+            [101] = 1100,
+            [102] = 1250,
+        };
         using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbenemyconfig.json"))))
         {
             var serverMap = IndexById(doc.RootElement);
@@ -171,8 +186,77 @@ public class LubanBinTests
                 Assert.Equal(s.GetProperty("codeName").GetString(), c.CodeName);
                 Assert.Equal(s.GetProperty("isBoss").GetBoolean(), c.IsBoss);
                 Assert.Equal(s.GetProperty("maxHp").GetInt32(), c.MaxHp);
+                Assert.Equal(expectedOldMaxHp[c.Id], c.MaxHp);
                 Assert.Equal((float)s.GetProperty("speed").GetDouble(), c.Speed, precision: 3);
                 Assert.Equal(s.GetProperty("damage").GetInt32(), c.Damage);
+                Assert.Equal(s.GetProperty("projectileId").GetInt32(), c.ProjectileId);
+
+                var sStats = ParseEnemyStats(s.GetProperty("specialStats"));
+                Assert.Equal(sStats.Count, c.SpecialStats.Count);
+                foreach (var (k, v) in sStats)
+                {
+                    Assert.True(c.SpecialStats.TryGetValue(k, out var cv), $"Enemy id={c.Id} missing stat {k}");
+                    Assert.Equal(v, cv);
+                }
+
+                // 校验 TbEntityConfig 外键引用
+                var entityCfg = tables.TbEntityConfig.GetOrDefault(c.EntityName);
+                Assert.NotNull(entityCfg);
+                Assert.False(string.IsNullOrWhiteSpace(entityCfg!.TscnPath));
+            }
+        }
+
+        // 5b. TbSpriteConfig 贴图真实文件存在性（6 个角色 UI 头像）
+        var texturesDir = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..",
+            "Knight-Client", "Textures"));
+        Assert.Equal(6, tables.TbSpriteConfig.DataList.Count);
+        foreach (var sp in tables.TbSpriteConfig.DataList)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(sp.TexturePath));
+            var fullPath = Path.Combine(texturesDir, sp.TexturePath.Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(fullPath), $"Missing sprite texture for {sp.Key}: {fullPath}");
+        }
+
+        // 5c. TbPassiveConfig 双端对齐
+        using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbpassiveconfig.json"))))
+        {
+            var serverMap = IndexById(doc.RootElement);
+            Assert.Equal(6, tables.TbPassiveConfig.DataList.Count);
+            Assert.Equal(serverMap.Count, tables.TbPassiveConfig.DataList.Count);
+            foreach (var c in tables.TbPassiveConfig.DataList)
+            {
+                var s = serverMap[c.Id];
+                Assert.Equal(s.GetProperty("codeName").GetString(), c.CodeName);
+                Assert.Equal(s.GetProperty("displayName").GetString(), c.DisplayName);
+                Assert.Equal(s.GetProperty("description").GetString(), c.Description);
+                var sStats = ParsePassiveStats(s.GetProperty("stats"));
+                Assert.Equal(sStats.Count, c.Stats.Count);
+                foreach (var (k, v) in sStats)
+                {
+                    Assert.True(c.Stats.TryGetValue(k, out var cv), $"Passive id={c.Id} missing stat {k}");
+                    Assert.Equal(v, cv);
+                }
+            }
+        }
+
+        // 5d. TbCharacterStatsConfig 双端对齐及外键校验
+        using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbcharacterstatsconfig.json"))))
+        {
+            var serverMap = IndexById(doc.RootElement);
+            Assert.Equal(6, tables.TbCharacterStatsConfig.DataList.Count);
+            Assert.Equal(serverMap.Count, tables.TbCharacterStatsConfig.DataList.Count);
+            foreach (var c in tables.TbCharacterStatsConfig.DataList)
+            {
+                var s = serverMap[c.Id];
+                Assert.Equal(s.GetProperty("codeName").GetString(), c.CodeName);
+                Assert.Equal(s.GetProperty("skillId").GetInt32(), c.SkillId);
+                Assert.Equal(s.GetProperty("passiveId").GetInt32(), c.PassiveId);
+                Assert.NotNull(tables.TbSkillConfig.GetOrDefault(c.SkillId));
+                Assert.NotNull(tables.TbPassiveConfig.GetOrDefault(c.PassiveId));
+                Assert.NotNull(tables.TbEntityConfig.GetOrDefault(c.EntityName));
+                Assert.NotNull(tables.TbSpriteConfig.GetOrDefault(c.PortraitSpriteKey));
             }
         }
 
@@ -207,6 +291,76 @@ public class LubanBinTests
                 Assert.Equal(s.GetProperty("shatterDropItemId").GetInt32(), c.ShatterDropItemId);
             }
         }
+    }
+
+    [Fact]
+    public void EnemySpecialStats_AndProjectileInitialSpeeds_MatchRefactoredTables()
+    {
+        var tables = LubanTestBootstrap.LoadTablesFromExportedTres();
+        var bossLord = tables.TbEnemyConfig.Get(101);
+        Assert.Equal(500, bossLord.SpecialStats[EnemyStatType.Phase2HpRatio]);
+        Assert.Equal(2600, bossLord.SpecialStats[EnemyStatType.BossChargeSpeedMult]);
+        Assert.Equal(650, bossLord.SpecialStats[EnemyStatType.BossChargeDurationMs]);
+        Assert.Equal(8, bossLord.SpecialStats[EnemyStatType.BossRingShotCount]);
+
+        var archmage = tables.TbEnemyConfig.Get(102);
+        Assert.Equal(3000, archmage.SpecialStats[EnemyStatType.Phase2ShieldDurationMs]);
+        Assert.Equal(22500, archmage.SpecialStats[EnemyStatType.BossSpiralStepDeg]);
+        Assert.Equal(6, archmage.SpecialStats[EnemyStatType.BossSpiralP1Count]);
+        Assert.Equal(10, archmage.SpecialStats[EnemyStatType.BossSpiralP2Count]);
+
+        Assert.Equal((9.5f, false), ProjectileMotionTracker.ResolveInitialSpeed(11u));
+        Assert.Equal((8.5f, false), ProjectileMotionTracker.ResolveInitialSpeed(12u));
+        Assert.Equal((22.0f, false), ProjectileMotionTracker.ResolveInitialSpeed(13u));
+        Assert.Equal((8.5f, false), ProjectileMotionTracker.ResolveInitialSpeed(14u));
+        Assert.Equal((8.5f, false), ProjectileMotionTracker.ResolveInitialSpeed(15u));
+        Assert.Equal((9.0f, false), ProjectileMotionTracker.ResolveInitialSpeed(16u));
+    }
+
+    private static Dictionary<EnemyStatType, int> ParseEnemyStats(JsonElement elem)
+    {
+        var map = new Dictionary<EnemyStatType, int>();
+        if (elem.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var pair in elem.EnumerateArray())
+            {
+                var key = (EnemyStatType)pair[0].GetInt32();
+                var val = pair[1].GetInt32();
+                map[key] = val;
+            }
+        }
+        else if (elem.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in elem.EnumerateObject())
+            {
+                var key = (EnemyStatType)int.Parse(prop.Name);
+                map[key] = prop.Value.GetInt32();
+            }
+        }
+        return map;
+    }
+
+    private static Dictionary<PassiveStatType, int> ParsePassiveStats(JsonElement elem)
+    {
+        var map = new Dictionary<PassiveStatType, int>();
+        if (elem.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var pair in elem.EnumerateArray())
+            {
+                var key = (PassiveStatType)pair[0].GetInt32();
+                var val = pair[1].GetInt32();
+                map[key] = val;
+            }
+        }
+        else if (elem.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in elem.EnumerateObject())
+            {
+                var key = (PassiveStatType)int.Parse(prop.Name);
+                map[key] = prop.Value.GetInt32();
+            }
+        }
+        return map;
     }
 
     private static Dictionary<int, JsonElement> IndexById(JsonElement array)

@@ -2,10 +2,23 @@
 
 [resource]
 metadata/data = [
-{ "assetName": "weapon_player", "id": 10000, "loop": false, "maxDistance": 100, "priority": 0, "spatialBlend": 0, "volume": 1 },
-{ "assetName": "weapon_enemy", "id": 10001, "loop": false, "maxDistance": 100, "priority": 0, "spatialBlend": 0, "volume": 1 },
-{ "assetName": "explosion_player", "id": 20000, "loop": false, "maxDistance": 100, "priority": 0, "spatialBlend": 0, "volume": 1 },
-{ "assetName": "explosion_enemy", "id": 20001, "loop": false, "maxDistance": 100, "priority": 0, "spatialBlend": 0, "volume": 1 },
-{ "assetName": "explosion_asteroid", "id": 20002, "loop": false, "maxDistance": 100, "priority": 0, "spatialBlend": 0, "volume": 1 }
+{ "assetName": "Sounds/Hit & Impact/Hit1.wav", "id": 10001, "loop": false, "maxDistance": 100, "priority": 10, "spatialBlend": 0, "volume": 0.65 },
+{ "assetName": "Sounds/Whoosh & Slash/Launch.wav", "id": 10002, "loop": false, "maxDistance": 100, "priority": 5, "spatialBlend": 0, "volume": 0.55 },
+{ "assetName": "Sounds/Whoosh & Slash/Slash.wav", "id": 10003, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.7 },
+{ "assetName": "Sounds/Whoosh & Slash/Slash2.wav", "id": 10004, "loop": false, "maxDistance": 100, "priority": 12, "spatialBlend": 0, "volume": 0.7 },
+{ "assetName": "Sounds/Whoosh & Slash/Whoosh2.wav", "id": 10005, "loop": false, "maxDistance": 100, "priority": 12, "spatialBlend": 0, "volume": 0.7 },
+{ "assetName": "Sounds/Whoosh & Slash/Sword2.wav", "id": 10006, "loop": false, "maxDistance": 100, "priority": 12, "spatialBlend": 0, "volume": 0.7 },
+{ "assetName": "Sounds/Magic & Skill/Magic3.wav", "id": 10007, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Hit & Impact/Impact3.wav", "id": 10008, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Jump & Bounce/Bounce2.wav", "id": 10009, "loop": false, "maxDistance": 100, "priority": 5, "spatialBlend": 0, "volume": 0.55 },
+{ "assetName": "Sounds/Magic & Skill/Heal.wav", "id": 10010, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Bonus/PowerUp1.wav", "id": 10011, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Jingles/Secret1.wav", "id": 10012, "loop": false, "maxDistance": 100, "priority": 25, "spatialBlend": 0, "volume": 0.8 },
+{ "assetName": "Jingles/Success1.wav", "id": 10013, "loop": false, "maxDistance": 100, "priority": 30, "spatialBlend": 0, "volume": 0.85 },
+{ "assetName": "Jingles/GameOver.wav", "id": 10014, "loop": false, "maxDistance": 100, "priority": 30, "spatialBlend": 0, "volume": 0.85 },
+{ "assetName": "Sounds/Elemental/Fireball.wav", "id": 10015, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Magic & Skill/Magic1.wav", "id": 10016, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Magic & Skill/Magic2.wav", "id": 10017, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 },
+{ "assetName": "Sounds/Magic & Skill/Magic5.wav", "id": 10018, "loop": false, "maxDistance": 100, "priority": 15, "spatialBlend": 0, "volume": 0.75 }
 ]
-metadata/bin = "BacQDXdlYXBvbl9wbGF5ZXIAAAAAgD8AAAAAAADIQqcRDHdlYXBvbl9lbmVteQAAAACAPwAAAAAAAMhCwE4gEGV4cGxvc2lvbl9wbGF5ZXIAAAAAgD8AAAAAAADIQsBOIQ9leHBsb3Npb25fZW5lbXkAAAAAgD8AAAAAAADIQsBOIhJleHBsb3Npb25fYXN0ZXJvaWQAAAAAgD8AAAAAAADIQg=="
+metadata/bin = "EqcRHFNvdW5kcy9IaXQgJiBJbXBhY3QvSGl0MS53YXYKAGZmJj8AAAAAAADIQqcSIFNvdW5kcy9XaG9vc2ggJiBTbGFzaC9MYXVuY2gud2F2BQDNzAw/AAAAAAAAyEKnEx9Tb3VuZHMvV2hvb3NoICYgU2xhc2gvU2xhc2gud2F2DwAzMzM/AAAAAAAAyEKnFCBTb3VuZHMvV2hvb3NoICYgU2xhc2gvU2xhc2gyLndhdgwAMzMzPwAAAAAAAMhCpxUhU291bmRzL1dob29zaCAmIFNsYXNoL1dob29zaDIud2F2DAAzMzM/AAAAAAAAyEKnFiBTb3VuZHMvV2hvb3NoICYgU2xhc2gvU3dvcmQyLndhdgwAMzMzPwAAAAAAAMhCpxcfU291bmRzL01hZ2ljICYgU2tpbGwvTWFnaWMzLndhdg8AAABAPwAAAAAAAMhCpxgfU291bmRzL0hpdCAmIEltcGFjdC9JbXBhY3QzLndhdg8AAABAPwAAAAAAAMhCpxkgU291bmRzL0p1bXAgJiBCb3VuY2UvQm91bmNlMi53YXYFAM3MDD8AAAAAAADIQqcaHVNvdW5kcy9NYWdpYyAmIFNraWxsL0hlYWwud2F2DwAAAEA/AAAAAAAAyEKnGxlTb3VuZHMvQm9udXMvUG93ZXJVcDEud2F2DwAAAEA/AAAAAAAAyEKnHBNKaW5nbGVzL1NlY3JldDEud2F2GQDNzEw/AAAAAAAAyEKnHRRKaW5nbGVzL1N1Y2Nlc3MxLndhdh4AmplZPwAAAAAAAMhCpx4USmluZ2xlcy9HYW1lT3Zlci53YXYeAJqZWT8AAAAAAADIQqcfHVNvdW5kcy9FbGVtZW50YWwvRmlyZWJhbGwud2F2DwAAAEA/AAAAAAAAyEKnIB9Tb3VuZHMvTWFnaWMgJiBTa2lsbC9NYWdpYzEud2F2DwAAAEA/AAAAAAAAyEKnIR9Tb3VuZHMvTWFnaWMgJiBTa2lsbC9NYWdpYzIud2F2DwAAAEA/AAAAAAAAyEKnIh9Tb3VuZHMvTWFnaWMgJiBTa2lsbC9NYWdpYzUud2F2DwAAAEA/AAAAAAAAyEI="

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SepCore.Runtime.Sound;
 
 namespace SepCore.Battle;
 
@@ -111,33 +112,14 @@ public static class PickupPopupResolver
 /// - 战斗伤害不显示具体数字，仅以受击火花 / 暴击星爆 / 护盾蓝光与音效反馈
 /// - 弹跳描边飘字（仅保留拾取 / 回血 / 回蓝 / 金币 / 商店 / 增益提示）
 /// - Ninja Adventure FX 序列帧动画（斩击、爆发、治疗、烟尘火花）
-/// - 复用 Ninja Adventure 音效资源，静默兼容无音频设备（headless）环境
+/// - 音效统一通过 SoundComponent 播放，静默兼容无音频设备（headless）环境
 /// </summary>
 public partial class BattleVfxAndAudio : Node2D
 {
     public const float BulletImpactSmokeScale = 0.75f;
     public const float ExplosiveImpactSmokeScale = 1.35f;
 
-    private const int AudioPoolSize = 6;
-    private readonly List<AudioStreamPlayer> _audioPool = new();
-    private readonly Dictionary<string, AudioStream?> _streamCache = new();
     private readonly Dictionary<string, Texture2D?> _textureCache = new();
-    private int _audioIndex;
-
-    private const string SfxHit = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Hit & Impact/Hit1.wav";
-    private const string SfxShoot = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Whoosh & Slash/Launch.wav";
-    private const string SfxSkill = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Whoosh & Slash/Slash.wav";
-    private const string SfxMeleeSlash = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Whoosh & Slash/Slash2.wav";
-    private const string SfxMeleeLightsaber = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Whoosh & Slash/Whoosh2.wav";
-    private const string SfxMeleeThrust = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Whoosh & Slash/Sword2.wav";
-    private const string SfxMeleeThunder = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic3.wav";
-    private const string SfxDeflect = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Hit & Impact/Impact3.wav";
-    private const string SfxBounce = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Jump & Bounce/Bounce2.wav";
-    private const string SfxHeal = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Heal.wav";
-    private const string SfxBuff = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Bonus/PowerUp1.wav";
-    private const string SfxDoorOpen = "res://Textures/Ninja Adventure - Asset Pack/Audio/Jingles/Secret1.wav";
-    private const string SfxVictory = "res://Textures/Ninja Adventure - Asset Pack/Audio/Jingles/Success1.wav";
-    private const string SfxDefeat = "res://Textures/Ninja Adventure - Asset Pack/Audio/Jingles/GameOver.wav";
 
     private const string FxCircularSlash = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/CircularSlash/SpriteSheet.png";
     private const string FxSlashCurved = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/SlashCurved/SpriteSheet.png";
@@ -149,20 +131,10 @@ public partial class BattleVfxAndAudio : Node2D
     private const string FxShieldBlue = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Shield/SpriteSheetBlue.png";
     private const string FxExplosion = "res://Textures/Ninja Adventure - Asset Pack/FX/Elemental/Explosion/SpriteSheet.png";
     private const string FxSmoke = "res://Textures/Ninja Adventure - Asset Pack/FX/Smoke/Smoke/SpriteSheet.png";
-    private const string SfxFireball = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Elemental/Fireball.wav";
-    private const string SfxMagic1 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic1.wav";
-    private const string SfxMagic2 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic2.wav";
-    private const string SfxMagic5 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic5.wav";
 
     public override void _Ready()
     {
         ZIndex = 50;
-        for (var i = 0; i < AudioPoolSize; i++)
-        {
-            var player = new AudioStreamPlayer { VolumeDb = -8f };
-            AddChild(player);
-            _audioPool.Add(player);
-        }
     }
 
     public void SpawnDamagePopup(
@@ -175,7 +147,7 @@ public partial class BattleVfxAndAudio : Node2D
         if (damage <= 0 && shieldAbsorbed > 0)
         {
             SpawnImpactEffect(godotPos, new Color("60a5fa"), false);
-            PlaySfx(SfxHit);
+            SoundComponent.Instance?.PlaySound(SoundId.Hit);
             return;
         }
 
@@ -194,7 +166,7 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnImpactEffect(godotPos, impactColor, false);
         }
 
-        PlaySfx(SfxHit);
+        SoundComponent.Instance?.PlaySound(SoundId.Hit);
     }
 
     /// <summary>反弹等离子球撞墙弹射火花与轻脆回弹音效。</summary>
@@ -202,7 +174,7 @@ public partial class BattleVfxAndAudio : Node2D
     {
         SpawnSparkBurst(godotPos, color, 6, 20f);
         SpawnRingEffect(godotPos, 16f, color, 0.16f);
-        PlaySfx(SfxBounce);
+        SoundComponent.Instance?.PlaySound(SoundId.Bounce);
     }
 
     /// <summary>近战挥砍/前戳像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、消弹火花与差异化音效。</summary>
@@ -240,8 +212,8 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnPixelSparks(tip, facingRadians, sparkColor, Colors.White, isThunder ? 7 : 5, 58f, 40f);
 
             if (isThunder)
-                PlaySfx(SfxMeleeThunder);
-            PlaySfx(SfxMeleeThrust);
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+            SoundComponent.Instance?.PlaySound(SoundId.MeleeThrust);
         }
         else
         {
@@ -267,7 +239,7 @@ public partial class BattleVfxAndAudio : Node2D
             var sparkAccent = isLightsaber ? new Color("fef08a") : Colors.White;
             SpawnPixelSparks(arcPoint, tangentAngle, sparkMain, sparkAccent, 6, 46f, 52f);
 
-            PlaySfx(isLightsaber ? SfxMeleeLightsaber : SfxMeleeSlash);
+            SoundComponent.Instance?.PlaySound(isLightsaber ? SoundId.MeleeLightsaber : SoundId.MeleeSlash);
         }
 
         if (destroyedBullets > 0)
@@ -278,7 +250,7 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnRingEffect(sparkPos, 22f + Math.Min(16f, destroyedBullets * 4f), sparkColor, 0.20f);
             var label = destroyedBullets > 1 ? $"消弹×{destroyedBullets}" : "格挡!";
             SpawnFloatingText(sparkPos + new Vector2(0, -14f), label, sparkColor, 1.02f, lifetime: 0.55f, driftRange: 8f);
-            PlaySfx(SfxDeflect);
+            SoundComponent.Instance?.PlaySound(SoundId.Deflect);
         }
     }
 
@@ -356,7 +328,7 @@ public partial class BattleVfxAndAudio : Node2D
         {
             SpawnRingEffect(godotPos, 38f, primary, 0.34f);
             SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, (float)GD.RandRange(0.0, Math.Tau), new Color(primary.R, primary.G, primary.B, 0.72f));
-            PlaySfx(SfxBuff);
+            SoundComponent.Instance?.PlaySound(SoundId.Buff);
         }
     }
 
@@ -369,7 +341,7 @@ public partial class BattleVfxAndAudio : Node2D
         SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, gold);
         var label = shopPrice > 0 ? $"购买 -{shopPrice}G" : "已购买!";
         SpawnFloatingText(godotPos + new Vector2(0, -24), label, new Color("fde047"), 1.05f);
-        PlaySfx(SfxBuff);
+        SoundComponent.Instance?.PlaySound(SoundId.Buff);
     }
 
     /// <summary>
@@ -419,13 +391,13 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset - 2f), entry.Text, color, entry.Scale);
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     SpawnRingEffect(godotPos, 30f, color, 0.36f);
-                    PlaySfx(SfxBuff);
+                    SoundComponent.Instance?.PlaySound(SoundId.Buff);
                     yOffset -= 16f;
                     break;
                 case PickupPopupKind.Gold:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
                     SpawnSparkBurst(godotPos, color, 6, 18f);
-                    PlaySfx(SfxBuff);
+                    SoundComponent.Instance?.PlaySound(SoundId.Buff);
                     yOffset -= 16f;
                     break;
                 case PickupPopupKind.Heal:
@@ -433,7 +405,7 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     if (!playedHealSfx)
                     {
-                        PlaySfx(SfxHeal);
+                        SoundComponent.Instance?.PlaySound(SoundId.Heal);
                         playedHealSfx = true;
                     }
                     yOffset -= 16f;
@@ -443,7 +415,7 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
                     if (!playedHealSfx)
                     {
-                        PlaySfx(SfxHeal);
+                        SoundComponent.Instance?.PlaySound(SoundId.Heal);
                         playedHealSfx = true;
                     }
                     yOffset -= 16f;
@@ -451,7 +423,7 @@ public partial class BattleVfxAndAudio : Node2D
                 case PickupPopupKind.Buff:
                     SpawnFloatingText(godotPos + new Vector2(0, yOffset), entry.Text, color, entry.Scale);
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
-                    PlaySfx(SfxBuff);
+                    SoundComponent.Instance?.PlaySound(SoundId.Buff);
                     yOffset -= 16f;
                     break;
                 case PickupPopupKind.Chest:
@@ -459,7 +431,7 @@ public partial class BattleVfxAndAudio : Node2D
                     SpawnRingEffect(godotPos, 36f, color, 0.40f);
                     SpawnSparkBurst(godotPos, color, 12, 30f);
                     SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
-                    PlaySfx(SfxBuff);
+                    SoundComponent.Instance?.PlaySound(SoundId.Buff);
                     yOffset -= 18f;
                     break;
             }
@@ -479,35 +451,35 @@ public partial class BattleVfxAndAudio : Node2D
                 SpawnSparkBurst(godotPos, new Color("fef08a"), 10, 26f);
                 SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
-                PlaySfx(SfxFireball);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
                 break;
             case 2: // 游侠：弱点信标
                 SpawnSpriteSheetFx(godotPos + Vector2.FromAngle(facingRadians) * 14f, FxSlashCurved, 4, 22f, facingRadians, color);
                 SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, new Color("fde047"));
                 SpawnRingEffect(godotPos, ringRadius, color, 0.34f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.10f);
-                PlaySfx(SfxSkill);
+                SoundComponent.Instance?.PlaySound(SoundId.Skill);
                 break;
             case 3: // 法师：奥术棱镜
                 SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 0f, color);
                 SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 0f, new Color("e879f9"));
                 SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.15f);
-                PlaySfx(SfxMagic1);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic1);
                 break;
             case 4: // 牧师：共鸣圣光阵
                 SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 0f, color);
                 SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, new Color("fef08a"));
                 SpawnRingEffect(godotPos, ringRadius, color, 0.38f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.10f);
-                PlaySfx(SfxHeal);
+                SoundComponent.Instance?.PlaySound(SoundId.Heal);
                 break;
             case 5: // 圣骑士：单向转换光盾
                 SpawnSpriteSheetFx(godotPos, FxShieldBlue, 6, 16f, 0f, color);
                 SpawnSparkBurst(godotPos, new Color("bae6fd"), 8, 22f);
                 SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
-                PlaySfx(SfxMagic2);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic2);
                 break;
             case 6: // 刺客：暗影裂隙
                 SpawnSpriteSheetFx(godotPos + Vector2.FromAngle(facingRadians) * 18f, FxCutX, 4, 22f, facingRadians, color);
@@ -515,29 +487,27 @@ public partial class BattleVfxAndAudio : Node2D
                 SpawnSparkBurst(godotPos, new Color("fda4af"), 9, 26f);
                 SpawnRingEffect(godotPos, ringRadius, color, 0.34f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
-                PlaySfx(SfxMagic5);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic5);
                 break;
             default:
                 var slashOffset = Vector2.FromAngle(facingRadians) * 18f;
                 SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, facingRadians, color);
                 SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, facingRadians, new Color("bae6fd"));
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
-                PlaySfx(skill.HealHp > 0 || skill.HealShield > 0 ? SfxHeal : SfxSkill);
+                SoundComponent.Instance?.PlaySound(skill.HealHp > 0 || skill.HealShield > 0 ? SoundId.Heal : SoundId.Skill);
                 break;
         }
     }
 
-    public void PlayShootSfx() => PlaySfx(SfxShoot);
-    public void PlayDoorOpenSfx() => PlaySfx(SfxDoorOpen);
-    public void PlayResultSfx(bool victory) => PlaySfx(victory ? SfxVictory : SfxDefeat);
+    public void PlayShootSfx() => SoundComponent.Instance?.PlaySound(SoundId.Shoot);
+    public void PlayDoorOpenSfx() => SoundComponent.Instance?.PlaySound(SoundId.DoorOpen);
+    public void PlayResultSfx(bool victory) => SoundComponent.Instance?.PlaySound(victory ? SoundId.Victory : SoundId.Defeat);
 
-    /// <summary>切房或清空战场时释放全部瞬态视觉特效子节点（飘字/光环/火花/序列帧等），保留音频播放器池。</summary>
+    /// <summary>切房或清空战场时释放全部瞬态视觉特效子节点（飘字/光环/火花/序列帧等）。</summary>
     public void ClearTransientEffects()
     {
         foreach (var child in GetChildren())
         {
-            if (child is AudioStreamPlayer or AudioStreamPlayer2D)
-                continue;
             if (!IsInstanceValid(child))
                 continue;
             if (child.GetParent() == this)
@@ -583,26 +553,6 @@ public partial class BattleVfxAndAudio : Node2D
         var tex = ResourceLoader.Exists(resourcePath) ? GD.Load<Texture2D>(resourcePath) : null;
         _textureCache[resourcePath] = tex;
         return tex;
-    }
-
-    private void PlaySfx(string resourcePath)
-    {
-        if (_audioPool.Count == 0 || !ResourceLoader.Exists(resourcePath))
-            return;
-
-        if (!_streamCache.TryGetValue(resourcePath, out var stream))
-        {
-            stream = GD.Load<AudioStream>(resourcePath);
-            _streamCache[resourcePath] = stream;
-        }
-
-        if (stream == null)
-            return;
-
-        var player = _audioPool[_audioIndex];
-        _audioIndex = (_audioIndex + 1) % _audioPool.Count;
-        player.Stream = stream;
-        player.Play();
     }
 
     private sealed partial class SpriteSheetFxNode : Sprite2D

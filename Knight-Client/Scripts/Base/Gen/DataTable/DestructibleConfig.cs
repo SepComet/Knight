@@ -57,7 +57,7 @@ public sealed partial class DestructibleConfig : BeanBase
     /// </summary>
     public readonly int MaxHp;
     /// <summary>
-    /// 碰撞半径（世界单位）
+    /// 碰撞半径
     /// </summary>
     public readonly float ColliderRadius;
     /// <summary>

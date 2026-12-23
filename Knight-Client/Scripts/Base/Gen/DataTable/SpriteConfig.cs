@@ -16,8 +16,10 @@ public sealed partial class SpriteConfig : BeanBase
     public SpriteConfig(ByteBuf _buf) 
     {
         Key = _buf.ReadString();
-        AtlasPath = _buf.ReadString();
-        SpriteIndex = _buf.ReadInt();
+        TexturePath = _buf.ReadString();
+        HFrames = _buf.ReadInt();
+        VFrames = _buf.ReadInt();
+        TintHex = _buf.ReadString();
     }
 
     public static SpriteConfig DeserializeSpriteConfig(ByteBuf _buf)
@@ -30,13 +32,21 @@ public sealed partial class SpriteConfig : BeanBase
     /// </summary>
     public readonly string Key;
     /// <summary>
-    /// 图集路径（相对于 Assets/GameMain/Textures）
+    /// 贴图路径（相对于 Knight-Client/Textures）
     /// </summary>
-    public readonly string AtlasPath;
+    public readonly string TexturePath;
     /// <summary>
-    /// Sprite 索引（-1 表示整张图）
+    /// 精灵表横帧数
     /// </summary>
-    public readonly int SpriteIndex;
+    public readonly int HFrames;
+    /// <summary>
+    /// 精灵表纵帧数
+    /// </summary>
+    public readonly int VFrames;
+    /// <summary>
+    /// 精灵染色HEX
+    /// </summary>
+    public readonly string TintHex;
    
     public const int __ID__ = -1527849337;
     public override int GetTypeId() => __ID__;
@@ -46,14 +56,18 @@ public sealed partial class SpriteConfig : BeanBase
         
         
         
+        
+        
     }
 
     public override string ToString()
     {
         return "{ "
         + "key:" + Key + ","
-        + "atlasPath:" + AtlasPath + ","
-        + "spriteIndex:" + SpriteIndex + ","
+        + "texturePath:" + TexturePath + ","
+        + "hFrames:" + HFrames + ","
+        + "vFrames:" + VFrames + ","
+        + "tintHex:" + TintHex + ","
         + "}";
     }
 }

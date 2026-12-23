@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/BattleEnemy.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Skull/SpriteSheet.png" id="tex"]
+
+[node name="EnemyPriest" instance=ExtResource("base")]
+RadiusPixels = 15.0
+FallbackColor = Color(0.176471, 0.831373, 0.74902, 1)
+TintColor = Color(0.368627, 0.917647, 0.831373, 1)
+Phase2AuraColor = Color(1, 0.231373, 0.360784, 1)
+
+[node name="Sprite" parent="." index="0"]
+texture = ExtResource("tex")
+hframes = 4
+vframes = 4

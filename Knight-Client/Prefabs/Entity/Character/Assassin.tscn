@@ -1,0 +1,16 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/Player.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Idle.png" id="idle"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Walk.png" id="walk"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Dead.png" id="dead"]
+
+[node name="Assassin" instance=ExtResource("base")]
+
+[node name="Presentation" parent="." index="1"]
+IdleTexture = ExtResource("idle")
+WalkTexture = ExtResource("walk")
+DeadTexture = ExtResource("dead")
+
+[node name="BodySprite" parent="Presentation" index="0"]
+texture = ExtResource("idle")

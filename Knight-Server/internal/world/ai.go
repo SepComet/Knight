@@ -33,33 +33,52 @@ const (
 
 // EnemyConfig 怪物/Boss 权威数值与 AI 参数配置（由 Luban tbenemyconfig.json 驱动）。
 type EnemyConfig struct {
-	ConfigID                uint32
-	CodeName                string
-	DisplayName             string
-	IsBoss                  bool
-	MaxHP                   int32
-	Radius                  float32
-	MoveSpeed               float32
-	Damage                  int32
-	AttackCD                float32
-	AttackRange             float32
-	ProjSpeed               float32
-	ProjRange               float32
-	ProjConfigID            uint32
-	PreferredMinDist        float32
-	PreferredMaxDist        float32
-	KiteSpeedMult           float32
-	BurstCount              int
-	BurstSpreadDeg          float32
-	EliteBurstCount         int
-	EliteBurstSpreadDeg     float32
-	SpecialRadius           float32
-	SpecialValue            int32
-	SummonMaxCount          int
-	Phase2HPRatio           float32
-	Phase2SpeedMult         float32
-	Phase2CooldownScale     float32
-	Phase2ShieldDurationSec float32
+	ConfigID     uint32
+	CodeName     string
+	DisplayName  string
+	IsBoss       bool
+	MaxHP        int32
+	Radius       float32
+	MoveSpeed    float32
+	Damage       int32
+	AttackCD     float32
+	AttackRange  float32
+	ProjConfigID uint32
+	SpecialStats map[EnemyStatType]int32
+}
+
+// StatInt32 读取整型计数/数值类特殊参数（原值 ×1）。
+func (c EnemyConfig) StatInt32(key EnemyStatType, defaultVal int32) int32 {
+	if c.SpecialStats == nil {
+		return defaultVal
+	}
+	if v, ok := c.SpecialStats[key]; ok {
+		return v
+	}
+	return defaultVal
+}
+
+// StatInt 读取整型计数类特殊参数（原值 ×1）。
+func (c EnemyConfig) StatInt(key EnemyStatType, defaultVal int) int {
+	return int(c.StatInt32(key, int32(defaultVal)))
+}
+
+// StatFixed 读取定点连续量特殊参数（存储值 / 1000.0）。
+func (c EnemyConfig) StatFixed(key EnemyStatType, defaultVal float32) float32 {
+	if c.SpecialStats == nil {
+		return defaultVal
+	}
+	if v, ok := c.SpecialStats[key]; ok {
+		return float32(v) / EnemyStatFixedScale
+	}
+	return defaultVal
+}
+
+func projectileSpecFor(projCfgID uint32) ProjectileConfig {
+	if pc, ok := projectileConfigs[projCfgID]; ok {
+		return pc
+	}
+	return projectileConfigs[ProjConfigEnemy]
 }
 
 func getEnemyConfig(cfgID uint32, isBoss bool) EnemyConfig {
@@ -341,15 +360,18 @@ func (r *Room) tickRangedAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
+	minDist := cfg.StatFixed(EnemyStatPreferredMinDist, 0)
+	maxDist := cfg.StatFixed(EnemyStatPreferredMaxDist, 0)
+	kiteMult := cfg.StatFixed(EnemyStatKiteSpeedMult, 1.0)
 
-	if d > cfg.PreferredMaxDist {
+	if d > maxDist {
 		e.AIState = AIStateChase
 		dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
-	} else if d < cfg.PreferredMinDist && d > 0.01 {
+	} else if d < minDist && d > 0.01 {
 		e.AIState = AIStateKeepDistance
 		dir := Vec2{X: (e.Pos.X - target.Pos.X) / d, Y: (e.Pos.Y - target.Pos.Y) / d}
-		r.moveEnemyToward(e, dir, e.MoveSpeed*cfg.KiteSpeedMult, dtSec)
+		r.moveEnemyToward(e, dir, e.MoveSpeed*kiteMult, dtSec)
 	} else {
 		e.AnimState = knight.EntityAnimState_ANIM_IDLE
 	}
@@ -358,23 +380,23 @@ func (r *Room) tickRangedAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 		e.AIState = AIStateAttack
 		e.AttackTimer = e.AttackCD
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		count := cfg.BurstCount
-		spread := cfg.BurstSpreadDeg
+		count := cfg.StatInt(EnemyStatBurstCount, 1)
+		spread := cfg.StatFixed(EnemyStatBurstSpreadDeg, 0)
 		if e.IsElite {
-			count = cfg.EliteBurstCount
-			spread = cfg.EliteBurstSpreadDeg
+			count = cfg.StatInt(EnemyStatEliteBurstCount, count)
+			spread = cfg.StatFixed(EnemyStatEliteBurstSpreadDeg, spread)
 		}
 		if count < 1 {
 			count = 1
 		}
-		projR := projectileRadiusFor(cfg.ProjConfigID)
+		projSpec := projectileSpecFor(cfg.ProjConfigID)
 		spawned := make([]*knight.EntityState, 0, count)
 		for i := 0; i < count; i++ {
 			offset := float32(0)
 			if count > 1 {
 				offset = -spread/2 + spread*float32(i)/float32(count-1)
 			}
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -386,12 +408,14 @@ func (r *Room) tickSniperAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
+	minDist := cfg.StatFixed(EnemyStatPreferredMinDist, 0)
+	maxDist := cfg.StatFixed(EnemyStatPreferredMaxDist, 0)
 
-	if d > cfg.PreferredMaxDist {
+	if d > maxDist {
 		e.AIState = AIStateChase
 		dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
-	} else if d < cfg.PreferredMinDist && d > 0.01 {
+	} else if d < minDist && d > 0.01 {
 		e.AIState = AIStateKeepDistance
 		dir := Vec2{X: (e.Pos.X - target.Pos.X) / d, Y: (e.Pos.Y - target.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
@@ -403,8 +427,8 @@ func (r *Room) tickSniperAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 		e.AIState = AIStateAttack
 		e.AttackTimer = e.AttackCD
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		projR := projectileRadiusFor(cfg.ProjConfigID)
-		proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+		projSpec := projectileSpecFor(cfg.ProjConfigID)
+		proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 	}
 }
@@ -419,23 +443,23 @@ func (r *Room) tickTurretAI(e *EnemyEntity, target *PlayerEntity, _ float32) {
 		e.AIState = AIStateAttack
 		e.AttackTimer = e.AttackCD
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		count := cfg.BurstCount
-		spread := cfg.BurstSpreadDeg
+		count := cfg.StatInt(EnemyStatBurstCount, 1)
+		spread := cfg.StatFixed(EnemyStatBurstSpreadDeg, 0)
 		if e.IsElite {
-			count = cfg.EliteBurstCount
-			spread = cfg.EliteBurstSpreadDeg
+			count = cfg.StatInt(EnemyStatEliteBurstCount, count)
+			spread = cfg.StatFixed(EnemyStatEliteBurstSpreadDeg, spread)
 		}
 		if count < 1 {
 			count = 1
 		}
-		projR := projectileRadiusFor(cfg.ProjConfigID)
+		projSpec := projectileSpecFor(cfg.ProjConfigID)
 		spawned := make([]*knight.EntityState, 0, count)
 		for i := 0; i < count; i++ {
 			offset := float32(0)
 			if count > 1 {
 				offset = -spread/2 + spread*float32(i)/float32(count-1)
 			}
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -454,7 +478,7 @@ func (r *Room) tickKamikazeAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 	if d <= cfg.AttackRange {
 		e.AIState = AIStateAttack
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		r.triggerAOE(e.EntityID, 0, false, e.Pos, cfg.SpecialRadius, e.Damage)
+		r.triggerAOE(e.EntityID, 0, false, e.Pos, cfg.StatFixed(EnemyStatSelfDestructRadius, 0), e.Damage)
 		e.HP = 0
 		e.Alive = false
 		r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
@@ -471,12 +495,14 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	cfg := r.enemyConfig(e.ConfigID, false)
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
+	minDist := cfg.StatFixed(EnemyStatPreferredMinDist, 0)
+	maxDist := cfg.StatFixed(EnemyStatPreferredMaxDist, 0)
 
-	if d < cfg.PreferredMinDist && d > 0.01 {
+	if d < minDist && d > 0.01 {
 		e.AIState = AIStateKeepDistance
 		dir := Vec2{X: (e.Pos.X - target.Pos.X) / d, Y: (e.Pos.Y - target.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
-	} else if d > cfg.PreferredMaxDist {
+	} else if d > maxDist {
 		e.AIState = AIStateChase
 		dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
@@ -492,7 +518,9 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 
 	// 1. 优先治疗范围内生命值最低的受伤友军
-	healRadiusSq := cfg.SpecialRadius * cfg.SpecialRadius
+	healRadius := cfg.StatFixed(EnemyStatHealRadius, 0)
+	healRadiusSq := healRadius * healRadius
+	healAmount := cfg.StatInt32(EnemyStatHealAmount, 0)
 	var wounded *EnemyEntity
 	for _, ally := range r.enemies {
 		if !ally.Alive || ally.EntityID == e.EntityID || ally.HP >= ally.MaxHP {
@@ -505,7 +533,7 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 		}
 	}
 	if wounded != nil {
-		wounded.HP += cfg.SpecialValue
+		wounded.HP += healAmount
 		if wounded.HP > wounded.MaxHP {
 			wounded.HP = wounded.MaxHP
 		}
@@ -513,7 +541,8 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	}
 
 	// 2. 限量召唤近战小怪
-	if e.SummonCount < cfg.SummonMaxCount && len(r.enemies) < maxRoomEnemiesCap {
+	summonMax := cfg.StatInt(EnemyStatSummonMaxCount, 0)
+	if e.SummonCount < summonMax && len(r.enemies) < maxRoomEnemiesCap {
 		e.SummonCount++
 		minionPos := Vec2{X: e.Pos.X - 1.2, Y: e.Pos.Y + float32(e.SummonCount)*0.8 - 1.2}
 		minion := r.spawnEnemy(EnemySpawnSpec{Pos: minionPos, ConfigID: EnemyConfigMelee})
@@ -523,8 +552,8 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 
 	// 3. 兜底发射单发远程弹
 	if d <= cfg.AttackRange {
-		projR := projectileRadiusFor(cfg.ProjConfigID)
-		proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+		projSpec := projectileSpecFor(cfg.ProjConfigID)
+		proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 	}
 }
@@ -541,18 +570,18 @@ func (r *Room) tickBossAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
 // tickBossLordAI 地牢领主（101）：扇形弹幕 + 冲锋扑击 + 二阶段环形弹幕（参数源自 Luban 表）。
 func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
 	cfg := r.enemyConfig(BossConfigLord, true)
-	g := globalCfg
 	speed := e.MoveSpeed
 	cdScale := float32(1.0)
 	if e.Phase2 {
-		speed *= cfg.Phase2SpeedMult
-		cdScale = cfg.Phase2CooldownScale
+		speed *= cfg.StatFixed(EnemyStatPhase2SpeedMult, 1.0)
+		cdScale = cfg.StatFixed(EnemyStatPhase2CooldownScale, 1.0)
 	}
 
 	// 正在冲锋状态
 	if e.AIState == AIStateBossCharge {
 		e.ChargeTimer -= dtSec
-		r.moveEnemyToward(e, e.ChargeDir, speed*g.BossChargeSpeedMult, dtSec)
+		chargeMult := cfg.StatFixed(EnemyStatBossChargeSpeedMult, 1.0)
+		r.moveEnemyToward(e, e.ChargeDir, speed*chargeMult, dtSec)
 		for _, p := range r.players {
 			if p.Alive && p.InvulnTimer <= 0 && circlesOverlap(e.Pos, e.Radius, p.Pos, r.playerRadius+0.25) {
 				r.damagePlayer(e.EntityID, p, e.Damage, p.Pos)
@@ -570,7 +599,7 @@ func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
 
-	if d > cfg.PreferredMinDist {
+	if d > cfg.StatFixed(EnemyStatPreferredMinDist, 0) {
 		dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, speed, dtSec)
 	} else {
@@ -587,23 +616,29 @@ func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 	}
 	pattern := e.PatternIndex % modeCount
 	e.PatternIndex++
-	projR := projectileRadiusFor(cfg.ProjConfigID)
+	projSpec := projectileSpecFor(cfg.ProjConfigID)
 
 	switch pattern {
 	case 0: // 扇形弹幕
 		e.AIState = AIStateAttack
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 		e.AttackTimer = cfg.AttackCD * cdScale
-		count := cfg.BurstCount
-		spread := cfg.BurstSpreadDeg
+		count := cfg.StatInt(EnemyStatBurstCount, 1)
+		spread := cfg.StatFixed(EnemyStatBurstSpreadDeg, 0)
 		if e.Phase2 {
-			count = cfg.EliteBurstCount
-			spread = cfg.EliteBurstSpreadDeg
+			count = cfg.StatInt(EnemyStatPhase2BurstCount, count)
+			spread = cfg.StatFixed(EnemyStatPhase2BurstSpreadDeg, spread)
+		}
+		if count < 1 {
+			count = 1
 		}
 		spawned := make([]*knight.EntityState, 0, count)
 		for i := 0; i < count; i++ {
-			offset := -spread/2 + spread*float32(i)/float32(count-1)
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+			offset := float32(0)
+			if count > 1 {
+				offset = -spread/2 + spread*float32(i)/float32(count-1)
+			}
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+offset, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -612,17 +647,17 @@ func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 		e.AIState = AIStateBossCharge
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 		e.ChargeDir = degToDir(e.Facing)
-		e.ChargeTimer = g.BossChargeDurationSec
+		e.ChargeTimer = cfg.StatFixed(EnemyStatBossChargeDurationMs, 0.65)
 
 	case 2: // 二阶段专属：环形弹幕
 		e.AIState = AIStateAttack
 		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 		e.AttackTimer = cfg.AttackCD * cdScale
-		ringCount := g.BossLordRingShotCount
+		ringCount := cfg.StatInt(EnemyStatBossRingShotCount, 8)
 		spawned := make([]*knight.EntityState, 0, ringCount)
 		for i := 0; i < ringCount; i++ {
 			ang := float32(i) * (360.0 / float32(ringCount))
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, cfg.ProjSpeed*0.9, cfg.ProjRange, projR, e.Damage, 0)
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, projSpec.Speed*0.9, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -644,15 +679,14 @@ func voidArchmageAnchorsFor(m MapDef) [4]Vec2 {
 // tickVoidArchmageAI 虚空大法师（102）：瞬移换位 + 十字/螺旋弹幕 + 召唤小怪护卫（参数源自 Luban 表）。
 func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
 	cfg := r.enemyConfig(BossConfigVoidArchmage, true)
-	g := globalCfg
 	cdScale := float32(1.0)
 	if e.Phase2 {
-		cdScale = cfg.Phase2CooldownScale
+		cdScale = cfg.StatFixed(EnemyStatPhase2CooldownScale, 1.0)
 	}
 
 	e.Facing = angleDeg(e.Pos, target.Pos)
 	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
-	if d < cfg.PreferredMinDist && d > 0.01 {
+	if d < cfg.StatFixed(EnemyStatPreferredMinDist, 0) && d > 0.01 {
 		dir := Vec2{X: (e.Pos.X - target.Pos.X) / d, Y: (e.Pos.Y - target.Pos.Y) / d}
 		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
 	} else {
@@ -668,40 +702,40 @@ func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec fl
 	e.AIState = AIStateAttack
 	e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 	e.AttackTimer = cfg.AttackCD * cdScale
-	projR := projectileRadiusFor(cfg.ProjConfigID)
+	projSpec := projectileSpecFor(cfg.ProjConfigID)
 
 	switch pattern {
 	case 0: // 瞬移换位 + 射线弹幕
 		anchors := voidArchmageAnchorsFor(r.mapDef)
 		anchor := anchors[e.PatternIndex%len(anchors)]
 		e.Pos = resolveCollisions(anchor, e.Radius, r.geom)
-		rays := cfg.BurstCount
+		rays := cfg.StatInt(EnemyStatBurstCount, 4)
 		if e.Phase2 {
-			rays = cfg.EliteBurstCount
+			rays = cfg.StatInt(EnemyStatPhase2BurstCount, rays)
 		}
 		spawned := make([]*knight.EntityState, 0, rays)
 		for i := 0; i < rays; i++ {
 			ang := float32(i) * (360.0 / float32(rays))
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
 
 	case 1: // 螺旋弹幕
-		e.SpiralAngle += g.BossArchmageSpiralStepDeg
-		count := g.BossArchmageSpiralP1Count
+		e.SpiralAngle += cfg.StatFixed(EnemyStatBossSpiralStepDeg, 22.5)
+		count := cfg.StatInt(EnemyStatBossSpiralP1Count, 6)
 		if e.Phase2 {
-			count = g.BossArchmageSpiralP2Count
+			count = cfg.StatInt(EnemyStatBossSpiralP2Count, 10)
 		}
 		spawned := make([]*knight.EntityState, 0, count)
 		for i := 0; i < count; i++ {
 			ang := e.SpiralAngle + float32(i)*(360.0/float32(count))
-			spd := cfg.ProjSpeed * 0.9
+			spd := projSpec.Speed * 0.9
 			if e.Phase2 && i%2 == 1 {
 				ang = -e.SpiralAngle + float32(i)*(360.0/float32(count))
-				spd = cfg.ProjSpeed * 1.1
+				spd = projSpec.Speed * 1.1
 			}
-			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, spd, cfg.ProjRange, projR, e.Damage, 0)
+			proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, ang, spd, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -713,10 +747,11 @@ func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec fl
 				nonBossAlive++
 			}
 		}
-		if nonBossAlive < cfg.SummonMaxCount && len(r.enemies) < maxRoomEnemiesCap {
+		summonMax := cfg.StatInt(EnemyStatSummonMaxCount, 0)
+		if nonBossAlive < summonMax && len(r.enemies) < maxRoomEnemiesCap {
 			toSpawn := 2
-			if nonBossAlive+toSpawn > cfg.SummonMaxCount {
-				toSpawn = cfg.SummonMaxCount - nonBossAlive
+			if nonBossAlive+toSpawn > summonMax {
+				toSpawn = summonMax - nonBossAlive
 			}
 			spawned := make([]*knight.EntityState, 0, toSpawn)
 			for i := 0; i < toSpawn; i++ {
@@ -731,7 +766,7 @@ func (r *Room) tickVoidArchmageAI(e *EnemyEntity, target *PlayerEntity, dtSec fl
 		} else {
 			spawned := make([]*knight.EntityState, 0, 3)
 			for i := -1; i <= 1; i++ {
-				proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+float32(i)*18, cfg.ProjSpeed, cfg.ProjRange, projR, e.Damage, 0)
+				proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing+float32(i)*18, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
 				spawned = append(spawned, proj.toProto())
 			}
 			r.broadcastEntitySpawn(spawned)

@@ -29,9 +29,12 @@ const (
 	ProjConfigPistol        uint32 = 8
 	ProjConfigElementOrb    uint32 = 9
 	ProjConfigGatlingTracer uint32 = 10
-	ProjConfigEnemy         uint32 = 11
-	ProjConfigBoss        uint32 = 12
-	ProjConfigEnemySniper uint32 = 13
+	ProjConfigEnemy        uint32 = 11
+	ProjConfigBoss         uint32 = 12
+	ProjConfigEnemySniper  uint32 = 13
+	ProjConfigTurret       uint32 = 14
+	ProjConfigPriest       uint32 = 15
+	ProjConfigVoidArchmage uint32 = 16
 
 	PickupConfigSmallHealth   uint32 = 1  // 小生命药水（+30 HP）
 	PickupConfigHealth        uint32 = 1  // 兼容别名（同 SmallHealth）
@@ -282,9 +285,9 @@ func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle flo
 	if muzzleExtra <= 0 {
 		muzzleExtra = r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
 	}
-	// 游侠 Lv6 被动「致命穿透」：所有远程暴击子弹额外 +1 穿透。
+	// 游侠 Lv6 被动「致命穿透」：所有远程暴击子弹额外穿透。
 	if isCrit && p.PassiveUnlocked && p.PassiveID == PassiveRangerCritPierce {
-		pierce++
+		pierce += passiveStatInt(p.PassiveID, PassiveStatCritPierceBonus, 1)
 	}
 	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
 	proj.BounceLeft = w.BounceCount
@@ -509,7 +512,7 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 	deflectActive := p.PassiveUnlocked && p.PassiveID == PassiveAssassinDeflect
 	effectiveRange := w.Range
 	if deflectActive {
-		effectiveRange *= globalCfg.AssassinPassiveMeleeRangeMult
+		effectiveRange *= passiveStatFixed(p.PassiveID, PassiveStatMeleeRangeMult, 1.0)
 	}
 	hitTest := func(targetPos Vec2, targetRadius float32) bool {
 		if isThrust {
@@ -842,7 +845,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 						// 弱点信标触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透。
 						if proj.OwnerUID != 0 {
 							if owner, ok := r.byUID[proj.OwnerUID]; ok && owner.PassiveUnlocked && owner.PassiveID == PassiveRangerCritPierce {
-								proj.PierceLeft++
+								proj.PierceLeft += passiveStatInt(owner.PassiveID, PassiveStatCritPierceBonus, 1)
 								if proj.HitEntities == nil {
 									proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
 								}
@@ -1027,10 +1030,11 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 
 	if e.IsBoss && !e.Phase2 && e.HP > 0 {
 		cfg := r.enemyConfig(e.ConfigID, true)
-		if cfg.Phase2HPRatio > 0 && float32(e.HP) <= float32(e.MaxHP)*cfg.Phase2HPRatio {
+		phase2Ratio := cfg.StatFixed(EnemyStatPhase2HpRatio, 0)
+		if phase2Ratio > 0 && float32(e.HP) <= float32(e.MaxHP)*phase2Ratio {
 			e.Phase2 = true
-			if cfg.Phase2ShieldDurationSec > 0 {
-				e.ShieldTimer = cfg.Phase2ShieldDurationSec
+			if shieldDur := cfg.StatFixed(EnemyStatPhase2ShieldDurationMs, 0); shieldDur > 0 {
+				e.ShieldTimer = shieldDur
 			}
 		}
 	}
@@ -1063,7 +1067,7 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 		// 法师 Lv6 被动「奥术虹吸」：暴击击杀敌怪恢复能量。
 		if isCrit && attackerUID != 0 {
 			if killer, ok := r.byUID[attackerUID]; ok && killer.PassiveUnlocked && killer.PassiveID == PassiveMageArcaneSiphon {
-				killer.RestoreEnergy(globalCfg.MagePassiveEnergyRestore)
+				killer.RestoreEnergy(passiveStatInt32(killer.PassiveID, PassiveStatEnergyRestore, 0))
 			}
 		}
 		// 游侠弱点信标：即使第 8 击直接致死也必须触发引爆 AOE 与冷却返还。
@@ -1114,8 +1118,8 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 	}
 	// 骑士 Lv6 被动「破盾庇护」：破盾瞬间获得无敌帧（与防溢出保护叠加）。
 	if hadShield && p.Shield == 0 && p.PassiveUnlocked && p.PassiveID == PassiveKnightShieldBreak {
-		if p.InvulnTimer < globalCfg.KnightPassiveBreakInvulnSec {
-			p.InvulnTimer = globalCfg.KnightPassiveBreakInvulnSec
+		if invuln := passiveStatFixed(p.PassiveID, PassiveStatShieldBreakInvulnMs, 0); p.InvulnTimer < invuln {
+			p.InvulnTimer = invuln
 		}
 	}
 

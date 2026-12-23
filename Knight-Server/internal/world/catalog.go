@@ -81,7 +81,6 @@ type lubanCharacterStatsRow struct {
 	Speed                    float32 `json:"speed"`
 	ColliderRadius           float32 `json:"colliderRadius"`
 	SkillID                  uint32  `json:"skillId"`
-	SkillName                string  `json:"skillName"`
 	UnlockCost               uint64  `json:"unlockCost"`
 	ShieldRegenDelay         float32 `json:"shieldRegenDelay"`
 	ShieldRegenInterval      float32 `json:"shieldRegenInterval"`
@@ -90,8 +89,6 @@ type lubanCharacterStatsRow struct {
 	BaseCrit                 float32 `json:"baseCrit"`
 	Description              string  `json:"description"`
 	PassiveID                uint32  `json:"passiveId"`
-	PassiveName              string  `json:"passiveName"`
-	PassiveDescription       string  `json:"passiveDescription"`
 }
 
 var (
@@ -147,6 +144,24 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 		if row.BaseCrit < 0 || row.BaseCrit > 1 || math.IsNaN(float64(row.BaseCrit)) || math.IsInf(float64(row.BaseCrit), 0) {
 			return nil, nil, fmt.Errorf("character id=%d: invalid baseCrit=%v (must be in [0, 1])", row.ID, row.BaseCrit)
 		}
+		skillName := ""
+		if row.SkillID > 0 && len(skillConfigs) > 0 {
+			sk, ok := skillConfigs[row.SkillID]
+			if !ok {
+				return nil, nil, fmt.Errorf("character id=%d: skillId=%d not found in tbskillconfig.json", row.ID, row.SkillID)
+			}
+			skillName = sk.DisplayName
+		}
+		passiveName := ""
+		passiveDesc := ""
+		if row.PassiveID > 0 && len(passiveConfigs) > 0 {
+			pv, ok := passiveConfigs[row.PassiveID]
+			if !ok {
+				return nil, nil, fmt.Errorf("character id=%d: passiveId=%d not found in tbpassiveconfig.json", row.ID, row.PassiveID)
+			}
+			passiveName = pv.DisplayName
+			passiveDesc = pv.Description
+		}
 		chars[row.ID] = CharacterConfig{
 			ID:                       row.ID,
 			Name:                     row.CodeName,
@@ -159,7 +174,7 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 			Speed:                    row.Speed,
 			ColliderRadius:           row.ColliderRadius,
 			SkillID:                  row.SkillID,
-			SkillName:                row.SkillName,
+			SkillName:                skillName,
 			UnlockCost:               row.UnlockCost,
 			ShieldRegenDelay:         row.ShieldRegenDelay,
 			ShieldRegenInterval:      row.ShieldRegenInterval,
@@ -168,8 +183,8 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 			BaseCrit:                 row.BaseCrit,
 			Description:              row.Description,
 			PassiveID:                row.PassiveID,
-			PassiveName:              row.PassiveName,
-			PassiveDescription:       row.PassiveDescription,
+			PassiveName:              passiveName,
+			PassiveDescription:       passiveDesc,
 		}
 		order = append(order, row.ID)
 	}

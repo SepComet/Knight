@@ -6,15 +6,16 @@ namespace SepCore.UI.Common;
 /// <summary>角色正面像素站姿立绘与武器像素贴图构造辅助类。</summary>
 public static class UiActorArt
 {
-    public static string GetCharacterIdleSheetPath(uint characterId) => characterId switch
+    public static string GetCharacterIdleSheetPath(uint characterId)
     {
-        2u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Hunter/SeparateAnim/Idle.png",
-        3u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaMageBlack/SeparateAnim/Idle.png",
-        4u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Monk/SeparateAnim/Idle.png",
-        5u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/KnightGold/SeparateAnim/Idle.png",
-        6u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Idle.png",
-        _ => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Knight/SeparateAnim/Idle.png",
-    };
+        if (SepCore.Battle.GameCatalog.IsLoaded)
+        {
+            var path = SepCore.Battle.GameCatalog.GetCharacter(characterId).PortraitTexturePath;
+            if (!string.IsNullOrWhiteSpace(path))
+                return path;
+        }
+        return "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Knight/SeparateAnim/Idle.png";
+    }
 
     public static TextureRect CreateCharacterPortrait(uint characterId, bool unlocked = true, int sizePx = 48)
     {

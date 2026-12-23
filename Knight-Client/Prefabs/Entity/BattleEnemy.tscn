@@ -1,0 +1,15 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Scripts/Battle/BattleEnemyView.cs" id="1_script"]
+[ext_resource type="Shader" path="res://Shaders/HitFlash.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="hit_flash_mat"]
+shader = ExtResource("2_shader")
+
+[node name="BattleEnemy" type="Node2D"]
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+unique_name_in_owner = true
+texture_filter = 1
+material = SubResource("hit_flash_mat")

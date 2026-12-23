@@ -466,8 +466,10 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			shieldOverflowProtection = charCfg.ShieldOverflowProtection
 			baseCrit = CharacterBaseCrit(charCfg, level)
 			passiveID = charCfg.PassiveID
-			if passiveUnlocked && passiveID == PassivePaladinFastRegen && shieldRegenDelay > globalCfg.PaladinPassiveRegenDelay {
-				shieldRegenDelay = globalCfg.PaladinPassiveRegenDelay
+			if passiveUnlocked && passiveID == PassivePaladinFastRegen {
+				if fastDelay := passiveStatFixed(passiveID, PassiveStatShieldRegenDelayMs, 0); fastDelay > 0 && shieldRegenDelay > fastDelay {
+					shieldRegenDelay = fastDelay
+				}
 			}
 		}
 		if maxHP <= 0 {
