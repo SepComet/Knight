@@ -25,6 +25,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     public bool IsMagnetizing { get; private set; }
     public bool IsShopStand { get; private set; }
     public uint ShopPrice { get; private set; }
+    public bool IsInteractHighlighted { get; private set; }
+    public bool IsGroundBubbleVisible => _groundPromptVisible && _bubblePanel != null && _bubblePanel.Visible;
+
+    /// <summary>纯 C# 判定：仅地面未开启宝箱（31/32）采用“无文本 + 靠近粗描边”交互提示。</summary>
+    public static bool IsOutlineOnlyInteractable(uint configId, bool isShopStand)
+        => !isShopStand && GameCatalog.IsChestPickup(configId);
 
     /// <summary>
     /// 纯 C# 精灵表切片选型：
@@ -46,6 +52,8 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         return new PickupSpriteFrameSpec(1, 1, 0);
     }
 
+    private const string SpriteOutlineShaderPath = "res://Shaders/SpriteOutline.gdshader";
+    private const float ChestInteractOutlineWidthPx = 2.0f;
     private const float ShopItemBaseOffsetY = -12f;
     private const float NormalLabelOffsetY = -30f;
     private const float ShopLabelOffsetY = -44f;
@@ -53,6 +61,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     private const float ShopBubbleGapY = 40f;
 
     private Sprite2D? _sprite;
+    private ShaderMaterial? _outlineMaterial;
     private Label? _label;
     private PanelContainer? _bubblePanel;
     private Label? _bubbleTitle;
@@ -71,6 +80,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     {
         _groundPromptVisible = false;
         _lastGroundPrompt = default;
+        IsInteractHighlighted = false;
         IsShopStand = false;
         IsMagnetizing = false;
         _hasPrevPos = false;
@@ -95,7 +105,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         }
         else if (GameCatalog.TryGetItem(configId, out var item))
         {
-            title = IsAutoMagnetResource ? "" : item.DisplayName;
+            title = (IsAutoMagnetResource || IsChest) ? "" : item.DisplayName;
             color = new Color(item.AccentColorHex);
             texturePath = item.TexturePath;
             if (IsChest)
@@ -115,6 +125,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
     {
         _groundPromptVisible = false;
         _lastGroundPrompt = default;
+        IsInteractHighlighted = false;
         IsShopStand = true;
         IsAutoMagnetResource = false;
         IsMagnetizing = false;
@@ -154,9 +165,28 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         ApplyVisual(title, color, texturePath, ResolveSpriteFrame(shopItemConfigId, isShopStand: true));
     }
 
-    /// <summary>靠近手动可交互物时弹出大字号地面信息气泡，远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>
+    /// <summary>靠近手动可交互物时弹出大字号地面信息气泡（宝箱仅切换粗描边不高亮文本），远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>
     public void SetGroundPrompt(GroundPromptInfo? prompt)
     {
+        if (IsChest)
+        {
+            _groundPromptVisible = false;
+            _lastGroundPrompt = default;
+            if (_bubblePanel != null)
+                _bubblePanel.Visible = false;
+            if (_label != null)
+                _label.Visible = false;
+
+            var highlighted = prompt.HasValue;
+            if (IsInteractHighlighted != highlighted)
+            {
+                IsInteractHighlighted = highlighted;
+                _outlineMaterial?.SetShaderParameter("outline_enabled", highlighted ? 1.0f : 0.0f);
+                QueueRedraw();
+            }
+            return;
+        }
+
         if (IsAutoMagnetResource || !prompt.HasValue)
         {
             if (!_groundPromptVisible && (_bubblePanel == null || !_bubblePanel.Visible))
@@ -232,6 +262,36 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             _sprite.Visible = false;
         }
 
+        if (IsChest)
+        {
+            if (_outlineMaterial == null && ResourceLoader.Exists(SpriteOutlineShaderPath))
+            {
+                var shader = GD.Load<Shader>(SpriteOutlineShaderPath);
+                if (shader != null)
+                    _outlineMaterial = new ShaderMaterial { Shader = shader };
+            }
+            if (_outlineMaterial != null)
+            {
+                var hframes = Math.Max(1, frameSpec.Hframes);
+                var vframes = Math.Max(1, frameSpec.Vframes);
+                var frame = Math.Clamp(frameSpec.Frame, 0, hframes * vframes - 1);
+                var col = frame % hframes;
+                var row = frame / hframes;
+                var uvMin = new Vector2((float)col / hframes, (float)row / vframes);
+                var uvMax = new Vector2((float)(col + 1) / hframes, (float)(row + 1) / vframes);
+                _outlineMaterial.SetShaderParameter("frame_uv_min", uvMin);
+                _outlineMaterial.SetShaderParameter("frame_uv_max", uvMax);
+                _outlineMaterial.SetShaderParameter("outline_width", ChestInteractOutlineWidthPx);
+                _outlineMaterial.SetShaderParameter("outline_color", Colors.White);
+                _outlineMaterial.SetShaderParameter("outline_enabled", IsInteractHighlighted ? 1.0f : 0.0f);
+                _sprite.Material = _outlineMaterial;
+            }
+        }
+        else
+        {
+            _sprite.Material = null;
+        }
+
         if (_label == null)
         {
             _label = new Label
@@ -250,7 +310,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
         _label.Position = new Vector2(-72, IsShopStand ? ShopLabelOffsetY : NormalLabelOffsetY);
         _label.Text = title;
         _label.Modulate = color.Lightened(0.25f);
-        _label.Visible = !IsAutoMagnetResource && !string.IsNullOrEmpty(title) && (_bubblePanel == null || !_bubblePanel.Visible);
+        _label.Visible = !IsAutoMagnetResource && !IsChest && !string.IsNullOrEmpty(title) && (_bubblePanel == null || !_bubblePanel.Visible);
         _sprite.Position = new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
         QueueRedraw();
     }
@@ -444,9 +504,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             DrawArc(new Vector2(0, 6f), 11.2f * softPulse, 0f, Mathf.Tau, 20, new Color(warmHighlight.R, warmHighlight.G, warmHighlight.B, 0.72f), 1.3f);
             if (_sprite == null || !_sprite.Visible)
             {
-                DrawRect(new Rect2(-9, -7, 18, 14), amber);
-                DrawRect(new Rect2(-9, -7, 18, 14), warmHighlight, false, 1.5f);
+                var rect = new Rect2(-9, -7, 18, 14);
+                DrawRect(rect, amber);
+                DrawRect(rect, warmHighlight, false, 1.5f);
                 DrawLine(new Vector2(-9, -1), new Vector2(9, -1), new Color("92400e"), 1.5f);
+                if (IsInteractHighlighted)
+                    DrawRect(rect.Grow(2.5f), Colors.White, false, 3.5f);
             }
             return;
         }
@@ -478,9 +541,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView
             }
             if (_sprite == null || !_sprite.Visible)
             {
-                DrawRect(new Rect2(-11, -8, 22, 16), outerGold);
-                DrawRect(new Rect2(-11, -8, 22, 16), brightGold, false, 1.8f);
+                var rect = new Rect2(-11, -8, 22, 16);
+                DrawRect(rect, outerGold);
+                DrawRect(rect, brightGold, false, 1.8f);
                 DrawLine(new Vector2(-11, -1), new Vector2(11, -1), new Color("78350f"), 1.6f);
+                if (IsInteractHighlighted)
+                    DrawRect(rect.Grow(2.5f), Colors.White, false, 3.5f);
             }
             return;
         }

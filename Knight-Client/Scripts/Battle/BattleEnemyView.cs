@@ -23,9 +23,11 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     public bool IsElite { get; private set; }
     public bool Alive { get; private set; } = true;
 
+    private const float HitFlashDuration = 0.12f;
+    private const float HitFlashFadeWindow = 0.07f;
+
     private Sprite2D? _sprite;
     private ShaderMaterial? _flashMaterial;
-    private Label? _badgeLabel;
     private float _hitFlashTimer;
     private float _phasePulseTime;
     private float _facingRadians;
@@ -35,7 +37,6 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     private Vector2 _squashScale = Vector2.One;
     private Color _baseColor = new("e05a47");
     private Color _tintColor = Colors.White;
-    private Color _hpBarColor = new("e84545");
     private Color _phase2AuraColor = new("ff3b5c");
 
     public void Configure(bool isBoss, uint configId, int hp, int maxHp)
@@ -50,7 +51,6 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         _radiusPixels = spec.RadiusPixels;
         _baseColor = new Color(spec.FallbackColorHex);
         _tintColor = new Color(spec.TintHex);
-        _hpBarColor = new Color(spec.HpBarColorHex);
         _phase2AuraColor = new Color(spec.Phase2AuraColorHex);
 
         if (_sprite == null)
@@ -101,40 +101,13 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         if (CurrentHp <= 0)
             Alive = false;
 
-        UpdateEliteBadge();
         SyncAttackableGroup();
         QueueRedraw();
     }
 
-    private void UpdateEliteBadge()
-    {
-        if (IsElite && Alive)
-        {
-            if (_badgeLabel == null)
-            {
-                _badgeLabel = new Label
-                {
-                    Text = "★精英",
-                    Position = new Vector2(-28, -_radiusPixels - 24f),
-                    Size = new Vector2(56, 14),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    MouseFilter = Control.MouseFilterEnum.Ignore,
-                };
-                _badgeLabel.AddThemeFontSizeOverride("font_size", 9);
-                _badgeLabel.Modulate = new Color("fde047");
-                AddChild(_badgeLabel);
-            }
-            _badgeLabel.Visible = true;
-        }
-        else if (_badgeLabel != null)
-        {
-            _badgeLabel.Visible = false;
-        }
-    }
-
     public void TriggerHitFlash()
     {
-        _hitFlashTimer = 0.12f;
+        _hitFlashTimer = HitFlashDuration;
         _squashScale = new Vector2(1.28f, 0.74f);
         _flashMaterial?.SetShaderParameter("flash_amount", 1.0f);
         QueueRedraw();
@@ -148,7 +121,6 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             _facingRadians = facingRadians;
         _moving = alive && moving;
         Alive = alive;
-        UpdateEliteBadge();
         SyncAttackableGroup();
     }
 
@@ -163,7 +135,8 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         if (_hitFlashTimer > 0f)
         {
             _hitFlashTimer = Math.Max(0f, _hitFlashTimer - dt);
-            _flashMaterial?.SetShaderParameter("flash_amount", _hitFlashTimer / 0.12f);
+            var flashAmount = Math.Clamp(_hitFlashTimer / HitFlashFadeWindow, 0f, 1f);
+            _flashMaterial?.SetShaderParameter("flash_amount", flashAmount);
             needsRedraw = true;
         }
 
@@ -226,19 +199,6 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             DrawCircle(Vector2.Zero, _radiusPixels, bodyColor);
             DrawArc(Vector2.Zero, _radiusPixels, 0f, Mathf.Tau, 20, new Color("1b1b22"), 1.5f);
         }
-
-        // 头顶小血条
-        var barWidth = IsBoss ? 56f : (IsElite ? 38f : 30f);
-        var barHeight = IsBoss ? 5f : 4f;
-        var barTop = -_radiusPixels - (IsBoss ? 18f : 10f);
-        var bgRect = new Rect2(-barWidth * 0.5f, barTop, barWidth, barHeight);
-        var ratio = Math.Clamp((float)CurrentHp / Math.Max(1, MaxHp), 0f, 1f);
-        var fillColor = IsBoss
-            ? (IsPhase2 ? _phase2AuraColor : _hpBarColor)
-            : (IsElite ? new Color("facc15") : _hpBarColor);
-
-        DrawRect(bgRect, new Color(0.08f, 0.09f, 0.12f, 0.85f));
-        DrawRect(new Rect2(bgRect.Position, new Vector2(barWidth * ratio, barHeight)), fillColor);
     }
 
     public override void _ExitTree()
