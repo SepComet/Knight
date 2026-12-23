@@ -17,8 +17,8 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 		t.Fatalf("expected 4 characters, got %d", len(chars))
 	}
 	weapons := AllWeapons()
-	if len(weapons) != 7 {
-		t.Fatalf("expected 7 weapons, got %d", len(weapons))
+	if len(weapons) != 14 {
+		t.Fatalf("expected 14 weapons, got %d", len(weapons))
 	}
 
 	// 验证角色配置与等级成长公式
@@ -98,8 +98,9 @@ func TestM4SniperPiercePlasmaSplashAndWeaponPickup(t *testing.T) {
 		room.tickProjectiles(1.0 / 30.0)
 	}
 	for idx, e := range []*EnemyEntity{e1, e2, e3} {
-		if e.HP != e.MaxHP-45 {
-			t.Fatalf("enemy[%d] HP = %d, want %d (sniper pierce failed)", idx, e.HP, e.MaxHP-45)
+		dealt := e.MaxHP - e.HP
+		if dealt != 52 && dealt != 104 {
+			t.Fatalf("enemy[%d] dealt = %d (HP=%d/%d), want 52 or 104 (crit) (sniper pierce failed)", idx, dealt, e.HP, e.MaxHP)
 		}
 	}
 

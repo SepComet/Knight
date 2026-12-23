@@ -16,6 +16,11 @@ public partial class WaitingRoomView : UIForm
     public event Action<string>? ChatSubmitted;
 
     private Container? _characterTiles;
+    private Container? _weaponTiles;
+    private ScrollContainer? _weaponScroll;
+    private Button? _selectedWeaponTile;
+    private uint _lastScrolledWeaponId;
+    private bool _hasScrolledWeaponInitially;
     private LineEdit? _chatInput;
     private ScrollContainer? _chatScroll;
 
@@ -27,6 +32,8 @@ public partial class WaitingRoomView : UIForm
         GetNode<Button>("%StartGameButton").Pressed += () => StartRequested?.Invoke();
 
         _characterTiles = GetNodeOrNull<Container>("%CharacterTiles");
+        _weaponTiles = GetNodeOrNull<Container>("%WeaponTiles");
+        _weaponScroll = GetNode<ScrollContainer>("%WeaponScroll");
         _chatInput = GetNodeOrNull<LineEdit>("%ChatInput");
         if (_chatInput != null)
             _chatInput.TextSubmitted += _ => SubmitChat();
@@ -105,20 +112,119 @@ public partial class WaitingRoomView : UIForm
 
     private void RenderLoadoutTiles(WaitingRoomModel model, bool hasLocal)
     {
-        if (_characterTiles == null)
-            return;
-
-        ClearContainer(_characterTiles);
-        foreach (var ch in GameCatalog.Characters)
+        if (_characterTiles != null)
         {
-            var owned = model.IsCharacterOwned(ch.Id);
-            var lv = model.GetOwnedCharacterLevel(ch.Id);
-            var selected = ch.Id == model.LocalCharacterId;
-            var fixedWeaponId = ch.DefaultWeaponId > 0 ? ch.DefaultWeaponId : GameCatalog.DefaultWeaponId;
-            var tile = BuildCharacterTile(ch, fixedWeaponId, owned, lv, selected, hasLocal && owned,
-                () => LoadoutRequested?.Invoke(ch.Id, fixedWeaponId));
-            _characterTiles.AddChild(tile);
+            ClearContainer(_characterTiles);
+            var activeWeaponId = model.LocalWeaponId > 0 ? model.LocalWeaponId : GameCatalog.DefaultWeaponId;
+            foreach (var ch in GameCatalog.Characters)
+            {
+                var owned = model.IsCharacterOwned(ch.Id);
+                var lv = model.GetOwnedCharacterLevel(ch.Id);
+                var selected = ch.Id == model.LocalCharacterId;
+                var displayWeaponId = selected ? activeWeaponId : (ch.DefaultWeaponId > 0 ? ch.DefaultWeaponId : GameCatalog.DefaultWeaponId);
+                var targetWeaponId = activeWeaponId;
+                var tile = BuildCharacterTile(ch, displayWeaponId, owned, lv, selected, hasLocal && owned,
+                    () => LoadoutRequested?.Invoke(ch.Id, targetWeaponId));
+                _characterTiles.AddChild(tile);
+            }
         }
+
+        if (_weaponTiles != null)
+        {
+            ClearContainer(_weaponTiles);
+            _selectedWeaponTile = null;
+            var activeWeaponId = model.LocalWeaponId > 0 ? model.LocalWeaponId : GameCatalog.DefaultWeaponId;
+            var activeCharId = model.LocalCharacterId > 0 ? model.LocalCharacterId : GameCatalog.DefaultCharacterId;
+            foreach (var wp in GameCatalog.Weapons)
+            {
+                var selected = wp.Id == activeWeaponId;
+                var tile = BuildWeaponTile(wp, selected, hasLocal,
+                    () => LoadoutRequested?.Invoke(activeCharId, wp.Id));
+                _weaponTiles.AddChild(tile);
+                if (selected)
+                    _selectedWeaponTile = tile;
+            }
+
+            if (_selectedWeaponTile != null && (!_hasScrolledWeaponInitially || _lastScrolledWeaponId != activeWeaponId))
+            {
+                _hasScrolledWeaponInitially = true;
+                _lastScrolledWeaponId = activeWeaponId;
+                CallDeferred(MethodName.ScrollSelectedWeaponIntoView);
+            }
+        }
+    }
+
+    private void ScrollSelectedWeaponIntoView()
+    {
+        var scroll = _weaponScroll ?? GetNodeOrNull<ScrollContainer>("%WeaponScroll");
+        if (scroll == null || !IsInstanceValid(scroll) || _selectedWeaponTile == null || !IsInstanceValid(_selectedWeaponTile))
+            return;
+        scroll.EnsureControlVisible(_selectedWeaponTile);
+    }
+
+    private static Button BuildWeaponTile(
+        WeaponCatalogEntry weapon,
+        bool selected,
+        bool enabled,
+        Action onSelect)
+    {
+        var meleeTag = weapon.IsMelee ? " [近]" : "";
+        var tooltip = $"{weapon.DisplayName}{meleeTag} · {weapon.StatsSummary}";
+        var btn = CreateTileButton(
+            $"SelectWeapon_{weapon.Id}",
+            selected,
+            enabled,
+            new Vector2(138f, 56f),
+            tooltip);
+        btn.Pressed += onSelect;
+
+        var margin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 8);
+        margin.AddThemeConstantOverride("margin_right", 8);
+        margin.AddThemeConstantOverride("margin_top", 4);
+        margin.AddThemeConstantOverride("margin_bottom", 4);
+
+        var row = new HBoxContainer
+        {
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        row.AddThemeConstantOverride("separation", 6);
+        row.AddChild(UiActorArt.CreateWeaponSprite(weapon.Id, widthPx: 32, heightPx: 20));
+
+        var col = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        col.AddThemeConstantOverride("separation", 2);
+
+        var nameLabel = new Label
+        {
+            Text = $"{weapon.CompactName}{meleeTag}",
+            ClipText = true,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        nameLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+        nameLabel.Modulate = selected ? UiPalette.TextWarmAccent : UiPalette.TextPrimary;
+        col.AddChild(nameLabel);
+
+        var costLabel = new Label
+        {
+            Text = weapon.EnergyCost > 0 ? $"耗蓝 {weapon.EnergyCost}" : "0 耗蓝",
+            ClipText = true,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        costLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontMicro);
+        costLabel.Modulate = weapon.EnergyCost > 0 ? new Color("7dd3fc") : new Color("86efac");
+        col.AddChild(costLabel);
+
+        row.AddChild(col);
+        margin.AddChild(row);
+        btn.AddChild(margin);
+        return btn;
     }
 
     private static Button BuildCharacterTile(
@@ -312,6 +418,9 @@ public partial class WaitingRoomView : UIForm
     public override void OnClose()
     {
         ClearPlayers();
+        _selectedWeaponTile = null;
+        _hasScrolledWeaponInitially = false;
+        _lastScrolledWeaponId = 0;
         LeaveRequested = null;
         ReadyRequested = null;
         StartRequested = null;

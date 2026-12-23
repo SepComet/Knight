@@ -43,6 +43,7 @@ public sealed class LocalPlayerPredictor
     private readonly PredictionConfig _config;
     private readonly List<PredictedEntry> _history = new();
     private float _moveSpeedTiles;
+    private float _impulseSmoothTimer;
     private bool _enabled = true;
     private BattleVec2 _basePosition;
     private uint _baseSeq;
@@ -128,6 +129,7 @@ public sealed class LocalPlayerPredictor
         IsMoving = false;
         Alive = alive;
         LastReconciledSeq = 0;
+        _impulseSmoothTimer = 0f;
         _history.Clear();
     }
 
@@ -145,7 +147,45 @@ public sealed class LocalPlayerPredictor
         IsMoving = false;
         Alive = true;
         LastReconciledSeq = 0;
+        _impulseSmoothTimer = 0f;
         _history.Clear();
+    }
+
+    /// <summary>
+    /// 应用服务端权威瞬态位移脉冲（如长枪/雷电长矛前戳突进）：
+    /// 整体平移预测位置与在途历史缓冲以避免后续快照回拉或误计校正次数，
+    /// 并设置反向视觉偏移以高衰减率（~0.09s）演出爆发向前突进。
+    /// </summary>
+    public void ApplyAuthoritativeImpulse(BattleVec2 targetPos)
+    {
+        if (!HasState || !Alive)
+            return;
+
+        var safeTarget = SanitizeVec2(targetPos);
+        var dx = safeTarget.X - PredictedPosition.X;
+        var dy = safeTarget.Y - PredictedPosition.Y;
+        var distSq = dx * dx + dy * dy;
+        if (distSq < 1e-6f)
+            return;
+
+        PreviousPredictedPosition = new BattleVec2(PreviousPredictedPosition.X + dx, PreviousPredictedPosition.Y + dy);
+        PredictedPosition = new BattleVec2(PredictedPosition.X + dx, PredictedPosition.Y + dy);
+        _basePosition = new BattleVec2(_basePosition.X + dx, _basePosition.Y + dy);
+        for (var i = 0; i < _history.Count; i++)
+        {
+            var entry = _history[i];
+            _history[i] = new PredictedEntry(entry.Seq, new BattleVec2(entry.Position.X + dx, entry.Position.Y + dy));
+        }
+
+        if (_enabled)
+        {
+            VisualErrorOffset = new BattleVec2(VisualErrorOffset.X - dx, VisualErrorOffset.Y - dy);
+            _impulseSmoothTimer = 0.14f;
+        }
+        else
+        {
+            VisualErrorOffset = new BattleVec2(0f, 0f);
+        }
     }
 
     /// <summary>
@@ -471,10 +511,17 @@ public sealed class LocalPlayerPredictor
         if (!float.IsFinite(deltaSeconds) || deltaSeconds <= 0f)
             return;
 
+        var rate = _config.VisualErrorDecayRate;
+        if (_impulseSmoothTimer > 0f)
+        {
+            _impulseSmoothTimer = Math.Max(0f, _impulseSmoothTimer - deltaSeconds);
+            rate = Math.Max(rate, 28f);
+        }
+
         if (VisualErrorOffset.X == 0f && VisualErrorOffset.Y == 0f)
             return;
 
-        var factor = MathF.Exp(-_config.VisualErrorDecayRate * deltaSeconds);
+        var factor = MathF.Exp(-rate * deltaSeconds);
         var nx = VisualErrorOffset.X * factor;
         var ny = VisualErrorOffset.Y * factor;
         if (nx * nx + ny * ny < 1e-8f)

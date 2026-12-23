@@ -44,7 +44,7 @@ public sealed class ItemsAndPickupsTests
     [Fact]
     public void PickupRejected_EnvelopeRoundTripAndSessionClientSubscription()
     {
-        Assert.Equal(13u, NetworkClient.ProtoVersion);
+        Assert.Equal(14u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgPickupRejected, EnvelopeCodec.MsgIdFor<PickupRejected>());
         Assert.Equal(76, (int)MsgId.MsgPickupRejected);
 
@@ -478,6 +478,47 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal(
             new PickupSpriteFrameSpec(Hframes: 1, Vframes: 1, Frame: 0),
             BattlePickupView.ResolveSpriteFrame(0u, isShopStand: true));
+    }
+
+    [Fact]
+    public void BattlePickupView_IsOutlineOnlyInteractable_AppliesOnlyToGroundChests()
+    {
+        Assert.True(BattlePickupView.IsOutlineOnlyInteractable(GameCatalog.PickupConfigRewardChest, isShopStand: false));
+        Assert.True(BattlePickupView.IsOutlineOnlyInteractable(GameCatalog.PickupConfigWeaponChest, isShopStand: false));
+
+        Assert.False(BattlePickupView.IsOutlineOnlyInteractable(GameCatalog.PickupConfigRewardChest, isShopStand: true));
+        Assert.False(BattlePickupView.IsOutlineOnlyInteractable(GameCatalog.PickupConfigWeaponChest, isShopStand: true));
+
+        foreach (var nonChestId in new[]
+        {
+            GameCatalog.PickupConfigSmallHealth,
+            GameCatalog.PickupConfigLargeHealth,
+            GameCatalog.PickupConfigSmallEnergy,
+            GameCatalog.PickupConfigLargeEnergy,
+            GameCatalog.PickupConfigRestorePotion,
+            GameCatalog.PickupConfigSmallGold,
+            GameCatalog.PickupConfigLargeGold,
+            GameCatalog.PickupConfigEnergyOrb,
+        })
+        {
+            Assert.False(BattlePickupView.IsOutlineOnlyInteractable(nonChestId, isShopStand: false));
+            Assert.False(BattlePickupView.IsOutlineOnlyInteractable(nonChestId, isShopStand: true));
+        }
+
+        foreach (var wp in GameCatalog.Weapons)
+        {
+            var pickupId = GameCatalog.PickupConfigWeaponBase + wp.Id;
+            Assert.False(BattlePickupView.IsOutlineOnlyInteractable(pickupId, isShopStand: false));
+            Assert.False(BattlePickupView.IsOutlineOnlyInteractable(pickupId, isShopStand: true));
+        }
+    }
+
+    [Fact]
+    public void BattleVfxAndAudio_ImpactSmokeScales_AreSmallerThanDefaultSpriteScale()
+    {
+        Assert.True(BattleVfxAndAudio.BulletImpactSmokeScale > 0f);
+        Assert.True(BattleVfxAndAudio.BulletImpactSmokeScale < BattleVfxAndAudio.ExplosiveImpactSmokeScale);
+        Assert.True(BattleVfxAndAudio.ExplosiveImpactSmokeScale < BattlePixelScale.Sprite);
     }
 
     [Fact]

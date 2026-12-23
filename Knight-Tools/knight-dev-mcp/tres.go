@@ -29,7 +29,7 @@ func convertJsonToTres(dataDir string) (converted int, err error) {
 	}
 	var firstErr error
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") || !strings.HasPrefix(e.Name(), "tb") {
 			continue
 		}
 		full := filepath.Join(dataDir, e.Name())

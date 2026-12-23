@@ -36,6 +36,7 @@ public class LubanBinTests
         buf.WriteString("60a5fa"); // AccentColorHex
         buf.WriteString("ffffff"); // SpriteTintHex
         buf.WriteString("测试角色");
+        buf.WriteFloat(0.05f);     // BaseCrit
         return buf;
     }
 

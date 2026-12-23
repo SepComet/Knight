@@ -104,11 +104,11 @@ func TestSetLoadoutAndStartGamePropagatesLoadouts(t *testing.T) {
 		t.Fatalf("expected ERR_INVALID_REQUEST for unowned character, got %+v", gate.sent["c1"])
 	}
 
-	// 推进时钟越过 200ms 限频间隔后，切换至无效武器 9 -> 拒绝
+	// 推进时钟越过 200ms 限频间隔后，切换至无效武器 99 -> 拒绝（1..14 均为合法武器）
 	now = now.Add(250 * time.Millisecond)
 	mgr.Route(1, "alice", "c1", &knight.Envelope{
 		MsgId:   knight.MsgId_MSG_SET_LOADOUT,
-		Payload: &knight.Envelope_SetLoadout{SetLoadout: &knight.SetLoadout{CharacterId: 2, WeaponId: 9}},
+		Payload: &knight.Envelope_SetLoadout{SetLoadout: &knight.SetLoadout{CharacterId: 2, WeaponId: 99}},
 	})
 	if len(gate.sent["c1"]) != 2 {
 		t.Fatalf("expected error for invalid weapon_id")

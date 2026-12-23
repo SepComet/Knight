@@ -159,8 +159,14 @@ public partial class BattleWorld : Node2D
         }
     }
 
-    public bool GroundBubbleVisible => _groundPromptTracker.ActivePrompt.HasValue;
-    public string GroundBubbleText => _groundPromptTracker.ActivePrompt?.CombinedText ?? "";
+    public bool GroundBubbleVisible => _groundPromptTracker.ActivePrompt is { } prompt
+        && _entityViews.TryGetValue(prompt.EntityId, out var view)
+        && view is BattlePickupView pickup
+        && IsInstanceValid(pickup)
+        && pickup.IsGroundBubbleVisible;
+    public string GroundBubbleText => GroundBubbleVisible
+        ? _groundPromptTracker.ActivePrompt?.CombinedText ?? ""
+        : "";
     public uint AutoAimTargetId => _localInput?.LastAutoAimResult.TargetEntityId ?? 0u;
     public string AutoAimTargetKindName => _localInput?.LastAutoAimResult.TargetKindName ?? "none";
 
@@ -277,16 +283,24 @@ public partial class BattleWorld : Node2D
             var collision = CurrentCollision;
             foreach (var (entityId, tracker) in _projectileTrackers)
             {
+                var prevBounces = tracker.LocalBounceCount;
                 tracker.Advance((float)clampedDelta, collision);
                 if (_entityViews.TryGetValue(entityId, out var projView)
                     && IsInstanceValid(projView.Node))
                 {
+                    var renderWorld = tracker.GetRenderWorldPosition(collision);
                     ApplyWorldStateToView(
                         projView,
-                        tracker.GetRenderWorldPosition(collision),
+                        renderWorld,
                         tracker.FacingDegrees,
                         moving: true,
                         tracker.Alive);
+
+                    if (tracker.LocalBounceCount > prevBounces && projView is BattleProjectileView bpv)
+                    {
+                        var bounceGodotPos = CurrentMap.WorldToGodot(renderWorld.X, renderWorld.Y);
+                        _vfx.SpawnBounceSpark(bounceGodotPos, bpv.CoreColor);
+                    }
                 }
             }
         }
@@ -352,6 +366,7 @@ public partial class BattleWorld : Node2D
         _session.ItemPickedReceived += OnItemPicked;
         _session.PickupRejectedReceived += OnPickupRejected;
         _session.SkillEventReceived += OnSkillEvent;
+        _session.MeleeEventReceived += OnMeleeEvent;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
         if (_hud != null)
@@ -393,6 +408,7 @@ public partial class BattleWorld : Node2D
             _session.ItemPickedReceived -= OnItemPicked;
             _session.PickupRejectedReceived -= OnPickupRejected;
             _session.SkillEventReceived -= OnSkillEvent;
+            _session.MeleeEventReceived -= OnMeleeEvent;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
         }
@@ -806,7 +822,9 @@ public partial class BattleWorld : Node2D
                 wallRadius,
                 initialVisualOffsetTiles,
                 fixedSpeed: fixedSpeed,
-                smoothEnabled: _interpolationEnabled);
+                smoothEnabled: _interpolationEnabled,
+                bounceable: ProjectileMotionTracker.IsBounceableProjectile(entity.ConfigId),
+                homing: ProjectileMotionTracker.IsHomingProjectile(entity.ConfigId));
             _projectileTrackers[entity.EntityId] = tracker;
 
             ApplyWorldStateToView(
@@ -1133,7 +1151,9 @@ public partial class BattleWorld : Node2D
                     initialSpeed,
                     BattleCollision.GetProjectileWallRadius(projColliderRadius),
                     fixedSpeed: fixedSpeed,
-                    smoothEnabled: _interpolationEnabled);
+                    smoothEnabled: _interpolationEnabled,
+                    bounceable: ProjectileMotionTracker.IsBounceableProjectile(entity.ConfigId),
+                    homing: ProjectileMotionTracker.IsHomingProjectile(entity.ConfigId));
                 _projectileTrackers[entity.EntityId] = tracker;
             }
             else
@@ -1142,7 +1162,8 @@ public partial class BattleWorld : Node2D
                     new BattleVec2(entity.PosX, entity.PosY),
                     entity.Facing,
                     alive,
-                    _syncClockSeconds);
+                    _syncClockSeconds,
+                    CurrentCollision);
             }
 
             if (!_interpolationEnabled)
@@ -1393,6 +1414,46 @@ public partial class BattleWorld : Node2D
             if (skillCfg.DashTrailDurationSec > 0f)
                 pres?.TriggerDashTrail(skillCfg.DashTrailDurationSec);
         }
+    }
+
+    private void OnMeleeEvent(MeleeEvent melee)
+    {
+        var authGodotPos = CurrentMap.WorldToGodot(melee.PosX, melee.PosY);
+        var rad = BattleMapDefinition.WorldDegreesToGodotRadians(melee.DirAngle);
+        var rangePx = melee.Range * CurrentMap.TileSizePixels;
+        var arcOrWidth = melee.AttackStyle == MeleeAttackStyle.MeleeStyleThrust
+            ? melee.ArcOrWidth * CurrentMap.TileSizePixels
+            : melee.ArcOrWidth;
+
+        // 本地玩家前戳突进：立即平移预测锚点并以爆发衰减平滑滑步到位
+        if (melee.AttackerId == _localPlayerEntityId && melee.AttackStyle == MeleeAttackStyle.MeleeStyleThrust)
+            _localPredictor.ApplyAuthoritativeImpulse(new BattleVec2(melee.PosX, melee.PosY));
+
+        PlayerPresentation? pres = null;
+        var vfxPos = authGodotPos + PlayerPresentation.WeaponPivotOffset;
+        if (_entityViews.TryGetValue(melee.AttackerId, out var attackerView) && attackerView is PlayerMotor attackerMotor)
+        {
+            pres = attackerMotor.GetNodeOrNull<PlayerPresentation>("Presentation");
+            if (melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlash && pres != null)
+                vfxPos = pres.GlobalPosition + PlayerPresentation.WeaponPivotOffset;
+        }
+
+        var swingSign = pres?.TriggerMeleeAttackVisual(
+            melee.AttackStyle,
+            melee.WeaponId,
+            melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlash ? melee.ArcOrWidth : 135f) ?? 1;
+
+        _vfx.SpawnMeleeEffect(
+            vfxPos,
+            rad,
+            melee.WeaponId,
+            melee.AttackStyle,
+            rangePx,
+            arcOrWidth,
+            (int)melee.DestroyedBullets,
+            swingSign);
+        if (melee.DestroyedBullets > 0)
+            _camera.AddTrauma(0.14f);
     }
 
     private void OnPlayerLeft(ulong uid, LeftReason reason)
@@ -1703,7 +1764,9 @@ public partial class BattleWorld : Node2D
         var minorStage = _session != null && (_session.CurrentFloorLayout != null || _session.MinorStage > 0)
             ? (int)_session.MinorStage
             : (int)(_session?.CurrentRoomIndex ?? 0u) + 1;
-        var loadoutText = $"{GameCatalog.GetCharacterName(_localCharacterId)} · {GameCatalog.GetWeaponName(_localWeaponId)}";
+        var wp = GameCatalog.GetWeapon(_localWeaponId);
+        var wpLabel = wp.IsMelee ? $"{wp.DisplayName} [近战]" : wp.DisplayName;
+        var loadoutText = $"{GameCatalog.GetCharacterName(_localCharacterId)} · {wpLabel}";
         _hud.SetModel(new GameHudModel(
             Health: resources.HealthResource,
             Mana: resources.EnergyResource,

@@ -25,18 +25,39 @@ public sealed class ProjectileMotionTracker
     /// <summary>枪口初始视觉偏移上限（world tiles），避免高延迟下子弹瞬移过远。</summary>
     public const float MaxInitialVisualOffsetTiles = 1.6f;
 
+    /// <summary>快照方向角变化超过该阈值（度）时视为发生反弹或转向，立刻解锁并吸附权威状态。</summary>
+    public const float BounceDirectionDeltaDegrees = 20f;
+
+    /// <summary>追踪弹道判定为异常突变（如反弹/瞬移）的快照方向变化阈值（度）。</summary>
+    public const float HomingHardSnapDeltaDegrees = 60f;
+
+    /// <summary>追踪弹道朝向平滑收敛速率（每秒）。</summary>
+    private const float HomingHeadingConvergenceRate = 16f;
+
+    /// <summary>单帧内本地法线反射预测的最大连续反弹次数（防止狭窄夹角死循环）。</summary>
+    private const int MaxBouncesPerAdvance = 2;
+
+    /// <summary>反射点沿外法线退离墙面的微小余量（world tiles），避免下一段扫掠立刻重复命中同一面。</summary>
+    private const float BounceSurfaceEpsilonTiles = 0.002f;
+
     private BattleVec2 _logicalPosition;
     private BattleVec2 _visualOffsetTiles;
     private BattleVec2 _direction;
     private BattleVec2 _lastAuthPosition;
+    private BattleVec2 _lastHitNormal;
     private double _lastAuthTimestamp;
     private float _facingDegrees;
+    private float _lastAuthFacingDegrees;
+    private float _targetFacingDegrees;
     private float _speedTilesPerSec;
     private readonly bool _fixedSpeed;
     private bool _hasRefinedSpeed;
 
     public uint ConfigId { get; }
     public float WallCollisionRadius { get; }
+    public bool Bounceable { get; }
+    public bool Homing { get; }
+    public int LocalBounceCount { get; private set; }
     public bool SmoothEnabled { get; set; }
     public bool Alive { get; private set; } = true;
     public bool HitWallLocally { get; private set; }
@@ -54,13 +75,17 @@ public sealed class ProjectileMotionTracker
         float wallCollisionRadius,
         BattleVec2 initialVisualOffsetTiles = default,
         bool fixedSpeed = false,
-        bool smoothEnabled = true)
+        bool smoothEnabled = true,
+        bool bounceable = false,
+        bool homing = false)
     {
         ConfigId = configId;
         _logicalPosition = SanitizeVec(spawnPos);
         _lastAuthPosition = _logicalPosition;
         _lastAuthTimestamp = double.IsFinite(spawnTimeSeconds) ? spawnTimeSeconds : 0.0;
         _facingDegrees = float.IsFinite(facingDegrees) ? facingDegrees : 0f;
+        _lastAuthFacingDegrees = _facingDegrees;
+        _targetFacingDegrees = _facingDegrees;
         _direction = DegreesToUnitVec(_facingDegrees);
         _speedTilesPerSec = float.IsFinite(initialSpeedTilesPerSec) && initialSpeedTilesPerSec > 0f
             ? initialSpeedTilesPerSec
@@ -69,6 +94,24 @@ public sealed class ProjectileMotionTracker
         _visualOffsetTiles = ClampOffset(SanitizeVec(initialVisualOffsetTiles), MaxInitialVisualOffsetTiles);
         _fixedSpeed = fixedSpeed;
         SmoothEnabled = smoothEnabled;
+        Bounceable = bounceable;
+        Homing = homing;
+    }
+
+    /// <summary>按弹道 config_id 判定是否支持墙面反弹（优先读 Luban 武器 BounceCount，回退 config_id == 7）。</summary>
+    public static bool IsBounceableProjectile(uint projectileConfigId)
+    {
+        if (GameCatalog.IsLoaded && GameCatalog.TryGetWeaponByProjectileConfigId(projectileConfigId, out var weapon))
+            return weapon.BounceCount > 0;
+        return projectileConfigId == 7u;
+    }
+
+    /// <summary>按弹道 config_id 判定是否具备追踪转向属性（优先读 Luban 武器 HomingTurnRateDeg，回退 config_id == 9）。</summary>
+    public static bool IsHomingProjectile(uint projectileConfigId)
+    {
+        if (GameCatalog.IsLoaded && GameCatalog.TryGetWeaponByProjectileConfigId(projectileConfigId, out var weapon))
+            return weapon.HomingTurnRateDeg > 0f;
+        return projectileConfigId == 9u;
     }
 
     /// <summary>按弹道 config_id 推导初始世界飞行速度（玩家武器取 Luban 权威值，敌方弹道取合理初值并随快照自校准）。</summary>
@@ -86,6 +129,9 @@ public sealed class ProjectileMotionTracker
 
         return projectileConfigId switch
         {
+            8u => (18.0f, true),    // Pistol
+            9u => (14.0f, true),    // ElementOrb
+            10u => (20.0f, true),   // GatlingTracer
             11u => (9.0f, false),   // EnemyFireball (8.5~9.5)
             12u => (8.75f, false),  // BossShadowOrb (8.5~9.0)
             13u => (22.0f, true),   // EnemySniperBolt (22.0)
@@ -93,19 +139,36 @@ public sealed class ProjectileMotionTracker
         };
     }
 
-    /// <summary>处理服务端 15Hz 权威快照更新：校准非定速弹道速度并柔和修正航迹漂移。</summary>
-    public void PushSnapshot(BattleVec2 authPos, float facingDegrees, bool alive, double timestampSeconds)
+    /// <summary>处理服务端 15Hz 权威快照更新：校准非定速弹道速度、检测反弹转向并柔和修正航迹漂移。</summary>
+    public void PushSnapshot(
+        BattleVec2 authPos,
+        float facingDegrees,
+        bool alive,
+        double timestampSeconds,
+        IBattleCollisionWorld? collision = null)
     {
         var safePos = SanitizeVec(authPos);
-        if (float.IsFinite(facingDegrees))
+        var hasNewFacing = float.IsFinite(facingDegrees);
+        var refFacing = Homing ? _lastAuthFacingDegrees : _facingDegrees;
+        var facingDelta = hasNewFacing ? MathF.Abs(NormalizeAngleDeltaDeg(facingDegrees, refFacing)) : 0f;
+        var directionFlipped = hasNewFacing && (Homing
+            ? (facingDelta > HomingHardSnapDeltaDegrees || (HitWallLocally && facingDelta > BounceDirectionDeltaDegrees))
+            : facingDelta > BounceDirectionDeltaDegrees);
+
+        if (hasNewFacing)
         {
-            _facingDegrees = facingDegrees;
-            _direction = DegreesToUnitVec(_facingDegrees);
+            _lastAuthFacingDegrees = facingDegrees;
+            _targetFacingDegrees = facingDegrees;
+            if (!Homing || !SmoothEnabled || directionFlipped)
+            {
+                _facingDegrees = facingDegrees;
+                _direction = DegreesToUnitVec(_facingDegrees);
+            }
         }
         Alive = alive;
 
         var dt = double.IsFinite(timestampSeconds) ? timestampSeconds - _lastAuthTimestamp : 0.0;
-        if (!_fixedSpeed && dt > 0.015 && dt < 0.5)
+        if (!_fixedSpeed && !directionFlipped && (!Homing || facingDelta <= BounceDirectionDeltaDegrees) && dt > 0.015 && dt < 0.5)
         {
             var deltaX = safePos.X - _lastAuthPosition.X;
             var deltaY = safePos.Y - _lastAuthPosition.Y;
@@ -134,6 +197,26 @@ public sealed class ProjectileMotionTracker
             return;
         }
 
+        // 检测新权威位置是否已沿墙面外法线脱离墙面（或反弹弹道不再触墙）
+        var movedAwayFromWall = HitWallLocally && (
+            ((safePos.X - _logicalPosition.X) * _lastHitNormal.X + (safePos.Y - _logicalPosition.Y) * _lastHitNormal.Y) > 0.05f
+            || (Bounceable && collision != null && !BattleCollision.CircleHitsAnyWall(safePos, WallCollisionRadius, collision)));
+
+        if (directionFlipped || movedAwayFromWall)
+        {
+            HitWallLocally = false;
+            _logicalPosition = safePos;
+            _visualOffsetTiles = new BattleVec2(0f, 0f);
+            _lastHitNormal = new BattleVec2(0f, 0f);
+            if (hasNewFacing)
+            {
+                _facingDegrees = facingDegrees;
+                _targetFacingDegrees = facingDegrees;
+                _direction = DegreesToUnitVec(_facingDegrees);
+            }
+            return;
+        }
+
         var errX = safePos.X - _logicalPosition.X;
         var errY = safePos.Y - _logicalPosition.Y;
         var errSq = errX * errX + errY * errY;
@@ -153,7 +236,7 @@ public sealed class ProjectileMotionTracker
         }
     }
 
-    /// <summary>每渲染帧按真实 dt 推进逻辑弹道并平滑收敛枪口视觉偏移，同时防止本地飞穿墙体。</summary>
+    /// <summary>每渲染帧按真实 dt 推进逻辑弹道并平滑收敛枪口视觉偏移；反弹型弹道撞墙时本地做简单法线反射预测。</summary>
     public void Advance(float dtSeconds, IBattleCollisionWorld? collision)
     {
         if (!Alive || !float.IsFinite(dtSeconds) || dtSeconds <= 0f)
@@ -161,23 +244,43 @@ public sealed class ProjectileMotionTracker
 
         if (SmoothEnabled && !HitWallLocally)
         {
-            var step = _speedTilesPerSec * dtSeconds;
-            var next = new BattleVec2(
-                _logicalPosition.X + _direction.X * step,
-                _logicalPosition.Y + _direction.Y * step);
-            if (collision != null)
+            if (Homing)
             {
-                var (clamped, hit) = BattleCollision.SweepCircleAgainstWalls(
-                    _logicalPosition,
-                    next,
-                    WallCollisionRadius,
-                    collision);
-                _logicalPosition = clamped;
-                HitWallLocally = hit;
+                var headingErr = NormalizeAngleDeltaDeg(_targetFacingDegrees, _facingDegrees);
+                if (MathF.Abs(headingErr) > 0.01f)
+                {
+                    var turnFactor = 1f - MathF.Exp(-HomingHeadingConvergenceRate * dtSeconds);
+                    _facingDegrees += headingErr * turnFactor;
+                    _direction = DegreesToUnitVec(_facingDegrees);
+                }
+            }
+
+            var remaining = _speedTilesPerSec * dtSeconds;
+            if (collision != null && Bounceable)
+            {
+                AdvanceWithBounce(remaining, collision);
             }
             else
             {
-                _logicalPosition = next;
+                var next = new BattleVec2(
+                    _logicalPosition.X + _direction.X * remaining,
+                    _logicalPosition.Y + _direction.Y * remaining);
+                if (collision != null)
+                {
+                    var (clamped, normal, hit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+                        _logicalPosition,
+                        next,
+                        WallCollisionRadius,
+                        collision);
+                    _logicalPosition = clamped;
+                    if (hit)
+                        _lastHitNormal = normal;
+                    HitWallLocally = hit;
+                }
+                else
+                {
+                    _logicalPosition = next;
+                }
             }
         }
 
@@ -189,6 +292,65 @@ public sealed class ProjectileMotionTracker
             _visualOffsetTiles = (nx * nx + ny * ny) < 1e-6f
                 ? new BattleVec2(0f, 0f)
                 : new BattleVec2(nx, ny);
+        }
+    }
+
+    private void AdvanceWithBounce(float totalDist, IBattleCollisionWorld collision)
+    {
+        var remaining = totalDist;
+        for (var bounce = 0; bounce <= MaxBouncesPerAdvance && remaining > 1e-5f; bounce++)
+        {
+            var next = new BattleVec2(
+                _logicalPosition.X + _direction.X * remaining,
+                _logicalPosition.Y + _direction.Y * remaining);
+            var (hitPos, normal, hit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+                _logicalPosition,
+                next,
+                WallCollisionRadius,
+                collision);
+
+            if (!hit)
+            {
+                _logicalPosition = hitPos;
+                return;
+            }
+
+            var nLenSq = normal.X * normal.X + normal.Y * normal.Y;
+            if (nLenSq < 1e-6f)
+            {
+                _logicalPosition = hitPos;
+                HitWallLocally = true;
+                return;
+            }
+
+            var travelledX = hitPos.X - _logicalPosition.X;
+            var travelledY = hitPos.Y - _logicalPosition.Y;
+            var travelled = MathF.Sqrt(travelledX * travelledX + travelledY * travelledY);
+            remaining = MathF.Max(0f, remaining - travelled);
+
+            // 沿法线反射并归一化方向向量
+            var dot = _direction.X * normal.X + _direction.Y * normal.Y;
+            if (dot < 0f)
+            {
+                var rx = _direction.X - 2f * dot * normal.X;
+                var ry = _direction.Y - 2f * dot * normal.Y;
+                var rLenSq = rx * rx + ry * ry;
+                if (rLenSq > 1e-6f)
+                {
+                    var inv = 1f / MathF.Sqrt(rLenSq);
+                    _direction = new BattleVec2(rx * inv, ry * inv);
+                    _facingDegrees = MathF.Atan2(_direction.Y, _direction.X) * (180f / MathF.PI);
+                    _targetFacingDegrees = _facingDegrees;
+                }
+            }
+
+            _lastHitNormal = normal;
+            _logicalPosition = new BattleVec2(
+                hitPos.X + normal.X * BounceSurfaceEpsilonTiles,
+                hitPos.Y + normal.Y * BounceSurfaceEpsilonTiles);
+            _visualOffsetTiles = new BattleVec2(0f, 0f);
+            HitWallLocally = false;
+            LocalBounceCount++;
         }
     }
 
@@ -243,6 +405,16 @@ public sealed class ProjectileMotionTracker
         }
 
         return GetRenderWorldPosition(collision);
+    }
+
+    private static float NormalizeAngleDeltaDeg(float targetDeg, float currentDeg)
+    {
+        var delta = (targetDeg - currentDeg) % 360f;
+        if (delta > 180f)
+            delta -= 360f;
+        else if (delta < -180f)
+            delta += 360f;
+        return delta;
     }
 
     private static BattleVec2 DegreesToUnitVec(float degrees)

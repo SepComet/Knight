@@ -35,6 +35,21 @@
     "colliderRadius": 0.26
   },
   {
+    "id": 8,
+    "codeName": "Pistol",
+    "colliderRadius": 0.22
+  },
+  {
+    "id": 9,
+    "codeName": "ElementOrb",
+    "colliderRadius": 0.28
+  },
+  {
+    "id": 10,
+    "codeName": "GatlingTracer",
+    "colliderRadius": 0.18
+  },
+  {
     "id": 11,
     "codeName": "EnemyFireball",
     "colliderRadius": 0.25

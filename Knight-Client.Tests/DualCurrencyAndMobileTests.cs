@@ -18,7 +18,7 @@ public sealed class DualCurrencyAndMobileTests
     [Fact]
     public void ProtoVersion13_DualCurrencyAndMobileFields_RoundTrip()
     {
-        Assert.Equal(13u, NetworkClient.ProtoVersion);
+        Assert.Equal(14u, NetworkClient.ProtoVersion);
         Assert.Equal(6, (int)EntityType.EntityDestructible);
         Assert.Equal(7, (int)EntityType.EntityShopStand);
         Assert.Equal(8, (int)InputButtons.BtnSwapWeapon);
@@ -251,7 +251,7 @@ public sealed class DualCurrencyAndMobileTests
         Assert.True(GroundPromptFormatter.TryFormat(weaponBox, out var wpPrompt));
         Assert.Equal(PrimaryInteractKind.Pickup, wpPrompt.InteractKind);
         Assert.Equal("武器箱 · 战术霰弹枪", wpPrompt.Title);
-        Assert.Contains("12×5", wpPrompt.Detail);
+        Assert.Contains("11×5", wpPrompt.Detail);
         Assert.Contains("耗蓝 3", wpPrompt.Detail);
 
         // Shop stand (weapon)
@@ -266,7 +266,7 @@ public sealed class DualCurrencyAndMobileTests
         Assert.Equal(PrimaryInteractKind.Buy, shopPrompt.InteractKind);
         Assert.Equal("战术霰弹枪", shopPrompt.Title);
         Assert.Contains("50 金币", shopPrompt.Detail);
-        Assert.Contains("12×5", shopPrompt.Detail);
+        Assert.Contains("11×5", shopPrompt.Detail);
         Assert.Equal(50u, shopPrompt.Price);
 
         // Sold-out shop stand (ShopItemConfigId == 0) returns false

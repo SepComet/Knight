@@ -216,7 +216,7 @@ public class ServerInteropTests
         a.Pushes.Clear();
         b.Pushes.Clear();
 
-        // 6. 房主开局 → 双方收 1-1 网格地牢序列（5~7 房，首房 1，含 12 号传送门房，所有模板 ID 在 1..12，双端一致，Seed != 0）+ RoomStatePush{RUNNING}
+        // 6. 房主开局 → 双方收 1-1 网格地牢序列（5~7 房，首房 1，含 12 号传送门房，所有模板 ID 均存在于 RoomLayoutCatalog，双端一致，Seed != 0）+ RoomStatePush{RUNNING}
         a.Client.Send(new StartGame());
         Assert.True(PumpUntil(() => a.Starts.Count > 0 && b.Starts.Count > 0,
             TimeSpan.FromSeconds(5), a.Client, b.Client),
@@ -228,7 +228,7 @@ public class ServerInteropTests
         Assert.InRange(startA.MapIds.Count, 5, 7);
         Assert.Equal(1U, startA.MapIds[0]);
         Assert.Contains(12U, startA.MapIds);
-        Assert.All(startA.MapIds, id => Assert.InRange(id, 1U, 12U));
+        Assert.All(startA.MapIds, id => Assert.True(RoomLayoutCatalog.Current.TryGet(id, out _), $"未知房间模板 ID: {id}"));
         Assert.Equal(startA.MapIds, startB.MapIds);
         Assert.True(PumpUntil(() => a.Pushes.Count > 0 && b.Pushes.Count > 0
                             && a.Pushes.Peek().State == RoomSessionState.RoomRunning,

@@ -936,10 +936,10 @@ func TestDungeonShopGenerationValidationAndPersistence(t *testing.T) {
 		t.Fatalf("expected only unsold weapon stand persisted after backtrack, got %d stands", len(room.shopStands))
 	}
 
-	// 8. 购买武器展台：主槽切为 Plasma，原步枪进入副槽
+	// 8. 购买武器展台：主槽切为 Plasma，原默认手枪（8）进入副槽
 	p1.Pos = s2.Pos
 	room.tryPickupInteract(p1)
-	if p1.Gold != 85 || p1.WeaponID != WeaponConfigPlasma || p1.SecondaryWeaponID != WeaponConfigRifle || len(room.shopStands) != 0 {
+	if p1.Gold != 85 || p1.WeaponID != WeaponConfigPlasma || p1.SecondaryWeaponID != WeaponConfigPistol || len(room.shopStands) != 0 {
 		t.Fatalf("weapon shop purchase failed: gold=%d pri=%d sec=%d stands=%d", p1.Gold, p1.WeaponID, p1.SecondaryWeaponID, len(room.shopStands))
 	}
 }
@@ -1003,8 +1003,16 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 	p1.Pos = Vec2{X: 3.0, Y: 3.0}
 	p2.Pos = Vec2{X: 3.5, Y: 3.0}
 
-	// 1. 玩家子弹命中金币矿（1 发 20 伤 = 刚好损失 25% HP -> 60 HP，应触发 1~2 枚小金币 + DamageEvent）
+	// 1. 玩家子弹命中金币矿（固定无暴击校验 1 发 20 伤 = 刚好损失 25% HP -> 60 HP，触发 1~2 枚小金币 + DamageEvent）
 	sender.drain(101)
+	nonCritSnap, err := DefaultConfigRegistry().ValidateAndMerge([]ConfigOverrideEntry{
+		{Scope: ConfigScopeWeapon, ItemKey: "1", Patch: map[string]any{"crit_rate": 0.0, "inaccuracy_deg": 0.0}},
+	})
+	if err != nil {
+		t.Fatalf("ValidateAndMerge non-crit rifle: %v", err)
+	}
+	room.cfgSnap = nonCritSnap
+	p1.BaseCrit = 0
 	p1.Pos = Vec2{X: goldOre.Pos.X - 3.0, Y: goldOre.Pos.Y}
 	p1.Facing = 0
 	p1.WeaponID = WeaponConfigRifle // 20 dmg

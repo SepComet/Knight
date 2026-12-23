@@ -16,14 +16,21 @@ const (
 	CharacterConfigMage   uint32 = 3 // 法师
 	CharacterConfigPriest uint32 = 4 // 牧师
 
-	// 武器 config_id（1..7）。
-	WeaponConfigRifle   uint32 = 1 // 突击步枪
-	WeaponConfigShotgun uint32 = 2 // 战术霰弹枪
-	WeaponConfigBurst   uint32 = 3 // 脉冲连发枪
-	WeaponConfigGrenade uint32 = 4 // 榴弹发射器
-	WeaponConfigSniper  uint32 = 5 // 穿透狙击枪
-	WeaponConfigSMG     uint32 = 6 // 高速冲锋枪
-	WeaponConfigPlasma  uint32 = 7 // 等离子激光炮
+	// 武器 config_id（1..14）。
+	WeaponConfigRifle          uint32 = 1  // 突击步枪
+	WeaponConfigShotgun        uint32 = 2  // 战术霰弹枪
+	WeaponConfigBurst          uint32 = 3  // 脉冲连发枪
+	WeaponConfigGrenade        uint32 = 4  // 榴弹发射器
+	WeaponConfigSniper         uint32 = 5  // 穿透狙击枪
+	WeaponConfigSMG            uint32 = 6  // 高速冲锋枪
+	WeaponConfigPlasma         uint32 = 7  // 反弹等离子炮
+	WeaponConfigPistol         uint32 = 8  // 制式手枪（默认初始武器，0耗蓝）
+	WeaponConfigElementStaff   uint32 = 9  // 元素法杖
+	WeaponConfigGatling        uint32 = 10 // 加特林机枪
+	WeaponConfigIronSword      uint32 = 11 // 铁剑
+	WeaponConfigLightsaberBlue uint32 = 12 // 光剑·蓝
+	WeaponConfigKnightLance    uint32 = 13 // 骑士长枪
+	WeaponConfigThunderSpear   uint32 = 14 // 雷电长矛
 )
 
 // CharacterConfig 权威角色基础配置（由 Luban 数据表 tbcharacterstatsconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
@@ -45,6 +52,7 @@ type CharacterConfig struct {
 	ShieldRegenInterval      float32 `json:"shield_regen_interval"`
 	ShieldRegenAmount        int32   `json:"shield_regen_amount"`
 	ShieldOverflowProtection bool    `json:"shield_overflow_protection"`
+	BaseCrit                 float32 `json:"base_crit"`
 	Description              string  `json:"description"`
 }
 
@@ -66,6 +74,7 @@ type lubanCharacterStatsRow struct {
 	ShieldRegenInterval      float32 `json:"shieldRegenInterval"`
 	ShieldRegenAmount        int32   `json:"shieldRegenAmount"`
 	ShieldOverflowProtection bool    `json:"shieldOverflowProtection"`
+	BaseCrit                 float32 `json:"baseCrit"`
 	Description              string  `json:"description"`
 }
 
@@ -119,6 +128,9 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 		if row.ShieldRegenAmount > 0 && (row.ShieldRegenInterval < minInterval || math.IsNaN(float64(row.ShieldRegenInterval)) || math.IsInf(float64(row.ShieldRegenInterval), 0)) {
 			return nil, nil, fmt.Errorf("character id=%d: invalid shieldRegenInterval=%v (must be >= %.2f when shieldRegenAmount > 0)", row.ID, row.ShieldRegenInterval, minInterval)
 		}
+		if row.BaseCrit < 0 || row.BaseCrit > 1 || math.IsNaN(float64(row.BaseCrit)) || math.IsInf(float64(row.BaseCrit), 0) {
+			return nil, nil, fmt.Errorf("character id=%d: invalid baseCrit=%v (must be in [0, 1])", row.ID, row.BaseCrit)
+		}
 		chars[row.ID] = CharacterConfig{
 			ID:                       row.ID,
 			Name:                     row.CodeName,
@@ -137,6 +149,7 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 			ShieldRegenInterval:      row.ShieldRegenInterval,
 			ShieldRegenAmount:        row.ShieldRegenAmount,
 			ShieldOverflowProtection: row.ShieldOverflowProtection,
+			BaseCrit:                 row.BaseCrit,
 			Description:              row.Description,
 		}
 		order = append(order, row.ID)

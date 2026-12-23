@@ -189,7 +189,8 @@ public static class BattleCollision
         IBattleCollisionWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        return SweepCircleAgainstWalls(start, end, radius, world.WidthTiles, world.HeightTiles, world.CollisionWalls);
+        var (pos, _, hit) = SweepCircleAgainstWallsWithNormal(start, end, radius, world.WidthTiles, world.HeightTiles, world.CollisionWalls);
+        return (pos, hit);
     }
 
     public static (BattleVec2 Position, bool Hit) SweepCircleAgainstWalls(
@@ -201,17 +202,67 @@ public static class BattleCollision
         IReadOnlyList<BattleWallAabb> walls)
     {
         ArgumentNullException.ThrowIfNull(walls);
-        var r = MathF.Max(0f, radius);
-        if (CircleHitsAnyWall(start, r, roomWidth, roomHeight, walls))
-            return (start, true);
+        var (pos, _, hit) = SweepCircleAgainstWallsWithNormal(start, end, radius, roomWidth, roomHeight, walls);
+        return (pos, hit);
+    }
 
+    /// <summary>
+    /// 带外法线的扫掠检测（与服务端反弹扫掠同构）：
+    /// 命中时返回首次接触点、单位外法线（指向墙外可通行区域）与 <c>true</c>；
+    /// 未命中返回 <c>(end, default, false)</c>。
+    /// </summary>
+    public static (BattleVec2 Position, BattleVec2 Normal, bool Hit) SweepCircleAgainstWallsWithNormal(
+        BattleVec2 start,
+        BattleVec2 end,
+        float radius,
+        IBattleCollisionWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return SweepCircleAgainstWallsWithNormal(start, end, radius, world.WidthTiles, world.HeightTiles, world.CollisionWalls);
+    }
+
+    public static (BattleVec2 Position, BattleVec2 Normal, bool Hit) SweepCircleAgainstWallsWithNormal(
+        BattleVec2 start,
+        BattleVec2 end,
+        float radius,
+        float roomWidth,
+        float roomHeight,
+        IReadOnlyList<BattleWallAabb> walls)
+    {
+        ArgumentNullException.ThrowIfNull(walls);
+        var r = MathF.Max(0f, radius);
         double dx = end.X - start.X;
         double dy = end.Y - start.Y;
-        if (dx * dx + dy * dy < 1e-12)
-            return (end, false);
+        if (CircleHitsAnyWall(start, r, roomWidth, roomHeight, walls))
+            return (start, ComputeStartOverlapNormal(start, dx, dy, r, roomWidth, roomHeight, walls), true);
 
+        if (dx * dx + dy * dy < 1e-12)
+            return (end, new BattleVec2(0f, 0f), false);
+
+        const double cornerEps = 1e-6;
         var bestT = 2.0;
+        var bestNX = 0.0;
+        var bestNY = 0.0;
         var hit = false;
+
+        void UpdateHit(double t, double nx, double ny)
+        {
+            if (t < 0.0)
+                t = 0.0;
+            if (!hit || t < bestT - cornerEps)
+            {
+                bestT = t;
+                bestNX = nx;
+                bestNY = ny;
+                hit = true;
+            }
+            else if (Math.Abs(t - bestT) <= cornerEps)
+            {
+                // 同时命中角点或相邻墙面时合成双轴外法线（与服务端 collision.go 一致）
+                bestNX += nx;
+                bestNY += ny;
+            }
+        }
 
         double minBoundX = r;
         double maxBoundX = roomWidth - r;
@@ -221,69 +272,116 @@ public static class BattleCollision
         if (dx < -1e-9 && end.X < minBoundX)
         {
             var t = (minBoundX - start.X) / dx;
-            if (t >= 0.0 && t < bestT)
-            {
-                bestT = t;
-                hit = true;
-            }
+            if (t >= 0.0 && t <= 1.0)
+                UpdateHit(t, 1.0, 0.0);
         }
         else if (dx > 1e-9 && end.X > maxBoundX)
         {
             var t = (maxBoundX - start.X) / dx;
-            if (t >= 0.0 && t < bestT)
-            {
-                bestT = t;
-                hit = true;
-            }
+            if (t >= 0.0 && t <= 1.0)
+                UpdateHit(t, -1.0, 0.0);
         }
 
         if (dy < -1e-9 && end.Y < minBoundY)
         {
             var t = (minBoundY - start.Y) / dy;
-            if (t >= 0.0 && t < bestT)
-            {
-                bestT = t;
-                hit = true;
-            }
+            if (t >= 0.0 && t <= 1.0)
+                UpdateHit(t, 0.0, 1.0);
         }
         else if (dy > 1e-9 && end.Y > maxBoundY)
         {
             var t = (maxBoundY - start.Y) / dy;
-            if (t >= 0.0 && t < bestT)
-            {
-                bestT = t;
-                hit = true;
-            }
+            if (t >= 0.0 && t <= 1.0)
+                UpdateHit(t, 0.0, -1.0);
         }
 
         double r64 = r;
         for (var i = 0; i < walls.Count; i++)
         {
             var wall = walls[i];
-            if (TryRaycastExpandedAabb(
+            if (TryRaycastExpandedAabbWithNormal(
                 start.X, start.Y, dx, dy,
                 wall.MinX - r64, wall.MinY - r64,
                 wall.MaxX + r64, wall.MaxY + r64,
-                out var t) && t < bestT)
+                out var t,
+                out var normal) && t <= 1.0)
             {
-                bestT = t;
-                hit = true;
+                UpdateHit(t, normal.X, normal.Y);
             }
         }
 
         if (!hit || bestT > 1.0)
-            return (end, false);
+            return (end, new BattleVec2(0f, 0f), false);
         if (bestT < 0.0)
             bestT = 0.0;
+
+        var norm = NormalizeVec2F64(bestNX, bestNY);
+        if (norm.X == 0f && norm.Y == 0f)
+            norm = EstimateFallbackNormal(-dx, -dy);
 
         return (
             new BattleVec2(
                 start.X + (float)(dx * bestT),
                 start.Y + (float)(dy * bestT)),
+            norm,
             true);
     }
 
-    private static bool TryRaycastExpandedAabb(
+    private static BattleVec2 NormalizeVec2F64(double x, double y)
+    {
+        var lenSq = x * x + y * y;
+        if (lenSq <= 1e-18)
+            return new BattleVec2(0f, 0f);
+        var inv = 1.0 / Math.Sqrt(lenSq);
+        return new BattleVec2((float)(x * inv), (float)(y * inv));
+    }
+
+    private static BattleVec2 EstimateFallbackNormal(double rx, double ry)
+    {
+        var n = NormalizeVec2F64(rx, ry);
+        if (n.X == 0f && n.Y == 0f)
+            return new BattleVec2(1f, 0f);
+        return n;
+    }
+
+    private static BattleVec2 ComputeStartOverlapNormal(
+        BattleVec2 pos,
+        double dx,
+        double dy,
+        float radius,
+        float roomWidth,
+        float roomHeight,
+        IReadOnlyList<BattleWallAabb> walls)
+    {
+        var nx = 0.0;
+        var ny = 0.0;
+        if (pos.X - radius < 0f)
+            nx += 1.0;
+        else if (pos.X + radius > roomWidth)
+            nx -= 1.0;
+        if (pos.Y - radius < 0f)
+            ny += 1.0;
+        else if (pos.Y + radius > roomHeight)
+            ny -= 1.0;
+
+        for (var i = 0; i < walls.Count; i++)
+        {
+            var (resolved, hit) = ResolveCircleAabb(pos, radius, walls[i]);
+            if (hit)
+            {
+                var pn = NormalizeVec2F64(resolved.X - pos.X, resolved.Y - pos.Y);
+                nx += pn.X;
+                ny += pn.Y;
+            }
+        }
+
+        var norm = NormalizeVec2F64(nx, ny);
+        if (norm.X != 0f || norm.Y != 0f)
+            return norm;
+        return EstimateFallbackNormal(-dx, -dy);
+    }
+
+    private static bool TryRaycastExpandedAabbWithNormal(
         double sx,
         double sy,
         double dx,
@@ -292,11 +390,33 @@ public static class BattleCollision
         double minY,
         double maxX,
         double maxY,
-        out double hitT)
+        out double hitT,
+        out BattleVec2 normal)
     {
+        const double cornerEps = 1e-6;
         hitT = 0.0;
+        normal = new BattleVec2(0f, 0f);
         var tMin = 0.0;
         var tMax = 1.0;
+        var hasEntry = false;
+        var nx = 0.0;
+        var ny = 0.0;
+
+        void UpdateEntry(double candT, double candNX, double candNY)
+        {
+            if (!hasEntry || candT > tMin + cornerEps)
+            {
+                tMin = candT;
+                nx = candNX;
+                ny = candNY;
+                hasEntry = true;
+            }
+            else if (Math.Abs(candT - tMin) <= cornerEps)
+            {
+                nx += candNX;
+                ny += candNY;
+            }
+        }
 
         if (Math.Abs(dx) < 1e-12)
         {
@@ -308,10 +428,14 @@ public static class BattleCollision
             var invD = 1.0 / dx;
             var t1 = (minX - sx) * invD;
             var t2 = (maxX - sx) * invD;
+            var entryNX = -1.0;
             if (t1 > t2)
+            {
                 (t1, t2) = (t2, t1);
-            if (t1 > tMin)
-                tMin = t1;
+                entryNX = 1.0;
+            }
+            if (t1 >= 0.0)
+                UpdateEntry(t1, entryNX, 0.0);
             if (t2 < tMax)
                 tMax = t2;
             if (tMin > tMax)
@@ -328,10 +452,14 @@ public static class BattleCollision
             var invD = 1.0 / dy;
             var t1 = (minY - sy) * invD;
             var t2 = (maxY - sy) * invD;
+            var entryNY = -1.0;
             if (t1 > t2)
+            {
                 (t1, t2) = (t2, t1);
-            if (t1 > tMin)
-                tMin = t1;
+                entryNY = 1.0;
+            }
+            if (t1 >= 0.0)
+                UpdateEntry(t1, 0.0, entryNY);
             if (t2 < tMax)
                 tMax = t2;
             if (tMin > tMax)
@@ -341,7 +469,14 @@ public static class BattleCollision
         if (tMax < 0.0 || tMin > 1.0)
             return false;
 
+        if (!hasEntry)
+        {
+            hitT = 0.0;
+            return true;
+        }
+
         hitT = tMin < 0.0 ? 0.0 : tMin;
+        normal = NormalizeVec2F64(nx, ny);
         return true;
     }
 

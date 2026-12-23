@@ -7,7 +7,7 @@ namespace SepCore.Battle;
 
 /// <summary>
 /// 投射物实体视图（实现 <see cref="IBattleEntityView"/>）。
-/// 按服务端 config_id 区分 7 种玩家武器弹道（含狙击高速细长弹、等离子激光弹等）、远程怪火球与 Boss 弹幕，
+/// 按服务端 config_id 区分玩家武器弹道（含 7 反弹等离子球、8 制式手枪弹、9 元素法球、10 加特林密集弹等）、远程怪火球与 Boss 弹幕，
 /// 并附带世界坐标渐变拖尾与脉动光晕。
 /// </summary>
 public partial class BattleProjectileView : Node2D, IBattleEntityView
@@ -126,19 +126,66 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView
     public override void _Draw()
     {
         var pulse = 1.0f + 0.12f * MathF.Sin(_pulseTime);
-        if (_elongated)
+        switch (ConfigId)
         {
-            var halfLen = _radius * _lengthScale * 0.5f;
-            var halfWidth = _radius * 0.6f;
-            DrawRect(new Rect2(-halfLen * 1.2f, -halfWidth * 1.65f * pulse, halfLen * 2.4f, halfWidth * 3.3f * pulse), _glowColor);
-            DrawRect(new Rect2(-halfLen, -halfWidth, halfLen * 2f, halfWidth * 2f), _coreColor);
-            DrawRect(new Rect2(-halfLen * 0.6f, -halfWidth * 0.45f, halfLen * 1.2f, halfWidth * 0.9f), Colors.White);
-        }
-        else
-        {
-            DrawCircle(Vector2.Zero, _radius * 1.9f * pulse, _glowColor);
-            DrawCircle(Vector2.Zero, _radius, _coreColor);
-            DrawCircle(Vector2.Zero, _radius * 0.48f, Colors.White);
+            case 7u: // 反弹等离子球：高亮双环能量球
+            {
+                var r = MathF.Max(5.2f, _radius * 1.15f);
+                DrawCircle(Vector2.Zero, r * 2.1f * pulse, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.42f));
+                DrawArc(Vector2.Zero, r * 1.45f * pulse, _pulseTime * 0.4f, _pulseTime * 0.4f + Mathf.Tau, 16,
+                    new Color("e0f2fe", 0.85f), 1.8f);
+                DrawCircle(Vector2.Zero, r, _coreColor);
+                DrawCircle(Vector2.Zero, r * 0.52f, Colors.White);
+                break;
+            }
+            case 8u: // 制式手枪弹：紧凑清晰铜黄弹头
+            {
+                var halfLen = MathF.Max(5.0f, _radius * 2.2f);
+                var halfW = MathF.Max(2.0f, _radius * 0.55f);
+                DrawRect(new Rect2(-halfLen * 1.15f, -halfW * 1.45f, halfLen * 2.3f, halfW * 2.9f), _glowColor);
+                DrawRect(new Rect2(-halfLen, -halfW, halfLen * 2f, halfW * 2f), _coreColor);
+                DrawRect(new Rect2(-halfLen * 0.35f, -halfW * 0.5f, halfLen * 1.1f, halfW), Colors.White);
+                break;
+            }
+            case 9u: // 元素/奥术法球：紫青辉光法球 + 环绕微粒
+            {
+                var r = MathF.Max(5.4f, _radius * 1.2f);
+                DrawCircle(Vector2.Zero, r * 2.0f * pulse, _glowColor);
+                DrawCircle(Vector2.Zero, r * 0.95f, _coreColor);
+                var orbA = new Vector2(MathF.Cos(_pulseTime * 0.55f), MathF.Sin(_pulseTime * 0.55f)) * (r * 1.1f);
+                var orbB = -orbA;
+                DrawCircle(orbA, 1.8f, Colors.White);
+                DrawCircle(orbB, 1.5f, new Color("f0abfc"));
+                DrawCircle(Vector2.Zero, r * 0.42f, Colors.White);
+                break;
+            }
+            case 10u: // 加特林密集弹：高对比细长亮线弹
+            {
+                var halfLen = MathF.Max(7.0f, _radius * 3.4f);
+                var halfW = MathF.Max(1.6f, _radius * 0.42f);
+                DrawRect(new Rect2(-halfLen * 1.1f, -halfW * 1.4f, halfLen * 2.2f, halfW * 2.8f), _glowColor);
+                DrawRect(new Rect2(-halfLen, -halfW, halfLen * 2f, halfW * 2f), _coreColor);
+                DrawRect(new Rect2(-halfLen * 0.5f, -halfW * 0.45f, halfLen * 1.2f, halfW * 0.9f), Colors.White);
+                break;
+            }
+            default:
+            {
+                if (_elongated)
+                {
+                    var halfLen = _radius * _lengthScale * 0.5f;
+                    var halfWidth = _radius * 0.6f;
+                    DrawRect(new Rect2(-halfLen * 1.2f, -halfWidth * 1.65f * pulse, halfLen * 2.4f, halfWidth * 3.3f * pulse), _glowColor);
+                    DrawRect(new Rect2(-halfLen, -halfWidth, halfLen * 2f, halfWidth * 2f), _coreColor);
+                    DrawRect(new Rect2(-halfLen * 0.6f, -halfWidth * 0.45f, halfLen * 1.2f, halfWidth * 0.9f), Colors.White);
+                }
+                else
+                {
+                    DrawCircle(Vector2.Zero, _radius * 1.9f * pulse, _glowColor);
+                    DrawCircle(Vector2.Zero, _radius, _coreColor);
+                    DrawCircle(Vector2.Zero, _radius * 0.48f, Colors.White);
+                }
+                break;
+            }
         }
     }
 }

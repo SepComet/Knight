@@ -384,13 +384,20 @@ func TestShieldRegenAndHitReset(t *testing.T) {
 
 func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 	wantCosts := map[uint32]int32{
-		WeaponConfigRifle:   0,
-		WeaponConfigShotgun: 3,
-		WeaponConfigBurst:   2,
-		WeaponConfigGrenade: 4,
-		WeaponConfigSniper:  4,
-		WeaponConfigSMG:     1,
-		WeaponConfigPlasma:  3,
+		WeaponConfigRifle:          1,
+		WeaponConfigShotgun:        3,
+		WeaponConfigBurst:          2,
+		WeaponConfigGrenade:        4,
+		WeaponConfigSniper:         4,
+		WeaponConfigSMG:            1,
+		WeaponConfigPlasma:         3,
+		WeaponConfigPistol:         0,
+		WeaponConfigElementStaff:   3,
+		WeaponConfigGatling:        2,
+		WeaponConfigIronSword:      0,
+		WeaponConfigLightsaberBlue: 0,
+		WeaponConfigKnightLance:    0,
+		WeaponConfigThunderSpear:   1,
 	}
 	for id, wantCost := range wantCosts {
 		w := GetWeaponConfig(id)
@@ -404,7 +411,7 @@ func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 		roomID:             303,
 		seed:               44,
 		playerUIDs:         []uint64{101},
-		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1}},
+		playerLoadouts:     []event.PlayerLoadout{{UID: 101, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigPistol, CharacterLevel: 1}},
 		loadedTimeoutTicks: 90,
 		snapshotEveryTicks: 30,
 		moveSpeed:          DefaultMoveSpeed,
@@ -415,12 +422,12 @@ func TestWeaponEnergyCostAndBurstSingleDeduct(t *testing.T) {
 	room.handleRoomLoaded(101, 6)
 	p := room.byUID[101]
 
-	// 1. 0 耗蓝武器（步枪）在 0 能量时仍可开火
+	// 1. 0 耗蓝武器（制式手枪 8）在 0 能量时仍可开火
 	p.Energy = 0
-	p.WeaponID = WeaponConfigRifle
+	p.WeaponID = WeaponConfigPistol
 	room.tryFireWeapon(p)
 	if len(room.projectiles) != 1 || p.Energy != 0 {
-		t.Fatalf("0-cost rifle should fire at 0 energy: projs=%d energy=%d", len(room.projectiles), p.Energy)
+		t.Fatalf("0-cost pistol should fire at 0 energy: projs=%d energy=%d", len(room.projectiles), p.Energy)
 	}
 
 	// 2. 缺蓝禁止开火：能量 2，霰弹枪耗蓝 3 -> 不进冷却、不扣蓝、不生成弹道

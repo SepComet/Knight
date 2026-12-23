@@ -214,7 +214,7 @@ public class UiDesignSystemTests
         var waitingText = File.ReadAllText(Path.Combine(uiDir, "WaitingRoom.tscn"));
         Assert.DoesNotContain("OptionButton", waitingText);
         Assert.Contains("CharacterTiles", waitingText);
-        Assert.DoesNotContain("WeaponTiles", waitingText);
+        Assert.Contains("WeaponTiles", waitingText);
         Assert.Contains("DangerButton", waitingText);
 
         LubanTestBootstrap.ReloadFromExportedTres();

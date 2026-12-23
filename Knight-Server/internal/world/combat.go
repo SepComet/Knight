@@ -23,8 +23,11 @@ const (
 	ProjConfigGrenade     uint32 = 4
 	ProjConfigSniper      uint32 = 5
 	ProjConfigSMG         uint32 = 6
-	ProjConfigPlasma      uint32 = 7
-	ProjConfigEnemy       uint32 = 11
+	ProjConfigPlasma        uint32 = 7
+	ProjConfigPistol        uint32 = 8
+	ProjConfigElementOrb    uint32 = 9
+	ProjConfigGatlingTracer uint32 = 10
+	ProjConfigEnemy         uint32 = 11
 	ProjConfigBoss        uint32 = 12
 	ProjConfigEnemySniper uint32 = 13
 
@@ -52,7 +55,15 @@ func IsAutoMagnetPickup(configID uint32) bool {
 	return ok && item.AutoMagnet
 }
 
-// FireMode 武器弹道模式。
+// WeaponCategory 武器大类。
+type WeaponCategory uint8
+
+const (
+	WeaponCategoryRanged WeaponCategory = iota
+	WeaponCategoryMelee
+)
+
+// FireMode 武器弹道/攻击模式。
 type FireMode uint8
 
 const (
@@ -60,31 +71,45 @@ const (
 	FireSpread
 	FireBurst
 	FireAOE
+	FireBounce
+	FireMeleeSlash
+	FireMeleeThrust
 )
 
 // WeaponConfig 权威武器数值配置（由 Luban tbweaponconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
 type WeaponConfig struct {
-	ID                uint32   `json:"id"`
-	Name              string   `json:"name"`
-	DisplayName       string   `json:"display_name"`
-	Description       string   `json:"description"`
-	Mode              FireMode `json:"-"`
-	Rarity            int32    `json:"rarity"`
-	ShopPrice         uint32   `json:"shop_price"`
-	CooldownSec       float32  `json:"cooldown_sec"`
-	Damage            int32    `json:"damage"`
-	ProjSpeed         float32  `json:"projectile_speed"`
-	Range             float32  `json:"range"`
-	ProjRadius        float32  `json:"-"`
-	ProjConfigID      uint32   `json:"-"`
-	PelletCount       int      `json:"pellets"`       // 散射/连发弹丸数
-	SpreadDeg         float32  `json:"spread_deg"`    // 散射总夹角（度）
-	BurstCount        int      `json:"-"`             // 连发弹数
-	BurstInterval     float32  `json:"-"`             // 连发间隔（秒）
-	PierceCount       int      `json:"pierce_count"`  // 可穿透目标数（默认 1）
-	SplashRadius      float32  `json:"splash_radius"` // 爆炸/溅射半径（>0 时命中/终点触发范围伤害）
-	EnergyCost        int32    `json:"energy_cost"`   // 单次开火消耗能量（0 表示无耗蓝）
-	MuzzleOffsetTiles float32  `json:"-"`             // 枪口额外生成偏移（世界单位）
+	ID                uint32         `json:"id"`
+	Name              string         `json:"name"`
+	DisplayName       string         `json:"display_name"`
+	Description       string         `json:"description"`
+	Category          WeaponCategory `json:"category"`
+	Mode              FireMode       `json:"-"`
+	Rarity            int32          `json:"rarity"`
+	ShopPrice         uint32         `json:"shop_price"`
+	CooldownSec       float32        `json:"cooldown_sec"`
+	Damage            int32          `json:"damage"`
+	ProjSpeed         float32        `json:"projectile_speed"`
+	Range             float32        `json:"range"`
+	ProjRadius        float32        `json:"-"`
+	ProjConfigID      uint32         `json:"-"`
+	PelletCount       int            `json:"pellets"`              // 散射/连发弹丸数
+	SpreadDeg         float32        `json:"spread_deg"`           // 散射总夹角（度）
+	InaccuracyDeg     float32        `json:"inaccuracy_deg"`       // 单发散布偏移角度（度）
+	CritRate          float32        `json:"crit_rate"`            // 武器暴击率（0~1）
+	BurstCount        int            `json:"-"`                    // 连发弹数
+	BurstInterval     float32        `json:"-"`                    // 连发间隔（秒）
+	PierceCount       int            `json:"pierce_count"`         // 可穿透目标数（默认 1）
+	SplashRadius      float32        `json:"splash_radius"`        // 爆炸/溅射半径（>0 时命中/终点触发范围伤害）
+	EnergyCost        int32          `json:"energy_cost"`          // 单次开火消耗能量（0 表示无耗蓝）
+	MuzzleOffsetTiles float32        `json:"-"`                    // 枪口额外生成偏移（世界单位）
+	BounceCount       int            `json:"bounce_count"`         // 墙面反弹次数
+	CanDestroyBullets bool           `json:"can_destroy_bullets"`  // 近战攻击是否可劈散敌方弹幕
+	MeleeArcDeg       float32        `json:"melee_arc_deg"`        // 近战挥砍扇形总角度（度）
+	MeleeHalfWidth    float32        `json:"melee_half_width"`     // 近战突刺矩形半宽（世界单位）
+	LungeDistance     float32        `json:"lunge_distance"`       // 近战攻击前冲距离（世界单位）
+	KnockbackForce    float32        `json:"knockback_force"`      // 近战命中击退力度（世界单位）
+	ChainRadius       float32        `json:"chain_radius"`         // 闪电链跳转半径（世界单位）
+	HomingTurnRateDeg float32        `json:"homing_turn_rate_deg"` // 弹道追踪最大转向速度（度/秒）
 }
 
 // GetWeaponConfig 按 weapon_id 查找武器配置（读取当前生效配置快照），未知时回退全局默认武器。
@@ -127,20 +152,24 @@ func AllWeapons() []WeaponConfig {
 
 // ProjectileEntity 飞行中的弹道实体。
 type ProjectileEntity struct {
-	EntityID      uint32
-	OwnerID       uint32
-	OwnerUID      uint64 // 非 0 表示玩家发射，用于击杀/伤害归因
-	FromPlayer    bool
-	ConfigID      uint32
-	Pos           Vec2
-	Vel           Vec2
-	Facing        float32
-	Damage        int32
-	Radius        float32
-	RemainingDist float32
-	AOERadius     float32
-	PierceLeft    int                 // 剩余可穿透次数（<=1 表示命中即销毁）
-	HitEntities   map[uint32]struct{} // 已命中的实体集合，防止穿透弹同一目标多次判定
+	EntityID          uint32
+	OwnerID           uint32
+	OwnerUID          uint64 // 非 0 表示玩家发射，用于击杀/伤害归因
+	FromPlayer        bool
+	ConfigID          uint32
+	Pos               Vec2
+	Vel               Vec2
+	Speed             float32 // 标称飞行速度（用于追踪转向保持速率恒定）
+	Facing            float32
+	Damage            int32
+	Radius            float32
+	RemainingDist     float32
+	AOERadius         float32
+	PierceLeft        int                 // 剩余可穿透次数（<=1 表示命中即销毁）
+	BounceLeft        int                 // 剩余墙面反弹次数（>0 时碰墙反射而不销毁）
+	IsCrit            bool                // 本发弹道是否触发暴击（伤害已翻倍，透传至 DamageEvent）
+	HomingTurnRateDeg float32             // 追踪最大转向角速度（度/秒，<=0 不追踪）
+	HitEntities       map[uint32]struct{} // 已命中的实体集合，防止穿透弹同一目标多次判定
 }
 
 // PickupEntity 地面可拾取道具实体。
@@ -189,7 +218,62 @@ func (r *Room) calcPlayerDamage(p *PlayerEntity, base int32) int32 {
 	return ScaleDamage(base, p.DamageScale)
 }
 
-// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式发射弹道。
+func (r *Room) rollCrit(p *PlayerEntity, w WeaponConfig) bool {
+	chance := p.BaseCrit + w.CritRate
+	if chance <= 0 {
+		return false
+	}
+	if chance >= 1 {
+		return true
+	}
+	if r.rng == nil {
+		return false
+	}
+	return r.rng.Float32() < chance
+}
+
+func (r *Room) calcShotDamage(p *PlayerEntity, w WeaponConfig) (int32, bool) {
+	dmg := r.calcPlayerDamage(p, w.Damage)
+	if r.rollCrit(p, w) {
+		return ScaleDamage(dmg, 2.0), true
+	}
+	return dmg, false
+}
+
+func (r *Room) applyInaccuracy(angle, inaccDeg float32) float32 {
+	if inaccDeg > 0 && r.rng != nil {
+		return angle + (r.rng.Float32()-0.5)*inaccDeg
+	}
+	return angle
+}
+
+func normalizeAngleDeg(deg float32) float32 {
+	d := math.Mod(float64(deg), 360.0)
+	if d > 180.0 {
+		d -= 360.0
+	} else if d <= -180.0 {
+		d += 360.0
+	}
+	return float32(d)
+}
+
+func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle float32, dmg int32, isCrit bool, pierce int) *ProjectileEntity {
+	muzzleExtra := w.MuzzleOffsetTiles
+	if muzzleExtra <= 0 {
+		muzzleExtra = r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
+	}
+	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
+	proj.BounceLeft = w.BounceCount
+	proj.IsCrit = isCrit
+	proj.HomingTurnRateDeg = w.HomingTurnRateDeg
+	proj.Speed = w.ProjSpeed
+	if proj.BounceLeft > 0 && proj.HitEntities == nil {
+		proj.HitEntities = make(map[uint32]struct{}, pierce)
+	}
+	return proj
+}
+
+// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式执行近战挥砍/突刺或发射远程弹道。
 func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	if !p.Alive || p.WeaponCD > 0 {
 		return
@@ -203,7 +287,12 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	}
 	p.WeaponCD = w.CooldownSec
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-	dmg := r.calcPlayerDamage(p, w.Damage)
+
+	if w.Category == WeaponCategoryMelee || w.Mode == FireMeleeSlash || w.Mode == FireMeleeThrust {
+		r.performMeleeAttack(p, w)
+		return
+	}
+
 	pierce := w.PierceCount
 	if pierce < 1 {
 		pierce = 1
@@ -221,14 +310,18 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 			if count > 1 {
 				offset = -w.SpreadDeg/2 + w.SpreadDeg*float32(i)/float32(count-1)
 			}
-			proj := r.createProjectileWithPierce(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, p.Facing+offset, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce)
+			angle := r.applyInaccuracy(p.Facing+offset, w.InaccuracyDeg)
+			dmg, isCrit := r.calcShotDamage(p, w)
+			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
 
 	case FireBurst:
 		// 立即发射第 1 发，剩余连发入队按间隔发射
-		proj := r.createProjectileWithPierce(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, p.Facing, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce)
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 		if w.BurstCount > 1 {
 			p.BurstRemaining = w.BurstCount - 1
@@ -236,15 +329,19 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		}
 
 	case FireAOE:
-		proj := r.createProjectileWithPierce(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, p.Facing, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce)
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 
-	default: // FireSingle（支持狙击穿透、SMG 微散射、等离子穿透+溅射）
+	default: // FireSingle / FireBounce（支持狙击穿透、SMG 微散射、等离子反弹+溅射、手枪等）
 		angle := p.Facing
 		if w.SpreadDeg > 0 && r.rng != nil {
 			angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
 		}
-		proj := r.createProjectileWithPierce(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce)
+		angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 	}
 }
@@ -259,7 +356,6 @@ func (r *Room) tickPlayerBurst(p *PlayerEntity, dtSec float32) {
 		return
 	}
 	w := r.weaponConfig(p.WeaponID)
-	dmg := r.calcPlayerDamage(p, w.Damage)
 	pierce := w.PierceCount
 	if pierce < 1 {
 		pierce = 1
@@ -268,10 +364,223 @@ func (r *Room) tickPlayerBurst(p *PlayerEntity, dtSec float32) {
 	if w.SpreadDeg > 0 && r.rng != nil {
 		angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
 	}
-	proj := r.createProjectileWithPierce(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce)
+	angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+	dmg, isCrit := r.calcShotDamage(p, w)
+	proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 	r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 	p.BurstRemaining--
 	p.BurstTimer = w.BurstInterval
+}
+
+// isCircleInSector 判断圆 (targetPos, targetRadius) 是否与以 origin 为顶点、朝向 dirAngle、半径 radius、总张角 arcDeg 的扇形相交。
+// 计入目标碰撞半径的角容差，避免贴脸或擦边漏判。
+func isCircleInSector(origin Vec2, dirAngle, radius, arcDeg float32, targetPos Vec2, targetRadius float32) bool {
+	if targetRadius < 0 {
+		targetRadius = 0
+	}
+	dx := float64(targetPos.X - origin.X)
+	dy := float64(targetPos.Y - origin.Y)
+	distSqVal := dx*dx + dy*dy
+	maxDist := float64(radius + targetRadius)
+	if distSqVal > maxDist*maxDist {
+		return false
+	}
+	if distSqVal < 1e-8 || arcDeg >= 360 {
+		return true
+	}
+	dist := math.Sqrt(distSqVal)
+	if float64(targetRadius) >= dist {
+		return true
+	}
+	targetAngle := float32(math.Atan2(dy, dx) * 180.0 / math.Pi)
+	diff := math.Abs(float64(normalizeAngleDeg(targetAngle - dirAngle)))
+	halfArc := float64(arcDeg) * 0.5
+	if targetRadius > 0 {
+		halfArc += math.Asin(float64(targetRadius)/dist) * 180.0 / math.Pi
+	}
+	return diff <= halfArc
+}
+
+// isCircleInOBB 判断圆 (targetPos, targetRadius) 是否与沿 dirAngle 方向、起点 origin、长度 length、半宽 halfWidth 的有向矩形相交。
+func isCircleInOBB(origin Vec2, dirAngle, length, halfWidth float32, targetPos Vec2, targetRadius float32) bool {
+	if targetRadius < 0 {
+		targetRadius = 0
+	}
+	dir := degToDir(dirAngle)
+	dx := targetPos.X - origin.X
+	dy := targetPos.Y - origin.Y
+	forward := dx*dir.X + dy*dir.Y
+	lateral := -dx*dir.Y + dy*dir.X
+	cx := clampF32(forward, 0, length)
+	cy := clampF32(lateral, -halfWidth, halfWidth)
+	ddx := float64(forward - cx)
+	ddy := float64(lateral - cy)
+	return ddx*ddx+ddy*ddy <= float64(targetRadius)*float64(targetRadius)
+}
+
+const (
+	knockbackMaxDistance float32 = 8.0
+	knockbackStepSize    float32 = 0.25
+)
+
+func (r *Room) applyKnockback(e *EnemyEntity, dir Vec2, force float32) {
+	if e == nil || !e.Alive || !(force > 0) {
+		return
+	}
+	actualForce := force
+	if e.IsBoss {
+		actualForce *= 0.25
+	}
+	if actualForce > knockbackMaxDistance {
+		actualForce = knockbackMaxDistance
+	}
+	if !(actualForce > 0) {
+		return
+	}
+	steps := int(math.Ceil(float64(actualForce / knockbackStepSize)))
+	if steps < 1 {
+		steps = 1
+	}
+	stepDist := actualForce / float32(steps)
+	for i := 0; i < steps; i++ {
+		nextPos := Vec2{
+			X: e.Pos.X + dir.X*stepDist,
+			Y: e.Pos.Y + dir.Y*stepDist,
+		}
+		e.Pos = resolveCollisions(nextPos, e.Radius, r.geom)
+	}
+}
+
+// performMeleeAttack 权威结算近战挥砍（扇形）与前戳（有向矩形穿透、前冲微位移、雷电连锁）。
+func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
+	isThrust := w.Mode == FireMeleeThrust
+	style := knight.MeleeAttackStyle_MELEE_STYLE_SLASH
+	arcOrWidth := w.MeleeArcDeg
+	if isThrust {
+		style = knight.MeleeAttackStyle_MELEE_STYLE_THRUST
+		arcOrWidth = w.MeleeHalfWidth * 2
+	}
+
+	dir := degToDir(p.Facing)
+	preLungePos := p.Pos
+	if isThrust && w.LungeDistance > 0 {
+		const lungeStepSize float32 = 0.25
+		lungeSteps := int(math.Ceil(float64(w.LungeDistance / lungeStepSize)))
+		if lungeSteps < 1 {
+			lungeSteps = 1
+		}
+		stepDist := w.LungeDistance / float32(lungeSteps)
+		for i := 0; i < lungeSteps; i++ {
+			next := Vec2{
+				X: p.Pos.X + dir.X*stepDist,
+				Y: p.Pos.Y + dir.Y*stepDist,
+			}
+			p.Pos = resolveCollisions(next, r.playerRadius, r.geom)
+		}
+	}
+
+	origin := p.Pos
+	actualLunge := float32(hypot(p.Pos.X-preLungePos.X, p.Pos.Y-preLungePos.Y))
+	hitTest := func(targetPos Vec2, targetRadius float32) bool {
+		if isThrust {
+			// 从突进前起点扫掠至突进后枪尖最远位置，避免大步突进漏掉贴脸目标/子弹。
+			return isCircleInOBB(preLungePos, p.Facing, actualLunge+w.Range, w.MeleeHalfWidth, targetPos, targetRadius)
+		}
+		return isCircleInSector(origin, p.Facing, w.Range, w.MeleeArcDeg, targetPos, targetRadius)
+	}
+
+	type chainTrigger struct {
+		primaryID uint32
+		pos       Vec2
+		damage    int32
+	}
+	var chains []chainTrigger
+
+	// 1. 命中存活敌怪（伤害 + 暴击 + 安全击退 + 收集暴击连锁电击）
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		if !hitTest(e.Pos, e.Radius) {
+			continue
+		}
+		dmg, isCrit := r.calcShotDamage(p, w)
+		primaryPos := e.Pos
+		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, primaryPos, isCrit)
+		if w.KnockbackForce > 0 && e.Alive {
+			r.applyKnockback(e, dir, w.KnockbackForce)
+		}
+		if isThrust && w.ChainRadius > 0 && isCrit {
+			chains = append(chains, chainTrigger{
+				primaryID: e.EntityID,
+				pos:       primaryPos,
+				damage:    ScaleDamage(dmg, 0.5),
+			})
+		}
+	}
+
+	// 1b. 雷电长矛暴击连锁电击（单层触发，严禁递归链式死循环）
+	for _, ch := range chains {
+		for _, other := range r.enemies {
+			if !other.Alive || other.EntityID == ch.primaryID {
+				continue
+			}
+			if circlesOverlap(ch.pos, w.ChainRadius, other.Pos, other.Radius) {
+				r.damageEnemyWithCrit(p.EntityID, p.UID, other, ch.damage, other.Pos, false)
+			}
+		}
+	}
+
+	// 2. 命中可破坏矿石
+	for _, d := range r.destructibles {
+		if !d.Alive {
+			continue
+		}
+		if !hitTest(d.Pos, d.Radius) {
+			continue
+		}
+		dmg, isCrit := r.calcShotDamage(p, w)
+		r.damageDestructibleWithCrit(p.EntityID, d, dmg, d.Pos, isCrit)
+	}
+
+	// 3. 消弹机制（仅清除敌方飞行子弹）
+	var destroyedBullets uint32
+	if w.CanDestroyBullets && len(r.projectiles) > 0 {
+		var despawnBullets []uint32
+		kept := r.projectiles[:0]
+		for _, proj := range r.projectiles {
+			if !proj.FromPlayer && hitTest(proj.Pos, proj.Radius) {
+				// TODO(C5): 刺客弹反钩子 —— 此处可扩展为反转 proj.Vel、改 FromPlayer=true 并归属到 p.EntityID/p.UID。
+				destroyedBullets++
+				despawnBullets = append(despawnBullets, proj.EntityID)
+				continue
+			}
+			kept = append(kept, proj)
+		}
+		clear(r.projectiles[len(kept):])
+		r.projectiles = kept
+		if len(despawnBullets) > 0 {
+			r.broadcastEntityDespawn(despawnBullets, knight.DespawnReason_DESPAWN_KILLED)
+		}
+	}
+
+	// 4. 广播近战攻击事件（供客户端播放刀光/枪芒/消弹特效）
+	r.broadcastReliable(&knight.Envelope{
+		MsgId: knight.MsgId_MSG_MELEE_EVENT,
+		Payload: &knight.Envelope_MeleeEvent{
+			MeleeEvent: &knight.MeleeEvent{
+				AttackerId:       p.EntityID,
+				WeaponId:         w.ID,
+				AttackStyle:      style,
+				PosX:             origin.X,
+				PosY:             origin.Y,
+				DirAngle:         p.Facing,
+				Range:            w.Range,
+				ArcOrWidth:       arcOrWidth,
+				DestroyedBullets: destroyedBullets,
+			},
+		},
+	})
 }
 
 func (r *Room) createProjectile(ownerID uint32, ownerUID uint64, fromPlayer bool, cfgID uint32, origin Vec2, angle float32, speed, maxDist, radius float32, damage int32, aoeRadius float32) *ProjectileEntity {
@@ -293,14 +602,21 @@ func projectileWallRadius(projRadius float32) float32 {
 }
 
 func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromPlayer bool, cfgID uint32, origin Vec2, angle float32, speed, maxDist, radius float32, damage int32, aoeRadius float32, pierce int) *ProjectileEntity {
+	var muzzleExtra float32
+	if fromPlayer {
+		muzzleExtra = r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
+	}
+	return r.createProjectileFull(ownerID, ownerUID, fromPlayer, cfgID, origin, angle, speed, maxDist, radius, damage, aoeRadius, pierce, muzzleExtra)
+}
+
+func (r *Room) createProjectileFull(ownerID uint32, ownerUID uint64, fromPlayer bool, cfgID uint32, origin Vec2, angle float32, speed, maxDist, radius float32, damage int32, aoeRadius float32, pierce int, muzzleExtra float32) *ProjectileEntity {
 	if pierce < 1 {
 		pierce = 1
 	}
-	dir := degToDir(angle)
-	muzzleExtra := r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
-	if w, ok := r.weaponConfigLookup(cfgID); ok && w.MuzzleOffsetTiles > 0 {
-		muzzleExtra = w.MuzzleOffsetTiles
+	if muzzleExtra < 0 {
+		muzzleExtra = 0
 	}
+	dir := degToDir(angle)
 	spawnPos := Vec2{
 		X: origin.X + dir.X*(radius+muzzleExtra),
 		Y: origin.Y + dir.Y*(radius+muzzleExtra),
@@ -321,6 +637,7 @@ func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromP
 		ConfigID:      cfgID,
 		Pos:           spawnPos,
 		Vel:           Vec2{X: dir.X * speed, Y: dir.Y * speed},
+		Speed:         speed,
 		Facing:        angle,
 		Damage:        damage,
 		Radius:        radius,
@@ -333,27 +650,110 @@ func (r *Room) createProjectileWithPierce(ownerID uint32, ownerUID uint64, fromP
 	return proj
 }
 
+func (r *Room) steerHomingProjectile(proj *ProjectileEntity, dtSec float32) {
+	if proj.HomingTurnRateDeg <= 0 || !proj.FromPlayer || proj.RemainingDist <= 0 || dtSec <= 0 {
+		return
+	}
+	maxRangeSq := proj.RemainingDist * proj.RemainingDist
+	var (
+		hasTarget bool
+		targetPos Vec2
+		bestD2    = maxRangeSq
+	)
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		d2 := distSq(proj.Pos, e.Pos)
+		if d2 <= bestD2 {
+			bestD2 = d2
+			targetPos = e.Pos
+			hasTarget = true
+		}
+	}
+	if !hasTarget {
+		for _, d := range r.destructibles {
+			if !d.Alive {
+				continue
+			}
+			d2 := distSq(proj.Pos, d.Pos)
+			if d2 <= bestD2 {
+				bestD2 = d2
+				targetPos = d.Pos
+				hasTarget = true
+			}
+		}
+	}
+	if !hasTarget || bestD2 < 1e-8 {
+		return
+	}
+	desiredAngle := angleDeg(proj.Pos, targetPos)
+	delta := normalizeAngleDeg(desiredAngle - proj.Facing)
+	maxTurn := proj.HomingTurnRateDeg * dtSec
+	if delta > maxTurn {
+		delta = maxTurn
+	} else if delta < -maxTurn {
+		delta = -maxTurn
+	}
+	proj.Facing = normalizeAngleDeg(proj.Facing + delta)
+	speed := proj.Speed
+	if speed <= 0 {
+		speed = float32(hypot(proj.Vel.X, proj.Vel.Y))
+	}
+	dir := degToDir(proj.Facing)
+	proj.Vel = Vec2{X: dir.X * speed, Y: dir.Y * speed}
+}
+
 func (r *Room) tickProjectiles(dtSec float32) {
 	if len(r.projectiles) == 0 {
 		return
 	}
+	const bouncePushEpsilon float32 = 0.02
 	var despawnLifetime []uint32
 	var despawnKilled []uint32
 
 	kept := r.projectiles[:0]
 	for _, proj := range r.projectiles {
+		// 0. 追踪弹转向（如元素法杖：有上限角速度转向最近存活敌怪/矿石）
+		if proj.HomingTurnRateDeg > 0 {
+			r.steerHomingProjectile(proj, dtSec)
+		}
+
 		prevPos := proj.Pos
 		stepX := proj.Vel.X * dtSec
 		stepY := proj.Vel.Y * dtSec
 		nextPos := Vec2{X: prevPos.X + stepX, Y: prevPos.Y + stepY}
 		proj.RemainingDist -= float32(hypot(stepX, stepY))
 
-		// 1. 扫掠碰墙检测（紧凑半径 + 线段求交，防止高速弹穿墙与提前碰墙）
+		// 1. 扫掠碰墙检测（紧凑半径 + 线段求交，支持法线反弹防黏墙与防穿墙）
 		wallR := projectileWallRadius(proj.Radius)
-		if wallHitPos, hitWall := sweepCircleAgainstWalls(prevPos, nextPos, wallR, r.geom); hitWall {
+		if wallHitPos, normal, hitWall := sweepCircleAgainstWallsWithNormal(prevPos, nextPos, wallR, r.geom); hitWall {
+			if proj.BounceLeft > 0 {
+				dot := proj.Vel.X*normal.X + proj.Vel.Y*normal.Y
+				if dot < 0 {
+					proj.Vel.X -= 2 * dot * normal.X
+					proj.Vel.Y -= 2 * dot * normal.Y
+				}
+				proj.Facing = float32(math.Atan2(float64(proj.Vel.Y), float64(proj.Vel.X)) * 180.0 / math.Pi)
+				proj.Pos = clampToRoomBounds(Vec2{
+					X: wallHitPos.X + normal.X*bouncePushEpsilon,
+					Y: wallHitPos.Y + normal.Y*bouncePushEpsilon,
+				}, wallR, r.geom)
+				proj.BounceLeft--
+				clear(proj.HitEntities)
+				if proj.RemainingDist <= 0 {
+					if proj.AOERadius > 0 {
+						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+					}
+					despawnLifetime = append(despawnLifetime, proj.EntityID)
+					continue
+				}
+				kept = append(kept, proj)
+				continue
+			}
 			proj.Pos = wallHitPos
 			if proj.AOERadius > 0 {
-				r.triggerAOE(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage)
+				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -377,9 +777,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 						proj.HitEntities[e.EntityID] = struct{}{}
 					}
 					if proj.AOERadius > 0 {
-						r.triggerAOE(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage)
+						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
 					} else {
-						r.damageEnemy(proj.OwnerID, proj.OwnerUID, e, proj.Damage, proj.Pos)
+						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, proj.Damage, proj.Pos, proj.IsCrit)
 					}
 					proj.PierceLeft--
 					if proj.PierceLeft <= 0 {
@@ -403,9 +803,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 							proj.HitEntities[d.EntityID] = struct{}{}
 						}
 						if proj.AOERadius > 0 {
-							r.triggerAOE(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage)
+							r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
 						} else {
-							r.damageDestructible(proj.OwnerID, d, proj.Damage, proj.Pos)
+							r.damageDestructibleWithCrit(proj.OwnerID, d, proj.Damage, proj.Pos, proj.IsCrit)
 						}
 						proj.PierceLeft--
 						if proj.PierceLeft <= 0 {
@@ -436,7 +836,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		// 3. 射程到期
 		if proj.RemainingDist <= 0 {
 			if proj.AOERadius > 0 {
-				r.triggerAOE(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage)
+				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -456,13 +856,17 @@ func (r *Room) tickProjectiles(dtSec float32) {
 }
 
 func (r *Room) triggerAOE(attackerID uint32, attackerUID uint64, fromPlayer bool, center Vec2, radius float32, damage int32) {
+	r.triggerAOEWithCrit(attackerID, attackerUID, fromPlayer, center, radius, damage, false)
+}
+
+func (r *Room) triggerAOEWithCrit(attackerID uint32, attackerUID uint64, fromPlayer bool, center Vec2, radius float32, damage int32, isCrit bool) {
 	if fromPlayer {
 		for _, e := range r.enemies {
 			if !e.Alive {
 				continue
 			}
 			if circlesOverlap(center, radius, e.Pos, e.Radius) {
-				r.damageEnemy(attackerID, attackerUID, e, damage, e.Pos)
+				r.damageEnemyWithCrit(attackerID, attackerUID, e, damage, e.Pos, isCrit)
 			}
 		}
 		for _, d := range r.destructibles {
@@ -470,7 +874,7 @@ func (r *Room) triggerAOE(attackerID uint32, attackerUID uint64, fromPlayer bool
 				continue
 			}
 			if circlesOverlap(center, radius, d.Pos, d.Radius) {
-				r.damageDestructible(attackerID, d, damage, d.Pos)
+				r.damageDestructibleWithCrit(attackerID, d, damage, d.Pos, isCrit)
 			}
 		}
 		return
@@ -498,6 +902,10 @@ func applyShieldReduction(rawDamage int32) int32 {
 }
 
 func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2) {
+	r.damageEnemyWithCrit(attackerID, attackerUID, e, rawDamage, hitPos, false)
+}
+
+func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2, isCrit bool) {
 	if !e.Alive || rawDamage <= 0 {
 		return
 	}
@@ -526,6 +934,7 @@ func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity
 			PosY:       hitPos.Y,
 			NewHp:      e.HP,
 			Damage:     actual,
+			IsCrit:     isCrit,
 		},
 	}})
 

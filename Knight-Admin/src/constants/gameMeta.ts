@@ -81,7 +81,14 @@ export const WEAPONS: Record<number, WeaponMeta> = {
   4: { id: 4, codeName: 'Grenade', displayName: '榴弹发射器', sprite: '/sprites/weapon_4.png', rarity: 4 },
   5: { id: 5, codeName: 'Sniper', displayName: '穿透狙击枪', sprite: '/sprites/weapon_5.png', rarity: 4 },
   6: { id: 6, codeName: 'SMG', displayName: '高速冲锋枪', sprite: '/sprites/weapon_6.png', rarity: 2 },
-  7: { id: 7, codeName: 'Plasma', displayName: '等离子激光炮', sprite: '/sprites/weapon_7.png', rarity: 4 },
+  7: { id: 7, codeName: 'Plasma', displayName: '反弹等离子炮', sprite: '/sprites/weapon_7.png', rarity: 4 },
+  8: { id: 8, codeName: 'Pistol', displayName: '制式手枪', sprite: '/sprites/weapon_8.png', rarity: 1 },
+  9: { id: 9, codeName: 'ElementStaff', displayName: '元素法杖', sprite: '/sprites/weapon_9.png', rarity: 3 },
+  10: { id: 10, codeName: 'Gatling', displayName: '加特林机枪', sprite: '/sprites/weapon_10.png', rarity: 5 },
+  11: { id: 11, codeName: 'IronSword', displayName: '铁剑', sprite: '/sprites/weapon_11.png', rarity: 1 },
+  12: { id: 12, codeName: 'LightsaberBlue', displayName: '光剑·蓝', sprite: '/sprites/weapon_12.png', rarity: 4 },
+  13: { id: 13, codeName: 'KnightLance', displayName: '骑士长枪', sprite: '/sprites/weapon_13.png', rarity: 2 },
+  14: { id: 14, codeName: 'ThunderSpear', displayName: '雷电长矛', sprite: '/sprites/weapon_14.png', rarity: 5 },
 }
 
 export const BOSSES: Record<number, BossMeta> = {
@@ -171,7 +178,14 @@ export const AIRDROP_ITEMS: AirdropItemOption[] = [
   { configId: 104, label: '武器箱 · 榴弹发射器', category: 'weapon', detail: 'Weapon #4', sprite: '/sprites/weapon_4.png' },
   { configId: 105, label: '武器箱 · 穿透狙击枪', category: 'weapon', detail: 'Weapon #5', sprite: '/sprites/weapon_5.png' },
   { configId: 106, label: '武器箱 · 高速冲锋枪', category: 'weapon', detail: 'Weapon #6', sprite: '/sprites/weapon_6.png' },
-  { configId: 107, label: '武器箱 · 等离子激光炮', category: 'weapon', detail: 'Weapon #7', sprite: '/sprites/weapon_7.png' },
+  { configId: 107, label: '武器箱 · 反弹等离子炮', category: 'weapon', detail: 'Weapon #7', sprite: '/sprites/weapon_7.png' },
+  { configId: 108, label: '武器箱 · 制式手枪', category: 'weapon', detail: 'Weapon #8', sprite: '/sprites/weapon_8.png' },
+  { configId: 109, label: '武器箱 · 元素法杖', category: 'weapon', detail: 'Weapon #9', sprite: '/sprites/weapon_9.png' },
+  { configId: 110, label: '武器箱 · 加特林机枪', category: 'weapon', detail: 'Weapon #10', sprite: '/sprites/weapon_10.png' },
+  { configId: 111, label: '武器箱 · 铁剑', category: 'weapon', detail: 'Weapon #11', sprite: '/sprites/weapon_11.png' },
+  { configId: 112, label: '武器箱 · 光剑·蓝', category: 'weapon', detail: 'Weapon #12', sprite: '/sprites/weapon_12.png' },
+  { configId: 113, label: '武器箱 · 骑士长枪', category: 'weapon', detail: 'Weapon #13', sprite: '/sprites/weapon_13.png' },
+  { configId: 114, label: '武器箱 · 雷电长矛', category: 'weapon', detail: 'Weapon #14', sprite: '/sprites/weapon_14.png' },
 ]
 
 export interface RoomRoleMeta {
@@ -231,7 +245,7 @@ export function getItemSprite(itemId: number): string {
   if (itemId === 5) return '/sprites/icon_shield.png'
   if (itemId === 11 || itemId === 12) return '/sprites/icon_coin_gold.png'
   if (itemId === 31 || itemId === 32) return '/sprites/chest.png'
-  if (itemId >= 101 && itemId <= 107) return `/sprites/weapon_${itemId - 100}.png`
+  if (itemId >= 101 && itemId <= 114) return `/sprites/weapon_${itemId - 100}.png`
   return '/sprites/chest.png'
 }
 
@@ -249,7 +263,7 @@ export function getPickupDisplayName(configId: number): string {
     32: '武器宝箱',
   }
   if (map[configId]) return map[configId]
-  if (configId >= 101 && configId <= 107) {
+  if (configId >= 101 && configId <= 114) {
     return `${getWeaponMeta(configId - 100).displayName}箱`
   }
   return `掉落 #${configId}`

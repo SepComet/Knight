@@ -220,6 +220,17 @@ type lubanWeaponRow struct {
 	EnergyCost         int32   `json:"energyCost"`
 	MuzzleOffsetTiles  float32 `json:"muzzleOffsetTiles"`
 	Description        string  `json:"description"`
+	Category           uint8   `json:"category"`
+	InaccuracyDeg      float32 `json:"inaccuracyDeg"`
+	CritRate           float32 `json:"critRate"`
+	BounceCount        int     `json:"bounceCount"`
+	CanDestroyBullets  bool    `json:"canDestroyBullets"`
+	MeleeArcDeg        float32 `json:"meleeArcDeg"`
+	MeleeHalfWidth     float32 `json:"meleeHalfWidth"`
+	LungeDistance      float32 `json:"lungeDistance"`
+	KnockbackForce     float32 `json:"knockbackForce"`
+	ChainRadius        float32 `json:"chainRadius"`
+	HomingTurnRateDeg  float32 `json:"homingTurnRateDeg"`
 }
 
 type lubanEnemyRow struct {
@@ -672,17 +683,49 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 		if _, dup := out[r.ID]; dup {
 			return nil, nil, fmt.Errorf("duplicate weapon id=%d", r.ID)
 		}
-		if r.Damage <= 0 || !isValidPositiveFloat32(r.CooldownSec) || !isValidPositiveFloat32(r.ProjectileSpeed) || !isValidPositiveFloat32(r.Range) {
+		if r.Category != uint8(WeaponCategoryRanged) && r.Category != uint8(WeaponCategoryMelee) {
+			return nil, nil, fmt.Errorf("weapon id=%d: invalid category=%d", r.ID, r.Category)
+		}
+		isMelee := WeaponCategory(r.Category) == WeaponCategoryMelee
+		if r.Damage <= 0 || !isValidPositiveFloat32(r.CooldownSec) || !isValidPositiveFloat32(r.Range) {
 			return nil, nil, fmt.Errorf("weapon id=%d: invalid combat stats", r.ID)
 		}
-		if r.EnergyCost < 0 || r.PelletCount < 1 || r.PierceCount < 1 {
-			return nil, nil, fmt.Errorf("weapon id=%d: invalid energy/pellet/pierce", r.ID)
+		if isMelee {
+			if !isValidNonNegFloat32(r.ProjectileSpeed) || r.ProjectileSpeed != 0 || r.ProjectileConfigID != 0 {
+				return nil, nil, fmt.Errorf("weapon id=%d: melee weapon requires projectileSpeed=0 and projectileConfigId=0", r.ID)
+			}
+			if r.EnergyCost < 0 || r.PelletCount < 0 || r.PierceCount < 1 {
+				return nil, nil, fmt.Errorf("weapon id=%d: invalid melee energy/pellet/pierce", r.ID)
+			}
+		} else {
+			if !isValidPositiveFloat32(r.ProjectileSpeed) || r.ProjectileConfigID == 0 {
+				return nil, nil, fmt.Errorf("weapon id=%d: invalid ranged projectile stats", r.ID)
+			}
+			if r.EnergyCost < 0 || r.PelletCount < 1 || r.PierceCount < 1 {
+				return nil, nil, fmt.Errorf("weapon id=%d: invalid energy/pellet/pierce", r.ID)
+			}
+		}
+		if !isValidNonNegFloat32(r.InaccuracyDeg) || r.InaccuracyDeg > 360 {
+			return nil, nil, fmt.Errorf("weapon id=%d: invalid inaccuracyDeg=%v", r.ID, r.InaccuracyDeg)
+		}
+		if !isValidNonNegFloat32(r.CritRate) || r.CritRate > 1 {
+			return nil, nil, fmt.Errorf("weapon id=%d: invalid critRate=%v", r.ID, r.CritRate)
+		}
+		if r.BounceCount < 0 ||
+			!isValidNonNegFloat32(r.MeleeArcDeg) || r.MeleeArcDeg > 360 ||
+			!isValidNonNegFloat32(r.MeleeHalfWidth) ||
+			!isValidNonNegFloat32(r.LungeDistance) ||
+			!isValidNonNegFloat32(r.KnockbackForce) ||
+			!isValidNonNegFloat32(r.ChainRadius) ||
+			!isValidNonNegFloat32(r.HomingTurnRateDeg) {
+			return nil, nil, fmt.Errorf("weapon id=%d: invalid extended combat stats", r.ID)
 		}
 		out[r.ID] = WeaponConfig{
 			ID:                r.ID,
 			Name:              r.CodeName,
 			DisplayName:       r.DisplayName,
 			Description:       r.Description,
+			Category:          WeaponCategory(r.Category),
 			Mode:              FireMode(r.FireMode),
 			Rarity:            r.Rarity,
 			ShopPrice:         r.ShopPrice,
@@ -694,12 +737,22 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 			ProjConfigID:      r.ProjectileConfigID,
 			PelletCount:       r.PelletCount,
 			SpreadDeg:         r.SpreadDeg,
+			InaccuracyDeg:     r.InaccuracyDeg,
+			CritRate:          r.CritRate,
 			BurstCount:        r.BurstCount,
 			BurstInterval:     r.BurstIntervalSec,
 			PierceCount:       r.PierceCount,
 			SplashRadius:      r.SplashRadius,
 			EnergyCost:        r.EnergyCost,
 			MuzzleOffsetTiles: r.MuzzleOffsetTiles,
+			BounceCount:       r.BounceCount,
+			CanDestroyBullets: r.CanDestroyBullets,
+			MeleeArcDeg:       r.MeleeArcDeg,
+			MeleeHalfWidth:    r.MeleeHalfWidth,
+			LungeDistance:     r.LungeDistance,
+			KnockbackForce:    r.KnockbackForce,
+			ChainRadius:       r.ChainRadius,
+			HomingTurnRateDeg: r.HomingTurnRateDeg,
 		}
 		order = append(order, r.ID)
 	}

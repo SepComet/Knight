@@ -163,7 +163,7 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	incomingPatch, err := parseAndValidateScopePatch(scope, req.Patch)
+	incomingPatch, err := parseAndValidateScopePatchForItem(scope, key, base, req.Patch)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -556,6 +556,7 @@ func (s *Server) defaultWorldCatalogData(rt RuntimeParams) ConfigCatalogData {
 			ShieldRegenDelay:    c.ShieldRegenDelay,
 			ShieldRegenInterval: c.ShieldRegenInterval,
 			ShieldRegenAmount:   c.ShieldRegenAmount,
+			BaseCrit:            c.BaseCrit,
 			SkillID:             c.SkillID,
 			SkillName:           c.SkillName,
 			Description:         c.Description,
@@ -566,21 +567,33 @@ func (s *Server) defaultWorldCatalogData(rt RuntimeParams) ConfigCatalogData {
 	weapons := make([]WeaponConfigItem, 0, len(wWeapons))
 	for _, w := range wWeapons {
 		weapons = append(weapons, WeaponConfigItem{
-			ID:              w.ID,
-			Name:            w.Name,
-			DisplayName:     w.DisplayName,
-			Description:     w.Description,
-			Rarity:          w.Rarity,
-			Damage:          w.Damage,
-			CooldownSec:     w.CooldownSec,
-			ProjectileSpeed: w.ProjSpeed,
-			Range:           w.Range,
-			EnergyCost:      w.EnergyCost,
-			ShopPrice:       w.ShopPrice,
-			PelletCount:     w.PelletCount,
-			SpreadDeg:       w.SpreadDeg,
-			PierceCount:     w.PierceCount,
-			SplashRadius:    w.SplashRadius,
+			ID:                w.ID,
+			Name:              w.Name,
+			DisplayName:       w.DisplayName,
+			Description:       w.Description,
+			Category:          int32(w.Category),
+			FireMode:          int32(w.Mode),
+			Rarity:            w.Rarity,
+			Damage:            w.Damage,
+			CooldownSec:       w.CooldownSec,
+			ProjectileSpeed:   w.ProjSpeed,
+			Range:             w.Range,
+			EnergyCost:        w.EnergyCost,
+			ShopPrice:         w.ShopPrice,
+			PelletCount:       w.PelletCount,
+			SpreadDeg:         w.SpreadDeg,
+			InaccuracyDeg:     w.InaccuracyDeg,
+			CritRate:          w.CritRate,
+			PierceCount:       w.PierceCount,
+			SplashRadius:      w.SplashRadius,
+			BounceCount:       w.BounceCount,
+			CanDestroyBullets: w.CanDestroyBullets,
+			MeleeArcDeg:       w.MeleeArcDeg,
+			MeleeHalfWidth:    w.MeleeHalfWidth,
+			LungeDistance:     w.LungeDistance,
+			KnockbackForce:    w.KnockbackForce,
+			ChainRadius:       w.ChainRadius,
+			HomingTurnRateDeg: w.HomingTurnRateDeg,
 		})
 	}
 
@@ -664,7 +677,7 @@ func (s *Server) collectOverrideRecords(records []RuntimeOverrideRecord) (Config
 				UpdatedAt: rec.UpdatedAt,
 			})
 		case configScopeCharacter, configScopeWeapon, configScopeEnemy, configScopeItem:
-			parsedMap, err := parseAndValidateScopePatch(rec.Scope, rec.PatchJSON)
+			parsedMap, err := parseAndValidateScopePatchForItem(rec.Scope, rec.Key, s.baseCatalogData(), rec.PatchJSON)
 			if err != nil {
 				slog.Warn("ignoring invalid persisted catalog override", "scope", rec.Scope, "key", rec.Key, "err", err)
 				continue
@@ -861,7 +874,33 @@ func validateScopeAndKey(scope, key string, base ConfigCatalogData) error {
 	return fmt.Errorf("unsupported config scope: %s", scope)
 }
 
+func isMeleeWeaponKey(base ConfigCatalogData, key string) bool {
+	id64, err := strconv.ParseUint(key, 10, 32)
+	if err != nil {
+		return false
+	}
+	id := uint32(id64)
+	for _, w := range base.Weapons {
+		if w.ID == id {
+			return w.Category == int32(world.WeaponCategoryMelee)
+		}
+	}
+	if world.IsValidWeaponID(id) {
+		return world.GetWeaponConfig(id).Category == world.WeaponCategoryMelee
+	}
+	return false
+}
+
 func parseAndValidateScopePatch(scope string, raw json.RawMessage) (map[string]any, error) {
+	return parseAndValidateScopePatchWithMelee(scope, raw, false)
+}
+
+func parseAndValidateScopePatchForItem(scope, key string, base ConfigCatalogData, raw json.RawMessage) (map[string]any, error) {
+	isMelee := scope == configScopeWeapon && isMeleeWeaponKey(base, key)
+	return parseAndValidateScopePatchWithMelee(scope, raw, isMelee)
+}
+
+func parseAndValidateScopePatchWithMelee(scope string, raw json.RawMessage, isMelee bool) (map[string]any, error) {
 	if scope == configScopeRuntime {
 		ov, err := parseAndValidateRuntimePatch(raw)
 		if err != nil {
@@ -917,6 +956,12 @@ func parseAndValidateScopePatch(scope string, raw json.RawMessage) (map[string]a
 					return nil, fmt.Errorf("character.shield_regen_delay: %w", err)
 				}
 				out[k] = fv
+			case "base_crit":
+				fv, err := parseJSONFloat(v, 0, 1.0, true)
+				if err != nil {
+					return nil, fmt.Errorf("character.base_crit: %w", err)
+				}
+				out[k] = fv
 			default:
 				return nil, fmt.Errorf("unsupported character config field: %s", k)
 			}
@@ -935,14 +980,42 @@ func parseAndValidateScopePatch(scope string, raw json.RawMessage) (map[string]a
 					return nil, fmt.Errorf("weapon.%s: %w", k, err)
 				}
 				out[k] = iv
-			case "pellet_count", "pierce_count":
+			case "bounce_count":
+				iv, err := parseJSONInt(v, world.WeaponBounceCountMin, world.WeaponBounceCountMax)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = iv
+			case "pellet_count":
+				minPellet := 1
+				if isMelee {
+					minPellet = 0
+				}
+				iv, err := parseJSONInt(v, minPellet, 100)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = iv
+			case "pierce_count":
 				iv, err := parseJSONInt(v, 1, 100)
 				if err != nil {
 					return nil, fmt.Errorf("weapon.%s: %w", k, err)
 				}
 				out[k] = iv
-			case "cooldown_sec", "projectile_speed", "range":
+			case "cooldown_sec", "range":
 				fv, err := parseJSONFloat(v, 0.01, 1000.0, false)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "projectile_speed":
+				minSpeed := 0.01
+				allowZero := false
+				if isMelee {
+					minSpeed = 0
+					allowZero = true
+				}
+				fv, err := parseJSONFloat(v, minSpeed, 1000.0, allowZero)
 				if err != nil {
 					return nil, fmt.Errorf("weapon.%s: %w", k, err)
 				}
@@ -950,15 +1023,69 @@ func parseAndValidateScopePatch(scope string, raw json.RawMessage) (map[string]a
 			case "spread_deg":
 				fv, err := parseJSONFloat(v, 0, 360.0, true)
 				if err != nil {
-					return nil, fmt.Errorf("weapon.spread_deg: %w", err)
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "inaccuracy_deg":
+				fv, err := parseJSONFloat(v, world.WeaponInaccuracyDegMin, world.WeaponInaccuracyDegMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "melee_arc_deg":
+				fv, err := parseJSONFloat(v, world.WeaponMeleeArcDegMin, world.WeaponMeleeArcDegMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "crit_rate":
+				fv, err := parseJSONFloat(v, world.WeaponCritRateMin, world.WeaponCritRateMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.crit_rate: %w", err)
 				}
 				out[k] = fv
 			case "splash_radius":
 				fv, err := parseJSONFloat(v, 0, 100.0, true)
 				if err != nil {
-					return nil, fmt.Errorf("weapon.splash_radius: %w", err)
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
 				}
 				out[k] = fv
+			case "melee_half_width":
+				fv, err := parseJSONFloat(v, world.WeaponMeleeHalfWidthMin, world.WeaponMeleeHalfWidthMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "lunge_distance":
+				fv, err := parseJSONFloat(v, world.WeaponLungeDistanceMin, world.WeaponLungeDistanceMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "knockback_force":
+				fv, err := parseJSONFloat(v, world.WeaponKnockbackForceMin, world.WeaponKnockbackForceMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "chain_radius":
+				fv, err := parseJSONFloat(v, world.WeaponChainRadiusMin, world.WeaponChainRadiusMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.%s: %w", k, err)
+				}
+				out[k] = fv
+			case "homing_turn_rate_deg":
+				fv, err := parseJSONFloat(v, world.WeaponHomingTurnRateDegMin, world.WeaponHomingTurnRateDegMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.homing_turn_rate_deg: %w", err)
+				}
+				out[k] = fv
+			case "can_destroy_bullets":
+				bv, err := parseJSONBool(v)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.can_destroy_bullets: %w", err)
+				}
+				out[k] = bv
 			default:
 				return nil, fmt.Errorf("unsupported weapon config field: %s", k)
 			}
@@ -1037,6 +1164,14 @@ func parseJSONInt(raw json.RawMessage, minVal, maxVal int) (int, error) {
 		return 0, fmt.Errorf("must be in [%d, %d]", minVal, maxVal)
 	}
 	return iv, nil
+}
+
+func parseJSONBool(raw json.RawMessage) (bool, error) {
+	var b bool
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return false, errors.New("must be a boolean")
+	}
+	return b, nil
 }
 
 func parseJSONFloat(raw json.RawMessage, minVal, maxVal float64, allowZero bool) (float64, error) {

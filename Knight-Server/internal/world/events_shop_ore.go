@@ -386,6 +386,10 @@ func (r *Room) tickDestructibles(dtSec float32) {
 
 // damageDestructible 依据 TbDestructibleConfig 结算对矿石的伤害与分段/破碎掉落。
 func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawDamage int32, hitPos Vec2) {
+	r.damageDestructibleWithCrit(attackerID, d, rawDamage, hitPos, false)
+}
+
+func (r *Room) damageDestructibleWithCrit(attackerID uint32, d *DestructibleEntity, rawDamage int32, hitPos Vec2, isCrit bool) {
 	if d == nil || !d.Alive || rawDamage <= 0 {
 		return
 	}
@@ -405,6 +409,7 @@ func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawD
 			PosY:       hitPos.Y,
 			NewHp:      d.HP,
 			Damage:     actual,
+			IsCrit:     isCrit,
 		},
 	}})
 

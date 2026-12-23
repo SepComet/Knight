@@ -170,11 +170,27 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 	}
 	c0 := decodeMap(t, rec)
 	base := c0["base"].(map[string]any)
-	if len(base["characters"].([]any)) != 4 || len(base["weapons"].([]any)) != 7 ||
+	if len(base["characters"].([]any)) != 4 || len(base["weapons"].([]any)) != 14 ||
 		len(base["enemies"].([]any)) != 9 || len(base["items"].([]any)) != 10 {
 		t.Fatalf("unexpected base catalog counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base["characters"].([]any)), len(base["weapons"].([]any)),
 			len(base["enemies"].([]any)), len(base["items"].([]any)))
+	}
+	// Verify C3 weapon fields are present in GET /api/admin/config response.
+	var foundMelee14 bool
+	for _, rawW := range base["weapons"].([]any) {
+		wm := rawW.(map[string]any)
+		if wm["id"] == float64(14) {
+			foundMelee14 = true
+			for _, field := range []string{"category", "fire_mode", "inaccuracy_deg", "crit_rate", "bounce_count", "can_destroy_bullets", "melee_arc_deg", "melee_half_width", "lunge_distance", "knockback_force", "chain_radius", "homing_turn_rate_deg"} {
+				if _, ok := wm[field]; !ok {
+					t.Fatalf("weapon 14 missing C3 field %q: %v", field, wm)
+				}
+			}
+		}
+	}
+	if !foundMelee14 {
+		t.Fatal("weapon 14 missing from admin base catalog")
 	}
 	ovs := c0["overrides"].(map[string]any)
 	for _, scope := range []string{"runtime", "character", "weapon", "enemy", "item"} {
@@ -197,6 +213,24 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 		{"/api/admin/config/weapon/99", map[string]any{"patch": map[string]any{"damage": 10}, "reason": "x"}},
 		{"/api/admin/config/weapon/4", map[string]any{"patch": map[string]any{"damage": -5}, "reason": "x"}},
 		{"/api/admin/config/weapon/4", map[string]any{"patch": map[string]any{"pellet_count": 0}, "reason": "x"}},
+		{"/api/admin/config/weapon/7", map[string]any{"patch": map[string]any{"bounce_count": -1}, "reason": "x"}},
+		{"/api/admin/config/weapon/7", map[string]any{"patch": map[string]any{"bounce_count": 100001}, "reason": "x"}},
+		{"/api/admin/config/weapon/9", map[string]any{"patch": map[string]any{"homing_turn_rate_deg": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/9", map[string]any{"patch": map[string]any{"homing_turn_rate_deg": 1080.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"knockback_force": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"knockback_force": 100.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"lunge_distance": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"lunge_distance": 100.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"melee_arc_deg": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"melee_arc_deg": 360.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"melee_half_width": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"melee_half_width": 100.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/14", map[string]any{"patch": map[string]any{"chain_radius": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/14", map[string]any{"patch": map[string]any{"chain_radius": 100.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"inaccuracy_deg": -0.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"inaccuracy_deg": 360.1}, "reason": "x"}},
+		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"crit_rate": -0.01}, "reason": "x"}},
+		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"crit_rate": 1.01}, "reason": "x"}},
 		{"/api/admin/config/enemy/50", map[string]any{"patch": map[string]any{"max_hp": 100}, "reason": "x"}},
 		{"/api/admin/config/enemy/101", map[string]any{"patch": map[string]any{"attack_cooldown": 0}, "reason": "x"}},
 		{"/api/admin/config/item/99", map[string]any{"patch": map[string]any{"shop_price": 10}, "reason": "x"}},

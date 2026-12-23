@@ -39,6 +39,17 @@ public sealed partial class WeaponConfig : BeanBase
         VisualBarrelLengthPx = _buf.ReadFloat();
         VisualMuzzleOffsetPx = _buf.ReadFloat();
         Description = _buf.ReadString();
+        Category = _buf.ReadInt();
+        InaccuracyDeg = _buf.ReadFloat();
+        CritRate = _buf.ReadFloat();
+        BounceCount = _buf.ReadInt();
+        CanDestroyBullets = _buf.ReadBool();
+        MeleeArcDeg = _buf.ReadFloat();
+        MeleeHalfWidth = _buf.ReadFloat();
+        LungeDistance = _buf.ReadFloat();
+        KnockbackForce = _buf.ReadFloat();
+        ChainRadius = _buf.ReadFloat();
+        HomingTurnRateDeg = _buf.ReadFloat();
     }
 
     public static WeaponConfig DeserializeWeaponConfig(ByteBuf _buf)
@@ -63,7 +74,7 @@ public sealed partial class WeaponConfig : BeanBase
     /// </summary>
     public readonly string ShortName;
     /// <summary>
-    /// 开火模式（0单发/1散射/2连发/3范围爆炸）
+    /// 开火模式（0单发/1散射/2连发/3范围爆炸/4反弹/5近战挥砍/6近战突刺）
     /// </summary>
     public readonly int FireMode;
     /// <summary>
@@ -142,12 +153,67 @@ public sealed partial class WeaponConfig : BeanBase
     /// 武器简介
     /// </summary>
     public readonly string Description;
+    /// <summary>
+    /// 武器大类（0远程/1近战）
+    /// </summary>
+    public readonly int Category;
+    /// <summary>
+    /// 单发散布偏移角度（度）
+    /// </summary>
+    public readonly float InaccuracyDeg;
+    /// <summary>
+    /// 武器暴击率（0~1）
+    /// </summary>
+    public readonly float CritRate;
+    /// <summary>
+    /// 墙面反弹次数
+    /// </summary>
+    public readonly int BounceCount;
+    /// <summary>
+    /// 近战攻击是否可劈散敌方弹幕
+    /// </summary>
+    public readonly bool CanDestroyBullets;
+    /// <summary>
+    /// 近战挥砍扇形总角度（度）
+    /// </summary>
+    public readonly float MeleeArcDeg;
+    /// <summary>
+    /// 近战突刺矩形半宽（世界单位）
+    /// </summary>
+    public readonly float MeleeHalfWidth;
+    /// <summary>
+    /// 近战攻击前冲距离（世界单位）
+    /// </summary>
+    public readonly float LungeDistance;
+    /// <summary>
+    /// 近战命中击退力度（世界单位）
+    /// </summary>
+    public readonly float KnockbackForce;
+    /// <summary>
+    /// 闪电链跳转半径（世界单位，0为不连锁）
+    /// </summary>
+    public readonly float ChainRadius;
+    /// <summary>
+    /// 弹道追踪最大转向速度（度/秒，0为不追踪）
+    /// </summary>
+    public readonly float HomingTurnRateDeg;
    
     public const int __ID__ = 127041694;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         
         
         
@@ -201,6 +267,17 @@ public sealed partial class WeaponConfig : BeanBase
         + "visualBarrelLengthPx:" + VisualBarrelLengthPx + ","
         + "visualMuzzleOffsetPx:" + VisualMuzzleOffsetPx + ","
         + "description:" + Description + ","
+        + "category:" + Category + ","
+        + "inaccuracyDeg:" + InaccuracyDeg + ","
+        + "critRate:" + CritRate + ","
+        + "bounceCount:" + BounceCount + ","
+        + "canDestroyBullets:" + CanDestroyBullets + ","
+        + "meleeArcDeg:" + MeleeArcDeg + ","
+        + "meleeHalfWidth:" + MeleeHalfWidth + ","
+        + "lungeDistance:" + LungeDistance + ","
+        + "knockbackForce:" + KnockbackForce + ","
+        + "chainRadius:" + ChainRadius + ","
+        + "homingTurnRateDeg:" + HomingTurnRateDeg + ","
         + "}";
     }
 }

@@ -55,8 +55,12 @@ public static class UiIcons
 
     public static string GetWeaponIconPath(uint weaponId)
     {
-        var clamped = Math.Clamp(weaponId == 0 ? 1u : weaponId, 1u, 7u);
-        return $"res://Textures/UI/Weapons/weapon_{clamped}.png";
+        return weaponId switch
+        {
+            <= 1u => "res://Textures/UI/Weapons/weapon_1.png",
+            >= 2u and <= 14u => $"res://Textures/UI/Weapons/weapon_{weaponId}.png",
+            _ => "res://Textures/UI/Weapons/weapon_8.png",
+        };
     }
 
     /// <summary>

@@ -26,7 +26,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if base.Version != 1 || base.MinPlayers != 2 || base.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected base runtime defaults: ver=%d min=%d mult=%v", base.Version, base.MinPlayers, base.CoinMultiplier)
 	}
-	if len(base.Characters) != 4 || len(base.Weapons) != 7 || len(base.Enemies) != 9 || len(base.Items) != 10 {
+	if len(base.Characters) != 4 || len(base.Weapons) != 14 || len(base.Enemies) != 9 || len(base.Items) != 10 {
 		t.Fatalf("unexpected base counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base.Characters), len(base.Weapons), len(base.Enemies), len(base.Items))
 	}
@@ -127,7 +127,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if w4.Damage != 55 || w4.CooldownSec != 0.65 || w4.ProjSpeed != 15 || w4.Range != 18 || w4.EnergyCost != 2 || w4.ShopPrice != 95 || w4.PelletCount != 2 || w4.SpreadDeg != 10 || w4.PierceCount != 2 || w4.SplashRadius != 3.5 {
 		t.Fatalf("GetWeaponConfig(4) = %+v", w4)
 	}
-	if len(AllWeaponConfigs()) != 7 || AllWeaponConfigs()[3].Damage != 55 {
+	if len(AllWeaponConfigs()) != 14 || AllWeaponConfigs()[3].Damage != 55 {
 		t.Fatalf("AllWeaponConfigs did not reflect override: %+v", AllWeaponConfigs()[3])
 	}
 	if ShopPriceForItem(PickupConfigWeaponBase+4) != 95 {
@@ -201,6 +201,24 @@ func TestConfigRegistryRejectsInvalidOverrides(t *testing.T) {
 		{"weapon zero pierce", ConfigOverrideEntry{Scope: "weapon", ItemKey: "5", Patch: map[string]any{"pierce_count": 0}}},
 		{"weapon neg energy", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"energy_cost": -1}}},
 		{"weapon neg splash", ConfigOverrideEntry{Scope: "weapon", ItemKey: "4", Patch: map[string]any{"splash_radius": -0.5}}},
+		{"weapon bounce_count low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "7", Patch: map[string]any{"bounce_count": -1}}},
+		{"weapon bounce_count high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "7", Patch: map[string]any{"bounce_count": WeaponBounceCountMax + 1}}},
+		{"weapon homing_turn_rate_deg low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "9", Patch: map[string]any{"homing_turn_rate_deg": -0.1}}},
+		{"weapon homing_turn_rate_deg high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "9", Patch: map[string]any{"homing_turn_rate_deg": WeaponHomingTurnRateDegMax + 0.1}}},
+		{"weapon knockback_force low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "11", Patch: map[string]any{"knockback_force": -0.1}}},
+		{"weapon knockback_force high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "11", Patch: map[string]any{"knockback_force": WeaponKnockbackForceMax + 0.1}}},
+		{"weapon lunge_distance low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "13", Patch: map[string]any{"lunge_distance": -0.1}}},
+		{"weapon lunge_distance high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "13", Patch: map[string]any{"lunge_distance": WeaponLungeDistanceMax + 0.1}}},
+		{"weapon melee_arc_deg low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "11", Patch: map[string]any{"melee_arc_deg": -0.1}}},
+		{"weapon melee_arc_deg high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "11", Patch: map[string]any{"melee_arc_deg": WeaponMeleeArcDegMax + 0.1}}},
+		{"weapon melee_half_width low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "13", Patch: map[string]any{"melee_half_width": -0.1}}},
+		{"weapon melee_half_width high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "13", Patch: map[string]any{"melee_half_width": WeaponMeleeHalfWidthMax + 0.1}}},
+		{"weapon chain_radius low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "14", Patch: map[string]any{"chain_radius": -0.1}}},
+		{"weapon chain_radius high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "14", Patch: map[string]any{"chain_radius": WeaponChainRadiusMax + 0.1}}},
+		{"weapon inaccuracy_deg low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"inaccuracy_deg": -0.1}}},
+		{"weapon inaccuracy_deg high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"inaccuracy_deg": WeaponInaccuracyDegMax + 0.1}}},
+		{"weapon crit_rate low", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"crit_rate": -0.01}}},
+		{"weapon crit_rate high", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"crit_rate": WeaponCritRateMax + 0.01}}},
 		{"weapon unknown field", ConfigOverrideEntry{Scope: "weapon", ItemKey: "1", Patch: map[string]any{"foo": 1}}},
 
 		{"enemy unknown id", ConfigOverrideEntry{Scope: "enemy", ItemKey: "88", Patch: map[string]any{"max_hp": 100}}},

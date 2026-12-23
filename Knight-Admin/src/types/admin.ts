@@ -402,6 +402,7 @@ export interface CharacterConfigItem {
   unlock_cost: number
   shield_regen_delay: number
   shield_regen_amount: number
+  base_crit?: number
   skill_name?: string
   description?: string
 }
@@ -411,6 +412,8 @@ export interface WeaponConfigItem {
   name?: string
   display_name?: string
   rarity?: number
+  category?: number
+  fire_mode?: number
   damage: number
   cooldown_sec: number
   projectile_speed: number
@@ -420,8 +423,18 @@ export interface WeaponConfigItem {
   pellet_count?: number
   pellets?: number
   spread_deg: number
+  inaccuracy_deg?: number
+  crit_rate?: number
   pierce_count: number
   splash_radius: number
+  bounce_count?: number
+  can_destroy_bullets?: boolean
+  melee_arc_deg?: number
+  melee_half_width?: number
+  lunge_distance?: number
+  knockback_force?: number
+  chain_radius?: number
+  homing_turn_rate_deg?: number
   description?: string
 }
 
@@ -454,12 +467,14 @@ export interface ConfigDomainGroup {
   items?: ItemConfigItem[] | Record<string, ItemConfigItem>
 }
 
+export type ConfigPatchValue = number | boolean
+
 export interface ConfigOverrideGroup {
-  runtime?: Partial<RuntimeGlobalParams> | Record<string, Record<string, number>> | null
-  character?: Record<string, Record<string, number>> | null
-  weapon?: Record<string, Record<string, number>> | null
-  enemy?: Record<string, Record<string, number>> | null
-  item?: Record<string, Record<string, number>> | null
+  runtime?: Partial<RuntimeGlobalParams> | Record<string, Record<string, ConfigPatchValue>> | null
+  character?: Record<string, Record<string, ConfigPatchValue>> | null
+  weapon?: Record<string, Record<string, ConfigPatchValue>> | null
+  enemy?: Record<string, Record<string, ConfigPatchValue>> | null
+  item?: Record<string, Record<string, ConfigPatchValue>> | null
 }
 
 export interface AdminConfigResponse {
@@ -475,7 +490,7 @@ export interface UpdateRuntimeConfigRequest {
 }
 
 export interface UpdateDomainConfigRequest {
-  patch: Record<string, number>
+  patch: Record<string, ConfigPatchValue>
   reason: string
 }
 

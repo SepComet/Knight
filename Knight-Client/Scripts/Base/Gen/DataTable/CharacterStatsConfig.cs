@@ -35,6 +35,7 @@ public sealed partial class CharacterStatsConfig : BeanBase
         AccentColorHex = _buf.ReadString();
         SpriteTintHex = _buf.ReadString();
         Description = _buf.ReadString();
+        BaseCrit = _buf.ReadFloat();
     }
 
     public static CharacterStatsConfig DeserializeCharacterStatsConfig(ByteBuf _buf)
@@ -122,12 +123,17 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// 角色简介
     /// </summary>
     public readonly string Description;
+    /// <summary>
+    /// 基础暴击率（0~1）
+    /// </summary>
+    public readonly float BaseCrit;
    
     public const int __ID__ = 509525496;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        
         
         
         
@@ -173,6 +179,7 @@ public sealed partial class CharacterStatsConfig : BeanBase
         + "accentColorHex:" + AccentColorHex + ","
         + "spriteTintHex:" + SpriteTintHex + ","
         + "description:" + Description + ","
+        + "baseCrit:" + BaseCrit + ","
         + "}";
     }
 }

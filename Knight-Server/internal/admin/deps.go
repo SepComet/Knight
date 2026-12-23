@@ -622,6 +622,7 @@ type CharacterConfigItem struct {
 	ShieldRegenDelay    float32 `json:"shield_regen_delay"`
 	ShieldRegenInterval float32 `json:"shield_regen_interval"`
 	ShieldRegenAmount   int32   `json:"shield_regen_amount"`
+	BaseCrit            float32 `json:"base_crit"`
 	SkillID             uint32  `json:"skill_id"`
 	SkillName           string  `json:"skill_name"`
 	Description         string  `json:"description,omitempty"`
@@ -629,21 +630,33 @@ type CharacterConfigItem struct {
 
 // WeaponConfigItem is the admin DTO for one weapon in the 5-scope config catalog.
 type WeaponConfigItem struct {
-	ID              uint32  `json:"id"`
-	Name            string  `json:"name"`
-	DisplayName     string  `json:"display_name"`
-	Description     string  `json:"description,omitempty"`
-	Rarity          int32   `json:"rarity"`
-	Damage          int32   `json:"damage"`
-	CooldownSec     float32 `json:"cooldown_sec"`
-	ProjectileSpeed float32 `json:"projectile_speed"`
-	Range           float32 `json:"range"`
-	EnergyCost      int32   `json:"energy_cost"`
-	ShopPrice       uint32  `json:"shop_price"`
-	PelletCount     int     `json:"pellet_count"`
-	SpreadDeg       float32 `json:"spread_deg"`
-	PierceCount     int     `json:"pierce_count"`
-	SplashRadius    float32 `json:"splash_radius"`
+	ID                uint32  `json:"id"`
+	Name              string  `json:"name"`
+	DisplayName       string  `json:"display_name"`
+	Description       string  `json:"description,omitempty"`
+	Category          int32   `json:"category"`
+	FireMode          int32   `json:"fire_mode"`
+	Rarity            int32   `json:"rarity"`
+	Damage            int32   `json:"damage"`
+	CooldownSec       float32 `json:"cooldown_sec"`
+	ProjectileSpeed   float32 `json:"projectile_speed"`
+	Range             float32 `json:"range"`
+	EnergyCost        int32   `json:"energy_cost"`
+	ShopPrice         uint32  `json:"shop_price"`
+	PelletCount       int     `json:"pellet_count"`
+	SpreadDeg         float32 `json:"spread_deg"`
+	InaccuracyDeg     float32 `json:"inaccuracy_deg"`
+	CritRate          float32 `json:"crit_rate"`
+	PierceCount       int     `json:"pierce_count"`
+	SplashRadius      float32 `json:"splash_radius"`
+	BounceCount       int     `json:"bounce_count"`
+	CanDestroyBullets bool    `json:"can_destroy_bullets"`
+	MeleeArcDeg       float32 `json:"melee_arc_deg"`
+	MeleeHalfWidth    float32 `json:"melee_half_width"`
+	LungeDistance     float32 `json:"lunge_distance"`
+	KnockbackForce    float32 `json:"knockback_force"`
+	ChainRadius       float32 `json:"chain_radius"`
+	HomingTurnRateDeg float32 `json:"homing_turn_rate_deg"`
 }
 
 // EnemyConfigItem is the admin DTO for one enemy/boss in the 5-scope config catalog.

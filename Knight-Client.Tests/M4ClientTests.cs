@@ -24,7 +24,7 @@ public class M4ClientTests
     [Fact]
     public void ProtoVersion_Is13_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(13u, NetworkClient.ProtoVersion);
+        Assert.Equal(14u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);
@@ -53,7 +53,7 @@ public class M4ClientTests
     public void GameCatalog_AlignsCharactersWeaponsEnemiesBossesAndPickups()
     {
         Assert.Equal(4, GameCatalog.Characters.Count);
-        Assert.Equal(7, GameCatalog.Weapons.Count);
+        Assert.Equal(14, GameCatalog.Weapons.Count);
         Assert.Equal(9, GameCatalog.Enemies.Count); // 7 normal + 2 bosses
 
         var knight = GameCatalog.GetCharacter(1);
@@ -73,8 +73,9 @@ public class M4ClientTests
         Assert.Equal(3, sniper.PierceCount);
 
         var plasma = GameCatalog.GetWeapon(7);
-        Assert.Equal("等离子激光炮", plasma.DisplayName);
-        Assert.Equal(2, plasma.PierceCount);
+        Assert.Equal("反弹等离子炮", plasma.DisplayName);
+        Assert.Equal(1, plasma.PierceCount);
+        Assert.Equal(2, plasma.BounceCount);
 
         Assert.Equal("地牢领主", GameCatalog.GetBossName(101));
         Assert.Equal("虚空大法师", GameCatalog.GetBossName(102));
@@ -239,12 +240,13 @@ public class M4ClientTests
         Assert.Equal(1, GameCatalog.GetWeapon(2).PierceCount);
         Assert.Equal(1, GameCatalog.GetWeapon(3).PierceCount);
         Assert.Equal(1, GameCatalog.GetWeapon(4).PierceCount);
-        Assert.Equal(2.5f, GameCatalog.GetWeapon(4).SplashRadius);
+        Assert.Equal(2.6f, GameCatalog.GetWeapon(4).SplashRadius, precision: 3);
         Assert.Equal(3, GameCatalog.GetWeapon(5).PierceCount);
         Assert.Equal(0f, GameCatalog.GetWeapon(5).SplashRadius);
         Assert.Equal(1, GameCatalog.GetWeapon(6).PierceCount);
-        Assert.Equal(2, GameCatalog.GetWeapon(7).PierceCount);
-        Assert.Equal(1.5f, GameCatalog.GetWeapon(7).SplashRadius);
+        Assert.Equal(1, GameCatalog.GetWeapon(7).PierceCount);
+        Assert.Equal(1.2f, GameCatalog.GetWeapon(7).SplashRadius, precision: 3);
+        Assert.Equal(2, GameCatalog.GetWeapon(7).BounceCount);
     }
 
     [Fact]

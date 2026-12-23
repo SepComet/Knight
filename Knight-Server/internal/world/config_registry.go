@@ -26,6 +26,26 @@ const (
 	minPlayersUpperBound      = 4
 	coinMultiplierLowerBound  = 0.1
 	coinMultiplierUpperBound  = 10.0
+
+	// 武器 C3 字段权威校验上下限（供 world.ConfigRegistry 与 admin.runtime_config 共享，保证双端对称一致）。
+	WeaponInaccuracyDegMin     = 0.0
+	WeaponInaccuracyDegMax     = 360.0
+	WeaponCritRateMin          = 0.0
+	WeaponCritRateMax          = 1.0
+	WeaponBounceCountMin       = 0
+	WeaponBounceCountMax       = 100000
+	WeaponMeleeArcDegMin       = 0.0
+	WeaponMeleeArcDegMax       = 360.0
+	WeaponMeleeHalfWidthMin    = 0.0
+	WeaponMeleeHalfWidthMax    = 100.0
+	WeaponLungeDistanceMin     = 0.0
+	WeaponLungeDistanceMax     = 100.0
+	WeaponKnockbackForceMin    = 0.0
+	WeaponKnockbackForceMax    = 100.0
+	WeaponChainRadiusMin       = 0.0
+	WeaponChainRadiusMax       = 100.0
+	WeaponHomingTurnRateDegMin = 0.0
+	WeaponHomingTurnRateDegMax = 1080.0
 )
 
 // ConfigOverrideEntry 单条配置覆盖补丁（对应 MySQL runtime_config_overrides 一行）。
@@ -578,6 +598,15 @@ func applyCharacterPatch(snap *GameConfigSnapshot, id uint32, patch map[string]a
 				return fmt.Errorf("shield_regen_amount=%d must be >= 0", v)
 			}
 			c.ShieldRegenAmount = v
+		case "base_crit":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("base_crit: %w", err)
+			}
+			if v < 0 || v > 1 {
+				return fmt.Errorf("base_crit=%v must be in [0, 1]", v)
+			}
+			c.BaseCrit = v
 		default:
 			return fmt.Errorf("unknown character field %q", field)
 		}
@@ -617,7 +646,11 @@ func applyWeaponPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any)
 			if err != nil {
 				return fmt.Errorf("projectile_speed: %w", err)
 			}
-			if v <= 0 {
+			if w.Category == WeaponCategoryMelee {
+				if v < 0 {
+					return fmt.Errorf("projectile_speed=%v must be >= 0", v)
+				}
+			} else if v <= 0 {
 				return fmt.Errorf("projectile_speed=%v must be > 0", v)
 			}
 			w.ProjSpeed = v
@@ -650,7 +683,11 @@ func applyWeaponPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any)
 			if err != nil {
 				return fmt.Errorf("pellet_count: %w", err)
 			}
-			if v < 1 {
+			if w.Category == WeaponCategoryMelee {
+				if v < 0 {
+					return fmt.Errorf("pellet_count=%d must be >= 0", v)
+				}
+			} else if v < 1 {
 				return fmt.Errorf("pellet_count=%d must be >= 1", v)
 			}
 			w.PelletCount = v
@@ -684,6 +721,93 @@ func applyWeaponPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any)
 				return fmt.Errorf("splash_radius=%v must be >= 0", v)
 			}
 			w.SplashRadius = v
+		case "inaccuracy_deg":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("inaccuracy_deg: %w", err)
+			}
+			if v < WeaponInaccuracyDegMin || v > WeaponInaccuracyDegMax {
+				return fmt.Errorf("inaccuracy_deg=%v must be in [%.0f, %.0f]", v, WeaponInaccuracyDegMin, WeaponInaccuracyDegMax)
+			}
+			w.InaccuracyDeg = v
+		case "crit_rate":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("crit_rate: %w", err)
+			}
+			if v < WeaponCritRateMin || v > WeaponCritRateMax {
+				return fmt.Errorf("crit_rate=%v must be in [%.0f, %.0f]", v, WeaponCritRateMin, WeaponCritRateMax)
+			}
+			w.CritRate = v
+		case "bounce_count":
+			v, err := parseStrictInt(val)
+			if err != nil {
+				return fmt.Errorf("bounce_count: %w", err)
+			}
+			if v < WeaponBounceCountMin || v > WeaponBounceCountMax {
+				return fmt.Errorf("bounce_count=%d must be in [%d, %d]", v, WeaponBounceCountMin, WeaponBounceCountMax)
+			}
+			w.BounceCount = v
+		case "can_destroy_bullets":
+			v, err := parseStrictBool(val)
+			if err != nil {
+				return fmt.Errorf("can_destroy_bullets: %w", err)
+			}
+			w.CanDestroyBullets = v
+		case "melee_arc_deg":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("melee_arc_deg: %w", err)
+			}
+			if v < WeaponMeleeArcDegMin || v > WeaponMeleeArcDegMax {
+				return fmt.Errorf("melee_arc_deg=%v must be in [%.0f, %.0f]", v, WeaponMeleeArcDegMin, WeaponMeleeArcDegMax)
+			}
+			w.MeleeArcDeg = v
+		case "melee_half_width":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("melee_half_width: %w", err)
+			}
+			if v < WeaponMeleeHalfWidthMin || v > WeaponMeleeHalfWidthMax {
+				return fmt.Errorf("melee_half_width=%v must be in [%.0f, %.0f]", v, WeaponMeleeHalfWidthMin, WeaponMeleeHalfWidthMax)
+			}
+			w.MeleeHalfWidth = v
+		case "lunge_distance":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("lunge_distance: %w", err)
+			}
+			if v < WeaponLungeDistanceMin || v > WeaponLungeDistanceMax {
+				return fmt.Errorf("lunge_distance=%v must be in [%.0f, %.0f]", v, WeaponLungeDistanceMin, WeaponLungeDistanceMax)
+			}
+			w.LungeDistance = v
+		case "knockback_force":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("knockback_force: %w", err)
+			}
+			if v < WeaponKnockbackForceMin || v > WeaponKnockbackForceMax {
+				return fmt.Errorf("knockback_force=%v must be in [%.0f, %.0f]", v, WeaponKnockbackForceMin, WeaponKnockbackForceMax)
+			}
+			w.KnockbackForce = v
+		case "chain_radius":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("chain_radius: %w", err)
+			}
+			if v < WeaponChainRadiusMin || v > WeaponChainRadiusMax {
+				return fmt.Errorf("chain_radius=%v must be in [%.0f, %.0f]", v, WeaponChainRadiusMin, WeaponChainRadiusMax)
+			}
+			w.ChainRadius = v
+		case "homing_turn_rate_deg":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("homing_turn_rate_deg: %w", err)
+			}
+			if v < WeaponHomingTurnRateDegMin || v > WeaponHomingTurnRateDegMax {
+				return fmt.Errorf("homing_turn_rate_deg=%v must be in [%.0f, %.0f]", v, WeaponHomingTurnRateDegMin, WeaponHomingTurnRateDegMax)
+			}
+			w.HomingTurnRateDeg = v
 		default:
 			return fmt.Errorf("unknown weapon field %q", field)
 		}
@@ -973,4 +1097,12 @@ func parseStrictUint64(v any) (uint64, error) {
 		return 0, fmt.Errorf("must be >= 0")
 	}
 	return uint64(n), nil
+}
+
+func parseStrictBool(v any) (bool, error) {
+	b, ok := v.(bool)
+	if !ok {
+		return false, fmt.Errorf("expected bool, got %T", v)
+	}
+	return b, nil
 }

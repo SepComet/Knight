@@ -44,6 +44,7 @@ public sealed class TriStatResourceTests
         buf.WriteString("60a5fa");
         buf.WriteString("ffffff");
         buf.WriteString("测试骑士配置");
+        buf.WriteFloat(0.05f);
 
         // Row 3: Mage
         buf.WriteInt(3);
@@ -66,6 +67,7 @@ public sealed class TriStatResourceTests
         buf.WriteString("c084fc");
         buf.WriteString("e9d5ff");
         buf.WriteString("测试法师配置");
+        buf.WriteFloat(0.10f);
 
         return buf;
     }
@@ -73,7 +75,7 @@ public sealed class TriStatResourceTests
     [Fact]
     public void ProtoVersion_Is13_AndTriStatMessagesRoundTrip()
     {
-        Assert.Equal(13u, NetworkClient.ProtoVersion);
+        Assert.Equal(14u, NetworkClient.ProtoVersion);
 
         var snapshot = new Snapshot
         {
@@ -226,22 +228,42 @@ public sealed class TriStatResourceTests
         AssertCharacterTriStats(3, "Mage", "法师", 90, 50, 260, 4.8f, 3, 150);
         AssertCharacterTriStats(4, "Priest", "牧师", 110, 50, 220, 4.8f, 4, 150);
 
-        Assert.Equal(7, GameCatalog.Weapons.Count);
-        Assert.Equal(0, GameCatalog.GetWeapon(1).EnergyCost); // Rifle
+        Assert.Equal(14, GameCatalog.Weapons.Count);
+        Assert.Equal(8u, GameCatalog.DefaultWeaponId);
+        Assert.Equal(1, GameCatalog.GetWeapon(1).EnergyCost); // Rifle
         Assert.Equal(3, GameCatalog.GetWeapon(2).EnergyCost); // Shotgun
         Assert.Equal(2, GameCatalog.GetWeapon(3).EnergyCost); // Burst
         Assert.Equal(4, GameCatalog.GetWeapon(4).EnergyCost); // Grenade
         Assert.Equal(4, GameCatalog.GetWeapon(5).EnergyCost); // Sniper
         Assert.Equal(1, GameCatalog.GetWeapon(6).EnergyCost); // SMG
         Assert.Equal(3, GameCatalog.GetWeapon(7).EnergyCost); // Plasma
+        Assert.Equal(0, GameCatalog.GetWeapon(8).EnergyCost); // Pistol
+        Assert.Equal(3, GameCatalog.GetWeapon(9).EnergyCost); // ElementStaff
+        Assert.Equal(2, GameCatalog.GetWeapon(10).EnergyCost); // Gatling
+        Assert.Equal(0, GameCatalog.GetWeapon(11).EnergyCost); // IronSword
+        Assert.Equal(0, GameCatalog.GetWeapon(12).EnergyCost); // LightsaberBlue
+        Assert.Equal(0, GameCatalog.GetWeapon(13).EnergyCost); // KnightLance
+        Assert.Equal(1, GameCatalog.GetWeapon(14).EnergyCost); // ThunderSpear
     }
 
     [Fact]
     public void InsufficientEnergyLogic_HandlesZeroCostAndHighCostWeapons()
     {
-        // Rifle (EnergyCost == 0) never runs out of energy even at 0.
-        Assert.True(BattleResourceState.CanFireWeapon(1u, 0));
-        Assert.False(BattleResourceState.IsInsufficientEnergy(1u, 0));
+        // 0-cost weapons (Pistol 8, IronSword 11, LightsaberBlue 12, KnightLance 13) never run out of energy even at 0.
+        foreach (var zeroCostId in new[] { 8u, 11u, 12u, 13u })
+        {
+            Assert.True(BattleResourceState.CanFireWeapon(zeroCostId, 0));
+            Assert.False(BattleResourceState.IsInsufficientEnergy(zeroCostId, 0));
+        }
+
+        // Rifle (EnergyCost == 1) & ThunderSpear (14, EnergyCost == 1)
+        Assert.False(BattleResourceState.CanFireWeapon(1u, 0));
+        Assert.True(BattleResourceState.IsInsufficientEnergy(1u, 0));
+        Assert.True(BattleResourceState.CanFireWeapon(1u, 1));
+        Assert.False(BattleResourceState.CanFireWeapon(14u, 0));
+        Assert.True(BattleResourceState.IsInsufficientEnergy(14u, 0));
+        Assert.True(BattleResourceState.CanFireWeapon(14u, 1));
+        Assert.False(BattleResourceState.IsInsufficientEnergy(14u, 1));
 
         // SMG (EnergyCost == 1)
         Assert.False(BattleResourceState.CanFireWeapon(6u, 0));
@@ -259,7 +281,9 @@ public sealed class TriStatResourceTests
 
         // Instance helper on BattleResourceState
         var lowEnergy = new BattleResourceState(100, 120, 60, 60, 2, 180);
-        Assert.True(lowEnergy.CanFire(1u));   // Rifle (0)
+        Assert.True(lowEnergy.CanFire(8u));   // Pistol (0)
+        Assert.True(lowEnergy.CanFire(11u));  // IronSword (0)
+        Assert.True(lowEnergy.CanFire(14u));  // ThunderSpear (1)
         Assert.True(lowEnergy.CanFire(3u));   // Burst (2)
         Assert.False(lowEnergy.CanFire(2u));  // Shotgun (3)
         Assert.True(lowEnergy.IsInsufficientEnergyFor(2u));
@@ -546,6 +570,7 @@ public sealed class TriStatResourceTests
         buf.WriteString("60a5fa");
         buf.WriteString("ffffff");
         buf.WriteString("test");
+        buf.WriteFloat(0.05f);
     }
 
     private static void AssertCharacterTriStats(

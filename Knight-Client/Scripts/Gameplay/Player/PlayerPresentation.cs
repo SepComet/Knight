@@ -2,6 +2,7 @@
 using System;
 using Godot;
 using SepCore.Battle;
+using SepCore.Definition;
 
 namespace SepCore.Gameplay.Player;
 
@@ -96,6 +97,22 @@ public partial class PlayerPresentation : Node2D
     {
         _weaponRig?.TriggerRecoil();
         TriggerSquash(new Vector2(1.10f, 0.90f));
+    }
+
+    /// <summary>Triggers melee slash swing or spear thrust visual feedback on the held weapon. Returns the slash swing sign (+1/-1).</summary>
+    public int TriggerMeleeAttackVisual(MeleeAttackStyle style, uint weaponId, float arcDeg = 135f)
+    {
+        var swingSign = _weaponRig?.TriggerMeleeAction(style, weaponId, arcDeg) ?? 1;
+        if (style == MeleeAttackStyle.MeleeStyleThrust)
+        {
+            TriggerDashTrail(0.14f);
+            TriggerSquash(new Vector2(1.22f, 0.82f));
+        }
+        else
+        {
+            TriggerSquash(new Vector2(1.10f, 0.90f));
+        }
+        return swingSign;
     }
 
     /// <summary>Returns the current world-space muzzle position of the held weapon.</summary>
@@ -278,9 +295,14 @@ public partial class PlayerPresentation : Node2D
         private Color _coreColor = new("fff4a3");
         private Color _glowColor = new("ff9f43");
         private float _barrelLength = 13f;
-        private uint _weaponId = 1;
+        private uint _weaponId = 8;
         private float _recoilOffset;
         private float _muzzleFlashTimer;
+        private float _meleeSwingTimer;
+        private float _meleeSwingDuration = 0.16f;
+        private float _meleeSwingSign = 1f;
+        private float _meleeArcRad = Mathf.DegToRad(135f);
+        private MeleeAttackStyle _activeMeleeStyle = MeleeAttackStyle.MeleeStyleNone;
 
         public void SetStyle(Color coreColor, Color glowColor, float barrelLength, uint weaponId)
         {
@@ -291,13 +313,22 @@ public partial class PlayerPresentation : Node2D
             QueueRedraw();
         }
 
+        private bool IsMeleeWeapon => _weaponId is >= 11u and <= 14u;
+
         private float GetBarrelTipOffsetX() => _weaponId switch
         {
             2 => 15.5f,                  // Shotgun: rx + 6.5 + 8.5 + 0.5
             4 => 15.0f,                  // Grenade: rx + 6.0 + 8.5 + 0.5
             5 => _barrelLength + 10.0f,  // Sniper: rx + 6.0 + (_barrelLength + 3.5) + 0.5
             6 => 12.2f,                  // SMG: rx + 6.2 + 5.5 + 0.5
-            7 => 16.0f,                  // Laser: rx + 6.5 + 9.0 + 0.5
+            7 => 16.0f,                  // Plasma: rx + 6.5 + 9.0 + 0.5
+            8 => 10.5f,                  // Pistol
+            9 => 15.0f,                  // ElementStaff
+            10 => 16.5f,                 // Gatling
+            11 => 30.5f,                 // IronSword: rx(7.5)+30.5 = 38px (slash +6 -> 44px ≈ 1.45u)
+            12 => 36.5f,                 // LightsaberBlue: rx(7.5)+36.5 = 44px (slash +6 -> 50px ≈ 1.65u)
+            13 => 38.5f,                 // KnightLance: rx(7.5)+38.5 = 46px (thrust +18 -> 64px = 2.00u)
+            14 => 42.5f,                 // ThunderSpear: rx(7.5)+42.5 = 50px (thrust +20 -> 70px ≈ 2.20u)
             _ => _barrelLength + 4.2f,   // Rifle / Burst: rx + 6.2 + (_barrelLength - 2.5) + 0.5
         };
 
@@ -312,18 +343,47 @@ public partial class PlayerPresentation : Node2D
 
         public void TriggerRecoil()
         {
+            if (IsMeleeWeapon)
+                return;
             _recoilOffset = 5.0f;
             _muzzleFlashTimer = 0.075f;
             QueueRedraw();
         }
 
+        public int TriggerMeleeAction(MeleeAttackStyle style, uint weaponId, float arcDeg = 135f)
+        {
+            _weaponId = weaponId > 0 ? weaponId : _weaponId;
+            _activeMeleeStyle = style;
+            _meleeArcRad = Mathf.DegToRad(Math.Clamp(float.IsFinite(arcDeg) ? arcDeg : 135f, 30f, 360f));
+            _meleeSwingDuration = style == MeleeAttackStyle.MeleeStyleThrust ? 0.16f : 0.17f;
+            _meleeSwingTimer = _meleeSwingDuration;
+            if (style == MeleeAttackStyle.MeleeStyleSlash)
+                _meleeSwingSign = -_meleeSwingSign;
+            QueueRedraw();
+            return _meleeSwingSign >= 0f ? 1 : -1;
+        }
+
         public void UpdateAim(float facingRadians, float dt)
         {
-            Rotation = facingRadians;
+            var swingOffsetRad = 0f;
             var dir = Vector2.FromAngle(facingRadians);
-            Scale = new Vector2(1f, dir.X < -0.05f ? -1f : 1f);
+            var flipY = dir.X < -0.05f ? -1f : 1f;
+            if (_meleeSwingTimer > 0f)
+            {
+                _meleeSwingTimer = Math.Max(0f, _meleeSwingTimer - dt);
+                var p = 1f - _meleeSwingTimer / _meleeSwingDuration;
+                if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleSlash)
+                {
+                    var eased = 1f - MathF.Pow(1f - p, 2.2f);
+                    var halfArc = _meleeArcRad * 0.5f;
+                    swingOffsetRad = Mathf.Lerp(-halfArc, halfArc, eased) * _meleeSwingSign;
+                }
+            }
 
-            var needsRedraw = false;
+            Rotation = facingRadians + swingOffsetRad;
+            Scale = new Vector2(1f, flipY);
+
+            var needsRedraw = _meleeSwingTimer > 0f;
             if (_recoilOffset > 0.01f)
             {
                 _recoilOffset = Mathf.Lerp(_recoilOffset, 0f, 1f - MathF.Exp(-24f * dt));
@@ -354,13 +414,49 @@ public partial class PlayerPresentation : Node2D
 
         public override void _Draw()
         {
-            var rx = 7.5f - _recoilOffset;
+            var actionOffset = 0f;
+            if (_meleeSwingTimer > 0f)
+            {
+                var p = 1f - _meleeSwingTimer / _meleeSwingDuration;
+                if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleThrust)
+                {
+                    var maxReach = _weaponId == 14u ? 20f : 18f;
+                    if (p < 0.15f)
+                    {
+                        // 极短后收蓄力，强化爆发感
+                        actionOffset = Mathf.Lerp(0f, -4f, p / 0.15f);
+                    }
+                    else if (p < 0.42f)
+                    {
+                        // 瞬时高速前刺到尖端齐平
+                        var u = (p - 0.15f) / 0.27f;
+                        var eased = 1f - MathF.Pow(1f - u, 3f);
+                        actionOffset = Mathf.Lerp(-4f, maxReach, eased);
+                    }
+                    else
+                    {
+                        // 干脆收回
+                        var u = (p - 0.42f) / 0.58f;
+                        actionOffset = Mathf.Lerp(maxReach, 0f, u * u);
+                    }
+                }
+                else if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleSlash)
+                {
+                    // 挥砍前送 6px，让剑尖贴合弧光外沿
+                    actionOffset = MathF.Sin(p * MathF.PI) * 6f;
+                }
+            }
+
+            var rx = 7.5f - _recoilOffset + actionOffset;
             var darkMetal = new Color("2f3347");
             var midMetal = new Color("545b77");
             var lightMetal = new Color("9aa4c2");
 
-            // Grip & stock
-            DrawOutlinedRect(new Rect2(rx - 0.5f, 1.0f, 3.8f, 4.8f), darkMetal);
+            if (!IsMeleeWeapon && _weaponId != 9u)
+            {
+                // Grip & stock for firearms
+                DrawOutlinedRect(new Rect2(rx - 0.5f, 1.0f, 3.8f, 4.8f), darkMetal);
+            }
 
             switch (_weaponId)
             {
@@ -387,12 +483,90 @@ public partial class PlayerPresentation : Node2D
                     DrawOutlinedRect(new Rect2(rx + 6.2f, -1.7f, 5.5f, 2.3f), lightMetal);
                     DrawRect(new Rect2(rx + 0.5f, -1.5f, 4.0f, 1.5f), _glowColor);
                     break;
-                case 7: // Laser: futuristic split emitter + glowing core
+                case 7: // Plasma: futuristic split emitter + glowing core
                     DrawOutlinedRect(new Rect2(rx - 2.5f, -3.0f, 9.0f, 5.4f), midMetal);
                     DrawOutlinedRect(new Rect2(rx + 6.5f, -2.8f, 9.0f, 1.8f), lightMetal);
                     DrawOutlinedRect(new Rect2(rx + 6.5f, 0.4f, 9.0f, 1.8f), lightMetal);
                     DrawRect(new Rect2(rx + 1.5f, -1.4f, 10.5f, 2.0f), _glowColor);
                     DrawRect(new Rect2(rx + 3.0f, -0.8f, 8.0f, 0.9f), _coreColor);
+                    break;
+                case 8: // Pistol: compact sidearm
+                    DrawOutlinedRect(new Rect2(rx - 1.0f, -2.0f, 10.5f, 3.2f), lightMetal);
+                    DrawRect(new Rect2(rx + 1.0f, -1.4f, 5.5f, 1.2f), _glowColor);
+                    break;
+                case 9: // ElementStaff: wooden shaft + arcane crystal orb
+                    DrawOutlinedRect(new Rect2(rx - 3.5f, -1.2f, 14.5f, 2.4f), new Color("78350f"));
+                    DrawCircle(new Vector2(rx + 13.0f, 0f), 4.6f, new Color("a855f7", 0.55f));
+                    DrawCircle(new Vector2(rx + 13.0f, 0f), 3.0f, new Color("e879f9"));
+                    DrawCircle(new Vector2(rx + 13.0f, 0f), 1.4f, Colors.White);
+                    break;
+                case 10: // Gatling: heavy twin/rotary barrels + ammo drum
+                    DrawOutlinedRect(new Rect2(rx - 3.5f, -3.2f, 9.5f, 6.4f), darkMetal);
+                    DrawOutlinedRect(new Rect2(rx + 5.5f, -2.8f, 10.8f, 1.9f), lightMetal);
+                    DrawOutlinedRect(new Rect2(rx + 5.5f, 0.2f, 10.8f, 1.9f), lightMetal);
+                    DrawRect(new Rect2(rx + 0.5f, -1.2f, 11.5f, 1.6f), _glowColor);
+                    break;
+                case 11: // IronSword: hilt + crossguard + lengthened steel blade (static tip = rx + 30.5 = 38px)
+                    DrawOutlinedRect(new Rect2(rx - 2.5f, -1.6f, 5.5f, 3.2f), new Color("78350f"));
+                    DrawOutlinedRect(new Rect2(rx + 2.5f, -5.2f, 2.5f, 10.4f), new Color("d97706"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 5.0f, -2.8f),
+                        new Vector2(rx + 25.5f, -1.8f),
+                        new Vector2(rx + 30.5f, 0f),
+                        new Vector2(rx + 25.5f, 1.8f),
+                        new Vector2(rx + 5.0f, 2.8f),
+                    }, new Color("cbd5e1"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 5.0f, -2.4f),
+                        new Vector2(rx + 25.0f, -1.4f),
+                        new Vector2(rx + 29.8f, 0f),
+                        new Vector2(rx + 5.0f, 0f),
+                    }, new Color("f8fafc"));
+                    DrawLine(new Vector2(rx + 5.5f, 0f), new Vector2(rx + 28.5f, 0f), Colors.White, 1.2f);
+                    break;
+                case 12: // LightsaberBlue: sleek metal hilt + lengthened glowing cyan blade (static tip = rx + 36.5 = 44px)
+                    DrawOutlinedRect(new Rect2(rx - 2.5f, -2.0f, 7.2f, 4.0f), midMetal);
+                    DrawRect(new Rect2(rx + 4.5f, -3.6f, 32.0f, 7.2f), new Color("38bdf8", 0.50f));
+                    DrawRect(new Rect2(rx + 4.5f, -2.1f, 31.6f, 4.2f), new Color("7dd3fc"));
+                    DrawRect(new Rect2(rx + 4.8f, -1.0f, 30.8f, 2.0f), Colors.White);
+                    DrawRect(new Rect2(rx + 35.0f, -0.6f, 1.5f, 1.2f), Colors.White);
+                    break;
+                case 13: // KnightLance: long wooden shaft + gold handguard + tapered lance (static tip = rx + 38.5 = 46px, peak +18 = 64px = 2.00u)
+                    DrawOutlinedRect(new Rect2(rx - 4.5f, -1.6f, 13.0f, 3.2f), new Color("78350f"));
+                    DrawOutlinedRect(new Rect2(rx + 7.5f, -4.6f, 3.6f, 9.2f), new Color("f59e0b"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 11.0f, -3.0f),
+                        new Vector2(rx + 38.5f, 0f),
+                        new Vector2(rx + 11.0f, 3.0f),
+                    }, new Color("fde68a"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 11.0f, -2.5f),
+                        new Vector2(rx + 37.8f, 0f),
+                        new Vector2(rx + 11.0f, 0f),
+                    }, new Color("fffbeb"));
+                    DrawLine(new Vector2(rx + 11.0f, 0f), new Vector2(rx + 37.0f, 0f), Colors.White, 1.2f);
+                    break;
+                case 14: // ThunderSpear: dark shaft + gold collar + electric blue spearhead (static tip = rx + 42.5 = 50px, peak +20 = 70px ≈ 2.20u)
+                    DrawOutlinedRect(new Rect2(rx - 5.0f, -1.5f, 24.5f, 3.0f), new Color("1e3a8a"));
+                    DrawRect(new Rect2(rx + 1.0f, -0.7f, 16.0f, 1.4f), new Color("38bdf8", 0.7f));
+                    DrawOutlinedRect(new Rect2(rx + 18.5f, -3.8f, 3.4f, 7.6f), new Color("fbbf24"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 21.8f, -3.8f),
+                        new Vector2(rx + 42.5f, 0f),
+                        new Vector2(rx + 21.8f, 3.8f),
+                    }, new Color("0ea5e9"));
+                    DrawColoredPolygon(new[]
+                    {
+                        new Vector2(rx + 22.0f, -2.2f),
+                        new Vector2(rx + 41.2f, 0f),
+                        new Vector2(rx + 22.0f, 2.2f),
+                    }, new Color("7dd3fc"));
+                    DrawLine(new Vector2(rx + 22.5f, 0f), new Vector2(rx + 40.5f, 0f), new Color("f0f9ff"), 1.6f);
                     break;
                 default: // Rifle / Burst
                     DrawOutlinedRect(new Rect2(rx - 3.0f, -2.4f, 9.5f, 4.0f), midMetal);
@@ -401,7 +575,7 @@ public partial class PlayerPresentation : Node2D
                     break;
             }
 
-            if (_muzzleFlashTimer > 0f)
+            if (_muzzleFlashTimer > 0f && !IsMeleeWeapon)
             {
                 var t = _muzzleFlashTimer / 0.075f;
                 var muzzleX = rx + GetBarrelTipOffsetX();

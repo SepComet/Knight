@@ -1274,7 +1274,7 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
                       [#{{ item.configId }}] {{ item.label }} ({{ item.detail }})
                     </option>
                   </optgroup>
-                  <optgroup label="武器箱 (101~107)">
+                  <optgroup label="武器箱 (101~114)">
                     <option
                       v-for="item in AIRDROP_ITEMS.filter((i) => i.category === 'weapon')"
                       :key="item.configId"

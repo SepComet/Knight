@@ -119,6 +119,7 @@ type PlayerEntity struct {
 	Gold              uint32 // 局内金币（仅存内存，绝不直接落库）
 	MoveSpeed     float32
 	DamageScale   float64
+	BaseCrit      float32
 	Pos           Vec2
 	Facing        float32
 	AnimState     knight.EntityAnimState
@@ -437,7 +438,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			}
 		}
 		var maxShield, maxEnergy, shieldRegenAmount int32
-		var shieldRegenDelay, shieldRegenInterval float32
+		var shieldRegenDelay, shieldRegenInterval, baseCrit float32
 		var shieldOverflowProtection bool
 		if charCfg, ok := r.characterConfig(charID); ok {
 			maxShield = charCfg.BaseShield
@@ -446,6 +447,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			shieldRegenInterval = charCfg.ShieldRegenInterval
 			shieldRegenAmount = charCfg.ShieldRegenAmount
 			shieldOverflowProtection = charCfg.ShieldOverflowProtection
+			baseCrit = charCfg.BaseCrit
 		}
 		if maxHP <= 0 {
 			maxHP = DefaultPlayerHP
@@ -463,6 +465,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			SkillID:                  skillID,
 			MoveSpeed:                moveSpeed,
 			DamageScale:              CharacterDamageScale(level),
+			BaseCrit:                 baseCrit,
 			Pos:                      spawn,
 			Facing:                   0,
 			AnimState:                knight.EntityAnimState_ANIM_IDLE,

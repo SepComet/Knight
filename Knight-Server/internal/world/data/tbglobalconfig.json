@@ -1,7 +1,7 @@
 [
   {
     "defaultCharacterId": 1,
-    "defaultWeaponId": 1,
+    "defaultWeaponId": 8,
     "defaultSkillId": 1,
     "defaultPlayerMoveSpeed": 5,
     "defaultPlayerColliderRadius": 0.15625,

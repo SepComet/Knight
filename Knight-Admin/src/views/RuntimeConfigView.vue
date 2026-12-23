@@ -28,6 +28,7 @@ import { useToastStore } from '@/stores/toast'
 import type {
   AdminConfigResponse,
   CharacterConfigItem,
+  ConfigPatchValue,
   ConfigScope,
   EnemyConfigItem,
   ItemConfigItem,
@@ -54,15 +55,20 @@ const data = ref<AdminConfigResponse | null>(null)
 const exporting = ref(false)
 const submitting = ref(false)
 
+type WeaponCategoryFilter = 'all' | 'ranged' | 'melee'
+const weaponFilter = ref<WeaponCategoryFilter>('all')
+
 interface FieldSpec {
   key: string
   label: string
-  step: number
-  min: number
+  kind?: 'number' | 'boolean'
+  step?: number
+  min?: number
   max?: number
   integer?: boolean
   positive?: boolean // strictly > 0
   unit?: string
+  visibility?: 'all' | 'ranged' | 'melee'
 }
 
 const CHARACTER_FIELDS: FieldSpec[] = [
@@ -73,20 +79,66 @@ const CHARACTER_FIELDS: FieldSpec[] = [
   { key: 'unlock_cost', label: '解锁蓝币', step: 10, min: 0, integer: true },
   { key: 'shield_regen_delay', label: '回盾延迟', step: 0.2, min: 0, unit: 's' },
   { key: 'shield_regen_amount', label: '回盾量', step: 1, min: 0, integer: true },
+  { key: 'base_crit', label: '基础暴击', step: 0.01, min: 0, max: 1 },
 ]
 
 const WEAPON_FIELDS: FieldSpec[] = [
-  { key: 'damage', label: '单发伤害', step: 1, min: 1, integer: true, positive: true },
-  { key: 'cooldown_sec', label: '射击冷却', step: 0.05, min: 0.03, positive: true, unit: 's' },
-  { key: 'projectile_speed', label: '弹道速度', step: 1, min: 1, positive: true },
-  { key: 'range', label: '射程', step: 1, min: 1, positive: true },
-  { key: 'energy_cost', label: '能量消耗', step: 1, min: 0, integer: true },
-  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true },
-  { key: 'pellet_count', label: '弹丸数', step: 1, min: 1, integer: true, positive: true },
-  { key: 'spread_deg', label: '散射角', step: 1, min: 0, unit: '°' },
-  { key: 'pierce_count', label: '穿透数', step: 1, min: 1, integer: true, positive: true },
-  { key: 'splash_radius', label: '溅射半径', step: 0.25, min: 0 },
+  // Shared core stats
+  { key: 'damage', label: '单发伤害', step: 1, min: 1, integer: true, positive: true, visibility: 'all' },
+  { key: 'cooldown_sec', label: '攻击冷却', step: 0.05, min: 0.03, positive: true, unit: 's', visibility: 'all' },
+  { key: 'range', label: '射程/范围', step: 0.2, min: 0.1, positive: true, visibility: 'all' },
+  { key: 'energy_cost', label: '能量消耗', step: 1, min: 0, integer: true, visibility: 'all' },
+  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true, visibility: 'all' },
+  { key: 'crit_rate', label: '暴击率', step: 0.01, min: 0, max: 1, visibility: 'all' },
+  // Ranged stats
+  { key: 'projectile_speed', label: '弹道速度', step: 1, min: 0, positive: true, visibility: 'ranged' },
+  { key: 'pellet_count', label: '弹丸数', step: 1, min: 0, integer: true, positive: true, visibility: 'ranged' },
+  { key: 'spread_deg', label: '散射角', step: 1, min: 0, max: 360, unit: '°', visibility: 'ranged' },
+  { key: 'inaccuracy_deg', label: '散布角', step: 1, min: 0, max: 360, unit: '°', visibility: 'ranged' },
+  { key: 'pierce_count', label: '穿透数', step: 1, min: 1, integer: true, positive: true, visibility: 'ranged' },
+  { key: 'splash_radius', label: '溅射半径', step: 0.25, min: 0, visibility: 'ranged' },
+  { key: 'bounce_count', label: '反弹次数', step: 1, min: 0, integer: true, visibility: 'ranged' },
+  { key: 'homing_turn_rate_deg', label: '追踪转向', step: 5, min: 0, unit: '°/s', visibility: 'ranged' },
+  // Melee stats
+  { key: 'melee_arc_deg', label: '挥砍弧度', step: 5, min: 0, max: 360, unit: '°', visibility: 'melee' },
+  { key: 'melee_half_width', label: '突刺半宽', step: 0.05, min: 0, visibility: 'melee' },
+  { key: 'lunge_distance', label: '前冲距离', step: 0.05, min: 0, visibility: 'melee' },
+  { key: 'knockback_force', label: '击退力度', step: 0.1, min: 0, visibility: 'melee' },
+  { key: 'chain_radius', label: '闪电链半径', step: 0.25, min: 0, visibility: 'melee' },
+  { key: 'can_destroy_bullets', label: '劈散弹幕', kind: 'boolean', visibility: 'melee' },
 ]
+
+const FIRE_MODE_LABELS: Record<number, string> = {
+  0: '单发',
+  1: '散射',
+  2: '连发',
+  3: '爆炸',
+  4: '反弹',
+  5: '挥砍',
+  6: '突刺',
+}
+
+function isMeleeWeapon(wpn?: WeaponConfigItem | Record<string, unknown>): boolean {
+  if (!wpn) return false
+  return Number((wpn as Record<string, unknown>).category ?? 0) === 1
+}
+
+function getFireModeLabel(mode?: number): string {
+  if (mode === undefined || mode === null) return ''
+  return FIRE_MODE_LABELS[mode] ?? `模式${mode}`
+}
+
+function visibleWeaponFields(wpn: WeaponConfigItem): FieldSpec[] {
+  const melee = isMeleeWeapon(wpn)
+  return WEAPON_FIELDS.filter(
+    (f) => !f.visibility || f.visibility === 'all' || (melee ? f.visibility === 'melee' : f.visibility === 'ranged'),
+  )
+}
+
+function formatPct(rate?: number): string {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) return '0%'
+  return `${Math.round(rate * 100)}%`
+}
 
 const ENEMY_FIELDS: FieldSpec[] = [
   { key: 'max_hp', label: '最大生命', step: 10, min: 1, integer: true, positive: true },
@@ -102,8 +154,8 @@ const ITEM_FIELDS: FieldSpec[] = [
   { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true },
 ]
 
-// Draft storage keyed by `${scope}:${id}` -> Record<fieldKey, number>
-const drafts = reactive<Record<string, Record<string, number>>>({})
+// Draft storage keyed by `${scope}:${id}` -> Record<fieldKey, ConfigPatchValue>
+const drafts = reactive<Record<string, Record<string, ConfigPatchValue>>>({})
 
 function draftKey(scope: ConfigScope, key: string | number) {
   return `${scope}:${key}`
@@ -120,15 +172,30 @@ function normalizeList<T extends { id: number }>(
 function readNumericField(obj: Record<string, unknown> | undefined, field: string): number {
   if (!obj) return 0
   if (field === 'pellet_count') {
-    const raw = obj.pellet_count ?? obj.pellets ?? 1
+    const raw = obj.pellet_count ?? obj.pellets ?? 0
     return Number(raw) || 0
   }
   const raw = obj[field]
   return typeof raw === 'number' && Number.isFinite(raw) ? raw : Number(raw ?? 0) || 0
 }
 
+function readBooleanField(obj: Record<string, unknown> | undefined, field: string): boolean {
+  if (!obj) return false
+  return Boolean(obj[field])
+}
+
+function readFieldValue(obj: Record<string, unknown> | undefined, spec: FieldSpec): ConfigPatchValue {
+  if (spec.kind === 'boolean') return readBooleanField(obj, spec.key)
+  return readNumericField(obj, spec.key)
+}
+
 function approxEqual(a: number, b: number): boolean {
   return Math.abs(a - b) < 1e-5
+}
+
+function valuesEqual(a: ConfigPatchValue, b: ConfigPatchValue, spec: FieldSpec): boolean {
+  if (spec.kind === 'boolean') return Boolean(a) === Boolean(b)
+  return approxEqual(Number(a), Number(b))
 }
 
 // ===== Normalized Domain Arrays =====
@@ -137,6 +204,13 @@ const effCharacters = computed(() => normalizeList<CharacterConfigItem>(data.val
 
 const baseWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.base?.weapons))
 const effWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.effective?.weapons))
+const rangedWeaponCount = computed(() => effWeapons.value.filter((w) => !isMeleeWeapon(w)).length)
+const meleeWeaponCount = computed(() => effWeapons.value.filter((w) => isMeleeWeapon(w)).length)
+const filteredWeapons = computed(() => {
+  if (weaponFilter.value === 'ranged') return effWeapons.value.filter((w) => !isMeleeWeapon(w))
+  if (weaponFilter.value === 'melee') return effWeapons.value.filter((w) => isMeleeWeapon(w))
+  return effWeapons.value
+})
 
 const baseEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.base?.enemies))
 const effEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.effective?.enemies))
@@ -194,10 +268,22 @@ const runtimeValidationError = computed(() => {
 })
 
 // ===== Override Detection Helpers =====
-function getScopeOverrideMap(scope: Exclude<ConfigScope, 'runtime'>): Record<string, Record<string, number>> {
+function getScopeOverrideMap(scope: Exclude<ConfigScope, 'runtime'>): Record<string, Record<string, ConfigPatchValue>> {
   const ov = data.value?.overrides?.[scope]
   if (!ov || typeof ov !== 'object') return {}
   return ov
+}
+
+function findFieldSpec(scope: Exclude<ConfigScope, 'runtime'>, field: string): FieldSpec | undefined {
+  const list =
+    scope === 'character'
+      ? CHARACTER_FIELDS
+      : scope === 'weapon'
+        ? WEAPON_FIELDS
+        : scope === 'enemy'
+          ? ENEMY_FIELDS
+          : ITEM_FIELDS
+  return list.find((f) => f.key === field)
 }
 
 function isFieldOverridden(
@@ -212,6 +298,10 @@ function isFieldOverridden(
     return true
   }
   if (!baseRow || !effRow) return false
+  const spec = findFieldSpec(scope, field)
+  if (spec?.kind === 'boolean') {
+    return readBooleanField(baseRow, field) !== readBooleanField(effRow, field)
+  }
   return !approxEqual(readNumericField(baseRow, field), readNumericField(effRow, field))
 }
 
@@ -287,10 +377,10 @@ function syncDraftsFromData(res: AdminConfigResponse) {
   ) => {
     for (const row of list) {
       const k = draftKey(scope, row.id)
-      const obj: Record<string, number> = {}
+      const obj: Record<string, ConfigPatchValue> = {}
       const rec = row as unknown as Record<string, unknown>
       for (const f of fields) {
-        obj[f.key] = readNumericField(rec, f.key)
+        obj[f.key] = readFieldValue(rec, f)
       }
       drafts[k] = obj
     }
@@ -302,10 +392,14 @@ function syncDraftsFromData(res: AdminConfigResponse) {
   syncDomain('item', normalizeList(res.effective.items), ITEM_FIELDS)
 }
 
-function getDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number): Record<string, number> {
+function getDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number): Record<string, ConfigPatchValue> {
   const k = draftKey(scope, id)
   if (!drafts[k]) drafts[k] = {}
   return drafts[k]
+}
+
+function setBooleanDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number, key: string, value: boolean) {
+  getDraft(scope, id)[key] = value
 }
 
 function computeRowPatch(
@@ -313,13 +407,21 @@ function computeRowPatch(
   id: number,
   effRow: Record<string, unknown>,
   fields: FieldSpec[],
-): Record<string, number> {
+): Record<string, ConfigPatchValue> {
   const d = getDraft(scope, id)
-  const patch: Record<string, number> = {}
+  const patch: Record<string, ConfigPatchValue> = {}
   for (const f of fields) {
+    if (f.kind === 'boolean') {
+      const cur = readBooleanField(effRow, f.key)
+      const next = Boolean(d[f.key])
+      if (next !== cur) {
+        patch[f.key] = next
+      }
+      continue
+    }
     const cur = readNumericField(effRow, f.key)
     const next = d[f.key]
-    if (typeof next === 'number' && Number.isFinite(next) && !approxEqual(cur, next)) {
+    if (typeof next === 'number' && Number.isFinite(next) && !valuesEqual(cur, next, f)) {
       patch[f.key] = f.integer ? Math.round(next) : Number(next.toFixed(4))
     }
   }
@@ -329,10 +431,14 @@ function computeRowPatch(
 function validateRowDraft(
   scope: Exclude<ConfigScope, 'runtime'>,
   id: number,
+  effRow: Record<string, unknown>,
   fields: FieldSpec[],
 ): string {
   const d = getDraft(scope, id)
+  const isMelee = scope === 'weapon' && isMeleeWeapon(effRow)
   for (const f of fields) {
+    if (f.kind === 'boolean') continue
+    if (isMelee && f.visibility === 'ranged') continue
     const val = d[f.key]
     if (typeof val !== 'number' || !Number.isFinite(val)) {
       return `${f.label} (${f.key}) 必须为有效数字`
@@ -340,7 +446,7 @@ function validateRowDraft(
     if (f.positive && val <= 0) {
       return `${f.label} (${f.key}) 必须大于 0`
     }
-    if (val < f.min) {
+    if (f.min !== undefined && val < f.min) {
       return `${f.label} (${f.key}) 不能小于 ${f.min}`
     }
     if (f.max !== undefined && val > f.max) {
@@ -359,14 +465,15 @@ function discardRowDraft(
   effRow: Record<string, unknown>,
   fields: FieldSpec[],
 ) {
-  const obj: Record<string, number> = {}
+  const obj: Record<string, ConfigPatchValue> = {}
   for (const f of fields) {
-    obj[f.key] = readNumericField(effRow, f.key)
+    obj[f.key] = readFieldValue(effRow, f)
   }
   drafts[draftKey(scope, id)] = obj
 }
 
-function formatVal(v: number, spec?: FieldSpec): string {
+function formatVal(v: ConfigPatchValue, spec?: FieldSpec): string {
+  if (spec?.kind === 'boolean' || typeof v === 'boolean') return v ? '开启' : '关闭'
   if (!Number.isFinite(v)) return '—'
   if (spec?.integer || Number.isInteger(v)) return String(v)
   return Number(v.toFixed(3)).toString()
@@ -395,7 +502,7 @@ interface PendingConfigModal {
   kind: 'put' | 'delete' | 'reset_all'
   scope?: ConfigScope
   key?: string
-  patch?: Record<string, number>
+  patch?: Record<string, ConfigPatchValue>
   title: string
   description: string
   confirmLabel: string
@@ -458,7 +565,7 @@ function openSaveDomainRowModal(
   effRow: Record<string, unknown>,
   fields: FieldSpec[],
 ) {
-  const err = validateRowDraft(scope, id, fields)
+  const err = validateRowDraft(scope, id, effRow, fields)
   if (err) {
     toast.error(err)
     return
@@ -470,7 +577,7 @@ function openSaveDomainRowModal(
   }
   const diffLines = Object.entries(patch).map(([k, nextVal]) => {
     const spec = fields.find((f) => f.key === k)
-    const curVal = readNumericField(effRow, k)
+    const curVal = spec ? readFieldValue(effRow, spec) : readNumericField(effRow, k)
     return `${spec?.label ?? k} (${k}): ${formatVal(curVal, spec)} → ${formatVal(nextVal, spec)}`
   })
 
@@ -683,7 +790,7 @@ onMounted(loadConfig)
         @click="activeTab = 'weapon'"
       >
         <Crosshair class="w-3.5 h-3.5" />
-        <span>武器库 ({{ effWeapons.length || 7 }})</span>
+        <span>武器库 ({{ effWeapons.length || 14 }})</span>
         <span
           v-if="overrideCounts.weapon > 0"
           class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
@@ -1020,7 +1127,7 @@ onMounted(loadConfig)
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           <div
             v-for="f in CHARACTER_FIELDS"
             :key="f.key"
@@ -1040,6 +1147,7 @@ onMounted(loadConfig)
               type="number"
               :step="f.step"
               :min="f.min"
+              :max="f.max"
               class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
             />
             <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
@@ -1056,15 +1164,59 @@ onMounted(loadConfig)
       </div>
     </div>
 
-    <!-- ==================== TAB 3: WEAPONS (7) ==================== -->
+    <!-- ==================== TAB 3: WEAPONS (14) ==================== -->
     <div v-else-if="data && activeTab === 'weapon'" class="space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              weaponFilter === 'all'
+                ? 'bg-energy/20 border-energy/60 text-energy font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="weaponFilter = 'all'"
+          >
+            全部 ({{ effWeapons.length }})
+          </button>
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              weaponFilter === 'ranged'
+                ? 'bg-shield/20 border-shield/60 text-shield font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="weaponFilter = 'ranged'"
+          >
+            远程 ({{ rangedWeaponCount }})
+          </button>
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              weaponFilter === 'melee'
+                ? 'bg-gems/20 border-gems/60 text-purple-300 font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="weaponFilter = 'melee'"
+          >
+            近战 ({{ meleeWeaponCount }})
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-500 font-mono">
+          按武器类型自适应展示远程/近战 C3 参数
+        </div>
+      </div>
+
       <StateBanner
-        v-if="!effWeapons.length"
+        v-if="!filteredWeapons.length"
         mode="empty"
         title="服务端未返回武器配置域数据"
       />
       <div
-        v-for="wpn in effWeapons"
+        v-for="wpn in filteredWeapons"
         :key="wpn.id"
         class="ops-card p-4 space-y-3.5 transition-colors"
         :class="
@@ -1083,13 +1235,59 @@ onMounted(loadConfig)
               />
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-bold text-slate-100">
                   {{ wpn.display_name || getWeaponMeta(wpn.id).displayName }}
                 </span>
                 <code class="text-[11px] font-mono text-slate-500">
                   #{{ wpn.id }} {{ wpn.name || getWeaponMeta(wpn.id).codeName }}
                 </code>
+                <span
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border"
+                  :class="
+                    isMeleeWeapon(wpn)
+                      ? 'bg-gems/20 text-purple-300 border-gems/50'
+                      : 'bg-shield/15 text-shield border-shield/40'
+                  "
+                >
+                  {{ isMeleeWeapon(wpn) ? '近战' : '远程' }}
+                </span>
+                <span
+                  v-if="wpn.fire_mode !== undefined"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-300 border border-border"
+                >
+                  {{ getFireModeLabel(wpn.fire_mode) }}
+                </span>
+                <span
+                  v-if="wpn.crit_rate !== undefined"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums bg-gold/10 text-gold/90 border border-gold/30"
+                >
+                  暴击 {{ formatPct(wpn.crit_rate) }}
+                </span>
+                <span
+                  v-if="!isMeleeWeapon(wpn) && (wpn.bounce_count ?? 0) > 0"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-energy/15 text-energy border border-energy/40"
+                >
+                  反弹×{{ wpn.bounce_count }}
+                </span>
+                <span
+                  v-if="!isMeleeWeapon(wpn) && (wpn.homing_turn_rate_deg ?? 0) > 0"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-healthy/15 text-healthy border border-healthy/40"
+                >
+                  追踪
+                </span>
+                <span
+                  v-if="isMeleeWeapon(wpn) && wpn.can_destroy_bullets"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-healthy/15 text-healthy border border-healthy/40"
+                >
+                  可消弹
+                </span>
+                <span
+                  v-if="isMeleeWeapon(wpn) && (wpn.chain_radius ?? 0) > 0"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-energy/15 text-energy border border-energy/40"
+                >
+                  闪电链
+                </span>
                 <span
                   v-if="isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
                   class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
@@ -1133,9 +1331,9 @@ onMounted(loadConfig)
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           <div
-            v-for="f in WEAPON_FIELDS"
+            v-for="f in visibleWeaponFields(wpn)"
             :key="f.key"
             class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
             :class="
@@ -1148,20 +1346,35 @@ onMounted(loadConfig)
               <span class="text-slate-300 font-medium">{{ f.label }}</span>
               <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
             </div>
+            <button
+              v-if="f.kind === 'boolean'"
+              type="button"
+              class="w-full px-2 py-1 text-xs font-mono rounded border transition-colors"
+              :class="
+                getDraft('weapon', wpn.id)[f.key]
+                  ? 'bg-healthy/20 border-healthy/60 text-healthy font-semibold'
+                  : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+              "
+              @click="setBooleanDraft('weapon', wpn.id, f.key, !Boolean(getDraft('weapon', wpn.id)[f.key]))"
+            >
+              {{ getDraft('weapon', wpn.id)[f.key] ? '开启' : '关闭' }}
+            </button>
             <input
+              v-else
               v-model.number="getDraft('weapon', wpn.id)[f.key]"
               type="number"
               :step="f.step"
               :min="f.min"
+              :max="f.max"
               class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
             />
             <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-              <span>基线 {{ formatVal(readNumericField(baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
+              <span>基线 {{ formatVal(readFieldValue(baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, f), f) }}</span>
               <span
                 v-if="isFieldOverridden('weapon', wpn.id, f.key, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
                 class="text-gold font-semibold"
               >
-                → {{ formatVal(readNumericField(wpn as unknown as Record<string, unknown>, f.key), f) }}
+                → {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
               </span>
             </div>
           </div>

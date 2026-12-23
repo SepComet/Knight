@@ -148,4 +148,282 @@ public sealed class ProjectileMotionTests
         tracker.Advance(0.05f, world);
         Assert.True(tracker.LogicalPosition.X > 5.5f);
     }
+
+    [Fact]
+    public void SweepCircleAgainstWallsWithNormal_ReturnsExactOutwardNormals()
+    {
+        var world = CreateHorizontalWallWorld();
+        var wallR = BattleCollision.GetProjectileWallRadius(0.25f);
+
+        // Hit bottom face of wall [15,8,20,9] moving +Y -> outward normal (0, -1)
+        var (posBottom, normBottom, hitBottom) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(17.5f, 7.2f),
+            new BattleVec2(17.5f, 9.2f),
+            wallR,
+            world);
+        Assert.True(hitBottom);
+        Assert.Equal(8.0f - wallR, posBottom.Y, 4);
+        Assert.Equal(0f, normBottom.X, 4);
+        Assert.Equal(-1f, normBottom.Y, 4);
+
+        // Hit top face of wall moving -Y -> outward normal (0, 1)
+        var (posTop, normTop, hitTop) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(17.5f, 9.8f),
+            new BattleVec2(17.5f, 7.8f),
+            wallR,
+            world);
+        Assert.True(hitTop);
+        Assert.Equal(9.0f + wallR, posTop.Y, 4);
+        Assert.Equal(0f, normTop.X, 4);
+        Assert.Equal(1f, normTop.Y, 4);
+
+        // Hit right room boundary moving +X -> outward normal (-1, 0)
+        var (posRight, normRight, hitRight) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(29.2f, 5f),
+            new BattleVec2(30.5f, 5f),
+            wallR,
+            world);
+        Assert.True(hitRight);
+        Assert.Equal(30.0f - wallR, posRight.X, 4);
+        Assert.Equal(-1f, normRight.X, 4);
+        Assert.Equal(0f, normRight.Y, 4);
+    }
+
+    [Fact]
+    public void Tracker_DirectionFlipOrWallDetach_UnlocksHitWallLocallyAndSnaps()
+    {
+        var world = CreateHorizontalWallWorld();
+        var wallR = BattleCollision.GetProjectileWallRadius(0.25f);
+
+        // Non-bounceable tracker hits the bottom wall face and stops
+        var tracker = new ProjectileMotionTracker(
+            configId: 1u,
+            spawnPos: new BattleVec2(17.5f, 7.6f),
+            facingDegrees: 90f,
+            spawnTimeSeconds: 0.0,
+            initialSpeedTilesPerSec: 18f,
+            wallCollisionRadius: wallR,
+            fixedSpeed: true,
+            smoothEnabled: true,
+            bounceable: false);
+        tracker.Advance(0.05f, world);
+        Assert.True(tracker.HitWallLocally);
+
+        // Authoritative snapshot with > 20° heading flip (rebound downward -90°) unlocks & snaps
+        tracker.PushSnapshot(new BattleVec2(17.5f, 7.5f), facingDegrees: -90f, alive: true, timestampSeconds: 0.07, world);
+        Assert.False(tracker.HitWallLocally);
+        Assert.Equal(-90f, tracker.FacingDegrees, 3);
+        Assert.Equal(7.5f, tracker.LogicalPosition.Y, 4);
+
+        // Hit wall again, then snapshot detaches along outward normal (0, -1) with same facing
+        tracker.PushSnapshot(new BattleVec2(17.5f, 7.6f), facingDegrees: 90f, alive: true, timestampSeconds: 0.14, world);
+        tracker.Advance(0.05f, world);
+        Assert.True(tracker.HitWallLocally);
+
+        tracker.PushSnapshot(new BattleVec2(17.5f, 7.2f), facingDegrees: 90f, alive: true, timestampSeconds: 0.21, world);
+        Assert.False(tracker.HitWallLocally);
+        Assert.Equal(7.2f, tracker.LogicalPosition.Y, 4);
+    }
+
+    [Fact]
+    public void Tracker_BounceableProjectile_ReflectsSmoothlyOffWallWithoutStopping()
+    {
+        var world = CreateHorizontalWallWorld();
+        var wallR = BattleCollision.GetProjectileWallRadius(0.26f);
+
+        // Launch diagonally up-right (45°) toward horizontal wall at y=8
+        var tracker = new ProjectileMotionTracker(
+            configId: 7u,
+            spawnPos: new BattleVec2(17.0f, 7.5f),
+            facingDegrees: 45f,
+            spawnTimeSeconds: 0.0,
+            initialSpeedTilesPerSec: 20f,
+            wallCollisionRadius: wallR,
+            fixedSpeed: true,
+            smoothEnabled: true,
+            bounceable: true);
+
+        tracker.Advance(0.06f, world); // travels 1.2 tiles: hits y=8-wallR and reflects down-right (-45°)
+        Assert.False(tracker.HitWallLocally);
+        Assert.True(tracker.LocalBounceCount >= 1);
+        Assert.InRange(tracker.FacingDegrees, -47f, -43f);
+        Assert.True(tracker.LogicalPosition.Y < 8.0f - wallR);
+        Assert.True(tracker.LogicalPosition.X > 17.5f);
+    }
+
+    [Fact]
+    public void SweepCircleAgainstWallsWithNormal_45DegreeCorner_AveragesBothAxesAndReversesBounce()
+    {
+        var world = CreateHorizontalWallWorld();
+        var wallR = BattleCollision.GetProjectileWallRadius(0.25f);
+        var invSqrt2 = 1f / MathF.Sqrt(2f);
+
+        // Hit bottom-left expanded corner (15 - wallR, 8 - wallR) along exact 45° diagonal (+1, +1)
+        var (hitPos, normal, hit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(14.0f - wallR, 7.0f - wallR),
+            new BattleVec2(16.0f - wallR, 9.0f - wallR),
+            wallR,
+            world);
+
+        Assert.True(hit);
+        Assert.Equal(15.0f - wallR, hitPos.X, 4);
+        Assert.Equal(8.0f - wallR, hitPos.Y, 4);
+        Assert.Equal(-invSqrt2, normal.X, 4);
+        Assert.Equal(-invSqrt2, normal.Y, 4);
+
+        // Room top-right corner (30 - wallR, 20 - wallR) along exact 45° diagonal
+        var (cornerPos, cornerNormal, cornerHit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(29.0f - wallR, 19.0f - wallR),
+            new BattleVec2(31.0f - wallR, 21.0f - wallR),
+            wallR,
+            world);
+
+        Assert.True(cornerHit);
+        Assert.Equal(30.0f - wallR, cornerPos.X, 4);
+        Assert.Equal(20.0f - wallR, cornerPos.Y, 4);
+        Assert.Equal(-invSqrt2, cornerNormal.X, 4);
+        Assert.Equal(-invSqrt2, cornerNormal.Y, 4);
+
+        // Bounceable tracker hitting the AABB 45° corner reflects straight back (-135°)
+        var tracker = new ProjectileMotionTracker(
+            configId: 7u,
+            spawnPos: new BattleVec2(14.5f - wallR, 7.5f - wallR),
+            facingDegrees: 45f,
+            spawnTimeSeconds: 0.0,
+            initialSpeedTilesPerSec: 20f,
+            wallCollisionRadius: wallR,
+            fixedSpeed: true,
+            smoothEnabled: true,
+            bounceable: true);
+
+        tracker.Advance(0.06f, world);
+        Assert.False(tracker.HitWallLocally);
+        Assert.Equal(1, tracker.LocalBounceCount);
+        Assert.InRange(tracker.FacingDegrees, -137f, -133f);
+        Assert.True(tracker.LogicalPosition.X < 15.0f - wallR);
+        Assert.True(tracker.LogicalPosition.Y < 8.0f - wallR);
+    }
+
+    [Fact]
+    public void SweepCircleAgainstWallsWithNormal_StartOverlapMultiWall_AccumulatesAndHasFallback()
+    {
+        var invSqrt2 = 1f / MathF.Sqrt(2f);
+        var radius = 0.25f;
+        var walls = new[]
+        {
+            new BattleWallAabb(0f, 0f, 2f, 10f),  // left wall
+            new BattleWallAabb(0f, 0f, 10f, 2f),  // bottom wall
+        };
+
+        // Circle center (2.1, 2.1) overlaps both walls equally -> outward normal (+1/sqrt(2), +1/sqrt(2))
+        var (pos, normal, hit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(2.1f, 2.1f),
+            new BattleVec2(1.5f, 1.5f),
+            radius,
+            roomWidth: 20f,
+            roomHeight: 20f,
+            walls);
+
+        Assert.True(hit);
+        Assert.Equal(2.1f, pos.X, 4);
+        Assert.Equal(2.1f, pos.Y, 4);
+        Assert.Equal(invSqrt2, normal.X, 4);
+        Assert.Equal(invSqrt2, normal.Y, 4);
+
+        // Two opposite walls cancel push normals -> fallback uses normalized -direction
+        var oppositeWalls = new[]
+        {
+            new BattleWallAabb(0f, 0f, 5.1f, 10f),  // pushes +X
+            new BattleWallAabb(4.9f, 0f, 10f, 10f), // pushes -X
+        };
+        var (_, fallbackNorm, oppHit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(5.0f, 5.0f),
+            new BattleVec2(5.0f, 6.0f),
+            radius,
+            roomWidth: 20f,
+            roomHeight: 20f,
+            oppositeWalls);
+
+        Assert.True(oppHit);
+        Assert.Equal(0f, fallbackNorm.X, 4);
+        Assert.Equal(-1f, fallbackNorm.Y, 4);
+
+        // Zero-length motion with cancelled normals falls back to unit (1, 0) instead of zero vector
+        var (_, zeroFallback, zeroHit) = BattleCollision.SweepCircleAgainstWallsWithNormal(
+            new BattleVec2(5.0f, 5.0f),
+            new BattleVec2(5.0f, 5.0f),
+            radius,
+            roomWidth: 20f,
+            roomHeight: 20f,
+            oppositeWalls);
+
+        Assert.True(zeroHit);
+        Assert.Equal(1f, zeroFallback.X, 4);
+        Assert.Equal(0f, zeroFallback.Y, 4);
+    }
+
+    [Fact]
+    public void Tracker_HomingHighTurnRate_ConvergesSmoothlyAndHardSnapsOnWallOrLargeJump()
+    {
+        var world = CreateHorizontalWallWorld();
+        var wallR = BattleCollision.GetProjectileWallRadius(0.25f);
+        var initialOffset = new BattleVec2(0.25f, 0.15f);
+
+        var tracker = new ProjectileMotionTracker(
+            configId: 9u,
+            spawnPos: new BattleVec2(5f, 5f),
+            facingDegrees: 0f,
+            spawnTimeSeconds: 0.0,
+            initialSpeedTilesPerSec: 14f,
+            wallCollisionRadius: wallR,
+            initialVisualOffsetTiles: initialOffset,
+            fixedSpeed: true,
+            smoothEnabled: true,
+            bounceable: false,
+            homing: true);
+
+        Assert.True(tracker.Homing);
+
+        // 450°/s at 15Hz => 30° per snapshot (>20° bounce threshold, <=60° homing threshold)
+        var authPos = new BattleVec2(5.9f, 5.2f);
+        tracker.PushSnapshot(authPos, facingDegrees: 30f, alive: true, timestampSeconds: 0.067, world);
+
+        // Should NOT hard-snap position or clear muzzle visual offset
+        Assert.NotEqual(authPos.X, tracker.LogicalPosition.X);
+        Assert.True(tracker.LogicalPosition.X > 5.0f && tracker.LogicalPosition.X < authPos.X);
+        Assert.Equal(initialOffset.X, tracker.VisualOffsetTiles.X, 4);
+        Assert.Equal(0f, tracker.FacingDegrees, 4);
+
+        // Advancing frames converges heading smoothly toward 30°
+        tracker.Advance(1f / 60f, world);
+        Assert.InRange(tracker.FacingDegrees, 4f, 15f);
+        tracker.Advance(1f / 60f, world);
+        tracker.Advance(1f / 60f, world);
+        Assert.InRange(tracker.FacingDegrees, 12f, 29f);
+
+        // Next 30° turn (30° -> 60°) also avoids hard snap
+        var prevX = tracker.LogicalPosition.X;
+        var jumpPos = new BattleVec2(prevX + 0.8f, tracker.LogicalPosition.Y + 0.6f);
+        tracker.PushSnapshot(jumpPos, facingDegrees: 60f, alive: true, timestampSeconds: 0.133, world);
+        Assert.True(tracker.LogicalPosition.X < jumpPos.X - 0.1f);
+        Assert.InRange(tracker.FacingDegrees, 12f, 29f);
+
+        // Sudden >60° reversal (60° -> 150°, delta=90°) MUST hard-snap immediately
+        var snapPos = new BattleVec2(8.0f, 6.0f);
+        tracker.PushSnapshot(snapPos, facingDegrees: 150f, alive: true, timestampSeconds: 0.2, world);
+        Assert.Equal(snapPos.X, tracker.LogicalPosition.X, 4);
+        Assert.Equal(snapPos.Y, tracker.LogicalPosition.Y, 4);
+        Assert.Equal(150f, tracker.FacingDegrees, 3);
+        Assert.Equal(0f, tracker.VisualOffsetTiles.X, 4);
+
+        // When HitWallLocally is true, a >20° turn unlocks and hard-snaps immediately
+        tracker.PushSnapshot(new BattleVec2(17.5f, 7.6f), facingDegrees: 90f, alive: true, timestampSeconds: 0.25, world);
+        tracker.Advance(0.05f, world);
+        Assert.True(tracker.HitWallLocally);
+
+        tracker.PushSnapshot(new BattleVec2(17.5f, 7.5f), facingDegrees: 120f, alive: true, timestampSeconds: 0.31, world);
+        Assert.False(tracker.HitWallLocally);
+        Assert.Equal(120f, tracker.FacingDegrees, 3);
+        Assert.Equal(7.5f, tracker.LogicalPosition.Y, 4);
+    }
 }

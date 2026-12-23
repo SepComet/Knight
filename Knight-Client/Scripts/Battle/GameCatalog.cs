@@ -25,9 +25,10 @@ public sealed record CharacterCatalogEntry(
     int ShieldRegenAmount,
     bool ShieldOverflowProtection,
     bool InitiallyOwned = false,
-    uint DefaultWeaponId = 1u,
+    uint DefaultWeaponId = 8u,
     float ColliderRadius = 0.15625f,
-    string SpriteTintHex = "ffffff")
+    string SpriteTintHex = "ffffff",
+    float BaseCrit = 0f)
 {
     public int MaxHpAtLevel(int level)
     {
@@ -68,23 +69,56 @@ public sealed record WeaponCatalogEntry(
     float SpreadDeg = 0f,
     uint ProjectileConfigId = 1u,
     float VisualBarrelLengthPx = 15f,
-    float VisualMuzzleOffsetPx = 4.5f)
+    float VisualMuzzleOffsetPx = 4.5f,
+    int Category = 0,
+    float InaccuracyDeg = 0f,
+    float CritRate = 0f,
+    int BounceCount = 0,
+    bool CanDestroyBullets = false,
+    float MeleeArcDeg = 0f,
+    float MeleeHalfWidth = 0f,
+    float LungeDistance = 0f,
+    float KnockbackForce = 0f,
+    float ChainRadius = 0f,
+    float HomingTurnRateDeg = 0f)
 {
+    public bool IsMelee => Category == GameCatalog.WeaponCategoryMelee;
+
+    public MeleeAttackStyle AttackStyle => FireMode switch
+    {
+        GameCatalog.FireModeMeleeSlash => MeleeAttackStyle.MeleeStyleSlash,
+        GameCatalog.FireModeMeleeThrust => MeleeAttackStyle.MeleeStyleThrust,
+        _ => MeleeAttackStyle.MeleeStyleNone,
+    };
+
     public string CompactName => !string.IsNullOrWhiteSpace(ShortName) ? ShortName : DisplayName;
 
     public string StatsSummary
     {
         get
         {
+            if (IsMelee)
+            {
+                var style = AttackStyle == MeleeAttackStyle.MeleeStyleThrust ? "突刺" : "挥砍";
+                var extra = CanDestroyBullets ? " · 消弹" : "";
+                if (ChainRadius > 0f)
+                    extra += " · 连锁";
+                return $"近战{style} · 伤害 {Damage}{extra} · 耗蓝 {EnergyCost}";
+            }
+
             var dmg = PelletCount > 1 ? $"伤害 {Damage}×{PelletCount}" : $"伤害 {Damage}";
-            var extra = SplashRadius > 0f && PierceCount > 1
-                ? $" · 穿透{PierceCount}"
-                : SplashRadius > 0f
-                    ? " · 范围爆炸"
-                    : PierceCount > 1
+            var rangedExtra = BounceCount > 0
+                ? $" · 反弹{BounceCount}"
+                : HomingTurnRateDeg > 0f
+                    ? " · 追踪"
+                    : SplashRadius > 0f && PierceCount > 1
                         ? $" · 穿透{PierceCount}"
-                        : "";
-            return $"{dmg}{extra} · 耗蓝 {EnergyCost}";
+                        : SplashRadius > 0f
+                            ? " · 范围爆炸"
+                            : PierceCount > 1
+                                ? $" · 穿透{PierceCount}"
+                                : "";
+            return $"{dmg}{rangedExtra} · 耗蓝 {EnergyCost}";
         }
     }
 }
@@ -195,7 +229,8 @@ public sealed record CharacterCatalogOverride(
     float? ShieldRegenInterval = null,
     int? ShieldRegenAmount = null,
     bool? ShieldOverflowProtection = null,
-    string? Description = null);
+    string? Description = null,
+    float? BaseCrit = null);
 
 /// <summary>服务端下发的武器数值覆盖项（仅非空有效字段覆盖 Luban 基线，保留客户端视觉配置）。</summary>
 public sealed record WeaponCatalogOverride(
@@ -213,7 +248,18 @@ public sealed record WeaponCatalogOverride(
     float? SpreadDeg = null,
     int? PierceCount = null,
     float? SplashRadius = null,
-    int? EnergyCost = null);
+    int? EnergyCost = null,
+    int? Category = null,
+    float? InaccuracyDeg = null,
+    float? CritRate = null,
+    int? BounceCount = null,
+    bool? CanDestroyBullets = null,
+    float? MeleeArcDeg = null,
+    float? MeleeHalfWidth = null,
+    float? LungeDistance = null,
+    float? KnockbackForce = null,
+    float? ChainRadius = null,
+    float? HomingTurnRateDeg = null);
 
 /// <summary>服务端 /api/v1/catalog 热更覆盖补丁。</summary>
 public sealed record RemoteCatalogPatch(
@@ -251,6 +297,16 @@ public static class GameCatalog
     public const int ItemEffectWeaponChest = 8;
     public const uint DestructibleConfigGoldOre = 201u;
     public const uint DestructibleConfigEnergyOre = 202u;
+
+    public const int WeaponCategoryRanged = 0;
+    public const int WeaponCategoryMelee = 1;
+    public const int FireModeSingle = 0;
+    public const int FireModeSpread = 1;
+    public const int FireModeBurst = 2;
+    public const int FireModeAoe = 3;
+    public const int FireModeBounce = 4;
+    public const int FireModeMeleeSlash = 5;
+    public const int FireModeMeleeThrust = 6;
 
     public const uint StatusFlagInvulnerable = 1u;
     public const uint StatusFlagShield = 2u;
@@ -430,7 +486,8 @@ public static class GameCatalog
                 InitiallyOwned: row.InitiallyOwned,
                 DefaultWeaponId: (uint)Math.Max(1, row.DefaultWeaponId),
                 ColliderRadius: radius,
-                SpriteTintHex: string.IsNullOrWhiteSpace(row.SpriteTintHex) ? "ffffff" : row.SpriteTintHex);
+                SpriteTintHex: string.IsNullOrWhiteSpace(row.SpriteTintHex) ? "ffffff" : row.SpriteTintHex,
+                BaseCrit: float.IsFinite(row.BaseCrit) ? Math.Clamp(row.BaseCrit, 0f, 1f) : 0f);
         }
 
         if (byId.Count == 0)
@@ -491,9 +548,10 @@ public static class GameCatalog
             if (row == null || row.Id <= 0)
                 continue;
             var id = (uint)row.Id;
-            var projId = (uint)Math.Max(1, row.ProjectileConfigId);
+            var isMelee = row.Category == WeaponCategoryMelee;
+            var projId = isMelee ? (uint)Math.Max(0, row.ProjectileConfigId) : (uint)Math.Max(1, row.ProjectileConfigId);
             ProjectileCatalogEntry? proj = null;
-            if (projState != null && projState.ById.TryGetValue(projId, out var matchedProj))
+            if (projId > 0 && projState != null && projState.ById.TryGetValue(projId, out var matchedProj))
                 proj = matchedProj;
 
             byId[id] = new WeaponCatalogEntry(
@@ -510,7 +568,7 @@ public static class GameCatalog
                 SplashRadius: Math.Max(0f, row.SplashRadius),
                 EnergyCost: Math.Max(0, row.EnergyCost),
                 Damage: Math.Max(1, row.Damage),
-                PelletCount: Math.Max(1, row.PelletCount),
+                PelletCount: isMelee ? Math.Max(0, row.PelletCount) : Math.Max(1, row.PelletCount),
                 ShortName: row.ShortName,
                 FireMode: row.FireMode,
                 Rarity: row.Rarity,
@@ -521,7 +579,18 @@ public static class GameCatalog
                 SpreadDeg: row.SpreadDeg,
                 ProjectileConfigId: projId,
                 VisualBarrelLengthPx: row.VisualBarrelLengthPx,
-                VisualMuzzleOffsetPx: row.VisualMuzzleOffsetPx);
+                VisualMuzzleOffsetPx: row.VisualMuzzleOffsetPx,
+                Category: row.Category,
+                InaccuracyDeg: Math.Max(0f, row.InaccuracyDeg),
+                CritRate: float.IsFinite(row.CritRate) ? Math.Clamp(row.CritRate, 0f, 1f) : 0f,
+                BounceCount: Math.Max(0, row.BounceCount),
+                CanDestroyBullets: row.CanDestroyBullets,
+                MeleeArcDeg: Math.Max(0f, row.MeleeArcDeg),
+                MeleeHalfWidth: Math.Max(0f, row.MeleeHalfWidth),
+                LungeDistance: Math.Max(0f, row.LungeDistance),
+                KnockbackForce: Math.Max(0f, row.KnockbackForce),
+                ChainRadius: Math.Max(0f, row.ChainRadius),
+                HomingTurnRateDeg: Math.Max(0f, row.HomingTurnRateDeg));
         }
 
         if (byId.Count == 0)
@@ -752,6 +821,7 @@ public static class GameCatalog
                         ShieldRegenAmount = regenAmount,
                         ShieldOverflowProtection = ov.ShieldOverflowProtection ?? cur.ShieldOverflowProtection,
                         Description = !string.IsNullOrWhiteSpace(ov.Description) ? ov.Description : cur.Description,
+                        BaseCrit = ov.BaseCrit is float bc && float.IsFinite(bc) && bc >= 0f && bc <= 1f ? bc : cur.BaseCrit,
                     };
                 }
             }
@@ -764,6 +834,11 @@ public static class GameCatalog
                     if (ov == null || ov.Id == 0 || !weaponById.TryGetValue(ov.Id, out var cur))
                         continue;
 
+                    var nextCategory = ov.Category is WeaponCategoryRanged or WeaponCategoryMelee
+                        ? ov.Category.Value
+                        : cur.Category;
+                    var nextIsMelee = nextCategory == WeaponCategoryMelee;
+
                     weaponById[ov.Id] = cur with
                     {
                         CodeName = !string.IsNullOrWhiteSpace(ov.CodeName) ? ov.CodeName : cur.CodeName,
@@ -773,13 +848,24 @@ public static class GameCatalog
                         ShopPrice = ov.ShopPrice is >= 0 ? ov.ShopPrice.Value : cur.ShopPrice,
                         CooldownSec = ov.CooldownSec is float cd && float.IsFinite(cd) && cd > 0f ? cd : cur.CooldownSec,
                         Damage = ov.Damage is > 0 ? ov.Damage.Value : cur.Damage,
-                        ProjectileSpeed = ov.ProjectileSpeed is float ps && float.IsFinite(ps) && ps > 0f ? ps : cur.ProjectileSpeed,
+                        ProjectileSpeed = ov.ProjectileSpeed is float ps && float.IsFinite(ps) && (nextIsMelee ? ps >= 0f : ps > 0f) ? ps : cur.ProjectileSpeed,
                         Range = ov.Range is float rng && float.IsFinite(rng) && rng > 0f ? rng : cur.Range,
-                        PelletCount = ov.PelletCount is > 0 ? ov.PelletCount.Value : cur.PelletCount,
+                        PelletCount = ov.PelletCount is int pc && (nextIsMelee ? pc >= 0 : pc > 0) ? pc : cur.PelletCount,
                         SpreadDeg = ov.SpreadDeg is float spr && float.IsFinite(spr) && spr >= 0f ? spr : cur.SpreadDeg,
                         PierceCount = ov.PierceCount is > 0 ? ov.PierceCount.Value : cur.PierceCount,
                         SplashRadius = ov.SplashRadius is float splash && float.IsFinite(splash) && splash >= 0f ? splash : cur.SplashRadius,
                         EnergyCost = ov.EnergyCost is >= 0 ? ov.EnergyCost.Value : cur.EnergyCost,
+                        Category = nextCategory,
+                        InaccuracyDeg = ov.InaccuracyDeg is float inacc && float.IsFinite(inacc) && inacc >= 0f && inacc <= 360f ? inacc : cur.InaccuracyDeg,
+                        CritRate = ov.CritRate is float cr && float.IsFinite(cr) && cr >= 0f && cr <= 1f ? cr : cur.CritRate,
+                        BounceCount = ov.BounceCount is >= 0 ? ov.BounceCount.Value : cur.BounceCount,
+                        CanDestroyBullets = ov.CanDestroyBullets ?? cur.CanDestroyBullets,
+                        MeleeArcDeg = ov.MeleeArcDeg is float arc && float.IsFinite(arc) && arc >= 0f && arc <= 360f ? arc : cur.MeleeArcDeg,
+                        MeleeHalfWidth = ov.MeleeHalfWidth is float hw && float.IsFinite(hw) && hw >= 0f ? hw : cur.MeleeHalfWidth,
+                        LungeDistance = ov.LungeDistance is float ld && float.IsFinite(ld) && ld >= 0f ? ld : cur.LungeDistance,
+                        KnockbackForce = ov.KnockbackForce is float kb && float.IsFinite(kb) && kb >= 0f ? kb : cur.KnockbackForce,
+                        ChainRadius = ov.ChainRadius is float ch && float.IsFinite(ch) && ch >= 0f ? ch : cur.ChainRadius,
+                        HomingTurnRateDeg = ov.HomingTurnRateDeg is float ht && float.IsFinite(ht) && ht >= 0f ? ht : cur.HomingTurnRateDeg,
                     };
                 }
             }
