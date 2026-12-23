@@ -199,42 +199,31 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 		}
 	}
 
-	// 2. Validation errors across scopes -> 400.
+	// 2. Read-only Luban scopes (character / weapon / enemy / item) MUST return 410 Gone on PUT and DELETE.
+	readOnlyPaths := []string{
+		"/api/admin/config/character/1",
+		"/api/admin/config/weapon/4",
+		"/api/admin/config/enemy/101",
+		"/api/admin/config/item/2",
+	}
+	for _, path := range readOnlyPaths {
+		if rec := doReq(t, h, http.MethodPut, path, tok, map[string]any{"patch": map[string]any{"damage": 99}, "reason": "x"}); rec.Code != http.StatusGone {
+			t.Fatalf("PUT read-only %s: expected 410 Gone, got %d (%s)", path, rec.Code, rec.Body.String())
+		}
+		if rec := doReq(t, h, http.MethodDelete, path, tok, map[string]any{"reason": "x"}); rec.Code != http.StatusGone {
+			t.Fatalf("DELETE read-only %s: expected 410 Gone, got %d (%s)", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 2b. Validation errors on unknown scope & runtime/global -> 400.
 	badPuts := []struct {
 		path string
 		body map[string]any
 	}{
 		{"/api/admin/config/unknown/1", map[string]any{"patch": map[string]any{"a": 1}, "reason": "x"}},
 		{"/api/admin/config/runtime/notglobal", map[string]any{"patch": map[string]any{"min_players": 1}, "reason": "x"}},
-		{"/api/admin/config/character/99", map[string]any{"patch": map[string]any{"base_hp": 100}, "reason": "x"}},
-		{"/api/admin/config/character/01", map[string]any{"patch": map[string]any{"base_hp": 100}, "reason": "x"}},
-		{"/api/admin/config/character/1", map[string]any{"patch": map[string]any{"base_hp": 0}, "reason": "x"}},
-		{"/api/admin/config/character/1", map[string]any{"patch": map[string]any{"bad_field": 1}, "reason": "x"}},
-		{"/api/admin/config/weapon/99", map[string]any{"patch": map[string]any{"damage": 10}, "reason": "x"}},
-		{"/api/admin/config/weapon/4", map[string]any{"patch": map[string]any{"damage": -5}, "reason": "x"}},
-		{"/api/admin/config/weapon/4", map[string]any{"patch": map[string]any{"pellet_count": 0}, "reason": "x"}},
-		{"/api/admin/config/weapon/7", map[string]any{"patch": map[string]any{"bounce_count": -1}, "reason": "x"}},
-		{"/api/admin/config/weapon/7", map[string]any{"patch": map[string]any{"bounce_count": 100001}, "reason": "x"}},
-		{"/api/admin/config/weapon/9", map[string]any{"patch": map[string]any{"homing_turn_rate_deg": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/9", map[string]any{"patch": map[string]any{"homing_turn_rate_deg": 1080.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"knockback_force": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"knockback_force": 100.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"lunge_distance": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"lunge_distance": 100.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"melee_arc_deg": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/11", map[string]any{"patch": map[string]any{"melee_arc_deg": 360.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"melee_half_width": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/13", map[string]any{"patch": map[string]any{"melee_half_width": 100.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/14", map[string]any{"patch": map[string]any{"chain_radius": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/14", map[string]any{"patch": map[string]any{"chain_radius": 100.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"inaccuracy_deg": -0.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"inaccuracy_deg": 360.1}, "reason": "x"}},
-		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"crit_rate": -0.01}, "reason": "x"}},
-		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"crit_rate": 1.01}, "reason": "x"}},
-		{"/api/admin/config/enemy/50", map[string]any{"patch": map[string]any{"max_hp": 100}, "reason": "x"}},
-		{"/api/admin/config/enemy/101", map[string]any{"patch": map[string]any{"attack_cooldown": 0}, "reason": "x"}},
-		{"/api/admin/config/item/99", map[string]any{"patch": map[string]any{"shop_price": 10}, "reason": "x"}},
-		{"/api/admin/config/item/2", map[string]any{"patch": map[string]any{"effect_value": -1}, "reason": "x"}},
+		{"/api/admin/config/runtime/global", map[string]any{"patch": map[string]any{"min_players": 0}, "reason": "x"}},
+		{"/api/admin/config/runtime/global", map[string]any{"patch": map[string]any{"coin_multiplier": 10.5}, "reason": "x"}},
 	}
 	for _, bp := range badPuts {
 		if rec := doReq(t, h, http.MethodPut, bp.path, tok, bp.body); rec.Code != http.StatusBadRequest {
@@ -242,18 +231,14 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 		}
 	}
 
-	// 3. PUT across all 5 scopes!
+	// 3. PUT on runtime/global works (with partial merge).
 	puts := []struct {
 		path   string
 		patch  map[string]any
 		reason string
 	}{
-		{"/api/admin/config/runtime/global", map[string]any{"min_players": 1, "coin_multiplier": 2.0}, "单人活动"},
-		{"/api/admin/config/character/1", map[string]any{"base_hp": 150, "speed": 5.5}, "骑士加强"},
-		{"/api/admin/config/weapon/4", map[string]any{"damage": 45}, "榴弹增伤"},
-		{"/api/admin/config/weapon/4", map[string]any{"energy_cost": 2}, "榴弹降耗(保留增伤)"},
-		{"/api/admin/config/enemy/101", map[string]any{"max_hp": 600, "attack_cooldown": 1.4}, "Boss增强"},
-		{"/api/admin/config/item/2", map[string]any{"effect_value": 100, "shop_price": 25}, "大血瓶促销"},
+		{"/api/admin/config/runtime/global", map[string]any{"min_players": 1}, "单人活动"},
+		{"/api/admin/config/runtime/global", map[string]any{"coin_multiplier": 2.0}, "双倍蓝币(保留单人)"},
 	}
 	for _, p := range puts {
 		rec := doReq(t, h, http.MethodPut, p.path, tok, map[string]any{"patch": p.patch, "reason": p.reason})
@@ -261,7 +246,6 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 			t.Fatalf("PUT %s: expected 200, got %d (%s)", p.path, rec.Code, rec.Body.String())
 		}
 		m := decodeMap(t, rec)
-		// Full {config_version, base, overrides, effective} returned on mutation.
 		for _, k := range []string{"config_version", "base", "overrides", "effective"} {
 			if _, ok := m[k]; !ok {
 				t.Fatalf("PUT %s missing key %q in response", p.path, k)
@@ -269,34 +253,41 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 		}
 	}
 
-	// Verify partial merge on weapon/4 preserved damage=45 AND energy_cost=2.
+	// Verify partial merge preserved min_players=1 AND coin_multiplier=2.0.
 	rec = doReq(t, h, http.MethodGet, "/api/admin/config", tok, nil)
 	full := decodeMap(t, rec)
-	w4Ov := full["overrides"].(map[string]any)["weapon"].(map[string]any)["4"].(map[string]any)
-	if w4Ov["damage"] != float64(45) || w4Ov["energy_cost"] != float64(2) {
-		t.Fatalf("expected merged weapon/4 override {damage:45, energy_cost:2}, got %v", w4Ov)
+	rtOv := full["overrides"].(map[string]any)["runtime"].(map[string]any)
+	if rtOv["min_players"] != float64(1) || rtOv["coin_multiplier"] != float64(2.0) {
+		t.Fatalf("expected merged runtime override {min_players:1, coin_multiplier:2.0}, got %v", rtOv)
 	}
 	if rcfg.MinPlayers() != 1 || rcfg.CoinMultiplier() != 2.0 {
 		t.Fatalf("expected live RuntimeConfigApplier updated to 1 / 2.0, got %d / %v", rcfg.MinPlayers(), rcfg.CoinMultiplier())
 	}
 
-	// 4. Rollback test: if Store fails, in-memory catalog rolls back cleanly.
+	// 4. Rollback test: if Store fails on runtime/global, in-memory catalog rolls back cleanly.
 	st.failUpsert = true
-	rec = doReq(t, h, http.MethodPut, "/api/admin/config/weapon/4", tok, map[string]any{
-		"patch":  map[string]any{"damage": 999},
+	rec = doReq(t, h, http.MethodPut, "/api/admin/config/runtime/global", tok, map[string]any{
+		"patch":  map[string]any{"min_players": 4},
 		"reason": "should fail & rollback",
 	})
 	st.failUpsert = false
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("failing store upsert: expected 500, got %d", rec.Code)
 	}
-	for _, w := range cat.EffectiveCatalog().Weapons {
-		if w.ID == 4 && w.Damage != 45 {
-			t.Fatalf("expected weapon 4 rolled back to damage=45, got %d", w.Damage)
-		}
+	if cat.EffectiveCatalog().Runtime.MinPlayers != 1 {
+		t.Fatalf("expected runtime min_players rolled back to 1, got %d", cat.EffectiveCatalog().Runtime.MinPlayers)
 	}
 
-	// 5. GET /api/admin/config/export-patch downloads JSON attachment with all 5 overrides sorted.
+	// 5. Seed a legacy enemy override directly in Store to verify SSOT ignores non-runtime rows.
+	_, _ = st.fakeStore.UpsertRuntimeOverrideTx(context.Background(), UpsertOverrideInput{
+		Scope:     configScopeEnemy,
+		Key:       "101",
+		PatchJSON: json.RawMessage(`{"max_hp":9999}`),
+		Operator:  "legacy",
+		Reason:    "legacy row",
+	})
+
+	// GET /api/admin/config/export-patch only exports runtime overrides (ignores legacy Luban rows).
 	expRec := doReq(t, h, http.MethodGet, "/api/admin/config/export-patch", tok, nil)
 	if expRec.Code != http.StatusOK {
 		t.Fatalf("export-patch: expected 200, got %d (%s)", expRec.Code, expRec.Body.String())
@@ -307,14 +298,14 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 	}
 	exp := decodeMap(t, expRec)
 	expItems := exp["overrides"].([]any)
-	if len(expItems) != 5 {
-		t.Fatalf("expected 5 exported overrides across all 5 scopes, got %d: %v", len(expItems), expItems)
+	if len(expItems) != 1 {
+		t.Fatalf("expected 1 exported runtime override, got %d: %v", len(expItems), expItems)
 	}
 	if exp["exported_at"] == "" || exp["config_version"] == nil {
 		t.Fatalf("missing exported_at/config_version in export-patch: %v", exp)
 	}
 
-	// 6. Startup SyncRuntimeConfig restores all 5 scopes into a fresh ConfigCatalog + RuntimeConfigApplier!
+	// 6. Startup SyncRuntimeConfig restores runtime/global and IGNORES legacy Luban table overrides!
 	catFresh := newFakeConfigCatalog()
 	rcfgFresh := &fakeRuntimeConfig{minPlayers: 2, coinMultiplier: 1.0}
 	srvFresh := NewServer(DefaultConfig(), Deps{
@@ -329,31 +320,26 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 	if rcfgFresh.MinPlayers() != 1 || rcfgFresh.CoinMultiplier() != 2.0 {
 		t.Fatalf("fresh applier not synced: %d / %v", rcfgFresh.MinPlayers(), rcfgFresh.CoinMultiplier())
 	}
-	effFresh := catFresh.EffectiveCatalog()
-	foundBoss := false
-	for _, e := range effFresh.Enemies {
-		if e.ID == 101 && e.MaxHP == 600 {
-			foundBoss = true
+	for _, e := range catFresh.EffectiveCatalog().Enemies {
+		if e.ID == 101 && e.MaxHP == 9999 {
+			t.Fatalf("SyncRuntimeConfig MUST ignore legacy enemy/101 override to protect Luban SSOT")
 		}
 	}
-	if !foundBoss {
-		t.Fatalf("SyncRuntimeConfig did not restore enemy/101 max_hp=600")
-	}
 
-	// 7. DELETE /api/admin/config/weapon/4 restores weapon 4 to base while keeping other scopes.
-	delRec := doReq(t, h, http.MethodDelete, "/api/admin/config/weapon/4", tok, map[string]any{"reason": "还原榴弹"})
+	// 7. DELETE /api/admin/config/runtime/global restores runtime defaults.
+	delRec := doReq(t, h, http.MethodDelete, "/api/admin/config/runtime/global", tok, map[string]any{"reason": "还原运行参数"})
 	if delRec.Code != http.StatusOK {
-		t.Fatalf("DELETE weapon/4: expected 200, got %d (%s)", delRec.Code, delRec.Body.String())
+		t.Fatalf("DELETE runtime/global: expected 200, got %d (%s)", delRec.Code, delRec.Body.String())
 	}
-	delMap := decodeMap(t, delRec)
-	if len(delMap["overrides"].(map[string]any)["weapon"].(map[string]any)) != 0 {
-		t.Fatalf("expected weapon overrides cleared after DELETE")
-	}
-	if len(delMap["overrides"].(map[string]any)["enemy"].(map[string]any)) != 1 {
-		t.Fatalf("expected enemy overrides preserved after DELETE weapon/4")
+	if rcfg.MinPlayers() != 2 || rcfg.CoinMultiplier() != 1.0 {
+		t.Fatalf("expected live RuntimeConfigApplier restored to {2, 1.0}, got %d / %v", rcfg.MinPlayers(), rcfg.CoinMultiplier())
 	}
 
-	// 8. DELETE /api/admin/config clears ALL overrides across all scopes + writes audit log.
+	// 8. Re-apply runtime override, then DELETE /api/admin/config clears overrides + writes audit log.
+	_ = doReq(t, h, http.MethodPut, "/api/admin/config/runtime/global", tok, map[string]any{
+		"patch":  map[string]any{"min_players": 1},
+		"reason": "re-apply",
+	})
 	clearRec := doReq(t, h, http.MethodDelete, "/api/admin/config", tok, map[string]any{"reason": "全部回滚默认"})
 	if clearRec.Code != http.StatusOK {
 		t.Fatalf("DELETE all config: expected 200, got %d (%s)", clearRec.Code, clearRec.Body.String())

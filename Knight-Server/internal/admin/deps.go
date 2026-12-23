@@ -128,7 +128,7 @@ type SpectatorController interface {
 // SeedLabProvider runs deterministic dungeon generation inspection and batch benchmarks.
 type SeedLabProvider interface {
 	InspectSeed(seed uint64) SeedInspectResult
-	BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error)
+	BenchmarkSeeds(startSeed uint64, count int, mode string) (SeedBenchmarkResult, error)
 }
 
 // ConfigCatalogController manages the full 5-scope Luban baseline + override hot-reload
@@ -878,6 +878,7 @@ type BossDistItem struct {
 
 // SeedBenchmarkResult is the response body for POST /api/admin/seed/benchmark.
 type SeedBenchmarkResult struct {
+	Mode                  string                        `json:"mode"`
 	StartSeed             uint64                        `json:"start_seed,string"`
 	Count                 int                           `json:"count"`
 	TotalDurationMs       float64                       `json:"total_duration_ms"`

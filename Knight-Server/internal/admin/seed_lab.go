@@ -4,11 +4,15 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 )
 
 const (
 	minSeedBenchmarkCount = 1
 	maxSeedBenchmarkCount = 5000
+
+	seedBenchmarkModeSequential = "sequential"
+	seedBenchmarkModeRandom     = "random"
 )
 
 type seedInspectRequest struct {
@@ -18,6 +22,7 @@ type seedInspectRequest struct {
 type seedBenchmarkRequest struct {
 	StartSeed *FlexUint64 `json:"start_seed"`
 	Count     int         `json:"count"`
+	Mode      string      `json:"mode"`
 }
 
 func (s *Server) handleSeedInspect(w http.ResponseWriter, r *http.Request) {
@@ -55,22 +60,34 @@ func (s *Server) handleSeedBenchmark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode == "" {
+		mode = seedBenchmarkModeSequential
+	}
+	if mode != seedBenchmarkModeSequential && mode != seedBenchmarkModeRandom {
+		writeError(w, http.StatusBadRequest, `mode must be "random" or "sequential"`)
+		return
+	}
+
 	var startSeed uint64 = 1
 	if req.StartSeed != nil {
 		startSeed = req.StartSeed.Uint64()
 	}
 
-	res, err := s.deps.SeedLab.BenchmarkSeeds(startSeed, req.Count)
+	res, err := s.deps.SeedLab.BenchmarkSeeds(startSeed, req.Count, mode)
 	if err != nil {
 		if errors.Is(err, ErrInvalidArgument) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		slog.Error("admin seed benchmark failed", "start_seed", startSeed, "count", req.Count, "err", err)
+		slog.Error("admin seed benchmark failed", "mode", mode, "start_seed", startSeed, "count", req.Count, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 
+	if res.Mode == "" {
+		res.Mode = mode
+	}
 	normalizeSeedBenchmarkResult(&res)
 	writeJSON(w, http.StatusOK, res)
 }

@@ -10,6 +10,7 @@ type fakeSeedLab struct {
 	lastInspectSeed uint64
 	lastStartSeed   uint64
 	lastCount       int
+	lastMode        string
 	benchErr        error
 }
 
@@ -43,14 +44,20 @@ func (f *fakeSeedLab) InspectSeed(seed uint64) SeedInspectResult {
 	}
 }
 
-func (f *fakeSeedLab) BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error) {
+func (f *fakeSeedLab) BenchmarkSeeds(startSeed uint64, count int, mode string) (SeedBenchmarkResult, error) {
 	f.lastStartSeed = startSeed
 	f.lastCount = count
+	f.lastMode = mode
 	if f.benchErr != nil {
 		return SeedBenchmarkResult{}, f.benchErr
 	}
+	outStart := startSeed
+	if mode == seedBenchmarkModeRandom {
+		outStart = 0
+	}
 	return SeedBenchmarkResult{
-		StartSeed:           startSeed,
+		Mode:                mode,
+		StartSeed:           outStart,
 		Count:               count,
 		TotalDurationMs:     12.5,
 		AvgMicrosPerRun:     125.0,
@@ -141,11 +148,11 @@ func TestSeedLab_InspectAndBenchmark(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("benchmark string start_seed: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if lab.lastStartSeed != testSeed1 || lab.lastCount != 1000 {
-		t.Fatalf("unexpected benchmark args: start=%d count=%d", lab.lastStartSeed, lab.lastCount)
+	if lab.lastStartSeed != testSeed1 || lab.lastCount != 1000 || lab.lastMode != seedBenchmarkModeSequential {
+		t.Fatalf("unexpected benchmark args: start=%d count=%d mode=%q", lab.lastStartSeed, lab.lastCount, lab.lastMode)
 	}
 	bench := decodeMap(t, rec)
-	if bench["start_seed"] != fmt.Sprintf("%d", testSeed1) || bench["count"] != float64(1000) ||
+	if bench["mode"] != seedBenchmarkModeSequential || bench["start_seed"] != fmt.Sprintf("%d", testSeed1) || bench["count"] != float64(1000) ||
 		bench["constraint_pass_count"] != float64(1000) || bench["constraint_pass_rate"] != 1.0 {
 		t.Fatalf("unexpected benchmark response: %v", bench)
 	}
@@ -162,13 +169,23 @@ func TestSeedLab_InspectAndBenchmark(t *testing.T) {
 		t.Fatalf("benchmark count=5000: expected 200, got %d", rec.Code)
 	}
 
-	// 6. Invalid benchmark counts / start_seed -> 400.
+	// 5b. Benchmark with mode="random" (no start_seed required).
+	rec = doReq(t, h, http.MethodPost, "/api/admin/seed/benchmark", tok, `{"mode": "random", "count": 100}`)
+	if rec.Code != http.StatusOK || lab.lastMode != seedBenchmarkModeRandom || lab.lastCount != 100 {
+		t.Fatalf("benchmark random mode: status=%d mode=%q count=%d", rec.Code, lab.lastMode, lab.lastCount)
+	}
+	if decodeMap(t, rec)["mode"] != seedBenchmarkModeRandom {
+		t.Fatalf("expected mode=random in response")
+	}
+
+	// 6. Invalid benchmark counts / start_seed / mode -> 400.
 	for _, raw := range []string{
 		`{"start_seed": 1, "count": 0}`,
 		`{"start_seed": 1, "count": -10}`,
 		`{"start_seed": 1, "count": 5001}`,
 		`{"start_seed": "abc", "count": 10}`,
 		`{"start_seed": -1, "count": 10}`,
+		`{"mode": "bogus", "count": 10}`,
 	} {
 		if rec := doReq(t, h, http.MethodPost, "/api/admin/seed/benchmark", tok, raw); rec.Code != http.StatusBadRequest {
 			t.Fatalf("bad benchmark %s: expected 400, got %d (%s)", raw, rec.Code, rec.Body.String())

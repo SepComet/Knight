@@ -1,15 +1,21 @@
 package world
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
 const (
 	seedBenchmarkMinCount = 1
 	seedBenchmarkMaxCount = 5000
+
+	SeedBenchmarkModeSequential = "sequential"
+	SeedBenchmarkModeRandom     = "random"
 )
 
 // SeedNodeInspect 单局 Seed 拓扑复现中的单个网格节点视图。
@@ -54,6 +60,7 @@ type BossDistItem struct {
 
 // SeedBenchmarkResult 批量种子算法抽样统计结果（供论文评估与图表导出）。
 type SeedBenchmarkResult struct {
+	Mode                  string                        `json:"mode"`
 	StartSeed             uint64                        `json:"start_seed,string"`
 	Count                 int                           `json:"count"`
 	TotalDurationMs       float64                       `json:"total_duration_ms"`
@@ -121,8 +128,21 @@ func InspectSeed(seed uint64) SeedInspectResult {
 
 // BenchmarkSeeds 批量生成 count 个连续种子（[1, 5000]）的 1-1 ~ 1-3 地牢，校验全部硬约束并返回分布统计。
 func BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error) {
+	return BenchmarkSeedsWithMode(startSeed, count, SeedBenchmarkModeSequential)
+}
+
+// BenchmarkSeedsWithMode 按指定抽样模式（sequential=连续种子，random=crypto/rand 随机种子）批量生成 count 组 1-1 ~ 1-3 地牢并统计分布。
+func BenchmarkSeedsWithMode(startSeed uint64, count int, mode string) (SeedBenchmarkResult, error) {
 	if count < seedBenchmarkMinCount || count > seedBenchmarkMaxCount {
 		return SeedBenchmarkResult{}, fmt.Errorf("count=%d out of range [%d, %d]", count, seedBenchmarkMinCount, seedBenchmarkMaxCount)
+	}
+
+	normalizedMode := strings.ToLower(strings.TrimSpace(mode))
+	if normalizedMode == "" {
+		normalizedMode = SeedBenchmarkModeSequential
+	}
+	if normalizedMode != SeedBenchmarkModeSequential && normalizedMode != SeedBenchmarkModeRandom {
+		return SeedBenchmarkResult{}, fmt.Errorf("mode=%q must be %q or %q", mode, SeedBenchmarkModeSequential, SeedBenchmarkModeRandom)
 	}
 
 	stages := make([]string, DefaultTotalMinorStages)
@@ -154,9 +174,24 @@ func BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error) {
 	}
 	passCount := 0
 
+	var seeds []uint64
+	effectiveStartSeed := startSeed
+	if normalizedMode == SeedBenchmarkModeRandom {
+		effectiveStartSeed = 0
+		seeds = make([]uint64, count)
+		for i := 0; i < count; i++ {
+			seeds[i] = nextRandomBenchmarkSeed()
+		}
+	}
+
 	start := time.Now()
 	for i := 0; i < count; i++ {
-		seed := startSeed + uint64(i)
+		var seed uint64
+		if normalizedMode == SeedBenchmarkModeRandom {
+			seed = seeds[i]
+		} else {
+			seed = startSeed + uint64(i)
+		}
 		bossCounts[SelectBossConfigID(seed)]++
 
 		runValid := true
@@ -214,7 +249,8 @@ func BenchmarkSeeds(startSeed uint64, count int) (SeedBenchmarkResult, error) {
 	avgMicros := float64(elapsed.Nanoseconds()) / 1e3 / float64(count)
 
 	return SeedBenchmarkResult{
-		StartSeed:             startSeed,
+		Mode:                  normalizedMode,
+		StartSeed:             effectiveStartSeed,
 		Count:                 count,
 		TotalDurationMs:       roundFloat(totalMs, 3),
 		AvgMicrosPerRun:       roundFloat(avgMicros, 2),
@@ -421,6 +457,19 @@ func verifyFloorHardConstraints(floor *FloorInstance, isFinalMinor bool, mainPat
 		return false
 	}
 	return true
+}
+
+func nextRandomBenchmarkSeed() uint64 {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		if s := binary.LittleEndian.Uint64(b[:]); s != 0 {
+			return s
+		}
+	}
+	if ts := uint64(time.Now().UnixNano()); ts != 0 {
+		return ts
+	}
+	return 1
 }
 
 func roundFloat(v float64, decimals int) float64 {

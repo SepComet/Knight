@@ -679,7 +679,10 @@ export interface BossDistItem {
   ratio: number
 }
 
+export type SeedBenchmarkMode = 'random' | 'sequential'
+
 export interface SeedBenchmarkResult {
+  mode?: SeedBenchmarkMode
   start_seed: string
   count: number
   total_duration_ms: number

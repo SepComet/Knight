@@ -608,22 +608,33 @@ func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
 		}
 	}
 
-	bench, err := lab.BenchmarkSeeds(1, 20)
+	bench, err := lab.BenchmarkSeeds(1, 20, "sequential")
 	if err != nil {
-		t.Fatalf("BenchmarkSeeds(1, 20) err = %v", err)
+		t.Fatalf("BenchmarkSeeds(1, 20, sequential) err = %v", err)
 	}
-	if bench.StartSeed != 1 || bench.Count != 20 || bench.ConstraintPassCount != 20 || bench.ConstraintPassRate != 1.0 {
+	if bench.Mode != "sequential" || bench.StartSeed != 1 || bench.Count != 20 || bench.ConstraintPassCount != 20 || bench.ConstraintPassRate != 1.0 {
 		t.Fatalf("unexpected benchmark result: %+v", bench)
 	}
 	if len(bench.BossDistribution) != 2 || len(bench.RoomCountHistogram) != 3 {
 		t.Fatalf("unexpected benchmark distributions: boss=%+v hist=%+v", bench.BossDistribution, bench.RoomCountHistogram)
 	}
 
-	if _, err := lab.BenchmarkSeeds(1, 0); !errors.Is(err, admin.ErrInvalidArgument) {
+	randBench, err := lab.BenchmarkSeeds(0, 20, "random")
+	if err != nil {
+		t.Fatalf("BenchmarkSeeds(0, 20, random) err = %v", err)
+	}
+	if randBench.Mode != "random" || randBench.StartSeed != 0 || randBench.Count != 20 || randBench.ConstraintPassCount != 20 {
+		t.Fatalf("unexpected random benchmark result: %+v", randBench)
+	}
+
+	if _, err := lab.BenchmarkSeeds(1, 0, "sequential"); !errors.Is(err, admin.ErrInvalidArgument) {
 		t.Fatalf("BenchmarkSeeds(count=0) err = %v, want admin.ErrInvalidArgument", err)
 	}
-	if _, err := lab.BenchmarkSeeds(1, 5001); !errors.Is(err, admin.ErrInvalidArgument) {
+	if _, err := lab.BenchmarkSeeds(1, 5001, "sequential"); !errors.Is(err, admin.ErrInvalidArgument) {
 		t.Fatalf("BenchmarkSeeds(count=5001) err = %v, want admin.ErrInvalidArgument", err)
+	}
+	if _, err := lab.BenchmarkSeeds(1, 10, "unknown"); !errors.Is(err, admin.ErrInvalidArgument) {
+		t.Fatalf("BenchmarkSeeds(mode=unknown) err = %v, want admin.ErrInvalidArgument", err)
 	}
 }
 

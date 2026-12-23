@@ -2,26 +2,25 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ArrowRight,
+  BookOpen,
   Coins,
   Crosshair,
-  Download,
   Layers,
+  Lock,
   Package,
   RefreshCw,
   RotateCcw,
   Save,
+  Search,
   Shield,
   Skull,
   Sliders,
-  Trash2,
   Users,
 } from 'lucide-vue-next'
 import {
-  deleteDomainConfig,
-  downloadConfigExportPatch,
   getRuntimeConfig,
-  resetAllConfigOverrides,
-  updateDomainConfig,
+  resetRuntimeGlobalConfig,
+  updateRuntimeGlobalConfig,
 } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
@@ -29,7 +28,6 @@ import type {
   AdminConfigResponse,
   CharacterConfigItem,
   ConfigPatchValue,
-  ConfigScope,
   EnemyConfigItem,
   ItemConfigItem,
   WeaponConfigItem,
@@ -52,60 +50,70 @@ const activeTab = ref<DomainTab>('runtime')
 const loading = ref(true)
 const errorMsg = ref('')
 const data = ref<AdminConfigResponse | null>(null)
-const exporting = ref(false)
 const submitting = ref(false)
 
 type WeaponCategoryFilter = 'all' | 'ranged' | 'melee'
 const weaponFilter = ref<WeaponCategoryFilter>('all')
+const searchKeyword = ref('')
 
 interface FieldSpec {
   key: string
   label: string
-  kind?: 'number' | 'boolean'
-  step?: number
-  min?: number
-  max?: number
+  kind?: 'number' | 'boolean' | 'percent'
   integer?: boolean
-  positive?: boolean // strictly > 0
   unit?: string
   visibility?: 'all' | 'ranged' | 'melee'
 }
 
 const CHARACTER_FIELDS: FieldSpec[] = [
-  { key: 'base_hp', label: '基础生命', step: 5, min: 1, integer: true, positive: true },
-  { key: 'base_shield', label: '基础护盾', step: 5, min: 0, integer: true },
-  { key: 'base_energy', label: '基础能量', step: 10, min: 0, integer: true },
-  { key: 'speed', label: '移动速度', step: 0.1, min: 0.5, positive: true },
-  { key: 'unlock_cost', label: '解锁蓝币', step: 10, min: 0, integer: true },
-  { key: 'shield_regen_delay', label: '回盾延迟', step: 0.2, min: 0, unit: 's' },
-  { key: 'shield_regen_amount', label: '回盾量', step: 1, min: 0, integer: true },
-  { key: 'base_crit', label: '基础暴击', step: 0.01, min: 0, max: 1 },
+  { key: 'base_hp', label: '基础生命', integer: true },
+  { key: 'base_shield', label: '基础护盾', integer: true },
+  { key: 'base_energy', label: '基础能量', integer: true },
+  { key: 'speed', label: '移动速度' },
+  { key: 'unlock_cost', label: '解锁蓝币', integer: true },
+  { key: 'shield_regen_delay', label: '回盾延迟', unit: 's' },
+  { key: 'shield_regen_amount', label: '回盾量', integer: true },
+  { key: 'base_crit', label: '基础暴击', kind: 'percent' },
 ]
 
 const WEAPON_FIELDS: FieldSpec[] = [
   // Shared core stats
-  { key: 'damage', label: '单发伤害', step: 1, min: 1, integer: true, positive: true, visibility: 'all' },
-  { key: 'cooldown_sec', label: '攻击冷却', step: 0.05, min: 0.03, positive: true, unit: 's', visibility: 'all' },
-  { key: 'range', label: '射程/范围', step: 0.2, min: 0.1, positive: true, visibility: 'all' },
-  { key: 'energy_cost', label: '能量消耗', step: 1, min: 0, integer: true, visibility: 'all' },
-  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true, visibility: 'all' },
-  { key: 'crit_rate', label: '暴击率', step: 0.01, min: 0, max: 1, visibility: 'all' },
+  { key: 'damage', label: '单发伤害', integer: true, visibility: 'all' },
+  { key: 'cooldown_sec', label: '攻击冷却', unit: 's', visibility: 'all' },
+  { key: 'range', label: '射程/范围', visibility: 'all' },
+  { key: 'energy_cost', label: '能量消耗', integer: true, visibility: 'all' },
+  { key: 'shop_price', label: '商店售价', integer: true, visibility: 'all' },
+  { key: 'crit_rate', label: '暴击率', kind: 'percent', visibility: 'all' },
   // Ranged stats
-  { key: 'projectile_speed', label: '弹道速度', step: 1, min: 0, positive: true, visibility: 'ranged' },
-  { key: 'pellet_count', label: '弹丸数', step: 1, min: 0, integer: true, positive: true, visibility: 'ranged' },
-  { key: 'spread_deg', label: '散射角', step: 1, min: 0, max: 360, unit: '°', visibility: 'ranged' },
-  { key: 'inaccuracy_deg', label: '散布角', step: 1, min: 0, max: 360, unit: '°', visibility: 'ranged' },
-  { key: 'pierce_count', label: '穿透数', step: 1, min: 1, integer: true, positive: true, visibility: 'ranged' },
-  { key: 'splash_radius', label: '溅射半径', step: 0.25, min: 0, visibility: 'ranged' },
-  { key: 'bounce_count', label: '反弹次数', step: 1, min: 0, integer: true, visibility: 'ranged' },
-  { key: 'homing_turn_rate_deg', label: '追踪转向', step: 5, min: 0, unit: '°/s', visibility: 'ranged' },
+  { key: 'projectile_speed', label: '弹道速度', visibility: 'ranged' },
+  { key: 'pellet_count', label: '弹丸数', integer: true, visibility: 'ranged' },
+  { key: 'spread_deg', label: '散射角', unit: '°', visibility: 'ranged' },
+  { key: 'inaccuracy_deg', label: '散布角', unit: '°', visibility: 'ranged' },
+  { key: 'pierce_count', label: '穿透数', integer: true, visibility: 'ranged' },
+  { key: 'splash_radius', label: '溅射半径', visibility: 'ranged' },
+  { key: 'bounce_count', label: '反弹次数', integer: true, visibility: 'ranged' },
+  { key: 'homing_turn_rate_deg', label: '追踪转向', unit: '°/s', visibility: 'ranged' },
   // Melee stats
-  { key: 'melee_arc_deg', label: '挥砍弧度', step: 5, min: 0, max: 360, unit: '°', visibility: 'melee' },
-  { key: 'melee_half_width', label: '突刺半宽', step: 0.05, min: 0, visibility: 'melee' },
-  { key: 'lunge_distance', label: '前冲距离', step: 0.05, min: 0, visibility: 'melee' },
-  { key: 'knockback_force', label: '击退力度', step: 0.1, min: 0, visibility: 'melee' },
-  { key: 'chain_radius', label: '闪电链半径', step: 0.25, min: 0, visibility: 'melee' },
+  { key: 'melee_arc_deg', label: '挥砍弧度', unit: '°', visibility: 'melee' },
+  { key: 'melee_half_width', label: '突刺半宽', visibility: 'melee' },
+  { key: 'lunge_distance', label: '前冲距离', visibility: 'melee' },
+  { key: 'knockback_force', label: '击退力度', visibility: 'melee' },
+  { key: 'chain_radius', label: '闪电链半径', visibility: 'melee' },
   { key: 'can_destroy_bullets', label: '劈散弹幕', kind: 'boolean', visibility: 'melee' },
+]
+
+const ENEMY_FIELDS: FieldSpec[] = [
+  { key: 'max_hp', label: '最大生命', integer: true },
+  { key: 'speed', label: '移动速度' },
+  { key: 'damage', label: '攻击伤害', integer: true },
+  { key: 'attack_range', label: '攻击范围' },
+  { key: 'attack_cooldown', label: '攻击冷却', unit: 's' },
+]
+
+const ITEM_FIELDS: FieldSpec[] = [
+  { key: 'effect_value', label: '主效果值', integer: true },
+  { key: 'secondary_effect_value', label: '副效果值', integer: true },
+  { key: 'shop_price', label: '商店售价', integer: true },
 ]
 
 const FIRE_MODE_LABELS: Record<number, string> = {
@@ -140,27 +148,6 @@ function formatPct(rate?: number): string {
   return `${Math.round(rate * 100)}%`
 }
 
-const ENEMY_FIELDS: FieldSpec[] = [
-  { key: 'max_hp', label: '最大生命', step: 10, min: 1, integer: true, positive: true },
-  { key: 'speed', label: '移动速度', step: 0.1, min: 0.1, positive: true },
-  { key: 'damage', label: '攻击伤害', step: 1, min: 1, integer: true, positive: true },
-  { key: 'attack_range', label: '攻击范围', step: 0.25, min: 0.2, positive: true },
-  { key: 'attack_cooldown', label: '攻击冷却', step: 0.1, min: 0.1, positive: true, unit: 's' },
-]
-
-const ITEM_FIELDS: FieldSpec[] = [
-  { key: 'effect_value', label: '主效果值', step: 5, min: 0, integer: true },
-  { key: 'secondary_effect_value', label: '副效果值', step: 5, min: 0, integer: true },
-  { key: 'shop_price', label: '商店售价', step: 5, min: 0, integer: true },
-]
-
-// Draft storage keyed by `${scope}:${id}` -> Record<fieldKey, ConfigPatchValue>
-const drafts = reactive<Record<string, Record<string, ConfigPatchValue>>>({})
-
-function draftKey(scope: ConfigScope, key: string | number) {
-  return `${scope}:${key}`
-}
-
 function normalizeList<T extends { id: number }>(
   input?: T[] | Record<string, T> | null,
 ): T[] {
@@ -193,43 +180,58 @@ function approxEqual(a: number, b: number): boolean {
   return Math.abs(a - b) < 1e-5
 }
 
-function valuesEqual(a: ConfigPatchValue, b: ConfigPatchValue, spec: FieldSpec): boolean {
-  if (spec.kind === 'boolean') return Boolean(a) === Boolean(b)
-  return approxEqual(Number(a), Number(b))
+function formatVal(v: ConfigPatchValue, spec?: FieldSpec): string {
+  if (spec?.kind === 'boolean' || typeof v === 'boolean') return v ? '支持' : '不支持'
+  if (!Number.isFinite(v)) return '—'
+  if (spec?.kind === 'percent') return `${Math.round(v * 100)}%`
+  const formatted = spec?.integer || Number.isInteger(v) ? String(v) : Number(v.toFixed(3)).toString()
+  return spec?.unit ? `${formatted} ${spec.unit}` : formatted
 }
 
-// ===== Normalized Domain Arrays =====
-const baseCharacters = computed(() => normalizeList<CharacterConfigItem>(data.value?.base?.characters))
-const effCharacters = computed(() => normalizeList<CharacterConfigItem>(data.value?.effective?.characters))
+function matchesSearch(keyword: string, ...fields: Array<string | number | undefined>): boolean {
+  const q = keyword.trim().toLowerCase()
+  if (!q) return true
+  return fields.some((f) => f !== undefined && String(f).toLowerCase().includes(q))
+}
 
-const baseWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.base?.weapons))
-const effWeapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.effective?.weapons))
-const rangedWeaponCount = computed(() => effWeapons.value.filter((w) => !isMeleeWeapon(w)).length)
-const meleeWeaponCount = computed(() => effWeapons.value.filter((w) => isMeleeWeapon(w)).length)
+// ===== Read-Only Luban Baseline Arrays =====
+const characters = computed(() => normalizeList<CharacterConfigItem>(data.value?.base?.characters))
+const weapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.base?.weapons))
+const enemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.base?.enemies))
+const items = computed(() => normalizeList<ItemConfigItem>(data.value?.base?.items))
+
+const rangedWeaponCount = computed(() => weapons.value.filter((w) => !isMeleeWeapon(w)).length)
+const meleeWeaponCount = computed(() => weapons.value.filter((w) => isMeleeWeapon(w)).length)
+
+const filteredCharacters = computed(() =>
+  characters.value.filter((c) => {
+    const meta = getCharacterMeta(c.id)
+    return matchesSearch(searchKeyword.value, c.id, c.name, c.display_name, meta.displayName, c.skill_name, c.passive_name)
+  }),
+)
+
 const filteredWeapons = computed(() => {
-  if (weaponFilter.value === 'ranged') return effWeapons.value.filter((w) => !isMeleeWeapon(w))
-  if (weaponFilter.value === 'melee') return effWeapons.value.filter((w) => isMeleeWeapon(w))
-  return effWeapons.value
+  const byCat =
+    weaponFilter.value === 'ranged'
+      ? weapons.value.filter((w) => !isMeleeWeapon(w))
+      : weaponFilter.value === 'melee'
+        ? weapons.value.filter((w) => isMeleeWeapon(w))
+        : weapons.value
+  return byCat.filter((w) => {
+    const meta = getWeaponMeta(w.id)
+    return matchesSearch(searchKeyword.value, w.id, w.name, w.display_name, meta.displayName, w.description)
+  })
 })
 
-const baseEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.base?.enemies))
-const effEnemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.effective?.enemies))
+const filteredEnemies = computed(() =>
+  enemies.value.filter((e) => matchesSearch(searchKeyword.value, e.id, e.name, e.display_name, e.is_boss ? 'boss' : '')),
+)
 
-const baseItems = computed(() => normalizeList<ItemConfigItem>(data.value?.base?.items))
-const effItems = computed(() => normalizeList<ItemConfigItem>(data.value?.effective?.items))
+const filteredItems = computed(() =>
+  items.value.filter((it) => matchesSearch(searchKeyword.value, it.id, it.name, it.display_name)),
+)
 
-function byIdMap<T extends { id: number }>(list: T[]): Map<number, T> {
-  const m = new Map<number, T>()
-  for (const item of list) m.set(item.id, item)
-  return m
-}
-
-const baseCharMap = computed(() => byIdMap(baseCharacters.value))
-const baseWeaponMap = computed(() => byIdMap(baseWeapons.value))
-const baseEnemyMap = computed(() => byIdMap(baseEnemies.value))
-const baseItemMap = computed(() => byIdMap(baseItems.value))
-
-// ===== Runtime Global State =====
+// ===== Runtime Global State (Operational Switches Only) =====
 const runtimeForm = reactive({
   min_players: 2,
   coin_multiplier: 1.0,
@@ -267,216 +269,9 @@ const runtimeValidationError = computed(() => {
   return ''
 })
 
-// ===== Override Detection Helpers =====
-function getScopeOverrideMap(scope: Exclude<ConfigScope, 'runtime'>): Record<string, Record<string, ConfigPatchValue>> {
-  const ov = data.value?.overrides?.[scope]
-  if (!ov || typeof ov !== 'object') return {}
-  return ov
-}
-
-function findFieldSpec(scope: Exclude<ConfigScope, 'runtime'>, field: string): FieldSpec | undefined {
-  const list =
-    scope === 'character'
-      ? CHARACTER_FIELDS
-      : scope === 'weapon'
-        ? WEAPON_FIELDS
-        : scope === 'enemy'
-          ? ENEMY_FIELDS
-          : ITEM_FIELDS
-  return list.find((f) => f.key === field)
-}
-
-function isFieldOverridden(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  field: string,
-  baseRow?: Record<string, unknown>,
-  effRow?: Record<string, unknown>,
-): boolean {
-  const ovItem = getScopeOverrideMap(scope)[String(id)]
-  if (ovItem && (field in ovItem || (field === 'pellet_count' && 'pellets' in ovItem))) {
-    return true
-  }
-  if (!baseRow || !effRow) return false
-  const spec = findFieldSpec(scope, field)
-  if (spec?.kind === 'boolean') {
-    return readBooleanField(baseRow, field) !== readBooleanField(effRow, field)
-  }
-  return !approxEqual(readNumericField(baseRow, field), readNumericField(effRow, field))
-}
-
-function isItemOverridden(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  fields: FieldSpec[],
-  baseRow?: Record<string, unknown>,
-  effRow?: Record<string, unknown>,
-): boolean {
-  const ovItem = getScopeOverrideMap(scope)[String(id)]
-  if (ovItem && Object.keys(ovItem).length > 0) return true
-  return fields.some((f) => isFieldOverridden(scope, id, f.key, baseRow, effRow))
-}
-
-const overrideCounts = computed(() => {
-  const runtime = isRuntimeOverridden.value ? 1 : 0
-  const character = effCharacters.value.filter((c) =>
-    isItemOverridden(
-      'character',
-      c.id,
-      CHARACTER_FIELDS,
-      baseCharMap.value.get(c.id) as unknown as Record<string, unknown>,
-      c as unknown as Record<string, unknown>,
-    ),
-  ).length
-  const weapon = effWeapons.value.filter((w) =>
-    isItemOverridden(
-      'weapon',
-      w.id,
-      WEAPON_FIELDS,
-      baseWeaponMap.value.get(w.id) as unknown as Record<string, unknown>,
-      w as unknown as Record<string, unknown>,
-    ),
-  ).length
-  const enemy = effEnemies.value.filter((e) =>
-    isItemOverridden(
-      'enemy',
-      e.id,
-      ENEMY_FIELDS,
-      baseEnemyMap.value.get(e.id) as unknown as Record<string, unknown>,
-      e as unknown as Record<string, unknown>,
-    ),
-  ).length
-  const item = effItems.value.filter((it) =>
-    isItemOverridden(
-      'item',
-      it.id,
-      ITEM_FIELDS,
-      baseItemMap.value.get(it.id) as unknown as Record<string, unknown>,
-      it as unknown as Record<string, unknown>,
-    ),
-  ).length
-  return {
-    runtime,
-    character,
-    weapon,
-    enemy,
-    item,
-    total: runtime + character + weapon + enemy + item,
-  }
-})
-
-// ===== Draft Sync & Dirty Checking =====
-function syncDraftsFromData(res: AdminConfigResponse) {
+function syncRuntimeForm(res: AdminConfigResponse) {
   runtimeForm.min_players = res.effective.runtime.min_players
   runtimeForm.coin_multiplier = res.effective.runtime.coin_multiplier
-
-  const syncDomain = <T extends { id: number }>(
-    scope: Exclude<ConfigScope, 'runtime'>,
-    list: T[],
-    fields: FieldSpec[],
-  ) => {
-    for (const row of list) {
-      const k = draftKey(scope, row.id)
-      const obj: Record<string, ConfigPatchValue> = {}
-      const rec = row as unknown as Record<string, unknown>
-      for (const f of fields) {
-        obj[f.key] = readFieldValue(rec, f)
-      }
-      drafts[k] = obj
-    }
-  }
-
-  syncDomain('character', normalizeList(res.effective.characters), CHARACTER_FIELDS)
-  syncDomain('weapon', normalizeList(res.effective.weapons), WEAPON_FIELDS)
-  syncDomain('enemy', normalizeList(res.effective.enemies), ENEMY_FIELDS)
-  syncDomain('item', normalizeList(res.effective.items), ITEM_FIELDS)
-}
-
-function getDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number): Record<string, ConfigPatchValue> {
-  const k = draftKey(scope, id)
-  if (!drafts[k]) drafts[k] = {}
-  return drafts[k]
-}
-
-function setBooleanDraft(scope: Exclude<ConfigScope, 'runtime'>, id: number, key: string, value: boolean) {
-  getDraft(scope, id)[key] = value
-}
-
-function computeRowPatch(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  effRow: Record<string, unknown>,
-  fields: FieldSpec[],
-): Record<string, ConfigPatchValue> {
-  const d = getDraft(scope, id)
-  const patch: Record<string, ConfigPatchValue> = {}
-  for (const f of fields) {
-    if (f.kind === 'boolean') {
-      const cur = readBooleanField(effRow, f.key)
-      const next = Boolean(d[f.key])
-      if (next !== cur) {
-        patch[f.key] = next
-      }
-      continue
-    }
-    const cur = readNumericField(effRow, f.key)
-    const next = d[f.key]
-    if (typeof next === 'number' && Number.isFinite(next) && !valuesEqual(cur, next, f)) {
-      patch[f.key] = f.integer ? Math.round(next) : Number(next.toFixed(4))
-    }
-  }
-  return patch
-}
-
-function validateRowDraft(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  effRow: Record<string, unknown>,
-  fields: FieldSpec[],
-): string {
-  const d = getDraft(scope, id)
-  const isMelee = scope === 'weapon' && isMeleeWeapon(effRow)
-  for (const f of fields) {
-    if (f.kind === 'boolean') continue
-    if (isMelee && f.visibility === 'ranged') continue
-    const val = d[f.key]
-    if (typeof val !== 'number' || !Number.isFinite(val)) {
-      return `${f.label} (${f.key}) 必须为有效数字`
-    }
-    if (f.positive && val <= 0) {
-      return `${f.label} (${f.key}) 必须大于 0`
-    }
-    if (f.min !== undefined && val < f.min) {
-      return `${f.label} (${f.key}) 不能小于 ${f.min}`
-    }
-    if (f.max !== undefined && val > f.max) {
-      return `${f.label} (${f.key}) 不能大于 ${f.max}`
-    }
-    if (f.integer && !Number.isInteger(val)) {
-      return `${f.label} (${f.key}) 必须为整数`
-    }
-  }
-  return ''
-}
-
-function discardRowDraft(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  effRow: Record<string, unknown>,
-  fields: FieldSpec[],
-) {
-  const obj: Record<string, ConfigPatchValue> = {}
-  for (const f of fields) {
-    obj[f.key] = readFieldValue(effRow, f)
-  }
-  drafts[draftKey(scope, id)] = obj
-}
-
-function formatVal(v: ConfigPatchValue, spec?: FieldSpec): string {
-  if (spec?.kind === 'boolean' || typeof v === 'boolean') return v ? '开启' : '关闭'
-  if (!Number.isFinite(v)) return '—'
-  if (spec?.integer || Number.isInteger(v)) return String(v)
-  return Number(v.toFixed(3)).toString()
 }
 
 // ===== Load Config =====
@@ -486,7 +281,7 @@ async function loadConfig() {
   try {
     const res = await getRuntimeConfig()
     data.value = res
-    syncDraftsFromData(res)
+    syncRuntimeForm(res)
     if (auth.me) {
       auth.me.config_version = res.config_version
     }
@@ -497,12 +292,10 @@ async function loadConfig() {
   }
 }
 
-// ===== Confirm Modal Orchestration =====
-interface PendingConfigModal {
-  kind: 'put' | 'delete' | 'reset_all'
-  scope?: ConfigScope
-  key?: string
-  patch?: Record<string, ConfigPatchValue>
+// ===== Confirm Modal (Runtime Global Only) =====
+interface PendingRuntimeModal {
+  kind: 'put' | 'delete'
+  patch?: { min_players?: number; coin_multiplier?: number }
   title: string
   description: string
   confirmLabel: string
@@ -511,14 +304,14 @@ interface PendingConfigModal {
   diffLines?: string[]
 }
 
-const modalState = ref<PendingConfigModal | null>(null)
+const modalState = ref<PendingRuntimeModal | null>(null)
 
 function openSaveRuntimeModal() {
   if (runtimeValidationError.value) {
     toast.error(runtimeValidationError.value)
     return
   }
-  const patch: Record<string, number> = {}
+  const patch: { min_players?: number; coin_multiplier?: number } = {}
   const diffLines: string[] = []
   if (runtimeForm.min_players !== effMinPlayers.value) {
     patch.min_players = runtimeForm.min_players
@@ -533,14 +326,12 @@ function openSaveRuntimeModal() {
 
   modalState.value = {
     kind: 'put',
-    scope: 'runtime',
-    key: 'global',
     patch,
-    title: '保存并热更全局运行参数',
-    description: '更新将持久化写入 runtime_config_overrides 并原子切换 ConfigRegistry 快照，新开对局与大厅立即生效。',
-    confirmLabel: '确认热更',
+    title: '保存并生效全局运行参数',
+    description: '更新将持久化写入服务端运行参数配置并立即生效，不影响 Git/Luban 静态数值配表。',
+    confirmLabel: '确认更新',
     danger: false,
-    chips: ['平衡性热调', '活动双倍蓝币开启', '单人测试调优'],
+    chips: ['活动双倍蓝币开启', '单人测试开局', '恢复常规开局人数'],
     diffLines,
   }
 }
@@ -548,78 +339,11 @@ function openSaveRuntimeModal() {
 function openResetRuntimeModal() {
   modalState.value = {
     kind: 'delete',
-    scope: 'runtime',
-    key: 'global',
-    title: '还原全局运行参数为 Luban 默认值',
-    description: `将删除 runtime/global 覆盖记录，恢复 min_players=${baseMinPlayers.value} 与 coin_multiplier=${baseCoinMultiplier.value}x。`,
+    title: '还原全局运行参数为服务默认值',
+    description: `将删除 runtime/global 运行期覆盖，恢复 min_players=${baseMinPlayers.value} 与 coin_multiplier=${baseCoinMultiplier.value}x。`,
     confirmLabel: '确认还原默认',
     danger: true,
-    chips: ['活动结束还原', '平衡性回滚', '测试还原默认'],
-  }
-}
-
-function openSaveDomainRowModal(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  displayName: string,
-  effRow: Record<string, unknown>,
-  fields: FieldSpec[],
-) {
-  const err = validateRowDraft(scope, id, effRow, fields)
-  if (err) {
-    toast.error(err)
-    return
-  }
-  const patch = computeRowPatch(scope, id, effRow, fields)
-  if (Object.keys(patch).length === 0) {
-    toast.info('当前行无未保存的数值改动')
-    return
-  }
-  const diffLines = Object.entries(patch).map(([k, nextVal]) => {
-    const spec = fields.find((f) => f.key === k)
-    const curVal = spec ? readFieldValue(effRow, spec) : readNumericField(effRow, k)
-    return `${spec?.label ?? k} (${k}): ${formatVal(curVal, spec)} → ${formatVal(nextVal, spec)}`
-  })
-
-  modalState.value = {
-    kind: 'put',
-    scope,
-    key: String(id),
-    patch,
-    title: `保存热更：${displayName} (${scope}/${id})`,
-    description: '将持久化写入 MySQL 覆盖层并原子切换 ConfigRegistry，新开对局生效，客户端返回大厅经 /api/v1/catalog 自动同步。',
-    confirmLabel: '确认保存热更',
-    danger: false,
-    chips: ['平衡性热调', '数值压测实验', 'Boss/武器强度调整'],
-    diffLines,
-  }
-}
-
-function openResetDomainRowModal(
-  scope: Exclude<ConfigScope, 'runtime'>,
-  id: number,
-  displayName: string,
-) {
-  modalState.value = {
-    kind: 'delete',
-    scope,
-    key: String(id),
-    title: `还原默认：${displayName} (${scope}/${id})`,
-    description: `将删除 ${scope}/${id} 的热更覆盖记录，立即还原为 Luban 基线数值。`,
-    confirmLabel: '确认还原默认',
-    danger: true,
-    chips: ['平衡性回滚', '测试还原默认', '活动结束还原'],
-  }
-}
-
-function openResetAllModal() {
-  modalState.value = {
-    kind: 'reset_all',
-    title: '清空全部 5 个域的热更覆盖',
-    description: `当前共有 ${overrideCounts.value.total} 项生效中的热更覆盖。执行后将清空全部 runtime / character / weapon / enemy / item 覆盖，全服恢复为 Luban 基线值。`,
-    confirmLabel: '确认清空全部覆盖',
-    danger: true,
-    chips: ['全量回滚至 Luban 基线', '实验结束复位', '版本发布清理'],
+    chips: ['活动结束还原', '测试还原默认'],
   }
 }
 
@@ -628,45 +352,29 @@ async function handleConfirmModal(reason: string) {
   const m = modalState.value
   submitting.value = true
   try {
-    let res: AdminConfigResponse
-    if (m.kind === 'put') {
-      res = await updateDomainConfig(m.scope!, m.key!, {
-        patch: m.patch!,
-        reason,
-      })
-      toast.success(`热更生效（${m.scope}/${m.key} · Config v${res.config_version}）`)
-    } else if (m.kind === 'delete') {
-      res = await deleteDomainConfig(m.scope!, m.key!, reason)
-      toast.success(`已还原默认（${m.scope}/${m.key} · Config v${res.config_version}）`)
-    } else {
-      res = await resetAllConfigOverrides(reason)
-      toast.warning(`已清空全部热更覆盖（Config v${res.config_version}）`)
-    }
+    const res =
+      m.kind === 'put'
+        ? await updateRuntimeGlobalConfig({ patch: m.patch!, reason })
+        : await resetRuntimeGlobalConfig(reason)
+
+    toast.success(
+      m.kind === 'put'
+        ? `全局运行参数已更新（Config v${res.config_version}）`
+        : `已还原全局运行参数默认值（Config v${res.config_version}）`,
+    )
 
     modalState.value = null
     if (res?.base && res?.effective) {
-      data.value = res
-      syncDraftsFromData(res)
+      data.value = res as AdminConfigResponse
+      syncRuntimeForm(data.value)
       if (auth.me) auth.me.config_version = res.config_version
     } else {
       await loadConfig()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : '配置更新失败')
+    toast.error(err instanceof Error ? err.message : '运行参数更新失败')
   } finally {
     submitting.value = false
-  }
-}
-
-async function handleExportPatch() {
-  exporting.value = true
-  try {
-    await downloadConfigExportPatch()
-    toast.success('已导出 overrides-patch.json')
-  } catch (err) {
-    toast.error(err instanceof Error ? err.message : '导出差异包失败')
-  } finally {
-    exporting.value = false
   }
 }
 
@@ -679,11 +387,11 @@ onMounted(loadConfig)
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="text-xl font-bold text-slate-100 flex items-center gap-2">
-          <Sliders class="w-5 h-5 text-gold" />
-          <span>数值配表与热更中心（Config & Balance Studio）</span>
+          <BookOpen class="w-5 h-5 text-gold" />
+          <span>数值配表与运行参数（Config Viewer & Runtime）</span>
         </h1>
         <p class="text-xs text-slate-400 mt-0.5">
-          Luban 基线 + MySQL 覆盖层三层原子合并 · 新开对局立即生效，客户端回大厅经 <code class="font-mono text-energy">/api/v1/catalog</code> 自动同步
+          4 张 Luban 游戏数值配表（角色 / 武器 / 怪物 / 道具）受单一数据源（SSOT）保护，后台仅供只读查阅；仅「全局运行参数」支持在线运维调节
         </p>
       </div>
 
@@ -698,37 +406,17 @@ onMounted(loadConfig)
         </div>
 
         <span
-          v-if="data && overrideCounts.total > 0"
-          class="px-2.5 py-1.5 rounded-md text-xs font-mono tabular-nums font-semibold bg-gold/20 text-gold border border-gold/50"
+          v-if="data && isRuntimeOverridden"
+          class="px-2.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-gold/20 text-gold border border-gold/50"
         >
-          {{ overrideCounts.total }} 项 OVERRIDDEN
+          运行参数已热调
         </span>
         <span
           v-else-if="data"
           class="px-2.5 py-1.5 rounded-md text-xs font-mono bg-healthy/15 text-healthy border border-healthy/30"
         >
-          LUBAN BASELINE
+          LUBAN SSOT · 默认基线
         </span>
-
-        <button
-          type="button"
-          class="ops-btn-shield text-xs"
-          :disabled="exporting || loading"
-          @click="handleExportPatch"
-        >
-          <Download class="w-3.5 h-3.5" />
-          {{ exporting ? '导出中...' : '导出 Override Diff (JSON)' }}
-        </button>
-
-        <button
-          type="button"
-          class="ops-btn-danger text-xs"
-          :disabled="!data || overrideCounts.total === 0"
-          @click="openResetAllModal"
-        >
-          <Trash2 class="w-3.5 h-3.5" />
-          清空全部覆盖
-        </button>
 
         <button type="button" class="ops-btn-ghost text-xs" :disabled="loading" @click="loadConfig">
           <RefreshCw class="w-3.5 h-3.5" :class="loading ? 'animate-spin' : ''" />
@@ -738,112 +426,117 @@ onMounted(loadConfig)
     </div>
 
     <!-- 5 Domain Tabs -->
-    <div class="flex flex-wrap items-center gap-2 border-b border-border pb-2.5">
-      <button
-        type="button"
-        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
-        :class="
-          activeTab === 'runtime'
-            ? 'bg-gold/15 border-gold/50 text-gold'
-            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-        "
-        @click="activeTab = 'runtime'"
-      >
-        <Sliders class="w-3.5 h-3.5" />
-        <span>全局运行参数</span>
-        <span
-          v-if="overrideCounts.runtime > 0"
-          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+          :class="
+            activeTab === 'runtime'
+              ? 'bg-gold/15 border-gold/50 text-gold'
+              : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+          "
+          @click="activeTab = 'runtime'"
         >
-          {{ overrideCounts.runtime }}
-        </span>
-      </button>
+          <Sliders class="w-3.5 h-3.5" />
+          <span>全局运行参数</span>
+          <span
+            v-if="isRuntimeOverridden"
+            class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+          >
+            已热调
+          </span>
+        </button>
 
-      <button
-        type="button"
-        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
-        :class="
-          activeTab === 'character'
-            ? 'bg-shield/15 border-shield/50 text-shield'
-            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-        "
-        @click="activeTab = 'character'"
-      >
-        <Shield class="w-3.5 h-3.5" />
-        <span>角色三围 ({{ effCharacters.length || 6 }})</span>
-        <span
-          v-if="overrideCounts.character > 0"
-          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+          :class="
+            activeTab === 'character'
+              ? 'bg-shield/15 border-shield/50 text-shield'
+              : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+          "
+          @click="activeTab = 'character'"
         >
-          {{ overrideCounts.character }}
-        </span>
-      </button>
+          <Shield class="w-3.5 h-3.5" />
+          <span>角色三围 ({{ characters.length || 6 }})</span>
+          <Lock class="w-3 h-3 opacity-60" />
+        </button>
 
-      <button
-        type="button"
-        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
-        :class="
-          activeTab === 'weapon'
-            ? 'bg-energy/15 border-energy/50 text-energy'
-            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-        "
-        @click="activeTab = 'weapon'"
-      >
-        <Crosshair class="w-3.5 h-3.5" />
-        <span>武器库 ({{ effWeapons.length || 14 }})</span>
-        <span
-          v-if="overrideCounts.weapon > 0"
-          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+          :class="
+            activeTab === 'weapon'
+              ? 'bg-energy/15 border-energy/50 text-energy'
+              : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+          "
+          @click="activeTab = 'weapon'"
         >
-          {{ overrideCounts.weapon }}
-        </span>
-      </button>
+          <Crosshair class="w-3.5 h-3.5" />
+          <span>武器库 ({{ weapons.length || 14 }})</span>
+          <Lock class="w-3 h-3 opacity-60" />
+        </button>
 
-      <button
-        type="button"
-        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
-        :class="
-          activeTab === 'enemy'
-            ? 'bg-hp/15 border-hp/50 text-hp'
-            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-        "
-        @click="activeTab = 'enemy'"
-      >
-        <Skull class="w-3.5 h-3.5" />
-        <span>怪物与 Boss ({{ effEnemies.length || 9 }})</span>
-        <span
-          v-if="overrideCounts.enemy > 0"
-          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+          :class="
+            activeTab === 'enemy'
+              ? 'bg-hp/15 border-hp/50 text-hp'
+              : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+          "
+          @click="activeTab = 'enemy'"
         >
-          {{ overrideCounts.enemy }}
-        </span>
-      </button>
+          <Skull class="w-3.5 h-3.5" />
+          <span>怪物与 Boss ({{ enemies.length || 9 }})</span>
+          <Lock class="w-3 h-3 opacity-60" />
+        </button>
 
-      <button
-        type="button"
-        class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
-        :class="
-          activeTab === 'item'
-            ? 'bg-gems/15 border-gems/50 text-purple-300'
-            : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-        "
-        @click="activeTab = 'item'"
-      >
-        <Package class="w-3.5 h-3.5" />
-        <span>道具与商店 ({{ effItems.length }})</span>
-        <span
-          v-if="overrideCounts.item > 0"
-          class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
+        <button
+          type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 border transition-colors"
+          :class="
+            activeTab === 'item'
+              ? 'bg-gems/15 border-gems/50 text-purple-300'
+              : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+          "
+          @click="activeTab = 'item'"
         >
-          {{ overrideCounts.item }}
+          <Package class="w-3.5 h-3.5" />
+          <span>道具与商店 ({{ items.length }})</span>
+          <Lock class="w-3 h-3 opacity-60" />
+        </button>
+      </div>
+
+      <div v-if="activeTab !== 'runtime'" class="relative">
+        <Search class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          v-model="searchKeyword"
+          type="text"
+          placeholder="搜索 ID / 名称..."
+          class="ops-input pl-8 pr-3 py-1.5 w-52 text-xs"
+        />
+      </div>
+    </div>
+
+    <!-- Read-Only SSOT Notice for Luban Tables -->
+    <div
+      v-if="data && activeTab !== 'runtime'"
+      class="px-3.5 py-2.5 rounded-lg bg-panel border border-border flex flex-wrap items-center justify-between gap-2 text-xs"
+    >
+      <div class="flex items-center gap-2 text-slate-300">
+        <Lock class="w-3.5 h-3.5 text-shield shrink-0" />
+        <span>
+          <strong class="text-slate-100">只读数值视图（Luban SSOT）</strong>：以下数据直接读取自服务端当前加载的 Luban 配表，后台禁止写入以防止与开发环境 Excel 产生双源漂移。如需修改，请编辑 Git 仓库中的 Luban Excel 并重新导表发布。
         </span>
-      </button>
+      </div>
     </div>
 
     <StateBanner v-if="loading && !data" mode="loading" />
     <StateBanner v-else-if="errorMsg && !data" mode="error" :title="errorMsg" @retry="loadConfig" />
 
-    <!-- ==================== TAB 1: RUNTIME GLOBAL ==================== -->
+    <!-- ==================== TAB 1: RUNTIME GLOBAL (EDITABLE) ==================== -->
     <div v-else-if="data && activeTab === 'runtime'" class="space-y-4">
       <div class="ops-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 text-xs">
@@ -860,8 +553,9 @@ onMounted(loadConfig)
             v-else
             class="px-2 py-0.5 rounded text-[11px] font-mono bg-healthy/15 text-healthy border border-healthy/30"
           >
-            LUBAN BASELINE
+            SERVER DEFAULT
           </span>
+          <span class="text-slate-500">纯服务端运维开关（不属于 Luban Excel 配表）</span>
         </div>
 
         <button
@@ -907,7 +601,7 @@ onMounted(loadConfig)
 
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center justify-between text-xs font-mono tabular-nums">
             <div>
-              <span class="text-slate-500">Luban 基线：</span>
+              <span class="text-slate-500">服务默认：</span>
               <span class="text-slate-300 font-semibold">{{ baseMinPlayers }}</span>
             </div>
             <ArrowRight class="w-3.5 h-3.5 text-slate-600" />
@@ -968,7 +662,7 @@ onMounted(loadConfig)
 
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center justify-between text-xs font-mono tabular-nums">
             <div>
-              <span class="text-slate-500">Luban 基线：</span>
+              <span class="text-slate-500">服务默认：</span>
               <span class="text-slate-300 font-semibold">{{ baseCoinMultiplier.toFixed(2) }}x</span>
             </div>
             <ArrowRight class="w-3.5 h-3.5 text-slate-600" />
@@ -1023,7 +717,7 @@ onMounted(loadConfig)
         <div class="text-xs">
           <span v-if="runtimeValidationError" class="text-hp font-medium">{{ runtimeValidationError }}</span>
           <span v-else-if="runtimeHasChanges" class="text-gold">
-            待热更：min_players={{ runtimeForm.min_players }}, coin_multiplier={{ runtimeForm.coin_multiplier }}x
+            待更新：min_players={{ runtimeForm.min_players }}, coin_multiplier={{ runtimeForm.coin_multiplier }}x
           </span>
           <span v-else class="text-slate-500">当前表单与服务端生效参数一致</span>
         </div>
@@ -1044,28 +738,23 @@ onMounted(loadConfig)
             @click="openSaveRuntimeModal"
           >
             <Save class="w-3.5 h-3.5" />
-            保存热更
+            保存生效
           </button>
         </div>
       </div>
     </div>
 
-    <!-- ==================== TAB 2: CHARACTERS (6) ==================== -->
+    <!-- ==================== TAB 2: CHARACTERS (READ-ONLY) ==================== -->
     <div v-else-if="data && activeTab === 'character'" class="space-y-3.5">
       <StateBanner
-        v-if="!effCharacters.length"
+        v-if="!filteredCharacters.length"
         mode="empty"
-        title="服务端未返回角色配置域数据"
+        title="未找到匹配的角色配置"
       />
       <div
-        v-for="char in effCharacters"
+        v-for="char in filteredCharacters"
         :key="char.id"
-        class="ops-card p-4 space-y-3.5 transition-colors"
-        :class="
-          isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)
-            ? 'border-gold/55'
-            : ''
-        "
+        class="ops-card p-4 space-y-3.5"
       >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -1077,19 +766,13 @@ onMounted(loadConfig)
               />
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm font-bold text-slate-100">
                   {{ char.display_name || getCharacterMeta(char.id).displayName }}
                 </span>
                 <code class="text-[11px] font-mono text-slate-500">
                   #{{ char.id }} {{ char.name || getCharacterMeta(char.id).codeName }}
                 </code>
-                <span
-                  v-if="isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
-                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
-                >
-                  OVERRIDDEN
-                </span>
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5">
                 技能：{{ char.skill_name || getCharacterMeta(char.id).skillName }}
@@ -1104,74 +787,27 @@ onMounted(loadConfig)
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
-            <button
-              v-if="Object.keys(computeRowPatch('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)).length > 0"
-              type="button"
-              class="ops-btn-ghost px-2.5 py-1 text-xs"
-              @click="discardRowDraft('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)"
-            >
-              放弃
-            </button>
-            <button
-              type="button"
-              class="ops-btn-danger px-2.5 py-1 text-xs"
-              :disabled="!isItemOverridden('character', char.id, CHARACTER_FIELDS, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
-              @click="openResetDomainRowModal('character', char.id, char.display_name || getCharacterMeta(char.id).displayName)"
-            >
-              <RotateCcw class="w-3 h-3" />
-              还原默认
-            </button>
-            <button
-              type="button"
-              class="ops-btn-gold px-2.5 py-1 text-xs"
-              :disabled="Object.keys(computeRowPatch('character', char.id, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)).length === 0"
-              @click="openSaveDomainRowModal('character', char.id, char.display_name || getCharacterMeta(char.id).displayName, char as unknown as Record<string, unknown>, CHARACTER_FIELDS)"
-            >
-              <Save class="w-3 h-3" />
-              保存热更
-            </button>
-          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border">
+            Luban 只读
+          </span>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
           <div
             v-for="f in CHARACTER_FIELDS"
             :key="f.key"
-            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
-            :class="
-              isFieldOverridden('character', char.id, f.key, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)
-                ? 'border-gold/50'
-                : 'border-border'
-            "
+            class="p-2.5 rounded-lg bg-obsidian border border-border space-y-1"
           >
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="text-slate-300 font-medium">{{ f.label }}</span>
-              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
-            </div>
-            <input
-              v-model.number="getDraft('character', char.id)[f.key]"
-              type="number"
-              :step="f.step"
-              :min="f.min"
-              :max="f.max"
-              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
-            />
-            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-              <span>基线 {{ formatVal(readNumericField(baseCharMap.get(char.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
-              <span
-                v-if="isFieldOverridden('character', char.id, f.key, baseCharMap.get(char.id) as unknown as Record<string, unknown>, char as unknown as Record<string, unknown>)"
-                class="text-gold font-semibold"
-              >
-                → {{ formatVal(readNumericField(char as unknown as Record<string, unknown>, f.key), f) }}
-              </span>
+            <div class="text-[11px] text-slate-400">{{ f.label }}</div>
+            <div class="text-sm font-bold font-mono tabular-nums text-slate-100">
+              {{ formatVal(readFieldValue(char as unknown as Record<string, unknown>, f), f) }}
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ==================== TAB 3: WEAPONS (14) ==================== -->
+    <!-- ==================== TAB 3: WEAPONS (READ-ONLY) ==================== -->
     <div v-else-if="data && activeTab === 'weapon'" class="space-y-3.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-1.5">
@@ -1185,7 +821,7 @@ onMounted(loadConfig)
             "
             @click="weaponFilter = 'all'"
           >
-            全部 ({{ effWeapons.length }})
+            全部 ({{ weapons.length }})
           </button>
           <button
             type="button"
@@ -1213,24 +849,19 @@ onMounted(loadConfig)
           </button>
         </div>
         <div class="text-[11px] text-slate-500 font-mono">
-          按武器类型自适应展示远程/近战 C3 参数
+          按武器类型自适应展示远程/近战数值
         </div>
       </div>
 
       <StateBanner
         v-if="!filteredWeapons.length"
         mode="empty"
-        title="服务端未返回武器配置域数据"
+        title="未找到匹配的武器配置"
       />
       <div
         v-for="wpn in filteredWeapons"
         :key="wpn.id"
-        class="ops-card p-4 space-y-3.5 transition-colors"
-        :class="
-          isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)
-            ? 'border-gold/55'
-            : ''
-        "
+        class="ops-card p-4 space-y-3.5"
       >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -1295,12 +926,6 @@ onMounted(loadConfig)
                 >
                   闪电链
                 </span>
-                <span
-                  v-if="isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
-                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
-                >
-                  OVERRIDDEN
-                </span>
               </div>
               <div v-if="wpn.description" class="text-[11px] text-slate-500 mt-0.5">
                 {{ wpn.description }}
@@ -1308,105 +933,45 @@ onMounted(loadConfig)
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
-            <button
-              v-if="Object.keys(computeRowPatch('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)).length > 0"
-              type="button"
-              class="ops-btn-ghost px-2.5 py-1 text-xs"
-              @click="discardRowDraft('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)"
-            >
-              放弃
-            </button>
-            <button
-              type="button"
-              class="ops-btn-danger px-2.5 py-1 text-xs"
-              :disabled="!isItemOverridden('weapon', wpn.id, WEAPON_FIELDS, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
-              @click="openResetDomainRowModal('weapon', wpn.id, wpn.display_name || getWeaponMeta(wpn.id).displayName)"
-            >
-              <RotateCcw class="w-3 h-3" />
-              还原默认
-            </button>
-            <button
-              type="button"
-              class="ops-btn-gold px-2.5 py-1 text-xs"
-              :disabled="Object.keys(computeRowPatch('weapon', wpn.id, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)).length === 0"
-              @click="openSaveDomainRowModal('weapon', wpn.id, wpn.display_name || getWeaponMeta(wpn.id).displayName, wpn as unknown as Record<string, unknown>, WEAPON_FIELDS)"
-            >
-              <Save class="w-3 h-3" />
-              保存热更
-            </button>
-          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border">
+            Luban 只读
+          </span>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           <div
             v-for="f in visibleWeaponFields(wpn)"
             :key="f.key"
-            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
-            :class="
-              isFieldOverridden('weapon', wpn.id, f.key, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)
-                ? 'border-gold/50'
-                : 'border-border'
-            "
+            class="p-2.5 rounded-lg bg-obsidian border border-border space-y-1"
           >
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="text-slate-300 font-medium">{{ f.label }}</span>
-              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
-            </div>
-            <button
+            <div class="text-[11px] text-slate-400">{{ f.label }}</div>
+            <div
               v-if="f.kind === 'boolean'"
-              type="button"
-              class="w-full px-2 py-1 text-xs font-mono rounded border transition-colors"
-              :class="
-                getDraft('weapon', wpn.id)[f.key]
-                  ? 'bg-healthy/20 border-healthy/60 text-healthy font-semibold'
-                  : 'bg-panel border-border text-slate-400 hover:text-slate-200'
-              "
-              @click="setBooleanDraft('weapon', wpn.id, f.key, !Boolean(getDraft('weapon', wpn.id)[f.key]))"
+              class="text-xs font-mono font-semibold"
+              :class="readBooleanField(wpn as unknown as Record<string, unknown>, f.key) ? 'text-healthy' : 'text-slate-500'"
             >
-              {{ getDraft('weapon', wpn.id)[f.key] ? '开启' : '关闭' }}
-            </button>
-            <input
-              v-else
-              v-model.number="getDraft('weapon', wpn.id)[f.key]"
-              type="number"
-              :step="f.step"
-              :min="f.min"
-              :max="f.max"
-              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
-            />
-            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-              <span>基线 {{ formatVal(readFieldValue(baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, f), f) }}</span>
-              <span
-                v-if="isFieldOverridden('weapon', wpn.id, f.key, baseWeaponMap.get(wpn.id) as unknown as Record<string, unknown>, wpn as unknown as Record<string, unknown>)"
-                class="text-gold font-semibold"
-              >
-                → {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
-              </span>
+              {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
+            </div>
+            <div v-else class="text-sm font-bold font-mono tabular-nums text-slate-100">
+              {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ==================== TAB 4: ENEMIES & BOSSES (9) ==================== -->
+    <!-- ==================== TAB 4: ENEMIES & BOSSES (READ-ONLY) ==================== -->
     <div v-else-if="data && activeTab === 'enemy'" class="space-y-3.5">
       <StateBanner
-        v-if="!effEnemies.length"
+        v-if="!filteredEnemies.length"
         mode="empty"
-        title="服务端未返回怪物配置域数据"
+        title="未找到匹配的怪物配置"
       />
       <div
-        v-for="en in effEnemies"
+        v-for="en in filteredEnemies"
         :key="en.id"
-        class="ops-card p-4 space-y-3.5 transition-colors"
-        :class="
-          isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)
-            ? 'border-gold/55'
-            : en.is_boss || en.id >= 100
-              ? 'border-hp/35'
-              : ''
-        "
+        class="ops-card p-4 space-y-3.5"
+        :class="en.is_boss || en.id >= 100 ? 'border-hp/35' : ''"
       >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -1432,99 +997,42 @@ onMounted(loadConfig)
                 >
                   BOSS
                 </span>
-                <span
-                  v-if="isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
-                  class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50"
-                >
-                  OVERRIDDEN
-                </span>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
-            <button
-              v-if="Object.keys(computeRowPatch('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)).length > 0"
-              type="button"
-              class="ops-btn-ghost px-2.5 py-1 text-xs"
-              @click="discardRowDraft('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)"
-            >
-              放弃
-            </button>
-            <button
-              type="button"
-              class="ops-btn-danger px-2.5 py-1 text-xs"
-              :disabled="!isItemOverridden('enemy', en.id, ENEMY_FIELDS, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
-              @click="openResetDomainRowModal('enemy', en.id, en.display_name || en.name || `怪物 #${en.id}`)"
-            >
-              <RotateCcw class="w-3 h-3" />
-              还原默认
-            </button>
-            <button
-              type="button"
-              class="ops-btn-gold px-2.5 py-1 text-xs"
-              :disabled="Object.keys(computeRowPatch('enemy', en.id, en as unknown as Record<string, unknown>, ENEMY_FIELDS)).length === 0"
-              @click="openSaveDomainRowModal('enemy', en.id, en.display_name || en.name || `怪物 #${en.id}`, en as unknown as Record<string, unknown>, ENEMY_FIELDS)"
-            >
-              <Save class="w-3 h-3" />
-              保存热更
-            </button>
-          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border">
+            Luban 只读
+          </span>
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           <div
             v-for="f in ENEMY_FIELDS"
             :key="f.key"
-            class="p-2.5 rounded-lg bg-obsidian border space-y-1.5"
-            :class="
-              isFieldOverridden('enemy', en.id, f.key, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)
-                ? 'border-gold/50'
-                : 'border-border'
-            "
+            class="p-2.5 rounded-lg bg-obsidian border border-border space-y-1"
           >
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="text-slate-300 font-medium">{{ f.label }}</span>
-              <span v-if="f.unit" class="text-slate-500 font-mono text-[10px]">{{ f.unit }}</span>
-            </div>
-            <input
-              v-model.number="getDraft('enemy', en.id)[f.key]"
-              type="number"
-              :step="f.step"
-              :min="f.min"
-              class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
-            />
-            <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-              <span>基线 {{ formatVal(readNumericField(baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
-              <span
-                v-if="isFieldOverridden('enemy', en.id, f.key, baseEnemyMap.get(en.id) as unknown as Record<string, unknown>, en as unknown as Record<string, unknown>)"
-                class="text-gold font-semibold"
-              >
-                → {{ formatVal(readNumericField(en as unknown as Record<string, unknown>, f.key), f) }}
-              </span>
+            <div class="text-[11px] text-slate-400">{{ f.label }}</div>
+            <div class="text-sm font-bold font-mono tabular-nums text-slate-100">
+              {{ formatVal(readFieldValue(en as unknown as Record<string, unknown>, f), f) }}
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ==================== TAB 5: ITEMS & SHOP ==================== -->
+    <!-- ==================== TAB 5: ITEMS & SHOP (READ-ONLY) ==================== -->
     <div v-else-if="data && activeTab === 'item'" class="space-y-3.5">
       <StateBanner
-        v-if="!effItems.length"
+        v-if="!filteredItems.length"
         mode="empty"
-        title="服务端未返回道具与商店配置域数据"
+        title="未找到匹配的道具配置"
       />
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
         <div
-          v-for="it in effItems"
+          v-for="it in filteredItems"
           :key="it.id"
-          class="ops-card p-4 space-y-3 transition-colors"
-          :class="
-            isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)
-              ? 'border-gold/55'
-              : ''
-          "
+          class="ops-card p-4 space-y-3"
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
@@ -1541,66 +1049,25 @@ onMounted(loadConfig)
                     {{ it.display_name || it.name || `道具 #${it.id}` }}
                   </span>
                   <code class="text-[11px] font-mono text-slate-500">#{{ it.id }}</code>
-                  <span
-                    v-if="isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
-                    class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-gold/20 text-gold border border-gold/50 shrink-0"
-                  >
-                    OVERRIDDEN
-                  </span>
                 </div>
                 <div class="text-[11px] font-mono text-slate-500">{{ it.name }}</div>
               </div>
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                class="ops-btn-danger px-2 py-1 text-xs"
-                :disabled="!isItemOverridden('item', it.id, ITEM_FIELDS, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
-                @click="openResetDomainRowModal('item', it.id, it.display_name || it.name || `道具 #${it.id}`)"
-              >
-                <RotateCcw class="w-3 h-3" />
-                还原
-              </button>
-              <button
-                type="button"
-                class="ops-btn-gold px-2.5 py-1 text-xs"
-                :disabled="Object.keys(computeRowPatch('item', it.id, it as unknown as Record<string, unknown>, ITEM_FIELDS)).length === 0"
-                @click="openSaveDomainRowModal('item', it.id, it.display_name || it.name || `道具 #${it.id}`, it as unknown as Record<string, unknown>, ITEM_FIELDS)"
-              >
-                <Save class="w-3 h-3" />
-                保存热更
-              </button>
-            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border shrink-0">
+              Luban 只读
+            </span>
           </div>
 
           <div class="grid grid-cols-3 gap-2">
             <div
               v-for="f in ITEM_FIELDS"
               :key="f.key"
-              class="p-2 rounded-lg bg-obsidian border space-y-1"
-              :class="
-                isFieldOverridden('item', it.id, f.key, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)
-                  ? 'border-gold/50'
-                  : 'border-border'
-              "
+              class="p-2.5 rounded-lg bg-obsidian border border-border space-y-1"
             >
-              <div class="text-[11px] text-slate-300 font-medium">{{ f.label }}</div>
-              <input
-                v-model.number="getDraft('item', it.id)[f.key]"
-                type="number"
-                :step="f.step"
-                :min="f.min"
-                class="ops-input w-full px-2 py-1 text-xs font-mono tabular-nums text-right"
-              />
-              <div class="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
-                <span>基线 {{ formatVal(readNumericField(baseItemMap.get(it.id) as unknown as Record<string, unknown>, f.key), f) }}</span>
-                <span
-                  v-if="isFieldOverridden('item', it.id, f.key, baseItemMap.get(it.id) as unknown as Record<string, unknown>, it as unknown as Record<string, unknown>)"
-                  class="text-gold font-semibold"
-                >
-                  → {{ formatVal(readNumericField(it as unknown as Record<string, unknown>, f.key), f) }}
-                </span>
+              <div class="text-[11px] text-slate-400">{{ f.label }}</div>
+              <div class="text-sm font-bold font-mono tabular-nums text-slate-100">
+                {{ formatVal(readFieldValue(it as unknown as Record<string, unknown>, f), f) }}
               </div>
             </div>
           </div>
@@ -1608,7 +1075,7 @@ onMounted(loadConfig)
       </div>
     </div>
 
-    <!-- Confirm Reason Modal for all PUT / DELETE / RESET ALL actions -->
+    <!-- Confirm Reason Modal for Runtime Global actions -->
     <ConfirmReasonModal
       :open="Boolean(modalState)"
       :title="modalState?.title ?? ''"
@@ -1624,7 +1091,7 @@ onMounted(loadConfig)
         v-if="modalState?.diffLines?.length"
         class="p-3 rounded-lg bg-obsidian border border-gold/30 space-y-1 text-xs font-mono tabular-nums"
       >
-        <div class="text-[11px] font-sans text-slate-400 mb-1">本次热更字段变更预览：</div>
+        <div class="text-[11px] font-sans text-slate-400 mb-1">本次运行参数变更预览：</div>
         <div
           v-for="line in modalState.diffLines"
           :key="line"

@@ -43,7 +43,7 @@ const router = createRouter({
           path: 'config',
           name: 'config',
           component: () => import('@/views/RuntimeConfigView.vue'),
-          meta: { title: '数值配表与热更中心' },
+          meta: { title: '数值配表与运行参数' },
         },
         {
           path: 'audit',

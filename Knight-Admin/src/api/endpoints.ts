@@ -10,7 +10,6 @@ import type {
   BanPlayerResponse,
   ClearTelemetryResponse,
   CloseRoomResponse,
-  ConfigScope,
   DashboardBalanceResponse,
   DashboardOverviewResponse,
   GMCommandRequest,
@@ -25,6 +24,7 @@ import type {
   PaginatedResponse,
   PlayerDetailResponse,
   PlayerSummary,
+  SeedBenchmarkMode,
   SeedBenchmarkResult,
   SeedInspectResult,
   SetCharacterRequest,
@@ -32,7 +32,6 @@ import type {
   StartLoadTestRequest,
   StopLoadTestRequest,
   TelemetryMetricsResponse,
-  UpdateDomainConfigRequest,
   UpdateRuntimeConfigRequest,
   UpdateRuntimeConfigResponse,
 } from '@/types/admin'
@@ -200,10 +199,18 @@ export function inspectSeed(seed: string | number) {
   })
 }
 
-export function benchmarkSeeds(startSeed: string | number, count: number) {
+export function benchmarkSeeds(
+  count: number,
+  mode: SeedBenchmarkMode = 'random',
+  startSeed?: string | number,
+) {
+  const body: Record<string, unknown> = { mode, count }
+  if (mode === 'sequential' && startSeed !== undefined && String(startSeed).trim() !== '') {
+    body.start_seed = String(startSeed).trim()
+  }
   return apiRequest<SeedBenchmarkResult>('/seed/benchmark', {
     method: 'POST',
-    body: { start_seed: String(startSeed).trim(), count },
+    body,
   })
 }
 
@@ -278,7 +285,7 @@ export function clearNetEmMetrics(reason: string) {
   })
 }
 
-// ===== Runtime Config & Full 5-Domain Studio (M5-P1) =====
+// ===== Config Viewer (Read-Only Luban SSOT) & Runtime Global Switches =====
 export function getRuntimeConfig() {
   return apiRequest<AdminConfigResponse>('/config')
 }
@@ -294,39 +301,6 @@ export function resetRuntimeGlobalConfig(reason?: string) {
   return apiRequest<UpdateRuntimeConfigResponse>('/config/runtime/global', {
     method: 'DELETE',
     query: reason ? { reason } : undefined,
-  })
-}
-
-export function updateDomainConfig(scope: ConfigScope, key: string, req: UpdateDomainConfigRequest) {
-  return apiRequest<AdminConfigResponse>(
-    `/config/${encodeURIComponent(scope)}/${encodeURIComponent(key)}`,
-    {
-      method: 'PUT',
-      body: req,
-    },
-  )
-}
-
-export function deleteDomainConfig(scope: ConfigScope, key: string, reason?: string) {
-  return apiRequest<AdminConfigResponse>(
-    `/config/${encodeURIComponent(scope)}/${encodeURIComponent(key)}`,
-    {
-      method: 'DELETE',
-      query: reason ? { reason } : undefined,
-    },
-  )
-}
-
-export function resetAllConfigOverrides(reason?: string) {
-  return apiRequest<AdminConfigResponse>('/config', {
-    method: 'DELETE',
-    query: reason ? { reason } : undefined,
-  })
-}
-
-export function downloadConfigExportPatch(): Promise<void> {
-  return downloadAuthenticatedFile('/config/export-patch', 'overrides-patch.json', {
-    accept: 'application/json',
   })
 }
 

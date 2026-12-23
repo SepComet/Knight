@@ -1205,8 +1205,8 @@ func (adminSeedLabAdapter) InspectSeed(seed uint64) admin.SeedInspectResult {
 	}
 }
 
-func (adminSeedLabAdapter) BenchmarkSeeds(startSeed uint64, count int) (admin.SeedBenchmarkResult, error) {
-	res, err := world.BenchmarkSeeds(startSeed, count)
+func (adminSeedLabAdapter) BenchmarkSeeds(startSeed uint64, count int, mode string) (admin.SeedBenchmarkResult, error) {
+	res, err := world.BenchmarkSeedsWithMode(startSeed, count, mode)
 	if err != nil {
 		return admin.SeedBenchmarkResult{}, fmt.Errorf("%w: %v", admin.ErrInvalidArgument, err)
 	}
@@ -1220,6 +1220,7 @@ func (adminSeedLabAdapter) BenchmarkSeeds(startSeed uint64, count int) (admin.Se
 		})
 	}
 	return admin.SeedBenchmarkResult{
+		Mode:                  res.Mode,
 		StartSeed:             res.StartSeed,
 		Count:                 res.Count,
 		TotalDurationMs:       res.TotalDurationMs,

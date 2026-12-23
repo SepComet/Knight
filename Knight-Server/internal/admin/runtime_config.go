@@ -31,7 +31,18 @@ const (
 
 	coinMultiplierLower = 0.1
 	coinMultiplierUpper = 10.0
+
+	lubanReadOnlyErrMsg = "Luban config tables (character/weapon/enemy/item) are read-only in admin to preserve single-source-of-truth; edit Luban Excel in Git instead"
 )
+
+func isReadOnlyLubanScope(scope string) bool {
+	switch scope {
+	case configScopeCharacter, configScopeWeapon, configScopeEnemy, configScopeItem:
+		return true
+	default:
+		return false
+	}
+}
 
 type configResponse struct {
 	ConfigVersion uint64              `json:"config_version"`
@@ -130,13 +141,16 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
+	scope := strings.TrimSpace(r.PathValue("scope"))
+	key := strings.TrimSpace(r.PathValue("key"))
+	if isReadOnlyLubanScope(scope) {
+		writeError(w, http.StatusGone, lubanReadOnlyErrMsg)
+		return
+	}
 	if s.deps.Store == nil {
 		writeError(w, http.StatusServiceUnavailable, "store not available")
 		return
 	}
-
-	scope := strings.TrimSpace(r.PathValue("scope"))
-	key := strings.TrimSpace(r.PathValue("key"))
 	if s.deps.ConfigCatalog == nil {
 		if scope != configScopeRuntime || key != configKeyGlobal {
 			writeError(w, http.StatusBadRequest, "only runtime/global config is supported without config catalog")
@@ -234,13 +248,16 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteConfig(w http.ResponseWriter, r *http.Request) {
+	scope := strings.TrimSpace(r.PathValue("scope"))
+	key := strings.TrimSpace(r.PathValue("key"))
+	if isReadOnlyLubanScope(scope) {
+		writeError(w, http.StatusGone, lubanReadOnlyErrMsg)
+		return
+	}
 	if s.deps.Store == nil {
 		writeError(w, http.StatusServiceUnavailable, "store not available")
 		return
 	}
-
-	scope := strings.TrimSpace(r.PathValue("scope"))
-	key := strings.TrimSpace(r.PathValue("key"))
 	if s.deps.ConfigCatalog == nil {
 		if scope != configScopeRuntime || key != configKeyGlobal {
 			writeError(w, http.StatusBadRequest, "only runtime/global config is supported without config catalog")
@@ -401,6 +418,9 @@ func (s *Server) handleExportConfigPatch(w http.ResponseWriter, r *http.Request)
 	for _, rec := range records {
 		if rec.Version > maxVer {
 			maxVer = rec.Version
+		}
+		if rec.Scope != configScopeRuntime || rec.Key != configKeyGlobal {
+			continue
 		}
 		patch := normalizeJSONRaw(rec.PatchJSON)
 		if len(patch) == 0 {
@@ -685,29 +705,10 @@ func (s *Server) collectOverrideRecords(records []RuntimeOverrideRecord) (Config
 				UpdatedAt: rec.UpdatedAt,
 			})
 		case configScopeCharacter, configScopeWeapon, configScopeEnemy, configScopeItem:
-			parsedMap, err := parseAndValidateScopePatchForItem(rec.Scope, rec.Key, s.baseCatalogData(), rec.PatchJSON)
-			if err != nil {
-				slog.Warn("ignoring invalid persisted catalog override", "scope", rec.Scope, "key", rec.Key, "err", err)
-				continue
-			}
-			switch rec.Scope {
-			case configScopeCharacter:
-				group.Character[rec.Key] = parsedMap
-			case configScopeWeapon:
-				group.Weapon[rec.Key] = parsedMap
-			case configScopeEnemy:
-				group.Enemy[rec.Key] = parsedMap
-			case configScopeItem:
-				group.Item[rec.Key] = parsedMap
-			}
-			rows = append(rows, RuntimeOverrideRow{
-				Scope:     rec.Scope,
-				ItemKey:   rec.Key,
-				PatchJSON: append(json.RawMessage(nil), rec.PatchJSON...),
-				Version:   rec.Version,
-				UpdatedBy: rec.UpdatedBy,
-				UpdatedAt: rec.UpdatedAt,
-			})
+			// Luban tables are read-only in admin to preserve single-source-of-truth;
+			// ignore any legacy persisted overrides in DB.
+			slog.Warn("ignoring legacy Luban table override (read-only SSOT)", "scope", rec.Scope, "key", rec.Key)
+			continue
 		}
 	}
 

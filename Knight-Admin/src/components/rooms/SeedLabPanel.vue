@@ -17,6 +17,7 @@ import {
 import { benchmarkSeeds, inspectSeed } from '@/api/endpoints'
 import { useToastStore } from '@/stores/toast'
 import type {
+  SeedBenchmarkMode,
   SeedBenchmarkResult,
   SeedFloorInspect,
   SeedFloorNode,
@@ -170,6 +171,7 @@ const totalMainPathSteps = computed(() => {
 })
 
 // ===== Part B: Batch Seed Benchmark =====
+const benchMode = ref<SeedBenchmarkMode>('random')
 const benchStartSeed = ref('10000')
 const benchCount = ref<number>(1000)
 const benchLoading = ref(false)
@@ -181,10 +183,16 @@ const roleChartRef = ref<InstanceType<typeof EChartBox> | null>(null)
 const distChartRef = ref<InstanceType<typeof EChartBox> | null>(null)
 const bossChartRef = ref<InstanceType<typeof EChartBox> | null>(null)
 
+function randomizeBenchStartSeed() {
+  const hi = Math.floor(Math.random() * 900000) + 100000
+  const lo = Math.floor(Math.random() * 900000) + 100000
+  benchStartSeed.value = `${hi}${lo}`
+}
+
 async function runBenchmark() {
   const start = benchStartSeed.value.trim()
-  if (!start || !/^\d+$/.test(start)) {
-    toast.error('起始种子必须为非负整数')
+  if (benchMode.value === 'sequential' && (!start || !/^\d+$/.test(start))) {
+    toast.error('连续种子模式下，起始种子必须为非负整数')
     return
   }
   const n = Math.floor(Number(benchCount.value))
@@ -196,8 +204,13 @@ async function runBenchmark() {
   benchLoading.value = true
   benchError.value = ''
   try {
-    benchData.value = await benchmarkSeeds(start, n)
-    toast.success(`批量拓扑压测完成：${n} 组种子，耗时 ${benchData.value.total_duration_ms.toFixed(1)} ms`)
+    benchData.value = await benchmarkSeeds(
+      n,
+      benchMode.value,
+      benchMode.value === 'sequential' ? start : undefined,
+    )
+    const modeLabel = benchMode.value === 'random' ? '随机抽样' : `连续 Seed ${start}`
+    toast.success(`批量拓扑压测完成（${modeLabel} · ${n} 组种子，耗时 ${benchData.value.total_duration_ms.toFixed(1)} ms）`)
   } catch (err) {
     benchError.value = err instanceof Error ? err.message : '批量种子统计失败'
     toast.error(benchError.value)
@@ -205,6 +218,12 @@ async function runBenchmark() {
     benchLoading.value = false
   }
 }
+
+const benchResultTag = computed(() => {
+  const d = benchData.value
+  if (!d) return 'sample'
+  return d.mode === 'random' ? 'random' : `seed-${d.start_seed}`
+})
 
 const stageKeys = computed(() => {
   const hist = benchData.value?.room_count_histogram ?? {}
@@ -358,7 +377,7 @@ const bossSplitOption = computed<EChartsOption>(() => {
         label: {
           color: '#E6EDF3',
           fontSize: 11,
-          formatter: '{b}\n{d}%',
+          formatter: '{b}\n{c} 次 ({d}%)',
         },
         data: items.map((b) => ({
           name: b.name || getBossName(b.boss_id),
@@ -376,9 +395,11 @@ const bossSplitOption = computed<EChartsOption>(() => {
 function exportBenchmarkCsv() {
   const d = benchData.value
   if (!d) return
+  const mode = d.mode ?? 'sequential'
   const rows: string[][] = [
     ['Section', 'Stage/Category', 'Key', 'Value', 'Ratio(%)'],
-    ['Summary', 'All', 'start_seed', d.start_seed, ''],
+    ['Summary', 'All', 'sampling_mode', mode, ''],
+    ['Summary', 'All', 'start_seed', mode === 'random' ? 'crypto/rand' : d.start_seed, ''],
     ['Summary', 'All', 'sample_count', String(d.count), ''],
     ['Summary', 'All', 'total_duration_ms', d.total_duration_ms.toFixed(3), ''],
     ['Summary', 'All', 'avg_micros_per_run', d.avg_micros_per_run.toFixed(3), ''],
@@ -424,7 +445,7 @@ function exportBenchmarkCsv() {
   try {
     const a = document.createElement('a')
     a.href = url
-    a.download = `knight-seed-benchmark-${d.start_seed}-n${d.count}.csv`
+    a.download = `knight-seed-benchmark-${benchResultTag.value}-n${d.count}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -450,7 +471,7 @@ function exportSingleChartPng(chartRef: InstanceType<typeof EChartBox> | null, s
     return
   }
   const d = benchData.value
-  downloadDataUrl(url, `seed-benchmark-${suffix}-${d?.start_seed ?? 'sample'}-n${d?.count ?? 0}.png`)
+  downloadDataUrl(url, `seed-benchmark-${suffix}-${benchResultTag.value}-n${d?.count ?? 0}.png`)
   toast.success(`已导出图表 PNG (${suffix})`)
 }
 
@@ -495,9 +516,10 @@ async function exportAllChartsPng() {
     ctx.fillStyle = '#0D1117'
     ctx.fillRect(0, 0, outW, outH)
 
+    const sampleDesc = d.mode === 'random' ? 'crypto/rand 随机抽样' : `连续 Seed ${d.start_seed}`
     ctx.fillStyle = '#E6EDF3'
     ctx.font = 'bold 26px sans-serif'
-    ctx.fillText(`Knight 地牢拓扑算法批量统计报告 (Seed ${d.start_seed}, N=${d.count})`, gap, 38)
+    ctx.fillText(`Knight 地牢拓扑算法批量统计报告 (${sampleDesc}, N=${d.count})`, gap, 38)
     ctx.fillStyle = '#94A3B8'
     ctx.font = '16px ui-monospace, monospace'
     ctx.fillText(
@@ -524,7 +546,7 @@ async function exportAllChartsPng() {
       ctx.drawImage(img, x + 12, y + 40, cellW - 24, cellH - 52)
     })
 
-    downloadDataUrl(canvas.toDataURL('image/png'), `knight-seed-benchmark-report-${d.start_seed}-n${d.count}.png`)
+    downloadDataUrl(canvas.toDataURL('image/png'), `knight-seed-benchmark-report-${benchResultTag.value}-n${d.count}.png`)
     toast.success('已导出 4 图合集 PNG 报告')
   } catch {
     // Fallback to exporting the primary room histogram PNG
@@ -823,13 +845,60 @@ onMounted(() => {
         @submit.prevent="runBenchmark"
       >
         <div class="space-y-1">
+          <label class="block text-[11px] text-slate-400">抽样模式</label>
+          <div class="inline-flex rounded-md border border-border bg-panel p-0.5">
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded text-xs font-medium transition-colors"
+              :class="
+                benchMode === 'random'
+                  ? 'bg-gems/25 text-purple-200 font-semibold'
+                  : 'text-slate-400 hover:text-slate-200'
+              "
+              @click="benchMode = 'random'"
+            >
+              随机抽样（模拟真实对局）
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded text-xs font-medium transition-colors"
+              :class="
+                benchMode === 'sequential'
+                  ? 'bg-shield/20 text-shield font-semibold'
+                  : 'text-slate-400 hover:text-slate-200'
+              "
+              @click="benchMode = 'sequential'"
+            >
+              连续种子（可复现）
+            </button>
+          </div>
+        </div>
+
+        <div v-if="benchMode === 'sequential'" class="space-y-1">
           <label class="block text-[11px] text-slate-400">起始种子 (start_seed)</label>
-          <input
-            v-model="benchStartSeed"
-            type="text"
-            class="ops-input w-40 text-xs font-mono tabular-nums"
-            placeholder="10000"
-          />
+          <div class="flex items-center gap-1.5">
+            <input
+              v-model="benchStartSeed"
+              type="text"
+              class="ops-input w-40 text-xs font-mono tabular-nums"
+              placeholder="10000"
+            />
+            <button
+              type="button"
+              class="ops-btn-ghost px-2 py-1.5 text-xs"
+              title="随机更换起始种子"
+              @click="randomizeBenchStartSeed"
+            >
+              <Dice5 class="w-3.5 h-3.5 text-energy" />
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="space-y-1">
+          <label class="block text-[11px] text-slate-400">种子来源</label>
+          <div class="px-2.5 py-1.5 rounded-md bg-panel border border-border text-xs font-mono text-energy">
+            crypto/rand 64-bit 独立随机
+          </div>
         </div>
 
         <div class="space-y-1">
@@ -878,7 +947,7 @@ onMounted(() => {
               {{ formatNumber(benchData.count) }}
             </div>
             <div class="text-[10px] font-mono text-slate-500 mt-0.5">
-              起始 Seed {{ benchData.start_seed }}
+              {{ benchData.mode === 'random' ? 'crypto/rand 独立随机种子' : `连续起始 Seed ${benchData.start_seed}` }}
             </div>
           </div>
 

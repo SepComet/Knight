@@ -401,12 +401,16 @@ func TestRuntimeConfig_GetPutDeleteAndSync(t *testing.T) {
 		t.Fatalf("expected empty runtime overrides initially, got %v", ovRuntime)
 	}
 
+	// Luban table scopes are permanently read-only (SSOT) -> 410 Gone.
+	if rec := doReq(t, h, http.MethodPut, "/api/admin/config/weapon/1", tok, map[string]any{"patch": map[string]any{"damage": 99}, "reason": "x"}); rec.Code != http.StatusGone {
+		t.Fatalf("PUT read-only weapon/1: expected 410, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
 	// Validation errors -> 400.
 	badConfigs := []struct {
 		path string
 		body map[string]any
 	}{
-		{"/api/admin/config/weapon/1", map[string]any{"patch": map[string]any{"damage": 99}, "reason": "x"}},
 		{"/api/admin/config/runtime/global", map[string]any{"patch": map[string]any{"min_players": 0}, "reason": "x"}},
 		{"/api/admin/config/runtime/global", map[string]any{"patch": map[string]any{"min_players": 5}, "reason": "x"}},
 		{"/api/admin/config/runtime/global", map[string]any{"patch": map[string]any{"min_players": 1.5}, "reason": "x"}},

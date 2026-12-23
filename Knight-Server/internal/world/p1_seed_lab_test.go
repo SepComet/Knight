@@ -86,6 +86,9 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BenchmarkSeeds(1000, 500) failed: %v", err)
 	}
+	if res.Mode != SeedBenchmarkModeSequential {
+		t.Fatalf("unexpected mode=%q, want %q", res.Mode, SeedBenchmarkModeSequential)
+	}
 	if res.StartSeed != 1000 || res.Count != 500 {
 		t.Fatalf("unexpected header: start=%d count=%d", res.StartSeed, res.Count)
 	}
@@ -144,7 +147,7 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 		t.Fatalf("start_seed JSON = %#v, want string \"1000\"", m["start_seed"])
 	}
 	for _, k := range []string{
-		"start_seed", "count", "total_duration_ms", "avg_micros_per_run",
+		"mode", "start_seed", "count", "total_duration_ms", "avg_micros_per_run",
 		"constraint_pass_count", "constraint_pass_rate",
 		"room_count_histogram", "role_frequency",
 		"main_path_dist_histogram", "boss_distribution",
@@ -152,5 +155,29 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 		if _, ok := m[k]; !ok {
 			t.Fatalf("SeedBenchmarkResult JSON missing %q", k)
 		}
+	}
+}
+
+func TestBenchmarkSeedsRandomMode(t *testing.T) {
+	if _, err := BenchmarkSeedsWithMode(1000, 10, "invalid"); err == nil {
+		t.Fatal("expected error for invalid mode")
+	}
+
+	res, err := BenchmarkSeedsWithMode(1000, 100, SeedBenchmarkModeRandom)
+	if err != nil {
+		t.Fatalf("BenchmarkSeedsWithMode random failed: %v", err)
+	}
+	if res.Mode != SeedBenchmarkModeRandom || res.StartSeed != 0 || res.Count != 100 {
+		t.Fatalf("unexpected random header: mode=%q start=%d count=%d", res.Mode, res.StartSeed, res.Count)
+	}
+	if res.ConstraintPassCount != 100 || res.ConstraintPassRate != 1.0 {
+		t.Fatalf("hard constraint pass = %d/%d, want 100%%", res.ConstraintPassCount, res.Count)
+	}
+	totalBoss := 0
+	for _, b := range res.BossDistribution {
+		totalBoss += b.Count
+	}
+	if totalBoss != 100 {
+		t.Fatalf("boss total=%d, want 100", totalBoss)
 	}
 }
