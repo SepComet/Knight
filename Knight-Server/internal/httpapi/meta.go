@@ -94,6 +94,13 @@ type catalogResponse struct {
 	HPPerLevel          int32                   `json:"hp_per_level"`
 	DamageBonusPerLevel float64                 `json:"damage_bonus_per_level"`
 	UpgradeCostPerLevel uint64                  `json:"upgrade_cost_per_level"`
+	UpgradeCosts        []uint64                `json:"upgrade_costs"`
+	Lv2HPBonus          int32                   `json:"lv2_hp_bonus"`
+	Lv3ShieldBonus      int32                   `json:"lv3_shield_bonus"`
+	Lv4EnergyBonus      int32                   `json:"lv4_energy_bonus"`
+	Lv5SkillCDScale     float32                 `json:"lv5_skill_cooldown_scale"`
+	Lv7DamageBonus      float64                 `json:"lv7_damage_bonus"`
+	Lv7CritBonus        float32                 `json:"lv7_crit_bonus"`
 	Characters          []world.CharacterConfig `json:"characters"`
 	Weapons             []world.WeaponConfig    `json:"weapons"`
 }
@@ -182,6 +189,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	g := world.Global()
 	writeJSON(w, http.StatusOK, catalogResponse{
 		ConfigVersion: configVersion,
 		RuntimeParams: CatalogRuntimeParams{
@@ -192,6 +200,13 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		HPPerLevel:          world.HPPerCharacterLevel,
 		DamageBonusPerLevel: world.DamageBonusPerLevel,
 		UpgradeCostPerLevel: world.UpgradeCostPerLevel,
+		UpgradeCosts:        world.CharacterUpgradeCosts(),
+		Lv2HPBonus:          g.Lv2HPBonus,
+		Lv3ShieldBonus:      g.Lv3ShieldBonus,
+		Lv4EnergyBonus:      g.Lv4EnergyBonus,
+		Lv5SkillCDScale:     g.Lv5SkillCooldownScale,
+		Lv7DamageBonus:      g.Lv7DamageBonus,
+		Lv7CritBonus:        g.Lv7CritBonus,
 		Characters:          world.AllCharacters(),
 		Weapons:             world.AllWeapons(),
 	})

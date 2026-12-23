@@ -1,0 +1,727 @@
+package world
+
+import (
+	"math"
+
+	knight "knight-server/protogen"
+)
+
+// 共享标记位掩码（EntityState.mark_mask）与交互物权威常量。
+const (
+	MarkMaskWeaknessBeacon uint32 = 1 << 0 // 1：游侠弱点信标
+	MarkMaskShadowMark     uint32 = 1 << 1 // 2：刺客暗影裂痕
+
+	maxRoomProjectiles = 120
+
+	flameBannerHalfWidth    float32 = 1.6
+	flameBannerDamageMult   float64 = 1.35
+	flameBannerMinAOERadius float32 = 1.2
+	flameBannerChargeGoal   uint32  = 5
+
+	arcanePrismRadius         float32 = 0.85
+	arcanePrismDamageMult     float64 = 1.15
+	arcanePrismSplitRatio     float64 = 0.60
+	arcanePrismNovaChargeGoal int32   = 200
+	arcanePrismRefractTurnDeg float32 = 45.0
+	arcanePrismSplitHomingDeg float32 = 180.0
+
+	resonanceAuraPulseSec    float32 = 1.0
+	resonanceAuraHasteSec    float32 = 2.0
+	resonanceAuraTier2Energy int32   = 15
+	hasteBuffCooldownRate    float32 = 1.2
+	hasteBuffDamageMult      float64 = 1.15
+
+	conversionShieldHalfWidth    float32 = 1.9
+	conversionShieldEnergyGain   int32   = 8
+	conversionShieldOrbThreshold int32   = 20
+	conversionShieldFullAbsorb   int32   = 60
+	conversionShieldEnhanceRatio float32 = 0.5
+	conversionShieldDamageMult   float64 = 1.25
+
+	shadowCloneDelaySec        float32 = 0.8
+	shadowCloneBoostRadius     float32 = 1.6
+	shadowBoostDurationSec     float32 = 2.5
+	shadowBoostMoveMult        float32 = 1.20
+	shadowBoostCritBonus       float32 = 0.20
+	shadowMarkDurationSec      float32 = 4.0
+	shadowMarkDamageMult       float64 = 1.20
+	shadowMarkDeathDartCount   int     = 6
+	shadowMarkDeathDartDmg     int32   = 22
+	shadowMarkDeathDartSpeed   float32 = 16.0
+	shadowMarkDeathDartRange   float32 = 8.0
+	shadowMarkCooldownRefund   float32 = 2.0
+	shadowRiftHitRadius        float32 = 1.4
+	assassinDeflectMinBaseDmg  int32   = 20
+	assassinDeflectMinRange    float32 = 14.0
+
+	beaconCritBonus   float32 = 0.25
+	beaconDetonateMax uint32  = 8
+)
+
+// FieldEntity 部署型战场交互物/场域实体（ENTITY_FIELD）。
+type FieldEntity struct {
+	EntityID           uint32
+	Kind               knight.FieldKind
+	OwnerID            uint32
+	OwnerUID           uint64
+	Pos                Vec2
+	DirAngle           float32
+	Radius             float32
+	Duration           float32
+	MaxDuration        float32
+	PulseTimer         float32
+	DelayedActionTimer float32
+	DelayedActionDone  bool
+	ChargeCount        uint32
+	ChargeThreshold    uint32
+	AbsorbedDamage     int32
+	StoredDamage       int32
+	Tier               uint32
+}
+
+func (f *FieldEntity) chargeRatio() float32 {
+	var ratio float32
+	switch f.Kind {
+	case knight.FieldKind_FIELD_FLAME_BANNER:
+		if f.ChargeThreshold > 0 {
+			ratio = float32(f.ChargeCount) / float32(f.ChargeThreshold)
+		}
+	case knight.FieldKind_FIELD_ARCANE_PRISM:
+		ratio = float32(f.StoredDamage) / float32(arcanePrismNovaChargeGoal)
+	case knight.FieldKind_FIELD_CONVERSION_SHIELD:
+		ratio = float32(f.AbsorbedDamage) / float32(conversionShieldFullAbsorb)
+	case knight.FieldKind_FIELD_RESONANCE_AURA:
+		if f.MaxDuration > 0 {
+			ratio = f.Duration / f.MaxDuration
+		}
+	case knight.FieldKind_FIELD_SHADOW_CLONE:
+		if !f.DelayedActionDone {
+			ratio = 1.0 - f.DelayedActionTimer/shadowCloneDelaySec
+		} else if f.MaxDuration > 0 {
+			ratio = f.Duration / f.MaxDuration
+		}
+	}
+	return clampF32(ratio, 0, 1)
+}
+
+func (f *FieldEntity) toProto() *knight.EntityState {
+	hp := int32(math.Ceil(float64(f.Duration * 100)))
+	if hp < 0 {
+		hp = 0
+	}
+	maxHP := int32(math.Ceil(float64(f.MaxDuration * 100)))
+	if maxHP < 1 {
+		maxHP = 1
+	}
+	return &knight.EntityState{
+		EntityId:         f.EntityID,
+		Type:             knight.EntityType_ENTITY_FIELD,
+		PosX:             f.Pos.X,
+		PosY:             f.Pos.Y,
+		Facing:           f.DirAngle,
+		State:            knight.EntityAnimState_ANIM_IDLE,
+		Hp:               hp,
+		MaxHp:            maxHP,
+		FieldKind:        f.Kind,
+		FieldOwnerId:     f.OwnerID,
+		FieldRadius:      f.Radius,
+		FieldChargeRatio: f.chargeRatio(),
+		FieldTier:        f.Tier,
+	}
+}
+
+func (r *Room) fieldOwner(f *FieldEntity) *PlayerEntity {
+	if f == nil || f.OwnerUID == 0 {
+		return nil
+	}
+	return r.byUID[f.OwnerUID]
+}
+
+func (r *Room) calcFieldDamage(ownerUID uint64, base int32) int32 {
+	if ownerUID != 0 {
+		if p, ok := r.byUID[ownerUID]; ok {
+			return r.calcPlayerDamage(p, base)
+		}
+	}
+	return base
+}
+
+// replaceOwnerField 销毁同施法者同类型的旧交互物，避免无限堆叠并广播 Despawn。
+func (r *Room) replaceOwnerField(ownerUID uint64, kind knight.FieldKind) {
+	if len(r.fields) == 0 {
+		return
+	}
+	var removed []uint32
+	kept := r.fields[:0]
+	for _, f := range r.fields {
+		if f.OwnerUID == ownerUID && f.Kind == kind {
+			removed = append(removed, f.EntityID)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	clear(r.fields[len(kept):])
+	r.fields = kept
+	if len(removed) > 0 {
+		r.broadcastEntityDespawn(removed, knight.DespawnReason_DESPAWN_LIFETIME_END)
+	}
+}
+
+func (r *Room) spawnField(f *FieldEntity) *FieldEntity {
+	if f == nil {
+		return nil
+	}
+	f.EntityID = r.allocEntityID()
+	r.fields = append(r.fields, f)
+	r.broadcastEntitySpawn([]*knight.EntityState{f.toProto()})
+	return f
+}
+
+func (r *Room) clearAllFields() {
+	if len(r.fields) == 0 {
+		return
+	}
+	ids := make([]uint32, 0, len(r.fields))
+	for _, f := range r.fields {
+		ids = append(ids, f.EntityID)
+	}
+	r.fields = nil
+	r.broadcastEntityDespawn(ids, knight.DespawnReason_DESPAWN_ROOM_CLEANUP)
+}
+
+func (r *Room) countAliveAlliesInRadius(center Vec2, radius float32) int {
+	r2 := radius * radius
+	count := 0
+	for _, p := range r.players {
+		if p.Alive && distSq(center, p.Pos) <= r2 {
+			count++
+		}
+	}
+	return count
+}
+
+func (r *Room) nearestAliveEnemy(pos Vec2) *EnemyEntity {
+	var best *EnemyEntity
+	bestD2 := float32(math.MaxFloat32)
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		d2 := distSq(pos, e.Pos)
+		if d2 < bestD2 {
+			bestD2 = d2
+			best = e
+		}
+	}
+	return best
+}
+
+func (r *Room) pickHighThreatEnemy(from Vec2) *EnemyEntity {
+	var best *EnemyEntity
+	bestRank := -1
+	bestD2 := float32(math.MaxFloat32)
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		rank := 0
+		if e.IsBoss {
+			rank = 2
+		} else if e.IsElite || e.ConfigID == EnemyConfigElite {
+			rank = 1
+		}
+		d2 := distSq(from, e.Pos)
+		if rank > bestRank || (rank == bestRank && d2 < bestD2) {
+			bestRank = rank
+			bestD2 = d2
+			best = e
+		}
+	}
+	return best
+}
+
+// distPointToSegmentSq 点 p 到线段 ab 的最短距离平方。
+func distPointToSegmentSq(p, a, b Vec2) float64 {
+	abx := float64(b.X - a.X)
+	aby := float64(b.Y - a.Y)
+	abLenSq := abx*abx + aby*aby
+	if abLenSq < 1e-12 {
+		dx := float64(p.X - a.X)
+		dy := float64(p.Y - a.Y)
+		return dx*dx + dy*dy
+	}
+	t := (float64(p.X-a.X)*abx + float64(p.Y-a.Y)*aby) / abLenSq
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	cx := float64(a.X) + abx*t
+	cy := float64(a.Y) + aby*t
+	dx := float64(p.X) - cx
+	dy := float64(p.Y) - cy
+	return dx*dx + dy*dy
+}
+
+func orient2D(a, b, c Vec2) float64 {
+	return float64(b.X-a.X)*float64(c.Y-a.Y) - float64(b.Y-a.Y)*float64(c.X-a.X)
+}
+
+func segmentsIntersect(a, b, c, d Vec2) bool {
+	o1 := orient2D(a, b, c)
+	o2 := orient2D(a, b, d)
+	o3 := orient2D(c, d, a)
+	o4 := orient2D(c, d, b)
+	if (o1 > 0 && o2 < 0 || o1 < 0 && o2 > 0) && (o3 > 0 && o4 < 0 || o3 < 0 && o4 > 0) {
+		return true
+	}
+	onSeg := func(p, q, r Vec2) bool {
+		return r.X >= min(p.X, q.X)-1e-4 && r.X <= max(p.X, q.X)+1e-4 &&
+			r.Y >= min(p.Y, q.Y)-1e-4 && r.Y <= max(p.Y, q.Y)+1e-4
+	}
+	const eps = 1e-7
+	if math.Abs(o1) <= eps && onSeg(a, b, c) {
+		return true
+	}
+	if math.Abs(o2) <= eps && onSeg(a, b, d) {
+		return true
+	}
+	if math.Abs(o3) <= eps && onSeg(c, d, a) {
+		return true
+	}
+	if math.Abs(o4) <= eps && onSeg(c, d, b) {
+		return true
+	}
+	return false
+}
+
+// projectileCrossesWall 判断弹道扫掠线段 (prevPos, nextPos) 是否穿过以 center 为中心、法线 dirAngle、半宽 halfWidth 的横门/光壁。
+func projectileCrossesWall(prevPos, nextPos Vec2, projRadius float32, center Vec2, dirAngle, halfWidth float32) bool {
+	dir := degToDir(dirAngle)
+	tan := Vec2{X: -dir.Y, Y: dir.X}
+	a := Vec2{X: center.X - tan.X*halfWidth, Y: center.Y - tan.Y*halfWidth}
+	b := Vec2{X: center.X + tan.X*halfWidth, Y: center.Y + tan.Y*halfWidth}
+	if segmentsIntersect(prevPos, nextPos, a, b) {
+		return true
+	}
+	tol := float64(projRadius + 0.15)
+	tolSq := tol * tol
+	if distPointToSegmentSq(prevPos, a, b) <= tolSq || distPointToSegmentSq(nextPos, a, b) <= tolSq {
+		return true
+	}
+	if distPointToSegmentSq(a, prevPos, nextPos) <= tolSq || distPointToSegmentSq(b, prevPos, nextPos) <= tolSq {
+		return true
+	}
+	return false
+}
+
+func markProjectileFieldPassed(proj *ProjectileEntity, fieldID uint32) {
+	if proj.PassedFields == nil {
+		proj.PassedFields = make(map[uint32]struct{}, 2)
+	}
+	proj.PassedFields[fieldID] = struct{}{}
+}
+
+func hasProjectilePassedField(proj *ProjectileEntity, fieldID uint32) bool {
+	if proj.PassedFields == nil {
+		return false
+	}
+	_, ok := proj.PassedFields[fieldID]
+	return ok
+}
+
+// deflectEnemyProjectile 将敌方子弹弹反为友方强化子弹（刺客 Lv6 被动「弹反大师」共用工具）。
+func (r *Room) deflectEnemyProjectile(proj *ProjectileEntity, owner *PlayerEntity) {
+	proj.Vel.X = -proj.Vel.X
+	proj.Vel.Y = -proj.Vel.Y
+	proj.Facing = normalizeAngleDeg(proj.Facing + 180)
+	proj.FromPlayer = true
+	proj.OwnerID = owner.EntityID
+	proj.OwnerUID = owner.UID
+	if proj.RemainingDist < assassinDeflectMinRange {
+		proj.RemainingDist = assassinDeflectMinRange
+	}
+	proj.HitEntities = nil
+	proj.PassedFields = nil
+	proj.PierceLeft = 1
+	proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_DEFLECTED
+	minDmg := r.calcPlayerDamage(owner, assassinDeflectMinBaseDmg)
+	if proj.Damage < minDmg {
+		proj.Damage = minDmg
+	}
+}
+
+func (r *Room) triggerPrismNova(f *FieldEntity) {
+	cfg := mustSkillConfig(SkillConfigArcanePrism)
+	baseDmg := cfg.BaseDamage + f.StoredDamage/4
+	dmg := r.calcFieldDamage(f.OwnerUID, baseDmg)
+	r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, cfg.AOERadius, dmg)
+}
+
+// onProjectilePassFields 处理子弹穿过战场交互物的通用 Hook（返回 consumed 与需延迟加入房间的分裂弹列表）。
+func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos Vec2, currentExtraCount int) (bool, []*ProjectileEntity) {
+	if len(r.fields) == 0 {
+		return false, nil
+	}
+	var spawned []*ProjectileEntity
+	for _, f := range r.fields {
+		if f.Duration <= 0 {
+			continue
+		}
+		switch f.Kind {
+		case knight.FieldKind_FIELD_FLAME_BANNER:
+			if !proj.FromPlayer || hasProjectilePassedField(proj, f.EntityID) {
+				continue
+			}
+			if !projectileCrossesWall(prevPos, nextPos, proj.Radius, f.Pos, f.DirAngle, f.Radius) {
+				continue
+			}
+			markProjectileFieldPassed(proj, f.EntityID)
+			proj.Damage = ScaleDamage(proj.Damage, flameBannerDamageMult)
+			if proj.AOERadius < flameBannerMinAOERadius {
+				proj.AOERadius = flameBannerMinAOERadius
+			}
+			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_FLAME
+			f.ChargeCount++
+			if f.ChargeThreshold > 0 && f.ChargeCount >= f.ChargeThreshold {
+				f.ChargeCount = 0
+				cfg := mustSkillConfig(SkillConfigFlameBanner)
+				shockDmg := r.calcFieldDamage(f.OwnerUID, cfg.BaseDamage)
+				r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, cfg.AOERadius, shockDmg)
+			}
+
+		case knight.FieldKind_FIELD_ARCANE_PRISM:
+			if !proj.FromPlayer || hasProjectilePassedField(proj, f.EntityID) {
+				continue
+			}
+			hitR := float64(f.Radius + proj.Radius)
+			if distPointToSegmentSq(f.Pos, prevPos, nextPos) > hitR*hitR {
+				continue
+			}
+			markProjectileFieldPassed(proj, f.EntityID)
+			origDmg := proj.Damage
+			proj.Damage = ScaleDamage(proj.Damage, arcanePrismDamageMult)
+			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE
+
+			// 折射并轻微索敌最近敌怪，保持速率恒定。
+			speed := proj.Speed
+			if speed <= 0 {
+				speed = float32(hypot(proj.Vel.X, proj.Vel.Y))
+				proj.Speed = speed
+			}
+			nearest := r.nearestAliveEnemy(f.Pos)
+			if nearest != nil {
+				desired := angleDeg(proj.Pos, nearest.Pos)
+				delta := normalizeAngleDeg(desired - proj.Facing)
+				if delta > arcanePrismRefractTurnDeg {
+					delta = arcanePrismRefractTurnDeg
+				} else if delta < -arcanePrismRefractTurnDeg {
+					delta = -arcanePrismRefractTurnDeg
+				}
+				proj.Facing = normalizeAngleDeg(proj.Facing + delta)
+				dir := degToDir(proj.Facing)
+				proj.Vel = Vec2{X: dir.X * speed, Y: dir.Y * speed}
+				if proj.HomingTurnRateDeg < 90 {
+					proj.HomingTurnRateDeg = 90
+				}
+			}
+
+			// 额外分裂 1 枚 60% 伤害的索敌电弧弹（预标记本棱镜防递归，并受房间 120 总弹数上限保护）。
+			if len(r.projectiles)+len(r.pendingProjectiles)+currentExtraCount+len(spawned) < maxRoomProjectiles {
+				splitAngle := normalizeAngleDeg(proj.Facing + 20)
+				if nearest != nil {
+					splitAngle = normalizeAngleDeg(angleDeg(f.Pos, nearest.Pos) + 12)
+				}
+				splitDmg := ScaleDamage(origDmg, arcanePrismSplitRatio)
+				splitRange := proj.RemainingDist
+				if splitRange < 8.0 {
+					splitRange = 8.0
+				}
+				splitDir := degToDir(splitAngle)
+				split := &ProjectileEntity{
+					EntityID:          r.allocEntityID(),
+					OwnerID:           proj.OwnerID,
+					OwnerUID:          proj.OwnerUID,
+					FromPlayer:        true,
+					ConfigID:          proj.ConfigID,
+					Pos:               f.Pos,
+					Vel:               Vec2{X: splitDir.X * speed, Y: splitDir.Y * speed},
+					Speed:             speed,
+					Facing:            splitAngle,
+					Damage:            splitDmg,
+					Radius:            proj.Radius,
+					RemainingDist:     splitRange,
+					PierceLeft:        1,
+					HomingTurnRateDeg: arcanePrismSplitHomingDeg,
+					EnhanceKind:       knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE,
+					PassedFields:      map[uint32]struct{}{f.EntityID: {}},
+				}
+				spawned = append(spawned, split)
+			}
+
+			f.StoredDamage += proj.Damage
+			if f.StoredDamage >= arcanePrismNovaChargeGoal && !f.DelayedActionDone {
+				f.DelayedActionDone = true
+				f.Duration = 0
+				r.triggerPrismNova(f)
+			}
+
+		case knight.FieldKind_FIELD_CONVERSION_SHIELD:
+			if !projectileCrossesWall(prevPos, nextPos, proj.Radius, f.Pos, f.DirAngle, f.Radius) {
+				continue
+			}
+			dir := degToDir(f.DirAngle)
+			if !proj.FromPlayer {
+				// 敌方子弹撞上光壁正面（速度逆向朝向法线）→ 销毁、充能并按每 20 伤在盾后产能量球。
+				dot := proj.Vel.X*dir.X + proj.Vel.Y*dir.Y
+				if dot > 0 {
+					continue
+				}
+				if owner := r.fieldOwner(f); owner != nil && owner.Alive {
+					owner.RestoreEnergy(conversionShieldEnergyGain)
+				}
+				prevOrbs := f.AbsorbedDamage / conversionShieldOrbThreshold
+				f.AbsorbedDamage += proj.Damage
+				newOrbs := f.AbsorbedDamage / conversionShieldOrbThreshold
+				for i := prevOrbs; i < newOrbs; i++ {
+					orbPos := resolveCollisions(Vec2{
+						X: f.Pos.X - dir.X*0.8,
+						Y: f.Pos.Y - dir.Y*0.8,
+					}, globalCfg.PickupPlacementRadius, r.geom)
+					pk := &PickupEntity{
+						EntityID:  r.allocEntityID(),
+						ConfigID:  PickupConfigEnergyOrb,
+						Pos:       orbPos,
+						SpawnTick: r.tickNum,
+					}
+					r.pickups = append(r.pickups, pk)
+					r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
+				}
+				return true, spawned
+			}
+
+			// 友方子弹穿过光壁：蓄能 >= 50%（>=30/60）则强化 +25% 伤、+1 穿透、雷电视觉。
+			if hasProjectilePassedField(proj, f.EntityID) {
+				continue
+			}
+			markProjectileFieldPassed(proj, f.EntityID)
+			if float32(f.AbsorbedDamage)/float32(conversionShieldFullAbsorb) >= conversionShieldEnhanceRatio {
+				proj.Damage = ScaleDamage(proj.Damage, conversionShieldDamageMult)
+				proj.PierceLeft++
+				if proj.HitEntities == nil {
+					proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
+				}
+				proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
+			}
+		}
+	}
+	return false, spawned
+}
+
+// tickFields 驱动所有战场交互物的单位进入/周期脉冲/延时复刻/到期销毁逻辑。
+func (r *Room) tickFields(dtSec float32) {
+	if len(r.fields) == 0 {
+		return
+	}
+	var expiredIDs []uint32
+	kept := r.fields[:0]
+	for _, f := range r.fields {
+		if f.Duration > 0 {
+			f.Duration -= dtSec
+			if f.Duration < 0 {
+				f.Duration = 0
+			}
+		}
+
+		switch f.Kind {
+		case knight.FieldKind_FIELD_RESONANCE_AURA:
+			cfg := mustSkillConfig(SkillConfigResonanceAura)
+			inside := r.countAliveAlliesInRadius(f.Pos, f.Radius)
+			tier := uint32(inside)
+			if tier < 1 {
+				tier = 1
+			} else if tier > 3 {
+				tier = 3
+			}
+			f.Tier = tier
+			f.PulseTimer -= dtSec
+			if f.PulseTimer <= 0 && f.Duration >= 0 {
+				f.PulseTimer += resonanceAuraPulseSec
+				if inside >= 1 {
+					r2 := f.Radius * f.Radius
+					for _, ally := range r.players {
+						if !ally.Alive || distSq(f.Pos, ally.Pos) > r2 {
+							continue
+						}
+						hpH := ally.RestoreHP(cfg.HealHP)
+						shH := ally.RestoreShield(cfg.HealShield)
+						if hpH == 0 && shH == 0 && ally.HasteBuffTimer < resonanceAuraHasteSec {
+							ally.HasteBuffTimer = resonanceAuraHasteSec
+						}
+						if f.Tier >= 2 {
+							if ally.HasteBuffTimer < resonanceAuraHasteSec {
+								ally.HasteBuffTimer = resonanceAuraHasteSec
+							}
+							ally.RestoreEnergy(resonanceAuraTier2Energy)
+						}
+					}
+					if f.Tier >= 3 {
+						r.clearEnemyBulletsInRadius(f.Pos, f.Radius, nil)
+					}
+				}
+			}
+
+		case knight.FieldKind_FIELD_SHADOW_CLONE:
+			// 队友（含刺客）处于残像 1.6u 范围内刷新 ShadowBoostTimer=2.5s。
+			boostR2 := shadowCloneBoostRadius * shadowCloneBoostRadius
+			for _, ally := range r.players {
+				if ally.Alive && distSq(f.Pos, ally.Pos) <= boostR2 {
+					if ally.ShadowBoostTimer < shadowBoostDurationSec {
+						ally.ShadowBoostTimer = shadowBoostDurationSec
+					}
+				}
+			}
+			if !f.DelayedActionDone {
+				f.DelayedActionTimer -= dtSec
+				if f.DelayedActionTimer <= 0 {
+					f.DelayedActionDone = true
+					cfg := mustSkillConfig(SkillConfigShadowRift)
+					dmg := r.calcFieldDamage(f.OwnerUID, cfg.BaseDamage)
+					r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, f.Radius, dmg)
+					owner := r.fieldOwner(f)
+					var deflectBy *PlayerEntity
+					if owner != nil && owner.PassiveUnlocked && owner.PassiveID == PassiveAssassinDeflect {
+						deflectBy = owner
+					}
+					r.clearEnemyBulletsInRadius(f.Pos, f.Radius, deflectBy)
+				}
+			}
+		}
+
+		if f.Duration <= 0 {
+			if f.Kind == knight.FieldKind_FIELD_ARCANE_PRISM && !f.DelayedActionDone {
+				f.DelayedActionDone = true
+				r.triggerPrismNova(f)
+			}
+			expiredIDs = append(expiredIDs, f.EntityID)
+			continue
+		}
+		kept = append(kept, f)
+	}
+	clear(r.fields[len(kept):])
+	r.fields = kept
+
+	if len(expiredIDs) > 0 {
+		r.broadcastEntityDespawn(expiredIDs, knight.DespawnReason_DESPAWN_LIFETIME_END)
+	}
+}
+
+func (r *Room) clearEnemyBulletsInRadius(center Vec2, radius float32, deflectBy *PlayerEntity) {
+	if len(r.projectiles) == 0 {
+		return
+	}
+	var despawnIDs []uint32
+	kept := r.projectiles[:0]
+	for _, proj := range r.projectiles {
+		if !proj.FromPlayer && circlesOverlap(center, radius, proj.Pos, proj.Radius) {
+			if deflectBy != nil {
+				r.deflectEnemyProjectile(proj, deflectBy)
+				kept = append(kept, proj)
+				continue
+			}
+			despawnIDs = append(despawnIDs, proj.EntityID)
+			continue
+		}
+		kept = append(kept, proj)
+	}
+	clear(r.projectiles[len(kept):])
+	r.projectiles = kept
+	if len(despawnIDs) > 0 {
+		r.broadcastEntityDespawn(despawnIDs, knight.DespawnReason_DESPAWN_KILLED)
+	}
+}
+
+func (r *Room) tickEnemyMarks(e *EnemyEntity, dtSec float32) {
+	if e.BeaconTimer > 0 {
+		e.BeaconTimer -= dtSec
+		if e.BeaconTimer <= 0 {
+			e.BeaconTimer = 0
+			e.BeaconHits = 0
+			e.BeaconOwnerID = 0
+			e.BeaconOwnerUID = 0
+		}
+	}
+	if e.ShadowMarkTimer > 0 {
+		e.ShadowMarkTimer -= dtSec
+		if e.ShadowMarkTimer <= 0 {
+			e.ShadowMarkTimer = 0
+			e.ShadowMarkOwnerID = 0
+			e.ShadowMarkOwnerUID = 0
+		}
+	}
+}
+
+// onEnemyHitMarks 处理游侠弱点信标命中累计与满 8 层引爆（含 50% 冷却返还）。
+func (r *Room) onEnemyHitMarks(attackerUID uint64, e *EnemyEntity) {
+	if attackerUID == 0 || e.BeaconTimer <= 0 {
+		return
+	}
+	e.BeaconHits++
+	if e.BeaconHits < beaconDetonateMax {
+		return
+	}
+	ownerID := e.BeaconOwnerID
+	ownerUID := e.BeaconOwnerUID
+	pos := e.Pos
+	// 先清空信标再触发 AOE，确保引爆伤害绝不递归重入。
+	e.BeaconTimer = 0
+	e.BeaconHits = 0
+	e.BeaconOwnerID = 0
+	e.BeaconOwnerUID = 0
+
+	cfg := mustSkillConfig(SkillConfigWeaknessBeacon)
+	dmg := r.calcFieldDamage(ownerUID, cfg.BaseDamage)
+	r.triggerAOE(ownerID, ownerUID, true, pos, cfg.AOERadius, dmg)
+
+	if owner, ok := r.byUID[ownerUID]; ok && owner.SkillCD > 0 {
+		owner.SkillCD -= 0.5 * owner.SkillCDTotal
+		if owner.SkillCD < 0 {
+			owner.SkillCD = 0
+		}
+	}
+}
+
+// onEnemyDeathMarks 处理刺客暗影裂痕死亡爆发：360° 发射 6 枚暗影飞镖并返还刺客 2.0s 技能 CD。
+func (r *Room) onEnemyDeathMarks(e *EnemyEntity) {
+	if e.ShadowMarkTimer <= 0 {
+		return
+	}
+	ownerID := e.ShadowMarkOwnerID
+	ownerUID := e.ShadowMarkOwnerUID
+	pos := e.Pos
+	e.ShadowMarkTimer = 0
+	e.ShadowMarkOwnerID = 0
+	e.ShadowMarkOwnerUID = 0
+
+	dmg := r.calcFieldDamage(ownerUID, shadowMarkDeathDartDmg)
+	projR := projectileRadiusFor(ProjConfigPistol)
+	var spawned []*knight.EntityState
+	for i := 0; i < shadowMarkDeathDartCount; i++ {
+		if len(r.projectiles)+len(r.pendingProjectiles) >= maxRoomProjectiles {
+			break
+		}
+		angle := float32(i) * 360.0 / float32(shadowMarkDeathDartCount)
+		dart := r.createProjectileFull(ownerID, ownerUID, true, ProjConfigPistol, pos, angle, shadowMarkDeathDartSpeed, shadowMarkDeathDartRange, projR, dmg, 0, 1, 0)
+		dart.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_DEFLECTED
+		spawned = append(spawned, dart.toProto())
+	}
+	if len(spawned) > 0 {
+		r.broadcastEntitySpawn(spawned)
+	}
+	if owner, ok := r.byUID[ownerUID]; ok && owner.SkillCD > 0 {
+		owner.SkillCD -= shadowMarkCooldownRefund
+		if owner.SkillCD < 0 {
+			owner.SkillCD = 0
+		}
+	}
+}

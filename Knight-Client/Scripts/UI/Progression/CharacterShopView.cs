@@ -8,7 +8,7 @@ using SepCore.UI.Common;
 
 namespace SepCore.UI.Progression;
 
-/// <summary>大厅「角色与养成」弹窗面板视图：展示像素立绘、5 星级槽、属性芯片与蓝晶图标标价按钮。</summary>
+/// <summary>大厅「角色与养成」弹窗面板视图：展示像素立绘、7 星级槽、属性芯片、被动天赋、阶梯里程碑预览与蓝晶图标标价按钮。</summary>
 public partial class CharacterShopView : PanelContainer
 {
     public event Action<uint>? UnlockRequested;
@@ -91,77 +91,137 @@ public partial class CharacterShopView : PanelContainer
         {
             Name = $"CharacterCard_{entry.Id}",
             ThemeTypeVariation = UiPalette.VarCardPanel,
-            CustomMinimumSize = new Vector2(208f, 360f),
+            CustomMinimumSize = new Vector2(340f, 268f),
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             TooltipText = entry.Description,
         };
 
         var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 10);
+        vbox.AddThemeConstantOverride("separation", 6);
         card.AddChild(vbox);
 
-        // 1. 顶部内凹像素立绘框
+        // 1. 顶部：左侧像素立绘 + 右侧名称/7 星等级条/主动技能
+        var topRow = new HBoxContainer();
+        topRow.AddThemeConstantOverride("separation", 10);
+
         var portraitWell = new PanelContainer
         {
             ThemeTypeVariation = UiPalette.VarRecessedPanel,
-            CustomMinimumSize = new Vector2(0f, 84f),
+            CustomMinimumSize = new Vector2(64f, 64f),
         };
         var portraitCenter = new CenterContainer();
-        portraitCenter.AddChild(UiActorArt.CreateCharacterPortrait(entry.Id, isOwned, sizePx: 52));
+        portraitCenter.AddChild(UiActorArt.CreateCharacterPortrait(entry.Id, isOwned, sizePx: 46));
         portraitWell.AddChild(portraitCenter);
-        vbox.AddChild(portraitWell);
+        topRow.AddChild(portraitWell);
 
-        // 2. 角色名称（不拼 Lv.xx 或 (未解锁)）
+        var headerCol = new VBoxContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        headerCol.AddThemeConstantOverride("separation", 4);
+
+        var nameRow = new HBoxContainer();
+        nameRow.AddThemeConstantOverride("separation", 6);
         var title = new Label
         {
             Text = entry.DisplayName,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         title.AddThemeFontSizeOverride("font_size", UiPalette.FontBody);
         title.Modulate = isOwned ? new Color(entry.AccentColorHex) : UiPalette.TextSecondary;
-        vbox.AddChild(title);
+        nameRow.AddChild(title);
 
-        // 3. 5 星像素等级条（未解锁显示锁图标 + 空星槽）
-        var starBar = new StarLevelBar(iconSizePx: 18);
-        starBar.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
-        starBar.Render(level, GameCatalog.MaxCharacterLevel, isOwned, iconSizePx: 18);
-        vbox.AddChild(starBar);
-
-        // 4. 2x2 属性图标芯片
-        var maxHp = entry.MaxHpAtLevel(level);
-        var dmgPct = Math.Round((entry.DamageMultiplierAtLevel(level) - 1.0f) * 100f);
-        var statsGrid = new GridContainer
-        {
-            Columns = 2,
-            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-        };
-        statsGrid.AddThemeConstantOverride("h_separation", 18);
-        statsGrid.AddThemeConstantOverride("v_separation", 6);
-        statsGrid.AddChild(new StatBadge(UiStatKind.Hp, $"{maxHp}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
-        statsGrid.AddChild(new StatBadge(UiStatKind.Shield, $"{entry.BaseShield}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
-        statsGrid.AddChild(new StatBadge(UiStatKind.Attack, $"+{dmgPct:0}%", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
-        statsGrid.AddChild(new StatBadge(UiStatKind.Speed, $"{entry.Speed:0.#}", iconSizePx: 18, fontSizePx: UiPalette.FontBody));
-        vbox.AddChild(statsGrid);
-
-        // 5. 主动技能标签（含能量小标）
-        var skillRow = new HBoxContainer
-        {
-            Alignment = BoxContainer.AlignmentMode.Center,
-            SizeFlagsVertical = SizeFlags.ExpandFill,
-        };
-        skillRow.AddThemeConstantOverride("separation", 5);
-        skillRow.AddChild(UiIcons.CreateInlineIcon(UiIcons.EnergyPath, 16, UiPalette.FontCaption, out _));
+        var skillRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.End };
+        skillRow.AddThemeConstantOverride("separation", 4);
+        skillRow.AddChild(UiIcons.CreateInlineIcon(UiIcons.EnergyPath, 14, UiPalette.FontCaption, out _));
         var skillLabel = new Label
         {
             Text = entry.SkillName,
             VerticalAlignment = VerticalAlignment.Center,
         };
         skillLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
-        skillLabel.Modulate = UiPalette.TextSecondary;
+        skillLabel.Modulate = UiPalette.TextWarmAccent;
         skillRow.AddChild(skillLabel);
-        vbox.AddChild(skillRow);
+        nameRow.AddChild(skillRow);
+        headerCol.AddChild(nameRow);
 
-        // 6. 底部蓝晶图标标价按钮（严格保留 UnlockChar_ / UpgradeChar_ 节点名兼容 DevAgent）
+        var starBar = new StarLevelBar(iconSizePx: 14);
+        starBar.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        starBar.Render(level, GameCatalog.MaxCharacterLevel, isOwned, iconSizePx: 14);
+        headerCol.AddChild(starBar);
+        topRow.AddChild(headerCol);
+        vbox.AddChild(topRow);
+
+        // 2. 当前等级三围（HP / 护盾 / 能量）与暴击 / 移速
+        var maxHp = entry.MaxHpAtLevel(level);
+        var maxShield = entry.MaxShieldAtLevel(level);
+        var maxEnergy = entry.MaxEnergyAtLevel(level);
+        var critPct = Math.Round(entry.CritRateAtLevel(level) * 100f);
+        var statsGrid = new GridContainer
+        {
+            Columns = 3,
+            SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+        };
+        statsGrid.AddThemeConstantOverride("h_separation", 12);
+        statsGrid.AddThemeConstantOverride("v_separation", 4);
+        statsGrid.AddChild(new StatBadge(UiStatKind.Hp, $"{maxHp}", iconSizePx: 15, fontSizePx: UiPalette.FontCaption));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Shield, $"{maxShield}", iconSizePx: 15, fontSizePx: UiPalette.FontCaption));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Energy, $"{maxEnergy}", iconSizePx: 15, fontSizePx: UiPalette.FontCaption));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Attack, $"暴{critPct:0}%", iconSizePx: 15, fontSizePx: UiPalette.FontCaption));
+        statsGrid.AddChild(new StatBadge(UiStatKind.Speed, $"{entry.Speed:0.#}", iconSizePx: 15, fontSizePx: UiPalette.FontCaption));
+        vbox.AddChild(statsGrid);
+
+        // 3. Lv6 被动天赋（未解锁暗色 / 已解锁亮色）
+        var passiveUnlocked = isOwned && entry.IsPassiveUnlockedAtLevel(level);
+        var passivePanel = new PanelContainer
+        {
+            ThemeTypeVariation = UiPalette.VarRecessedPanel,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        var passiveVBox = new VBoxContainer();
+        passiveVBox.AddThemeConstantOverride("separation", 2);
+        var passiveTitle = new Label
+        {
+            Text = string.IsNullOrWhiteSpace(entry.PassiveName)
+                ? "专属被动"
+                : $"Lv6 被动 · {entry.PassiveName}{(passiveUnlocked ? " [已解锁]" : "")}",
+            ClipText = true,
+        };
+        passiveTitle.AddThemeFontSizeOverride("font_size", UiPalette.FontCaption);
+        passiveTitle.Modulate = passiveUnlocked ? new Color("fde047") : UiPalette.TextMuted;
+        passiveVBox.AddChild(passiveTitle);
+
+        var passiveDesc = new Label
+        {
+            Text = entry.PassiveDescription,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        passiveDesc.AddThemeFontSizeOverride("font_size", UiPalette.FontMicro);
+        passiveDesc.Modulate = passiveUnlocked ? UiPalette.TextPrimary : new Color(0.55f, 0.60f, 0.70f, 0.78f);
+        passiveVBox.AddChild(passiveDesc);
+        passivePanel.AddChild(passiveVBox);
+        vbox.AddChild(passivePanel);
+
+        // 4. 下一级里程碑简述
+        var milestoneText = !isOwned
+            ? $"解锁后 Lv2：{GameCatalog.GetMilestoneDescription(entry, 2)}"
+            : (level >= GameCatalog.MaxCharacterLevel
+                ? "已达最高星级 · 全里程碑解锁"
+                : $"Lv{level + 1}：{GameCatalog.GetMilestoneDescription(entry, level + 1)}");
+        var milestoneLabel = new Label
+        {
+            Text = milestoneText,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            ClipText = true,
+        };
+        milestoneLabel.AddThemeFontSizeOverride("font_size", UiPalette.FontMicro);
+        milestoneLabel.Modulate = level >= GameCatalog.MaxCharacterLevel && isOwned
+            ? new Color("4ade80")
+            : new Color("7dd3fc");
+        vbox.AddChild(milestoneLabel);
+
+        // 5. 底部蓝晶图标标价按钮（严格保留 UnlockChar_ / UpgradeChar_ 节点名兼容 DevAgent）
         var charId = entry.Id;
         Button actionBtn;
         if (!isOwned)
@@ -173,14 +233,14 @@ public partial class CharacterShopView : PanelContainer
                 coins,
                 UiPalette.VarPrimaryButton,
                 out _,
-                new Vector2(0f, 42f));
+                new Vector2(0f, 38f));
             actionBtn.Name = $"UnlockChar_{charId}";
             actionBtn.Disabled = loading || coins < entry.UnlockCost;
             actionBtn.Pressed += () => UnlockRequested?.Invoke(charId);
         }
         else if (level >= GameCatalog.MaxCharacterLevel)
         {
-            actionBtn = PixelButtonFactory.CreateButton("MAX", UiPalette.VarSecondaryButton, new Vector2(0f, 42f));
+            actionBtn = PixelButtonFactory.CreateButton("MAX", UiPalette.VarSecondaryButton, new Vector2(0f, 38f));
             actionBtn.Name = $"UpgradeChar_{charId}";
             actionBtn.Disabled = true;
         }
@@ -194,7 +254,7 @@ public partial class CharacterShopView : PanelContainer
                 coins,
                 UiPalette.VarPrimaryButton,
                 out _,
-                new Vector2(0f, 42f));
+                new Vector2(0f, 38f));
             actionBtn.Name = $"UpgradeChar_{charId}";
             actionBtn.Disabled = loading || coins < cost;
             actionBtn.Pressed += () => UpgradeRequested?.Invoke(charId);

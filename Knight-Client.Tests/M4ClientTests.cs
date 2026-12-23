@@ -24,7 +24,7 @@ public class M4ClientTests
     [Fact]
     public void ProtoVersion_Is13_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(14u, NetworkClient.ProtoVersion);
+        Assert.Equal(15u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);
@@ -52,21 +52,27 @@ public class M4ClientTests
     [Fact]
     public void GameCatalog_AlignsCharactersWeaponsEnemiesBossesAndPickups()
     {
-        Assert.Equal(4, GameCatalog.Characters.Count);
+        Assert.Equal(6, GameCatalog.Characters.Count);
         Assert.Equal(14, GameCatalog.Weapons.Count);
         Assert.Equal(9, GameCatalog.Enemies.Count); // 7 normal + 2 bosses
 
         var knight = GameCatalog.GetCharacter(1);
         Assert.Equal("骑士", knight.DisplayName);
         Assert.Equal(120, knight.MaxHpAtLevel(1));
-        Assert.Equal(160, knight.MaxHpAtLevel(5));
+        Assert.Equal(135, knight.MaxHpAtLevel(2));
+        Assert.Equal(135, knight.MaxHpAtLevel(7));
         Assert.Equal(0, knight.UnlockCost);
         Assert.Equal(50, GameCatalog.GetUpgradeCost(1));
+        Assert.Equal(100, GameCatalog.GetUpgradeCost(2));
+        Assert.Equal(150, GameCatalog.GetUpgradeCost(3));
+        Assert.Equal(250, GameCatalog.GetUpgradeCost(4));
+        Assert.Equal(400, GameCatalog.GetUpgradeCost(5));
+        Assert.Equal(600, GameCatalog.GetUpgradeCost(6));
         Assert.Equal(0, GameCatalog.GetUpgradeCost(GameCatalog.MaxCharacterLevel));
 
         var ranger = GameCatalog.GetCharacter(2);
-        Assert.Equal(100, ranger.UnlockCost);
-        Assert.Equal("圣盾守护", ranger.SkillName);
+        Assert.Equal(120, ranger.UnlockCost);
+        Assert.Equal("弱点信标", ranger.SkillName);
 
         var sniper = GameCatalog.GetWeapon(5);
         Assert.Equal("穿透狙击枪", sniper.DisplayName);

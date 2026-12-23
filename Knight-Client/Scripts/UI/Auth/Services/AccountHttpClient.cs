@@ -79,7 +79,14 @@ public sealed record RemoteCatalogData(
     CatalogRuntimeParams? RuntimeParams = null,
     IReadOnlyList<CharacterCatalogOverride>? Characters = null,
     IReadOnlyList<WeaponCatalogOverride>? Weapons = null,
-    string? ETag = null)
+    string? ETag = null,
+    IReadOnlyList<int>? UpgradeCosts = null,
+    int? Lv2HpBonus = null,
+    int? Lv3ShieldBonus = null,
+    int? Lv4EnergyBonus = null,
+    float? Lv5SkillCooldownScale = null,
+    float? Lv7DamageBonus = null,
+    float? Lv7CritBonus = null)
 {
     public CatalogRuntimeParams EffectiveRuntimeParams => RuntimeParams ?? new CatalogRuntimeParams();
     public IReadOnlyList<CharacterCatalogOverride> CharacterOverrides => Characters ?? Array.Empty<CharacterCatalogOverride>();
@@ -94,7 +101,14 @@ public sealed record RemoteCatalogData(
         UpgradeCostPerLevel: UpgradeCostPerLevel > 0 ? UpgradeCostPerLevel : null,
         Characters: CharacterOverrides,
         Weapons: WeaponOverrides,
-        ETag: ETag);
+        ETag: ETag,
+        UpgradeCosts: UpgradeCosts,
+        Lv2HpBonus: Lv2HpBonus,
+        Lv3ShieldBonus: Lv3ShieldBonus,
+        Lv4EnergyBonus: Lv4EnergyBonus,
+        Lv5SkillCooldownScale: Lv5SkillCooldownScale,
+        Lv7DamageBonus: Lv7DamageBonus,
+        Lv7CritBonus: Lv7CritBonus);
 }
 
 /// <summary>条件请求 GET /api/v1/catalog 的结果（支持 ETag 与 304 Not Modified）。</summary>
@@ -441,7 +455,11 @@ public sealed class AccountHttpClient
                     ShieldRegenInterval: ReadNullableFloat(item, "shield_regen_interval"),
                     ShieldRegenAmount: ReadNullableInt(item, "shield_regen_amount"),
                     ShieldOverflowProtection: ReadNullableBool(item, "shield_overflow_protection"),
-                    Description: ReadNullableString(item, "description")));
+                    Description: ReadNullableString(item, "description"),
+                    BaseCrit: ReadNullableFloat(item, "base_crit"),
+                    PassiveId: ReadNullableInt(item, "passive_id"),
+                    PassiveName: ReadNullableString(item, "passive_name"),
+                    PassiveDescription: ReadNullableString(item, "passive_description")));
             }
         }
 
@@ -478,12 +496,35 @@ public sealed class AccountHttpClient
             }
         }
 
+        var maxCharacterLevel = ReadInt(root, "max_character_level");
+        var expectedUpgradeCostCount = (maxCharacterLevel > 0 ? maxCharacterLevel : GameCatalog.MaxCharacterLevel) - 1;
+        IReadOnlyList<int>? upgradeCosts = null;
+        if (root.TryGetProperty("upgrade_costs", out var costsEl) && costsEl.ValueKind == JsonValueKind.Array)
+        {
+            var valid = expectedUpgradeCostCount > 0 && costsEl.GetArrayLength() == expectedUpgradeCostCount;
+            var parsedCosts = valid ? new List<int>(expectedUpgradeCostCount) : null;
+            if (valid && parsedCosts != null)
+            {
+                foreach (var c in costsEl.EnumerateArray())
+                {
+                    if (c.ValueKind != JsonValueKind.Number || !c.TryGetInt32(out var cv) || cv <= 0)
+                    {
+                        valid = false;
+                        break;
+                    }
+                    parsedCosts.Add(cv);
+                }
+            }
+            if (valid && parsedCosts != null && parsedCosts.Count == expectedUpgradeCostCount)
+                upgradeCosts = Array.AsReadOnly(parsedCosts.ToArray());
+        }
+
         var normalizedETag = !string.IsNullOrWhiteSpace(etag)
             ? etag.Trim()
             : $"\"v{configVersion}\"";
 
         return new RemoteCatalogData(
-            MaxCharacterLevel: ReadInt(root, "max_character_level"),
+            MaxCharacterLevel: maxCharacterLevel,
             HpPerLevel: ReadInt(root, "hp_per_level"),
             DamageBonusPerLevel: ReadFloat(root, "damage_bonus_per_level"),
             UpgradeCostPerLevel: ReadInt(root, "upgrade_cost_per_level"),
@@ -493,7 +534,14 @@ public sealed class AccountHttpClient
             RuntimeParams: new CatalogRuntimeParams(minPlayers, coinMultiplier),
             Characters: Array.AsReadOnly(characters.ToArray()),
             Weapons: Array.AsReadOnly(weapons.ToArray()),
-            ETag: normalizedETag);
+            ETag: normalizedETag,
+            UpgradeCosts: upgradeCosts,
+            Lv2HpBonus: ReadNullableInt(root, "lv2_hp_bonus"),
+            Lv3ShieldBonus: ReadNullableInt(root, "lv3_shield_bonus"),
+            Lv4EnergyBonus: ReadNullableInt(root, "lv4_energy_bonus"),
+            Lv5SkillCooldownScale: ReadNullableFloat(root, "lv5_skill_cooldown_scale"),
+            Lv7DamageBonus: ReadNullableFloat(root, "lv7_damage_bonus"),
+            Lv7CritBonus: ReadNullableFloat(root, "lv7_crit_bonus"));
     }
 
     private static OwnedCharacterData ParseOwnedCharacter(JsonElement obj)

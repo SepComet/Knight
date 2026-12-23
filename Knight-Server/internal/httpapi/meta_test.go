@@ -51,6 +51,13 @@ func TestCatalogEndpoint(t *testing.T) {
 		ConfigVersion     uint64               `json:"config_version"`
 		RuntimeParams     CatalogRuntimeParams `json:"runtime_params"`
 		MaxCharacterLevel uint32               `json:"max_character_level"`
+		UpgradeCosts      []uint64             `json:"upgrade_costs"`
+		Lv2HPBonus        int32                `json:"lv2_hp_bonus"`
+		Lv3ShieldBonus    int32                `json:"lv3_shield_bonus"`
+		Lv4EnergyBonus    int32                `json:"lv4_energy_bonus"`
+		Lv5SkillCDScale   float32              `json:"lv5_skill_cooldown_scale"`
+		Lv7DamageBonus    float64              `json:"lv7_damage_bonus"`
+		Lv7CritBonus      float32              `json:"lv7_crit_bonus"`
 		Characters        []any                `json:"characters"`
 		Weapons           []any                `json:"weapons"`
 	}
@@ -60,8 +67,21 @@ func TestCatalogEndpoint(t *testing.T) {
 	if body.ConfigVersion != 1 || body.RuntimeParams.MinPlayers != 2 || body.RuntimeParams.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected default runtime catalog fields: version=%d runtime=%+v", body.ConfigVersion, body.RuntimeParams)
 	}
-	if body.MaxCharacterLevel != 5 || len(body.Characters) != 4 || len(body.Weapons) != 14 {
+	if body.MaxCharacterLevel != 7 || len(body.Characters) != 6 || len(body.Weapons) != 14 {
 		t.Fatalf("unexpected catalog: %+v", body)
+	}
+	wantCosts := []uint64{50, 100, 150, 250, 400, 600}
+	if len(body.UpgradeCosts) != len(wantCosts) {
+		t.Fatalf("upgrade_costs len = %d, want %d", len(body.UpgradeCosts), len(wantCosts))
+	}
+	for i, w := range wantCosts {
+		if body.UpgradeCosts[i] != w {
+			t.Fatalf("upgrade_costs[%d] = %d, want %d", i, body.UpgradeCosts[i], w)
+		}
+	}
+	if body.Lv2HPBonus != 15 || body.Lv3ShieldBonus != 15 || body.Lv4EnergyBonus != 40 ||
+		body.Lv5SkillCDScale != 0.8 || body.Lv7DamageBonus != 0.1 || body.Lv7CritBonus != 0.05 {
+		t.Fatalf("unexpected progression bonuses in catalog: %+v", body)
 	}
 }
 

@@ -1058,13 +1058,14 @@ func TestDestructibleOresSegmentedDropsSharedGoldAndPersistence(t *testing.T) {
 		t.Fatalf("should not drop before next 25%% threshold: %d -> %d", prevDropped, goldOre.DroppedCount)
 	}
 
-	// 3. 技能 AOE 命中并彻底击碎金币矿：总掉落必须在 [4, 8]（受击喷小金币 11，击碎爆大金币 12）
+	// 3. 技能（暗影裂隙 32 伤）命中并彻底击碎金币矿：总掉落必须在 [4, 8]（受击喷小金币 11，击碎爆大金币 12）
 	p1.Pos = Vec2{X: goldOre.Pos.X - 0.5, Y: goldOre.Pos.Y}
-	p1.SkillID = SkillConfigNovaBurst // 40 AOE 伤 -> HP 50 -> 10
+	p1.Facing = 0
+	p1.SkillID = SkillConfigShadowRift // 32 伤 -> HP 50 -> 18 (<=25% 阈值 20)
 	p1.SkillCD = 0
 	room.triggerPlayerSkill(p1, &knight.InputCmd{Seq: 1})
-	if goldOre.HP != 10 || goldOre.TriggeredSteps != 3 {
-		t.Fatalf("expected goldOre HP=10 steps=3 after nova burst, got HP=%d steps=%d", goldOre.HP, goldOre.TriggeredSteps)
+	if goldOre.HP != 18 || goldOre.TriggeredSteps != 3 {
+		t.Fatalf("expected goldOre HP=18 steps=3 after shadow rift, got HP=%d steps=%d", goldOre.HP, goldOre.TriggeredSteps)
 	}
 	room.pickups = nil
 	room.damageDestructible(p1.EntityID, goldOre, 25, goldOre.Pos)

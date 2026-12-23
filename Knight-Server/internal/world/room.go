@@ -152,9 +152,15 @@ type PlayerEntity struct {
 	SkillCDTotal float32
 
 	// 增益/状态计时器
-	InvulnTimer  float32
-	ShieldTimer  float32
-	DamagedTimer float32
+	InvulnTimer      float32
+	ShieldTimer      float32
+	DamagedTimer     float32
+	HasteBuffTimer   float32
+	ShadowBoostTimer float32
+
+	// 专属被动天赋（Lv >= 6 生效）
+	PassiveID       uint32
+	PassiveUnlocked bool
 
 	// 结算统计
 	Kills       uint32
@@ -172,6 +178,12 @@ func (p *PlayerEntity) statusFlags() uint32 {
 	}
 	if p.ShieldTimer > 0 {
 		flags |= StatusFlagShield
+	}
+	if p.HasteBuffTimer > 0 {
+		flags |= StatusFlagHasteBuff
+	}
+	if p.ShadowBoostTimer > 0 {
+		flags |= StatusFlagShadowBoost
 	}
 	return flags
 }
@@ -323,11 +335,14 @@ type Room struct {
 	byUID        map[uint64]*PlayerEntity
 	leftPlayers  []MatchPlayerStat
 
-	enemies       []*EnemyEntity
-	projectiles   []*ProjectileEntity
-	pickups       []*PickupEntity
-	shopStands    []*ShopStandEntity
-	destructibles []*DestructibleEntity
+	enemies              []*EnemyEntity
+	projectiles          []*ProjectileEntity
+	iteratingProjectiles bool
+	pendingProjectiles   []*ProjectileEntity
+	pickups              []*PickupEntity
+	shopStands           []*ShopStandEntity
+	destructibles        []*DestructibleEntity
+	fields               []*FieldEntity
 
 	uidSender     UIDSender
 	onMatchFinish func(report MatchFinishReport)
@@ -440,14 +455,20 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		var maxShield, maxEnergy, shieldRegenAmount int32
 		var shieldRegenDelay, shieldRegenInterval, baseCrit float32
 		var shieldOverflowProtection bool
+		var passiveID uint32
+		passiveUnlocked := CharacterPassiveUnlocked(level)
 		if charCfg, ok := r.characterConfig(charID); ok {
-			maxShield = charCfg.BaseShield
-			maxEnergy = charCfg.BaseEnergy
+			maxShield = CharacterMaxShield(charCfg, level)
+			maxEnergy = CharacterMaxEnergy(charCfg, level)
 			shieldRegenDelay = charCfg.ShieldRegenDelay
 			shieldRegenInterval = charCfg.ShieldRegenInterval
 			shieldRegenAmount = charCfg.ShieldRegenAmount
 			shieldOverflowProtection = charCfg.ShieldOverflowProtection
-			baseCrit = charCfg.BaseCrit
+			baseCrit = CharacterBaseCrit(charCfg, level)
+			passiveID = charCfg.PassiveID
+			if passiveUnlocked && passiveID == PassivePaladinFastRegen && shieldRegenDelay > globalCfg.PaladinPassiveRegenDelay {
+				shieldRegenDelay = globalCfg.PaladinPassiveRegenDelay
+			}
 		}
 		if maxHP <= 0 {
 			maxHP = DefaultPlayerHP
@@ -455,7 +476,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		if moveSpeed <= 0 {
 			moveSpeed = DefaultMoveSpeed
 		}
-		skillCD := GetSkillStrategy(skillID).Cooldown()
+		skillCD := skillCooldownForLevel(skillID, level)
 		p := &PlayerEntity{
 			EntityID:                 r.allocEntityID(),
 			UID:                      uid,
@@ -481,6 +502,8 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			ShieldOverflowProtection: shieldOverflowProtection,
 			Alive:                    true,
 			SkillCDTotal:             skillCD,
+			PassiveID:                passiveID,
+			PassiveUnlocked:          passiveUnlocked,
 		}
 		r.players = append(r.players, p)
 		r.byUID[uid] = p
@@ -644,11 +667,17 @@ func (r *Room) tickActive(dt time.Duration) {
 			p.AnimState = knight.EntityAnimState_ANIM_DEAD
 			continue
 		}
-		tickTimer(&p.WeaponCD, stepSec)
+		cdStep := stepSec
+		if p.HasteBuffTimer > 0 {
+			cdStep = stepSec * hasteBuffCooldownRate
+		}
+		tickTimer(&p.WeaponCD, cdStep)
 		tickTimer(&p.SkillCD, stepSec)
 		tickTimer(&p.InvulnTimer, stepSec)
 		tickTimer(&p.ShieldTimer, stepSec)
 		tickTimer(&p.DamagedTimer, stepSec)
+		tickTimer(&p.HasteBuffTimer, stepSec)
+		tickTimer(&p.ShadowBoostTimer, stepSec)
 		r.tickPlayerShieldRegen(p, stepSec)
 
 		r.tickPlayerBurst(p, stepSec)
@@ -686,6 +715,9 @@ func (r *Room) tickActive(dt time.Duration) {
 
 	// 2. 弹道推进与命中伤害判定
 	r.tickProjectiles(stepSec)
+
+	// 2b. 战场交互物（圣光阵脉冲/暗影残像延时复刻与到期新星）
+	r.tickFields(stepSec)
 
 	// 3. 怪物与 Boss AI，及矿石受击计时器
 	r.tickEnemies(stepSec)
@@ -811,6 +843,9 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 		spd := p.MoveSpeed
 		if spd <= 0 {
 			spd = r.moveSpeed
+		}
+		if p.ShadowBoostTimer > 0 {
+			spd *= shadowBoostMoveMult
 		}
 		next := Vec2{
 			X: p.Pos.X + mx*spd*stepSec,
@@ -953,6 +988,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 	if node == nil {
 		return
 	}
+	r.clearAllFields()
 	r.enemies = nil
 	r.pickups = nil
 	r.shopStands = nil
@@ -1152,14 +1188,20 @@ func (r *Room) cleanupRoomEntities() {
 			cleanupIDs = append(cleanupIDs, ore.EntityID)
 		}
 	}
+	for _, f := range r.fields {
+		cleanupIDs = append(cleanupIDs, f.EntityID)
+	}
 	if len(cleanupIDs) > 0 {
 		r.broadcastEntityDespawn(cleanupIDs, knight.DespawnReason_DESPAWN_ROOM_CLEANUP)
 	}
 	r.enemies = nil
 	r.projectiles = nil
+	r.iteratingProjectiles = false
+	r.pendingProjectiles = nil
 	r.pickups = nil
 	r.shopStands = nil
 	r.destructibles = nil
+	r.fields = nil
 }
 
 func (r *Room) transitionToGridNode(targetNodeID uint32, exitDir uint32) {
@@ -1587,7 +1629,7 @@ func leftReasonProto(reason string) knight.LeftReason {
 // 避免客户端兜底重建死亡实体（阵亡玩家本身仍继续接收快照观战队友）。
 func (r *Room) broadcastSnapshots() {
 	r.refreshSummary()
-	total := len(r.players) + len(r.enemies) + len(r.projectiles) + len(r.pickups) + len(r.shopStands) + len(r.destructibles)
+	total := len(r.players) + len(r.enemies) + len(r.projectiles) + len(r.pickups) + len(r.shopStands) + len(r.destructibles) + len(r.fields)
 	entities := make([]*knight.EntityState, 0, total)
 	for _, p := range r.players {
 		if !p.Alive {
@@ -1614,6 +1656,11 @@ func (r *Room) broadcastSnapshots() {
 	for _, ore := range r.destructibles {
 		if ore.Alive {
 			entities = append(entities, ore.toProto())
+		}
+	}
+	for _, f := range r.fields {
+		if f.Duration > 0 {
+			entities = append(entities, f.toProto())
 		}
 	}
 

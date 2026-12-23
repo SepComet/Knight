@@ -26,7 +26,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if base.Version != 1 || base.MinPlayers != 2 || base.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected base runtime defaults: ver=%d min=%d mult=%v", base.Version, base.MinPlayers, base.CoinMultiplier)
 	}
-	if len(base.Characters) != 4 || len(base.Weapons) != 14 || len(base.Enemies) != 9 || len(base.Items) != 10 {
+	if len(base.Characters) != 6 || len(base.Weapons) != 14 || len(base.Enemies) != 9 || len(base.Items) != 10 {
 		t.Fatalf("unexpected base counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base.Characters), len(base.Weapons), len(base.Enemies), len(base.Items))
 	}
@@ -119,7 +119,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if !ok || c1.BaseHP != 180 || c1.BaseShield != 90 || c1.BaseEnergy != 240 || c1.Speed != 6.5 || c1.UnlockCost != 250 || c1.ShieldRegenDelay != 2.5 || c1.ShieldRegenAmount != 15 {
 		t.Fatalf("GetCharacterConfig(1) = %+v", c1)
 	}
-	if len(AllCharacterConfigs()) != 4 || AllCharacterConfigs()[0].BaseHP != 180 {
+	if len(AllCharacterConfigs()) != 6 || AllCharacterConfigs()[0].BaseHP != 180 {
 		t.Fatalf("AllCharacterConfigs did not reflect override: %+v", AllCharacterConfigs()[0])
 	}
 

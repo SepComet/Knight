@@ -11,8 +11,8 @@ import (
 
 func TestEmbeddedCharacterStatsTable(t *testing.T) {
 	chars := AllCharacters()
-	if len(chars) != 4 {
-		t.Fatalf("AllCharacters len = %d, want 4", len(chars))
+	if len(chars) != 6 {
+		t.Fatalf("AllCharacters len = %d, want 6", len(chars))
 	}
 	want := []struct {
 		id         uint32
@@ -24,15 +24,18 @@ func TestEmbeddedCharacterStatsTable(t *testing.T) {
 		regenInt   float32
 		regenAmt   int32
 		overflow   bool
+		passiveID  uint32
 	}{
-		{1, "Knight", 120, 60, 180, 4, 1, 10, true},
-		{2, "Ranger", 95, 40, 180, 4, 1, 10, true},
-		{3, "Mage", 90, 50, 260, 4, 1, 10, true},
-		{4, "Priest", 110, 50, 220, 4, 1, 10, true},
+		{1, "Knight", 120, 60, 180, 4, 1, 10, true, 1},
+		{2, "Ranger", 85, 40, 180, 4, 1, 10, true, 2},
+		{3, "Mage", 80, 50, 260, 4, 1, 10, true, 3},
+		{4, "Priest", 90, 50, 220, 4, 1, 10, true, 4},
+		{5, "Paladin", 60, 100, 140, 4, 1, 10, true, 5},
+		{6, "Assassin", 95, 50, 180, 4, 1, 10, true, 6},
 	}
 	for i, w := range want {
 		c := chars[i]
-		if c.ID != w.id || c.Name != w.name || c.BaseHP != w.hp || c.BaseShield != w.shield || c.BaseEnergy != w.energy {
+		if c.ID != w.id || c.Name != w.name || c.BaseHP != w.hp || c.BaseShield != w.shield || c.BaseEnergy != w.energy || c.PassiveID != w.passiveID {
 			t.Fatalf("char[%d] mismatch: got %+v, want %+v", i, c, w)
 		}
 		if c.ShieldRegenDelay != w.regenDelay || c.ShieldRegenInterval != w.regenInt || c.ShieldRegenAmount != w.regenAmt || c.ShieldOverflowProtection != w.overflow {
@@ -52,6 +55,7 @@ func TestEmbeddedCharacterStatsTable(t *testing.T) {
 	for _, key := range []string{
 		"base_shield", "base_energy",
 		"shield_regen_delay", "shield_regen_interval", "shield_regen_amount", "shield_overflow_protection",
+		"passive_id", "passive_name", "passive_description",
 	} {
 		if _, ok := m[key]; !ok {
 			t.Fatalf("CharacterConfig JSON missing key %q: %s", key, string(raw))
@@ -511,20 +515,21 @@ func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 		t.Fatalf("RestoreEnergy(50) = %d, energy=%d, want 30/180", got, p1.Energy)
 	}
 
-	// 2. 牧师 skillHealAura 同步恢复 35 HP 与 30 Shield
+	// 2. 牧师共鸣圣光阵每 1.0s 脉冲同步恢复 12 HP 与 10 Shield（2人时额外+15蓝+HasteBuff）
 	p1.Pos = Vec2{X: 10, Y: 10}
 	p2.Pos = Vec2{X: 12, Y: 10}
 	p1.HP, p1.Shield = 50, 10
 	p2.HP, p2.Shield = 60, 15
 	room.triggerPlayerSkill(p2, &knight.InputCmd{Seq: 1})
-	if p1.HP != 85 || p1.Shield != 40 {
-		t.Fatalf("heal aura on p1: hp=%d shield=%d, want 85/40", p1.HP, p1.Shield)
+	room.tickFields(1.05)
+	if p1.HP != 62 || p1.Shield != 20 {
+		t.Fatalf("resonance aura on p1: hp=%d shield=%d, want 62/20", p1.HP, p1.Shield)
 	}
-	if p2.HP != 95 || p2.Shield != 45 {
-		t.Fatalf("heal aura on p2: hp=%d shield=%d, want 95/45", p2.HP, p2.Shield)
+	if p2.HP != 72 || p2.Shield != 25 {
+		t.Fatalf("resonance aura on p2: hp=%d shield=%d, want 72/25", p2.HP, p2.Shield)
 	}
 
-	// 3. 复原药水（5）同时恢复 HP(+40) 与 Energy(+80)，且圣盾守护技能仍正常赋予 ShieldTimer
+	// 3. 复原药水（5）同时恢复 HP(+40) 与 Energy(+80)，且 ShieldTimer 正确映射 StatusFlagShield
 	p1.HP = 50
 	p1.Energy = 40
 	room.pickups = []*PickupEntity{{
@@ -536,12 +541,9 @@ func TestRestoreMethodsHealAuraAndShieldPickup(t *testing.T) {
 	if p1.HP != 50+PickupRestoreHealthAmount || p1.Energy != 40+PickupRestoreEnergyAmount {
 		t.Fatalf("restore potion failed: hp=%d energy=%d, want %d/%d", p1.HP, p1.Energy, 50+PickupRestoreHealthAmount, 40+PickupRestoreEnergyAmount)
 	}
-	p1.SkillID = SkillConfigShield
-	p1.SkillCD = 0
-	p1.ShieldTimer = 0
-	room.triggerPlayerSkill(p1, &knight.InputCmd{Seq: 2})
+	p1.ShieldTimer = 2.0
 	if p1.ShieldTimer <= 0 || p1.statusFlags()&StatusFlagShield == 0 {
-		t.Fatalf("skillShield failed: timer=%v flags=%d", p1.ShieldTimer, p1.statusFlags())
+		t.Fatalf("StatusFlagShield failed: timer=%v flags=%d", p1.ShieldTimer, p1.statusFlags())
 	}
 }
 
@@ -569,7 +571,7 @@ func TestPlayerEntitySnapshotTriStats(t *testing.T) {
 	if st == nil {
 		t.Fatal("snapshot missing player 101")
 	}
-	if st.Hp != 90 || st.MaxHp != 90 || st.Shield != 50 || st.MaxShield != 50 || st.Energy != 260 || st.MaxEnergy != 260 {
+	if st.Hp != 80 || st.MaxHp != 80 || st.Shield != 50 || st.MaxShield != 50 || st.Energy != 260 || st.MaxEnergy != 260 {
 		t.Fatalf("unexpected Mage EntityState tri-stats: hp=%d/%d shield=%d/%d energy=%d/%d",
 			st.Hp, st.MaxHp, st.Shield, st.MaxShield, st.Energy, st.MaxEnergy)
 	}

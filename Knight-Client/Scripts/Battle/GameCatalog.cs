@@ -28,18 +28,54 @@ public sealed record CharacterCatalogEntry(
     uint DefaultWeaponId = 8u,
     float ColliderRadius = 0.15625f,
     string SpriteTintHex = "ffffff",
-    float BaseCrit = 0f)
+    float BaseCrit = 0f,
+    int PassiveId = 0,
+    string PassiveName = "",
+    string PassiveDescription = "")
 {
     public int MaxHpAtLevel(int level)
     {
         var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
-        return BaseHp + (lv - 1) * GameCatalog.HpPerLevel;
+        return lv >= 2 ? BaseHp + GameCatalog.Lv2HpBonus : BaseHp;
+    }
+
+    public int MaxShieldAtLevel(int level)
+    {
+        var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
+        return lv >= 3 ? BaseShield + GameCatalog.Lv3ShieldBonus : BaseShield;
+    }
+
+    public int MaxEnergyAtLevel(int level)
+    {
+        var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
+        return lv >= 4 ? BaseEnergy + GameCatalog.Lv4EnergyBonus : BaseEnergy;
+    }
+
+    public float SkillCooldownScaleAtLevel(int level)
+    {
+        var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
+        return lv >= 5 && GameCatalog.Lv5SkillCooldownScale > 0f
+            ? GameCatalog.Lv5SkillCooldownScale
+            : 1.0f;
+    }
+
+    public bool IsPassiveUnlockedAtLevel(int level)
+    {
+        var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
+        return lv >= 6;
     }
 
     public float DamageMultiplierAtLevel(int level)
     {
         var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
-        return 1.0f + GameCatalog.DamageBonusPerLevel * (lv - 1);
+        return lv >= 7 ? 1.0f + GameCatalog.Lv7DamageBonus : 1.0f;
+    }
+
+    public float CritRateAtLevel(int level)
+    {
+        var lv = Math.Clamp(level, 1, GameCatalog.MaxCharacterLevel);
+        var crit = lv >= 7 ? BaseCrit + GameCatalog.Lv7CritBonus : BaseCrit;
+        return float.IsFinite(crit) ? Math.Clamp(crit, 0f, 1f) : 0f;
     }
 }
 
@@ -230,7 +266,10 @@ public sealed record CharacterCatalogOverride(
     int? ShieldRegenAmount = null,
     bool? ShieldOverflowProtection = null,
     string? Description = null,
-    float? BaseCrit = null);
+    float? BaseCrit = null,
+    int? PassiveId = null,
+    string? PassiveName = null,
+    string? PassiveDescription = null);
 
 /// <summary>服务端下发的武器数值覆盖项（仅非空有效字段覆盖 Luban 基线，保留客户端视觉配置）。</summary>
 public sealed record WeaponCatalogOverride(
@@ -271,7 +310,14 @@ public sealed record RemoteCatalogPatch(
     int? UpgradeCostPerLevel = null,
     IReadOnlyList<CharacterCatalogOverride>? Characters = null,
     IReadOnlyList<WeaponCatalogOverride>? Weapons = null,
-    string? ETag = null);
+    string? ETag = null,
+    IReadOnlyList<int>? UpgradeCosts = null,
+    int? Lv2HpBonus = null,
+    int? Lv3ShieldBonus = null,
+    int? Lv4EnergyBonus = null,
+    float? Lv5SkillCooldownScale = null,
+    float? Lv7DamageBonus = null,
+    float? Lv7CritBonus = null);
 
 /// <summary>
 /// 客户端玩法数据目录（纯 C#，以 Luban 数据表为唯一真源，不保留硬编码业务兜底）。
@@ -310,9 +356,22 @@ public static class GameCatalog
 
     public const uint StatusFlagInvulnerable = 1u;
     public const uint StatusFlagShield = 2u;
+    /// <summary>圣光阵攻速/增伤增益位（与 StatusFlagDamageBuff 同值，保留旧名兼容）。</summary>
+    public const uint StatusFlagHasteBuff = 4u;
     public const uint StatusFlagDamageBuff = 4u;
     public const uint StatusFlagBossPhase2 = 8u;
     public const uint StatusFlagElite = 16u;
+    /// <summary>暗影残像移速/暴击增益位。</summary>
+    public const uint StatusFlagShadowBoost = 32u;
+
+    public const uint MarkFlagWeaknessBeacon = 1u;
+    public const uint MarkFlagShadowRift = 2u;
+
+    /// <summary>刺客暗影残像移速加成倍率（与服务端 ShadowBoost 1.2x 对齐）。</summary>
+    public const float ShadowBoostMoveMultiplier = 1.2f;
+
+    /// <summary>游侠弱点信标最大累计层数（与服务端 8 层引爆对齐）。</summary>
+    public const uint WeaknessBeaconMaxStacks = 8u;
 
     private sealed record CatalogState<T>(
         IReadOnlyList<T> List,
@@ -326,7 +385,14 @@ public static class GameCatalog
         int? MaxCharacterLevel,
         int? HpPerLevel,
         float? DamageBonusPerLevel,
-        int? UpgradeCostPerLevel);
+        int? UpgradeCostPerLevel,
+        IReadOnlyList<int>? UpgradeCosts,
+        int? Lv2HpBonus,
+        int? Lv3ShieldBonus,
+        int? Lv4EnergyBonus,
+        float? Lv5SkillCooldownScale,
+        float? Lv7DamageBonus,
+        float? Lv7CritBonus);
 
     private static readonly RemoteMetaState EmptyRemoteMeta = new(
         ConfigVersion: 0,
@@ -336,7 +402,14 @@ public static class GameCatalog
         MaxCharacterLevel: null,
         HpPerLevel: null,
         DamageBonusPerLevel: null,
-        UpgradeCostPerLevel: null);
+        UpgradeCostPerLevel: null,
+        UpgradeCosts: null,
+        Lv2HpBonus: null,
+        Lv3ShieldBonus: null,
+        Lv4EnergyBonus: null,
+        Lv5SkillCooldownScale: null,
+        Lv7DamageBonus: null,
+        Lv7CritBonus: null);
 
     private static readonly object _syncLock = new();
     private static GlobalConfig? _globalConfig;
@@ -386,6 +459,12 @@ public static class GameCatalog
     public static int HpPerLevel => Volatile.Read(ref _remoteMeta).HpPerLevel ?? Global.HpPerCharacterLevel;
     public static float DamageBonusPerLevel => Volatile.Read(ref _remoteMeta).DamageBonusPerLevel ?? Global.DamageBonusPerLevel;
     public static int UpgradeCostPerLevel => Volatile.Read(ref _remoteMeta).UpgradeCostPerLevel ?? Global.UpgradeCostPerLevel;
+    public static int Lv2HpBonus => Volatile.Read(ref _remoteMeta).Lv2HpBonus ?? Global.Lv2HpBonus;
+    public static int Lv3ShieldBonus => Volatile.Read(ref _remoteMeta).Lv3ShieldBonus ?? Global.Lv3ShieldBonus;
+    public static int Lv4EnergyBonus => Volatile.Read(ref _remoteMeta).Lv4EnergyBonus ?? Global.Lv4EnergyBonus;
+    public static float Lv5SkillCooldownScale => Volatile.Read(ref _remoteMeta).Lv5SkillCooldownScale ?? Global.Lv5SkillCooldownScale;
+    public static float Lv7DamageBonus => Volatile.Read(ref _remoteMeta).Lv7DamageBonus ?? Global.Lv7DamageBonus;
+    public static float Lv7CritBonus => Volatile.Read(ref _remoteMeta).Lv7CritBonus ?? Global.Lv7CritBonus;
     public static uint DefaultCharacterId => (uint)Global.DefaultCharacterId;
     public static uint DefaultWeaponId => (uint)Global.DefaultWeaponId;
     public static uint DefaultSkillId => (uint)Global.DefaultSkillId;
@@ -487,7 +566,10 @@ public static class GameCatalog
                 DefaultWeaponId: (uint)Math.Max(1, row.DefaultWeaponId),
                 ColliderRadius: radius,
                 SpriteTintHex: string.IsNullOrWhiteSpace(row.SpriteTintHex) ? "ffffff" : row.SpriteTintHex,
-                BaseCrit: float.IsFinite(row.BaseCrit) ? Math.Clamp(row.BaseCrit, 0f, 1f) : 0f);
+                BaseCrit: float.IsFinite(row.BaseCrit) ? Math.Clamp(row.BaseCrit, 0f, 1f) : 0f,
+                PassiveId: Math.Max(0, row.PassiveId),
+                PassiveName: row.PassiveName ?? "",
+                PassiveDescription: row.PassiveDescription ?? "");
         }
 
         if (byId.Count == 0)
@@ -822,6 +904,9 @@ public static class GameCatalog
                         ShieldOverflowProtection = ov.ShieldOverflowProtection ?? cur.ShieldOverflowProtection,
                         Description = !string.IsNullOrWhiteSpace(ov.Description) ? ov.Description : cur.Description,
                         BaseCrit = ov.BaseCrit is float bc && float.IsFinite(bc) && bc >= 0f && bc <= 1f ? bc : cur.BaseCrit,
+                        PassiveId = ov.PassiveId is >= 0 ? ov.PassiveId.Value : cur.PassiveId,
+                        PassiveName = !string.IsNullOrWhiteSpace(ov.PassiveName) ? ov.PassiveName : cur.PassiveName,
+                        PassiveDescription = !string.IsNullOrWhiteSpace(ov.PassiveDescription) ? ov.PassiveDescription : cur.PassiveDescription,
                     };
                 }
             }
@@ -894,7 +979,20 @@ public static class GameCatalog
                 DamageBonusPerLevel: patch.DamageBonusPerLevel is float dmgBonus && float.IsFinite(dmgBonus) && dmgBonus > 0f
                     ? dmgBonus
                     : null,
-                UpgradeCostPerLevel: patch.UpgradeCostPerLevel is > 0 ? patch.UpgradeCostPerLevel : null);
+                UpgradeCostPerLevel: patch.UpgradeCostPerLevel is > 0 ? patch.UpgradeCostPerLevel : null,
+                UpgradeCosts: patch.UpgradeCosts is { Count: > 0 } ? new List<int>(patch.UpgradeCosts).AsReadOnly() : null,
+                Lv2HpBonus: patch.Lv2HpBonus is >= 0 ? patch.Lv2HpBonus : null,
+                Lv3ShieldBonus: patch.Lv3ShieldBonus is >= 0 ? patch.Lv3ShieldBonus : null,
+                Lv4EnergyBonus: patch.Lv4EnergyBonus is >= 0 ? patch.Lv4EnergyBonus : null,
+                Lv5SkillCooldownScale: patch.Lv5SkillCooldownScale is float cdScale && float.IsFinite(cdScale) && cdScale > 0f && cdScale <= 1f
+                    ? cdScale
+                    : null,
+                Lv7DamageBonus: patch.Lv7DamageBonus is float l7Dmg && float.IsFinite(l7Dmg) && l7Dmg >= 0f
+                    ? l7Dmg
+                    : null,
+                Lv7CritBonus: patch.Lv7CritBonus is float l7Crit && float.IsFinite(l7Crit) && l7Crit >= 0f && l7Crit <= 1f
+                    ? l7Crit
+                    : null);
 
             Volatile.Write(ref _characterState, new CatalogState<CharacterCatalogEntry>(sortedChars.AsReadOnly(), charById));
             Volatile.Write(ref _weaponState, new CatalogState<WeaponCatalogEntry>(sortedWeapons.AsReadOnly(), weaponById));
@@ -1032,7 +1130,37 @@ public static class GameCatalog
     {
         if (currentLevel < 1 || currentLevel >= MaxCharacterLevel)
             return 0;
-        return currentLevel * UpgradeCostPerLevel;
+
+        var remoteCosts = Volatile.Read(ref _remoteMeta).UpgradeCosts;
+        var idx = currentLevel - 1;
+        if (remoteCosts != null && idx < remoteCosts.Count && remoteCosts[idx] > 0)
+            return remoteCosts[idx];
+
+        var g = Global;
+        return currentLevel switch
+        {
+            1 => g.UpgradeCostLv2 > 0 ? g.UpgradeCostLv2 : 50,
+            2 => g.UpgradeCostLv3 > 0 ? g.UpgradeCostLv3 : 100,
+            3 => g.UpgradeCostLv4 > 0 ? g.UpgradeCostLv4 : 150,
+            4 => g.UpgradeCostLv5 > 0 ? g.UpgradeCostLv5 : 250,
+            5 => g.UpgradeCostLv6 > 0 ? g.UpgradeCostLv6 : 400,
+            6 => g.UpgradeCostLv7 > 0 ? g.UpgradeCostLv7 : 600,
+            _ => currentLevel * UpgradeCostPerLevel,
+        };
+    }
+
+    public static string GetMilestoneDescription(CharacterCatalogEntry entry, int targetLevel)
+    {
+        return targetLevel switch
+        {
+            2 => $"生命 +{Lv2HpBonus}",
+            3 => $"护盾 +{Lv3ShieldBonus}",
+            4 => $"能量 +{Lv4EnergyBonus}",
+            5 => $"技能CD -{(int)MathF.Round((1f - Lv5SkillCooldownScale) * 100f)}%",
+            6 => !string.IsNullOrWhiteSpace(entry.PassiveName) ? $"解锁「{entry.PassiveName}」" : "解锁专属被动",
+            7 => $"伤害+{(int)MathF.Round(Lv7DamageBonus * 100f)}% · 暴击+{(int)MathF.Round(Lv7CritBonus * 100f)}%",
+            _ => "",
+        };
     }
 
     public static bool IsAutoMagnetResourcePickup(uint pickupConfigId)

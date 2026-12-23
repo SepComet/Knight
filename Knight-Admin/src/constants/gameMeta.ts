@@ -32,7 +32,7 @@ export const CHARACTERS: Record<number, CharacterMeta> = {
     displayName: '骑士',
     sprite: '/sprites/char_1.png',
     color: '#F2B84B',
-    skillName: '冲刺闪避斩',
+    skillName: '烈焰战旗',
     baseHp: 120,
     baseShield: 60,
     baseEnergy: 180,
@@ -43,8 +43,8 @@ export const CHARACTERS: Record<number, CharacterMeta> = {
     displayName: '游侠',
     sprite: '/sprites/char_2.png',
     color: '#3FB950',
-    skillName: '圣盾守护',
-    baseHp: 95,
+    skillName: '弱点信标',
+    baseHp: 85,
     baseShield: 40,
     baseEnergy: 180,
   },
@@ -54,8 +54,8 @@ export const CHARACTERS: Record<number, CharacterMeta> = {
     displayName: '法师',
     sprite: '/sprites/char_3.png',
     color: '#8B5CF6',
-    skillName: '奥术新星',
-    baseHp: 90,
+    skillName: '奥术棱镜',
+    baseHp: 80,
     baseShield: 50,
     baseEnergy: 260,
   },
@@ -65,14 +65,36 @@ export const CHARACTERS: Record<number, CharacterMeta> = {
     displayName: '牧师',
     sprite: '/sprites/char_4.png',
     color: '#39C5CF',
-    skillName: '群体治疗光环',
-    baseHp: 110,
+    skillName: '共鸣圣光阵',
+    baseHp: 90,
     baseShield: 50,
     baseEnergy: 220,
   },
+  5: {
+    id: 5,
+    codeName: 'Paladin',
+    displayName: '圣骑士',
+    sprite: '/sprites/char_5.png',
+    color: '#F59E0B',
+    skillName: '单向转换光盾',
+    baseHp: 60,
+    baseShield: 100,
+    baseEnergy: 140,
+  },
+  6: {
+    id: 6,
+    codeName: 'Assassin',
+    displayName: '刺客',
+    sprite: '/sprites/char_6.png',
+    color: '#F43F5E',
+    skillName: '暗影裂隙',
+    baseHp: 95,
+    baseShield: 50,
+    baseEnergy: 180,
+  },
 }
 
-export const CHARACTER_LIST: CharacterMeta[] = [1, 2, 3, 4].map((id) => CHARACTERS[id])
+export const CHARACTER_LIST: CharacterMeta[] = [1, 2, 3, 4, 5, 6].map((id) => CHARACTERS[id])
 
 export const WEAPONS: Record<number, WeaponMeta> = {
   1: { id: 1, codeName: 'Rifle', displayName: '突击步枪', sprite: '/sprites/weapon_1.png', rarity: 2 },
@@ -96,7 +118,46 @@ export const BOSSES: Record<number, BossMeta> = {
   102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', color: '#8B5CF6' },
 }
 
-export const MAX_CHARACTER_LEVEL = 5
+export const MAX_CHARACTER_LEVEL = 7
+
+export interface FieldKindMeta {
+  kindId: number
+  label: string
+  color: string
+  fill: string
+}
+
+const FIELD_KIND_META: Record<number, FieldKindMeta> = {
+  1: { kindId: 1, label: '烈焰战旗', color: '#F97316', fill: 'rgba(249,115,22,0.16)' },
+  2: { kindId: 2, label: '奥术棱镜', color: '#8B5CF6', fill: 'rgba(139,92,246,0.18)' },
+  3: { kindId: 3, label: '共鸣圣光阵', color: '#39C5CF', fill: 'rgba(57,197,207,0.15)' },
+  4: { kindId: 4, label: '转换光盾', color: '#F59E0B', fill: 'rgba(245,158,11,0.18)' },
+  5: { kindId: 5, label: '暗影残像', color: '#F43F5E', fill: 'rgba(244,63,94,0.16)' },
+}
+
+const FIELD_KIND_NAME_TO_ID: Record<string, number> = {
+  field_flame_banner: 1,
+  flame_banner: 1,
+  field_arcane_prism: 2,
+  arcane_prism: 2,
+  field_resonance_aura: 3,
+  resonance_aura: 3,
+  field_conversion_shield: 4,
+  conversion_shield: 4,
+  field_shadow_clone: 5,
+  shadow_clone: 5,
+}
+
+export function getFieldKindMeta(kind?: number | string): FieldKindMeta {
+  if (typeof kind === 'number' && FIELD_KIND_META[kind]) {
+    return FIELD_KIND_META[kind]
+  }
+  if (typeof kind === 'string') {
+    const id = FIELD_KIND_NAME_TO_ID[kind.trim().toLowerCase()]
+    if (id && FIELD_KIND_META[id]) return FIELD_KIND_META[id]
+  }
+  return { kindId: 0, label: kind ? `交互物(${kind})` : '战场交互物', color: '#94A3B8', fill: 'rgba(148,163,184,0.14)' }
+}
 
 export function getCharacterMeta(id?: number): CharacterMeta {
   if (id && CHARACTERS[id]) return CHARACTERS[id]

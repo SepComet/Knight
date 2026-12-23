@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.11（C3 近战双形态与独立弹道体系：新增 `MSG_MELEE_EVENT` / `MeleeEvent` / `MeleeAttackStyle`，扩展武器 `1..14`、默认武器 `8` 与武器箱 `101..114`；`proto_version = 14`）
+**文档版本：** V0.12（C5 原生多人协作技能、通用战场交互物与 Lv1～Lv7 阶梯养成：新增 `ENTITY_FIELD` / `FieldKind` / `ProjectileEnhanceKind`、`EntityState` 字段 `23..30`、6 角色方案 A `1..6` 与 `status_flags` 新增位 `4=HasteBuff`/`32=ShadowBoost`；`proto_version = 15`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -82,11 +82,11 @@ UDP 数据报 = [1B channel][4B cookie 小端][载荷]
 |---|---|---|---|---|
 | `POST /api/v1/register` | 注册账号（自动赠送 1 号角色骑士 Lv.1） | `{name, password}` | `200 {uid}` | `409` 名称已存在 |
 | `POST /api/v1/login` | 登录换取 token | `{name, password}` | `200 {uid, name, token}` | `401` 凭证错误 |
-| `GET /api/v1/catalog` | 公开静态目录（角色/武器配置、等级成长与价格） | — | `200 {max_character_level, hp_per_level, damage_bonus_per_level, upgrade_cost_per_level, characters[], weapons[]}` | — |
+| `GET /api/v1/catalog` | 公开配置目录（支持 `ETag`/`304`：6 角色含被动字段、14 武器、Lv1～Lv7 阶梯加成与 `upgrade_costs`、运行时热更参数） | — | `200 {config_version, runtime_params, max_character_level, upgrade_costs[], lv2_hp_bonus, lv3_shield_bonus, lv4_energy_bonus, lv5_skill_cooldown_scale, lv7_damage_bonus, lv7_crit_bonus, characters[], weapons[]}` | `304` 未变更 |
 | `GET /api/v1/users/{uid}` | 用户基本信息 | — | `200 {uid, name, coins, created_at}` | `404` |
 | `GET /api/v1/users/{uid}/profile` | 用户档案（蓝币余额 + 已持有角色与等级，需本人 Bearer 鉴权） | — | `200 {uid, name, coins, characters:[{character_id, level, exp, acquired_at}]}` | `401` / `403` / `404` |
 | `POST /api/v1/users/{uid}/characters/unlock` | 蓝币解锁角色（MySQL 事务 `FOR UPDATE` 防超扣，需本人 Bearer 鉴权） | `{character_id}` | `200 {coins, character:{character_id, level, exp, acquired_at}}` | `400` 余额不足/非法 ID · `403` · `409` 已持有 |
-| `POST /api/v1/users/{uid}/characters/upgrade` | 蓝币升级角色（Lv 1~10，费用 `level * 50`，需本人 Bearer 鉴权） | `{character_id}` | `200 {coins, character_id, level}` | `400` 余额不足 · `403` · `404` 未持有 · `409` 已满级 |
+| `POST /api/v1/users/{uid}/characters/upgrade` | 蓝币升级角色（Lv 1~7 阶梯费用 `50/100/150/250/400/600`，需本人 Bearer 鉴权） | `{character_id}` | `200 {coins, character_id, level}` | `400` 余额不足 · `403` · `404` 未持有 · `409` 已满级 |
 | `GET /api/v1/users/{uid}/matches` | 历史战绩列表 | — | `200 [{match_id, outcome, duration_sec, seed, character_id, weapon_id, kills, damage_dealt, damage_taken, alive, finished_at}]` | `404` |
 | `GET /api/v1/leaderboard?type=speedrun\|kills&limit=20` | 全服排行榜（公开；`speedrun` 最快通关榜，`kills` 历史总击杀榜） | — | `200 {type, entries[]}` | `400` 非法类型 |
 | `GET /api/v1/debug/netem` | 查询 KCP 弱网注入配置与统计（需开启 `KNIGHT_DEBUG_API_ENABLED=true`） | — | `200 {enabled, delay_ms, jitter_ms, loss_percent, direction, stats}` | `403` 未开启 |
@@ -233,7 +233,8 @@ sequenceDiagram
 - **拾取、开箱、商店购买、防误拾单播轻提示与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 在 `pickup_radius (2.2u)` 内综合查找最近的合法地面手动道具/未开宝箱（跳过 `11/12/13` 自动吸附资源及本 Tick 刚由开箱生成的战利品，防多人同 Tick 盲拾）或最近未售商店展台（`ENTITY_SHOP_STAND`）。宝箱（`31=奖励宝箱` / `32=武器宝箱`）满血满蓝均可开启：战斗房（`RoleNormal`/`RoleElite`）首次清怪开门时在安全空地生成 1 个 `31`（回溯不重刷），开箱按 `70:20:10` 权重散布资源（3~5 能量球 + 2~4 小金币，精英房额外 +1 大金币）/ 药水 / 随机未持有武器；独立宝箱房（`RoleSupply`，Map 6/7）中央生成 1 个 `32`，开箱 100% 必出 1 把优先全队未持有的随机武器箱；普通怪仅低概率（30%）掉 1~2 能量球 + 20% 掉小金币，精英怪 60% 掉 1~2 能量球 + 50% 掉大金币（不再直掉药水/武器）。对于商店展台，先锁定半径内最近展台（与客户端地面气泡目标一致）：若该展台比任何合法地面道具更近却被校验拒绝（金币不足、满血购生命药水 `1/2`、满蓝购能量药水 `3/4`、双满购复原药水 `5`、或已持有同武器），直接对该展台单播 `PickupRejected` 返回，绝不跨过它误扣金币购买更远展台；地面免费道具优先消费合法目标，无合法目标时对最近被拒手动道具单播 `PickupRejected`（不扣金币、不销毁实体）。满双槽购入/拾取新武器时置换主槽并在脚下 `EntitySpawn` 旧主武器箱（随节点持久化）。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时以 `4.0u/s` 起步、`32.0u/s²` 加速至 `12.0u/s` 朝目标飞行（飞行态 `EntityState.state = ANIM_MOVING`，静止或回溯复位为 `ANIM_IDLE`），进入 `<= 0.6u` 自动入账并广播 `ItemPicked`（`SharedResourceDrop=true` 时金币全队存活玩家共享，能量球仅归非满蓝拾取者）。
 - **切枪**：输入带 `BTN_SWAP_WEAPON`（bit3，单帧边沿）且玩家存活、副武器槽非空（`secondary_weapon_id > 0`）→ 互换主/副武器并清空连发状态。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..14`，默认 `8` 制式手枪）与 `status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=保留位`、`8=Boss二阶段`、`16=精英词条`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，圣骑士 Lv6 被动「坚壁再生」缩短至 2.5s；受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..14`，默认 `8` 制式手枪）、`status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=圣光阵攻速增伤(HasteBuff)`、`8=Boss二阶段`、`16=精英词条`、`32=暗影残像移速暴击(ShadowBoost)`），以及 C5 新增字段 `23..30`：`field_kind`（`FieldKind 1..5`）、`field_owner_id`、`field_radius`、`field_charge_ratio`、`field_tier`（仅 `ENTITY_FIELD`）、`mark_mask`（`1=弱点信标, 2=暗影裂痕`）/ `mark_stacks`（仅敌怪）、`projectile_enhance`（`ProjectileEnhanceKind 1..4`，仅 `ENTITY_PROJECTILE`）；已阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **战场交互物实体（`ENTITY_FIELD = 8`）**：支持 `1=烈焰战旗`（垂直 `facing` 半宽 `1.6u` 增幅门）、`2=奥术棱镜`（悬浮水晶折射分裂与新星）、`3=共鸣圣光阵`（按圈内人数分 `1/2/3` 档）、`4=单向转换光盾`（垂直 `facing` 半宽 `1.9u` 弧形单向挡弹并蓄能产能量球）、`5=暗影残像`（`0.8s` 后复刻斩击并提供队友加速圈）；同一施法者同类场域至多存在 1 个，切房时统一 `DESPAWN_ROOM_CLEANUP`。
 - **事件房新增实体类型**：
   - `ENTITY_DESTRUCTIBLE = 6`（矿石等可破坏场景实体）：`config_id = 201`（金币矿，80 HP）与 `202`（能量矿，80 HP），不阻挡房间开门；可被玩家子弹与技能命中触发 `DamageEvent`，每累计损失 25% HP 分段喷出 1~2 枚受击掉落（金币矿喷小金币 `11`，能量矿喷能量球 `13`），击碎时按 `shatterDropItemId` 额外爆出（金币矿爆 `1~2` 枚大金币 `12`，单矿总计 `4~8` 枚 / `30~60 Gold`；能量矿爆 `3~5` 枚能量球 `13`，单矿总计 `6~10` 枚 / `72~120 Energy`）并广播 `EntityDespawn(DESPAWN_KILLED)`；残血与已击碎状态随网格节点持久化。
   - `ENTITY_SHOP_STAND = 7`（地牢商店展台）：每个商店房确定性生成 3 个展台（槽 1 从 4 种基础药水 `1..4` 随机；槽 2 按 `shopRestorePotionChance=0.2` 概率刷复原药水 `5`（45G），否则与槽 1 生命/能量互补；槽 3 为玩家未持有的中高阶武器），通过 `shop_price`（15/35/45/30/50/80 Gold）与 `shop_item_config_id` 同步价格与商品类型；全队共享库存先买先得，已售状态随网格节点持久化，离开商店清理旧房实体时广播 `DESPAWN_ROOM_CLEANUP`（非 `DESPAWN_CONSUMED`）。
@@ -398,7 +399,7 @@ Boss 被击败 / 全员被击败
 | `kcp_port` | 37777/UDP | 服务端 | 可配置 |
 | `http_port` | 37780/TCP | 服务端 | 可配置 |
 | KCP 参数 | nodelay=1, interval=10, resend=2, nc=1 | 服务端 | 待网络测试调优 |
-| `proto_version` | 14 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 15 | 双端 | 随 proto 改动递增 |
 
 ---
 

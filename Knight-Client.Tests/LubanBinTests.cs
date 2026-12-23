@@ -37,6 +37,9 @@ public class LubanBinTests
         buf.WriteString("ffffff"); // SpriteTintHex
         buf.WriteString("测试角色");
         buf.WriteFloat(0.05f);     // BaseCrit
+        buf.WriteInt(1);           // PassiveId
+        buf.WriteString("破盾庇护"); // PassiveName
+        buf.WriteString("护盾被击破时免疫溢出伤害并获得0.5秒无敌。"); // PassiveDescription
         return buf;
     }
 

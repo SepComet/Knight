@@ -770,7 +770,7 @@ onMounted(loadConfig)
         @click="activeTab = 'character'"
       >
         <Shield class="w-3.5 h-3.5" />
-        <span>角色三围 ({{ effCharacters.length || 4 }})</span>
+        <span>角色三围 ({{ effCharacters.length || 6 }})</span>
         <span
           v-if="overrideCounts.character > 0"
           class="px-1.5 py-0.5 rounded bg-gold/25 text-gold font-mono text-[10px] font-bold"
@@ -1050,7 +1050,7 @@ onMounted(loadConfig)
       </div>
     </div>
 
-    <!-- ==================== TAB 2: CHARACTERS (4) ==================== -->
+    <!-- ==================== TAB 2: CHARACTERS (6) ==================== -->
     <div v-else-if="data && activeTab === 'character'" class="space-y-3.5">
       <StateBanner
         v-if="!effCharacters.length"
@@ -1093,6 +1093,13 @@ onMounted(loadConfig)
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5">
                 技能：{{ char.skill_name || getCharacterMeta(char.id).skillName }}
+                <span
+                  v-if="char.passive_name"
+                  class="ml-2 text-slate-400"
+                  :title="char.passive_description || ''"
+                >
+                  · 被动(Lv.6)：{{ char.passive_name }}
+                </span>
               </div>
             </div>
           </div>

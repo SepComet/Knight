@@ -109,6 +109,19 @@ type RadarProjectile struct {
 	FromPlayer bool    `json:"from_player"`
 }
 
+// RadarField 战斗雷达中的部署型战场交互物快照。
+type RadarField struct {
+	ID          uint32  `json:"id"`
+	Kind        int32   `json:"kind"`
+	OwnerID     uint32  `json:"owner_id"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Radius      float64 `json:"radius"`
+	DirAngle    float64 `json:"dir_angle"`
+	ChargeRatio float64 `json:"charge_ratio"`
+	Tier        uint32  `json:"tier"`
+}
+
 // RadarFrame 单帧上帝视角实时地牢雷达快照（动态尺寸 width×height + 5×5 拓扑 + 全量实体）。
 type RadarFrame struct {
 	RoomID        uint32            `json:"room_id"`
@@ -132,6 +145,7 @@ type RadarFrame struct {
 	Ores          []RadarOre        `json:"ores"`
 	Pickups       []RadarPickup     `json:"pickups"`
 	Projectiles   []RadarProjectile `json:"projectiles"`
+	Fields        []RadarField      `json:"fields"`
 }
 
 // GMCommand 地牢导演实时干预指令（严格经 tick.Runner.Post 在模拟 goroutine 上执行）。
@@ -393,6 +407,24 @@ func (r *Room) buildRadarFrame() RadarFrame {
 		})
 	}
 
+	fields := make([]RadarField, 0, len(r.fields))
+	for _, f := range r.fields {
+		if f == nil || f.Duration <= 0 {
+			continue
+		}
+		fields = append(fields, RadarField{
+			ID:          f.EntityID,
+			Kind:        int32(f.Kind),
+			OwnerID:     f.OwnerID,
+			X:           float64(f.Pos.X),
+			Y:           float64(f.Pos.Y),
+			Radius:      float64(f.Radius),
+			DirAngle:    float64(f.DirAngle),
+			ChargeRatio: float64(f.chargeRatio()),
+			Tier:        f.Tier,
+		})
+	}
+
 	var elapsed uint32
 	if !r.startedAt.IsZero() {
 		if sec := time.Since(r.startedAt).Seconds(); sec > 0 {
@@ -426,6 +458,7 @@ func (r *Room) buildRadarFrame() RadarFrame {
 		Ores:          ores,
 		Pickups:       pickups,
 		Projectiles:   projectiles,
+		Fields:        fields,
 	}
 }
 

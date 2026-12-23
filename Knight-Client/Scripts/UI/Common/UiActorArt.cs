@@ -11,6 +11,8 @@ public static class UiActorArt
         2u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Hunter/SeparateAnim/Idle.png",
         3u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaMageBlack/SeparateAnim/Idle.png",
         4u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Monk/SeparateAnim/Idle.png",
+        5u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/KnightGold/SeparateAnim/Idle.png",
+        6u => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/NinjaDark/SeparateAnim/Idle.png",
         _ => "res://Textures/Ninja Adventure - Asset Pack/Actor/Character/Knight/SeparateAnim/Idle.png",
     };
 

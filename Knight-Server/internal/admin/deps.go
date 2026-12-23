@@ -626,6 +626,9 @@ type CharacterConfigItem struct {
 	SkillID             uint32  `json:"skill_id"`
 	SkillName           string  `json:"skill_name"`
 	Description         string  `json:"description,omitempty"`
+	PassiveID           uint32  `json:"passive_id,omitempty"`
+	PassiveName         string  `json:"passive_name,omitempty"`
+	PassiveDescription  string  `json:"passive_description,omitempty"`
 }
 
 // WeaponConfigItem is the admin DTO for one weapon in the 5-scope config catalog.

@@ -895,6 +895,7 @@ public partial class BattleWorld : Node2D
             EntityType.EntityPickup => CreatePickupEntityView(entity),
             EntityType.EntityDestructible => CreateDestructibleEntityView(entity),
             EntityType.EntityShopStand => CreateShopStandEntityView(entity),
+            EntityType.EntityField => CreateFieldEntityView(entity),
             _ => null,
         };
     }
@@ -912,6 +913,7 @@ public partial class BattleWorld : Node2D
         var godotPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         motor.GlobalPosition = godotPos;
         _entitiesRoot.AddChild(motor);
+        motor.GetNodeOrNull<PlayerPresentation>("Presentation")?.SetCharacterAppearance(characterId);
 
         var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
         var localInput = motor.GetNode<LocalPlayerInput>("%LocalInput");
@@ -957,6 +959,7 @@ public partial class BattleWorld : Node2D
         _entitiesRoot.AddChild(view);
         view.Configure(isBoss, entity.ConfigId, entity.Hp, entity.MaxHp);
         view.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
+        view.UpdateMarks(entity.MarkMask, entity.MarkStacks);
         return view;
     }
 
@@ -1009,6 +1012,7 @@ public partial class BattleWorld : Node2D
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         _entitiesRoot.AddChild(view);
         view.Configure(entity.ConfigId);
+        view.UpdateEnhancement(entity.ProjectileEnhance);
         return view;
     }
 
@@ -1039,6 +1043,21 @@ public partial class BattleWorld : Node2D
         return view;
     }
 
+    private IBattleEntityView CreateFieldEntityView(EntityState entity)
+    {
+        var view = new BattleFieldView { Name = $"Field_{entity.EntityId}" };
+        view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+        _entitiesRoot.AddChild(view);
+        view.Configure(
+            entity.FieldKind,
+            entity.FieldOwnerId,
+            entity.FieldRadius,
+            entity.FieldChargeRatio,
+            entity.FieldTier,
+            CurrentMap.TileSizePixels);
+        return view;
+    }
+
     private static bool ShouldInterpolateEntity(EntityType entityType, bool isLocal)
     {
         if (isLocal)
@@ -1060,9 +1079,24 @@ public partial class BattleWorld : Node2D
             return;
 
         if (view is BattleEnemyView enemyView)
+        {
             enemyView.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
+            enemyView.UpdateMarks(entity.MarkMask, entity.MarkStacks);
+        }
         else if (view is BattleDestructibleView oreView)
             oreView.UpdateHp(entity.Hp, entity.MaxHp);
+        else if (view is BattleFieldView fieldView)
+        {
+            fieldView.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
+            fieldView.UpdateFieldState(
+                entity.FieldRadius,
+                entity.FieldChargeRatio,
+                entity.FieldTier,
+                BattleMapDefinition.WorldDegreesToGodotRadians(entity.Facing));
+            return;
+        }
+        else if (view is BattleProjectileView projEnhanceView)
+            projEnhanceView.UpdateEnhancement(entity.ProjectileEnhance);
         else if (view is BattlePickupView shopView && entity.Type == EntityType.EntityShopStand)
         {
             if (shopView.ConfigId != entity.ShopItemConfigId || shopView.ShopPrice != entity.ShopPrice)
@@ -1094,7 +1128,9 @@ public partial class BattleWorld : Node2D
             _localSecondaryWeaponId = entity.SecondaryWeaponId;
             _localGold = entity.Gold;
 
-            var moveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
+            var baseMoveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
+            var hasShadowBoost = (entity.StatusFlags & GameCatalog.StatusFlagShadowBoost) != 0;
+            var moveSpeedTiles = hasShadowBoost ? baseMoveSpeedTiles * GameCatalog.ShadowBoostMoveMultiplier : baseMoveSpeedTiles;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
 
             var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
@@ -1126,7 +1162,9 @@ public partial class BattleWorld : Node2D
                 var baseTint = GetCharacterTint(_localCharacterId, isLocal: true);
                 localMotor.Modulate = (entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0
                     ? new Color("7dd3fc")
-                    : ((entity.StatusFlags & GameCatalog.StatusFlagDamageBuff) != 0 ? new Color("fde047") : baseTint);
+                    : (hasShadowBoost
+                        ? new Color("fda4af")
+                        : ((entity.StatusFlags & GameCatalog.StatusFlagHasteBuff) != 0 ? new Color("fde047") : baseTint));
             }
 
             UpdateHudFromEntity(entity);
@@ -1402,6 +1440,10 @@ public partial class BattleWorld : Node2D
 
     private void OnSkillEvent(SkillEvent skill)
     {
+        // 本地玩家位移型主动技能（2=游侠翻滚、6=刺客暗影突袭）：立即平移预测锚点并平滑收敛
+        if (skill.CasterId == _localPlayerEntityId && skill.SkillId is 2u or 6u)
+            _localPredictor.ApplyAuthoritativeImpulse(new BattleVec2(skill.PosX, skill.PosY));
+
         var pos = CurrentMap.WorldToGodot(skill.PosX, skill.PosY);
         var rad = BattleMapDefinition.WorldDegreesToGodotRadians(skill.DirAngle);
         _vfx.SpawnSkillEffect(pos, rad, skill.SkillId);
@@ -1614,10 +1656,17 @@ public partial class BattleWorld : Node2D
         _reticleOverlay.SetTarget(pos, aim.TargetKind, dt);
     }
 
+    public static bool IsEntityAlive(EntityState entity)
+        => entity.State != EntityAnimState.AnimDead
+           && (entity.Type is EntityType.EntityProjectile
+               or EntityType.EntityPickup
+               or EntityType.EntityShopStand
+               or EntityType.EntityField
+               || entity.Hp > 0);
+
     private void ApplyStateToView(IBattleEntityView view, EntityState entity)
     {
-        var alive = entity.State != EntityAnimState.AnimDead
-            && (entity.Type is EntityType.EntityProjectile or EntityType.EntityPickup or EntityType.EntityShopStand || entity.Hp > 0);
+        var alive = IsEntityAlive(entity);
         var moving = entity.State == EntityAnimState.AnimMoving;
         ApplyWorldStateToView(view, new BattleVec2(entity.PosX, entity.PosY), entity.Facing, moving, alive);
     }
@@ -1636,8 +1685,7 @@ public partial class BattleWorld : Node2D
 
     private static EntitySnapshotSample ToSnapshotSample(EntityState entity, double timestampSeconds)
     {
-        var alive = entity.State != EntityAnimState.AnimDead
-            && (entity.Type is EntityType.EntityProjectile or EntityType.EntityPickup or EntityType.EntityShopStand || entity.Hp > 0);
+        var alive = IsEntityAlive(entity);
         var moving = entity.State == EntityAnimState.AnimMoving;
         return new EntitySnapshotSample(
             timestampSeconds,

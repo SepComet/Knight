@@ -21,6 +21,8 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
     public int MaxHp { get; private set; } = 1;
     public bool IsPhase2 { get; private set; }
     public bool IsElite { get; private set; }
+    public uint MarkMask { get; private set; }
+    public uint MarkStacks { get; private set; }
     public bool Alive { get; private set; } = true;
 
     private const float HitFlashDuration = 0.12f;
@@ -28,6 +30,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
 
     private Sprite2D? _sprite;
     private ShaderMaterial? _flashMaterial;
+    private Label? _markStackLabel;
     private float _hitFlashTimer;
     private float _phasePulseTime;
     private float _facingRadians;
@@ -105,6 +108,51 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
         QueueRedraw();
     }
 
+    public void UpdateMarks(uint markMask, uint markStacks)
+    {
+        if (MarkMask == markMask && MarkStacks == markStacks)
+            return;
+
+        MarkMask = markMask;
+        MarkStacks = markStacks;
+        UpdateMarkStackLabel();
+        QueueRedraw();
+    }
+
+    private void UpdateMarkStackLabel()
+    {
+        var hasWeakness = Alive && (MarkMask & GameCatalog.MarkFlagWeaknessBeacon) != 0;
+        if (!hasWeakness)
+        {
+            if (_markStackLabel != null)
+                _markStackLabel.Visible = false;
+            return;
+        }
+
+        if (_markStackLabel == null)
+        {
+            _markStackLabel = new Label
+            {
+                Name = "WeaknessMarkLabel",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Size = new Vector2(56f, 16f),
+                Position = new Vector2(-28f, -_radiusPixels - 34f),
+                ZIndex = 12,
+            };
+            _markStackLabel.AddThemeFontSizeOverride("font_size", 11);
+            _markStackLabel.AddThemeConstantOverride("outline_size", 3);
+            _markStackLabel.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.06f, 0.1f, 0.95f));
+            _markStackLabel.AddThemeColorOverride("font_color", new Color("fde047"));
+            AddChild(_markStackLabel);
+        }
+
+        _markStackLabel.Position = new Vector2(-28f, -_radiusPixels - 34f);
+        _markStackLabel.Text = $"{Math.Min(MarkStacks, GameCatalog.WeaknessBeaconMaxStacks)}/{GameCatalog.WeaknessBeaconMaxStacks}";
+        _markStackLabel.Visible = true;
+    }
+
     public void TriggerHitFlash()
     {
         _hitFlashTimer = HitFlashDuration;
@@ -121,6 +169,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             _facingRadians = facingRadians;
         _moving = alive && moving;
         Alive = alive;
+        UpdateMarkStackLabel();
         SyncAttackableGroup();
     }
 
@@ -140,7 +189,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             needsRedraw = true;
         }
 
-        if ((IsPhase2 || IsElite) && Alive)
+        if ((IsPhase2 || IsElite || MarkMask != 0) && Alive)
         {
             _phasePulseTime += dt * 4.5f;
             needsRedraw = true;
@@ -198,6 +247,42 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView
             var bodyColor = _hitFlashTimer > 0f ? Colors.White : (IsPhase2 ? _phase2AuraColor : _baseColor);
             DrawCircle(Vector2.Zero, _radiusPixels, bodyColor);
             DrawArc(Vector2.Zero, _radiusPixels, 0f, Mathf.Tau, 20, new Color("1b1b22"), 1.5f);
+        }
+
+        DrawSharedMarks();
+    }
+
+    private void DrawSharedMarks()
+    {
+        if (MarkMask == 0)
+            return;
+
+        var topCenter = new Vector2(0f, -_radiusPixels - 12f);
+        var pulse = 1f + 0.12f * MathF.Sin(_phasePulseTime * 1.6f);
+
+        // 1 = 游侠弱点信标（金色准星 + 层数由 Label 绘制）
+        if ((MarkMask & GameCatalog.MarkFlagWeaknessBeacon) != 0)
+        {
+            var gold = new Color("facc15");
+            var r = 7.5f * pulse;
+            DrawArc(topCenter, r, 0f, Mathf.Tau, 16, gold, 1.8f);
+            DrawLine(topCenter + new Vector2(-r - 3f, 0f), topCenter + new Vector2(r + 3f, 0f), gold, 1.4f);
+            DrawLine(topCenter + new Vector2(0f, -r - 3f), topCenter + new Vector2(0f, r + 3f), gold, 1.4f);
+            DrawCircle(topCenter, 2.0f, Colors.White);
+        }
+
+        // 2 = 刺客暗影裂痕（猩红十字裂痕）
+        if ((MarkMask & GameCatalog.MarkFlagShadowRift) != 0)
+        {
+            var crimson = new Color("f43f5e");
+            var pink = new Color("fecdd3");
+            var offset = (MarkMask & GameCatalog.MarkFlagWeaknessBeacon) != 0 ? new Vector2(14f, 0f) : Vector2.Zero;
+            var center = topCenter + offset;
+            var s = 6.5f * pulse;
+            DrawLine(center + new Vector2(-s, -s), center + new Vector2(s, s), crimson, 2.6f);
+            DrawLine(center + new Vector2(s, -s), center + new Vector2(-s, s), crimson, 2.6f);
+            DrawLine(center + new Vector2(-s * 0.6f, -s * 0.6f), center + new Vector2(s * 0.6f, s * 0.6f), pink, 1.1f);
+            DrawLine(center + new Vector2(s * 0.6f, -s * 0.6f), center + new Vector2(-s * 0.6f, s * 0.6f), pink, 1.1f);
         }
     }
 

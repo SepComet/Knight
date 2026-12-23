@@ -127,6 +127,15 @@ type EnemyEntity struct {
 	ChargeTimer  float32
 	SpiralAngle  float32
 	SummonCount  int
+
+	// 共享协作标记（游侠弱点信标 / 刺客暗影裂痕）
+	BeaconTimer        float32
+	BeaconOwnerID      uint32
+	BeaconOwnerUID     uint64
+	BeaconHits         uint32
+	ShadowMarkTimer    float32
+	ShadowMarkOwnerID  uint32
+	ShadowMarkOwnerUID uint64
 }
 
 func (e *EnemyEntity) entityType() knight.EntityType {
@@ -157,6 +166,14 @@ func (e *EnemyEntity) toProto() *knight.EntityState {
 	} else if e.DamagedTimer > 0 {
 		state = knight.EntityAnimState_ANIM_DAMAGED
 	}
+	var markMask, markStacks uint32
+	if e.BeaconTimer > 0 {
+		markMask |= MarkMaskWeaknessBeacon
+		markStacks = e.BeaconHits
+	}
+	if e.ShadowMarkTimer > 0 {
+		markMask |= MarkMaskShadowMark
+	}
 	return &knight.EntityState{
 		EntityId:    e.EntityID,
 		Type:        e.entityType(),
@@ -168,6 +185,8 @@ func (e *EnemyEntity) toProto() *knight.EntityState {
 		MaxHp:       e.MaxHP,
 		ConfigId:    e.ConfigID,
 		StatusFlags: e.statusFlags(),
+		MarkMask:    markMask,
+		MarkStacks:  markStacks,
 	}
 }
 
@@ -231,6 +250,7 @@ func (r *Room) tickEnemies(dtSec float32) {
 				e.ShieldTimer = 0
 			}
 		}
+		r.tickEnemyMarks(e, dtSec)
 
 		target := r.nearestAlivePlayer(e.Pos)
 		if target == nil {

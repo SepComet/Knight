@@ -36,6 +36,9 @@ public sealed partial class CharacterStatsConfig : BeanBase
         SpriteTintHex = _buf.ReadString();
         Description = _buf.ReadString();
         BaseCrit = _buf.ReadFloat();
+        PassiveId = _buf.ReadInt();
+        PassiveName = _buf.ReadString();
+        PassiveDescription = _buf.ReadString();
     }
 
     public static CharacterStatsConfig DeserializeCharacterStatsConfig(ByteBuf _buf)
@@ -127,12 +130,27 @@ public sealed partial class CharacterStatsConfig : BeanBase
     /// 基础暴击率（0~1）
     /// </summary>
     public readonly float BaseCrit;
+    /// <summary>
+    /// Lv6解锁专属被动天赋ID
+    /// </summary>
+    public readonly int PassiveId;
+    /// <summary>
+    /// Lv6解锁专属被动天赋名称
+    /// </summary>
+    public readonly string PassiveName;
+    /// <summary>
+    /// Lv6解锁专属被动天赋说明
+    /// </summary>
+    public readonly string PassiveDescription;
    
     public const int __ID__ = 509525496;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        
+        
+        
         
         
         
@@ -180,6 +198,9 @@ public sealed partial class CharacterStatsConfig : BeanBase
         + "spriteTintHex:" + SpriteTintHex + ","
         + "description:" + Description + ","
         + "baseCrit:" + BaseCrit + ","
+        + "passiveId:" + PassiveId + ","
+        + "passiveName:" + PassiveName + ","
+        + "passiveDescription:" + PassiveDescription + ","
         + "}";
     }
 }

@@ -1367,6 +1367,9 @@ func snapshotToAdminCatalog(snap *world.GameConfigSnapshot) admin.ConfigCatalogD
 			SkillID:             c.SkillID,
 			SkillName:           c.SkillName,
 			Description:         c.Description,
+			PassiveID:           c.PassiveID,
+			PassiveName:         c.PassiveName,
+			PassiveDescription:  c.PassiveDescription,
 		})
 	}
 

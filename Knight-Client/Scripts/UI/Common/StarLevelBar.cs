@@ -34,9 +34,9 @@ public partial class StarLevelBar : HBoxContainer
         _iconSizePx = Math.Max(12, iconSizePx);
     }
 
-    public static StarBarState ComputeState(int currentLevel, int maxLevel = 5, bool unlocked = true)
+    public static StarBarState ComputeState(int currentLevel, int maxLevel = 7, bool unlocked = true)
     {
-        var clampedMax = Math.Clamp(maxLevel, 1, 5);
+        var clampedMax = Math.Clamp(maxLevel, 1, 7);
         if (!unlocked)
             return new StarBarState(Unlocked: false, FilledStars: 0, EmptyStars: clampedMax, MaxStars: clampedMax);
 
@@ -48,7 +48,7 @@ public partial class StarLevelBar : HBoxContainer
             MaxStars: clampedMax);
     }
 
-    public void Render(int currentLevel, int maxLevel = 5, bool unlocked = true, int iconSizePx = 20)
+    public void Render(int currentLevel, int maxLevel = 7, bool unlocked = true, int iconSizePx = 20)
     {
         _iconSizePx = Math.Max(12, iconSizePx);
         _state = ComputeState(currentLevel, maxLevel, unlocked);

@@ -1,0 +1,340 @@
+#nullable enable
+using System;
+using Godot;
+using SepCore.Definition;
+
+namespace SepCore.Battle;
+
+/// <summary>
+/// 战场部署型交互物/场域实体视图（实现 <see cref="IBattleEntityView"/>，对应 <see cref="EntityType.EntityField"/>）。
+/// 采用高辨识度像素风 Node2D._Draw 绘制 5 类协作技能场域：
+/// - 烈焰战旗（FieldFlameBanner）：竖直增幅门 + 火焰光带 + 蓄能环
+/// - 奥术棱镜（FieldArcanePrism）：旋转紫色棱镜水晶 + 蓄能光晕
+/// - 共鸣圣光阵（FieldResonanceAura）：按 FieldTier（1/2/3）分级金色光圈 + 3 人净化外环
+/// - 单向转换光盾（FieldConversionShield）：朝向 Facing 的弧形青蓝光壁 + 蓄能高亮
+/// - 暗影残像（FieldShadowClone）：暗红半透明残影 + 队友增速圈
+/// </summary>
+public partial class BattleFieldView : Node2D, IBattleEntityView
+{
+    public Node2D Node => this;
+    public FieldKind FieldKind { get; private set; }
+    public uint OwnerId { get; private set; }
+    public float RadiusTiles { get; private set; } = 2.0f;
+    public float ChargeRatio { get; private set; }
+    public uint Tier { get; private set; } = 1u;
+    public bool Alive { get; private set; } = true;
+
+    public const float ConversionShieldHalfSpanRad = 0.92f; // ~105 度弧形光壁
+    public const float ShadowCloneBoostRadiusTiles = 1.6f;
+
+    /// <summary>烈焰战旗半宽像素（精确对齐服务端权威半宽 radiusPx）。</summary>
+    public static float ComputeFlameBannerHalfWidthPx(float radiusPx) => MathF.Max(0f, radiusPx);
+
+    /// <summary>单向转换光盾弧半径像素（使弧两端锚点精确落在权威 ±radiusPx 弦端点）。</summary>
+    public static float ComputeConversionShieldArcRadiusPx(float radiusPx)
+        => MathF.Max(0f, radiusPx) / MathF.Sin(ConversionShieldHalfSpanRad);
+
+    /// <summary>暗影残像队友增速光环半径像素（1.6u 权威半径）。</summary>
+    public static float ComputeShadowCloneBoostRadiusPx(float tileSizePixels)
+        => ShadowCloneBoostRadiusTiles * MathF.Max(1f, tileSizePixels);
+
+    private float _facingRadians;
+    private float _animTime;
+    private float _tileSizePixels = 32f;
+
+    public override void _Ready()
+    {
+        ZIndex = 8;
+        TextureFilter = TextureFilterEnum.Nearest;
+    }
+
+    public void Configure(
+        FieldKind kind,
+        uint ownerId,
+        float radiusTiles,
+        float chargeRatio,
+        uint tier,
+        float tileSizePixels = 32f)
+    {
+        FieldKind = kind;
+        OwnerId = ownerId;
+        _tileSizePixels = float.IsFinite(tileSizePixels) && tileSizePixels > 1f ? tileSizePixels : 32f;
+        UpdateFieldState(radiusTiles, chargeRatio, tier, _facingRadians);
+    }
+
+    public void UpdateFieldState(float radiusTiles, float chargeRatio, uint tier, float facingRadians)
+    {
+        RadiusTiles = float.IsFinite(radiusTiles) && radiusTiles > 0.1f ? radiusTiles : 2.0f;
+        ChargeRatio = float.IsFinite(chargeRatio) ? Math.Clamp(chargeRatio, 0f, 1f) : 0f;
+        Tier = Math.Max(1u, tier);
+        if (float.IsFinite(facingRadians))
+            _facingRadians = facingRadians;
+        QueueRedraw();
+    }
+
+    public void ApplyWorldState(Vector2 godotPosition, float facingRadians, bool moving, bool alive)
+    {
+        if (godotPosition.IsFinite())
+            GlobalPosition = godotPosition;
+        if (float.IsFinite(facingRadians))
+            _facingRadians = facingRadians;
+        Alive = alive;
+        Visible = alive;
+        if (alive)
+            QueueRedraw();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Alive)
+            return;
+        _animTime += (float)Math.Clamp(delta, 0.0, 0.1);
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        if (!Alive)
+            return;
+
+        var radiusPx = MathF.Max(18f, RadiusTiles * _tileSizePixels);
+        switch (FieldKind)
+        {
+            case FieldKind.FieldFlameBanner:
+                DrawFlameBanner(radiusPx);
+                break;
+            case FieldKind.FieldArcanePrism:
+                DrawArcanePrism(radiusPx);
+                break;
+            case FieldKind.FieldResonanceAura:
+                DrawResonanceAura(radiusPx);
+                break;
+            case FieldKind.FieldConversionShield:
+                DrawConversionShield(radiusPx);
+                break;
+            case FieldKind.FieldShadowClone:
+                DrawShadowClone(radiusPx);
+                break;
+            default:
+                DrawArc(Vector2.Zero, radiusPx * 0.65f, 0f, Mathf.Tau, 24, new Color("f8fafc", 0.5f), 2f);
+                break;
+        }
+    }
+
+    private void DrawFlameBanner(float radiusPx)
+    {
+        var pulse = 1f + 0.06f * MathF.Sin(_animTime * 8f);
+        var flameOrange = new Color("fb923c");
+        var flameHot = new Color("fef08a");
+        var flameRed = new Color("ef4444");
+
+        // 地面增幅范围淡环
+        DrawCircle(Vector2.Zero, radiusPx * 0.42f, new Color(flameRed.R, flameRed.G, flameRed.B, 0.10f));
+        DrawArc(Vector2.Zero, radiusPx * 0.42f * pulse, 0f, Mathf.Tau, 28,
+            new Color(flameOrange.R, flameOrange.G, flameOrange.B, 0.55f), 2.0f);
+
+        // 竖直增幅门（按 Facing 旋转，半宽精确对齐权威半径）
+        DrawSetTransform(Vector2.Zero, _facingRadians, Vector2.One);
+        var gateHalfW = ComputeFlameBannerHalfWidthPx(radiusPx);
+        var gateBand = 10f;
+
+        // 火焰光带
+        DrawRect(new Rect2(-gateBand * 0.5f, -gateHalfW, gateBand, gateHalfW * 2f),
+            new Color(flameOrange.R, flameOrange.G, flameOrange.B, 0.34f + 0.16f * MathF.Sin(_animTime * 11f)));
+        DrawRect(new Rect2(-2.5f, -gateHalfW + 4f, 5f, gateHalfW * 2f - 8f),
+            new Color(flameHot.R, flameHot.G, flameHot.B, 0.85f));
+
+        // 像素火焰舌沿光带跳跃
+        for (var i = -3; i <= 3; i++)
+        {
+            var y = i * (gateHalfW * 0.26f);
+            var flicker = 4f + 4f * MathF.Abs(MathF.Sin(_animTime * 14f + i * 1.3f));
+            DrawRect(new Rect2(-flicker * 0.5f, y - 3f, flicker, 6f), flameOrange);
+            DrawRect(new Rect2(-1.5f, y - 1.5f, 3f, 3f), flameHot);
+        }
+
+        // 上下旗杆柱头
+        DrawRect(new Rect2(-5f, -gateHalfW - 6f, 10f, 10f), new Color("7c2d12"));
+        DrawRect(new Rect2(-3f, -gateHalfW - 4f, 6f, 6f), flameHot);
+        DrawRect(new Rect2(-5f, gateHalfW - 4f, 10f, 10f), new Color("7c2d12"));
+        DrawRect(new Rect2(-3f, gateHalfW - 2f, 6f, 6f), flameHot);
+
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+
+        // 蓄能进度弧
+        if (ChargeRatio > 0.01f)
+        {
+            DrawArc(Vector2.Zero, 18f, -MathF.PI * 0.5f, -MathF.PI * 0.5f + Mathf.Tau * ChargeRatio, 24,
+                flameHot, 3.0f);
+        }
+    }
+
+    private void DrawArcanePrism(float radiusPx)
+    {
+        var purple = new Color("a855f7");
+        var pink = new Color("e879f9");
+        var whiteCore = new Color("faf5ff");
+        var bob = MathF.Sin(_animTime * 4.5f) * 3.5f;
+        var pulse = 1f + 0.08f * MathF.Sin(_animTime * 7f);
+
+        // 折射作用光晕与蓄能环
+        DrawCircle(Vector2.Zero, radiusPx * 0.34f, new Color(purple.R, purple.G, purple.B, 0.14f + ChargeRatio * 0.16f));
+        DrawArc(Vector2.Zero, radiusPx * 0.34f * pulse, 0f, Mathf.Tau, 28,
+            new Color(pink.R, pink.G, pink.B, 0.55f + ChargeRatio * 0.35f), 2.0f);
+
+        if (ChargeRatio > 0.01f)
+        {
+            DrawArc(Vector2.Zero, 24f, -MathF.PI * 0.5f, -MathF.PI * 0.5f + Mathf.Tau * ChargeRatio, 28,
+                new Color("f0abfc", 0.95f), 3.0f);
+        }
+
+        // 旋转紫色棱镜水晶
+        var center = new Vector2(0f, -6f + bob);
+        var rot = _animTime * 2.2f;
+        const int sides = 4;
+        var outerPts = new Vector2[sides];
+        var innerPts = new Vector2[sides];
+        for (var i = 0; i < sides; i++)
+        {
+            var a = rot + i * (Mathf.Tau / sides);
+            outerPts[i] = center + new Vector2(MathF.Cos(a) * 14f, MathF.Sin(a) * 18f);
+            innerPts[i] = center + new Vector2(MathF.Cos(a) * 7f, MathF.Sin(a) * 9f);
+        }
+
+        DrawColoredPolygon(outerPts, new Color(purple.R, purple.G, purple.B, 0.88f));
+        DrawColoredPolygon(innerPts, whiteCore);
+        for (var i = 0; i < sides; i++)
+            DrawLine(outerPts[i], outerPts[(i + 1) % sides], pink, 2.0f);
+
+        // 环绕奥术微粒
+        for (var i = 0; i < 3; i++)
+        {
+            var a = -_animTime * 3.2f + i * (Mathf.Tau / 3f);
+            var p = center + new Vector2(MathF.Cos(a) * 20f, MathF.Sin(a) * 12f);
+            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), whiteCore);
+        }
+    }
+
+    private void DrawResonanceAura(float radiusPx)
+    {
+        var gold = new Color("facc15");
+        var warm = new Color("fef08a");
+        var emerald = new Color("4ade80");
+        var cleanseCyan = new Color("67e8f9");
+        var pulse = 1f + 0.03f * MathF.Sin(_animTime * 5f);
+
+        // 基础底盘光圈（Tier 1）
+        var baseFillAlpha = Tier >= 3 ? 0.19f : (Tier == 2 ? 0.15f : 0.10f);
+        DrawCircle(Vector2.Zero, radiusPx * pulse, new Color(gold.R, gold.G, gold.B, baseFillAlpha));
+        DrawArc(Vector2.Zero, radiusPx * pulse, 0f, Mathf.Tau, 36, new Color(gold.R, gold.G, gold.B, 0.78f), 2.5f);
+
+        // Tier >= 2：内层增伤/回蓝共鸣环与旋转十字符文
+        if (Tier >= 2)
+        {
+            var innerR = radiusPx * 0.68f;
+            DrawArc(Vector2.Zero, innerR, _animTime * 1.4f, _animTime * 1.4f + Mathf.Tau, 32,
+                new Color(warm.R, warm.G, warm.B, 0.85f), 2.2f);
+            for (var i = 0; i < 4; i++)
+            {
+                var a = _animTime * 1.1f + i * (Mathf.Pi * 0.5f);
+                var pt = new Vector2(MathF.Cos(a), MathF.Sin(a)) * innerR;
+                DrawCircle(pt, 3.8f, emerald);
+                DrawCircle(pt, 1.8f, Colors.White);
+            }
+        }
+
+        // Tier >= 3：三人净化外环（周期消弹）
+        if (Tier >= 3)
+        {
+            var outerR = radiusPx * 1.10f + 2.5f * MathF.Sin(_animTime * 8f);
+            const int segs = 12;
+            for (var i = 0; i < segs; i++)
+            {
+                var a0 = -_animTime * 1.8f + i * (Mathf.Tau / segs);
+                var a1 = a0 + (Mathf.Tau / segs) * 0.58f;
+                DrawArc(Vector2.Zero, outerR, a0, a1, 6, new Color(cleanseCyan.R, cleanseCyan.G, cleanseCyan.B, 0.92f), 3.0f);
+            }
+        }
+
+        // 中心圣光十字像素标
+        DrawRect(new Rect2(-3f, -10f, 6f, 20f), new Color(warm.R, warm.G, warm.B, 0.88f));
+        DrawRect(new Rect2(-10f, -3f, 20f, 6f), new Color(warm.R, warm.G, warm.B, 0.88f));
+    }
+
+    private void DrawConversionShield(float radiusPx)
+    {
+        var shieldBlue = new Color("38bdf8");
+        var brightCyan = new Color("bae6fd");
+        var thunderGold = new Color("fde047");
+        var halfSpan = ConversionShieldHalfSpanRad;
+        var arcRadius = ComputeConversionShieldArcRadiusPx(radiusPx);
+
+        // 蓄能光晕
+        if (ChargeRatio > 0.05f)
+        {
+            var glowColor = ChargeRatio >= 0.99f ? thunderGold : shieldBlue;
+            DrawArc(Vector2.Zero, arcRadius + 4f, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
+                new Color(glowColor.R, glowColor.G, glowColor.B, 0.25f + ChargeRatio * 0.45f), 8.0f + ChargeRatio * 4.0f);
+        }
+
+        // 主弧形光壁
+        DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
+            new Color(shieldBlue.R, shieldBlue.G, shieldBlue.B, 0.88f), 5.0f);
+        DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan + 0.08f, _facingRadians + halfSpan - 0.08f, 20,
+            ChargeRatio >= 0.99f ? thunderGold : brightCyan, 2.2f);
+
+        // 两端锚点菱晶
+        foreach (var sign in new[] { -1f, 1f })
+        {
+            var a = _facingRadians + halfSpan * sign;
+            var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * arcRadius;
+            DrawRect(new Rect2(p - new Vector2(4f, 4f), new Vector2(8f, 8f)), shieldBlue);
+            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), brightCyan);
+        }
+
+        // 地面蓄能进度弧
+        if (ChargeRatio > 0.01f)
+        {
+            DrawArc(Vector2.Zero, arcRadius - 10f, _facingRadians - halfSpan * ChargeRatio,
+                _facingRadians + halfSpan * ChargeRatio, 18, thunderGold, 2.4f);
+        }
+    }
+
+    private void DrawShadowClone(float radiusPx)
+    {
+        var darkRed = new Color("b91c1c");
+        var crimson = new Color("f43f5e");
+        var pulse = 1f + 0.07f * MathF.Sin(_animTime * 9f);
+
+        // 2.2u 斩击范围预警外圈
+        DrawCircle(Vector2.Zero, radiusPx, new Color(darkRed.R, darkRed.G, darkRed.B, 0.08f));
+        DrawArc(Vector2.Zero, radiusPx, 0f, Mathf.Tau, 32,
+            new Color(crimson.R, crimson.G, crimson.B, 0.42f * pulse), 1.6f);
+
+        // 1.6u 队友增速光环圈
+        var boostRadiusPx = ComputeShadowCloneBoostRadiusPx(_tileSizePixels);
+        DrawCircle(Vector2.Zero, boostRadiusPx, new Color(darkRed.R, darkRed.G, darkRed.B, 0.14f));
+        DrawArc(Vector2.Zero, boostRadiusPx * pulse, 0f, Mathf.Tau, 28,
+            new Color(crimson.R, crimson.G, crimson.B, 0.65f), 2.0f);
+        DrawArc(Vector2.Zero, boostRadiusPx * 0.62f, -_animTime * 3.0f, -_animTime * 3.0f + MathF.PI * 1.4f, 18,
+            new Color("fda4af", 0.55f), 1.8f);
+
+        // 暗红半透明忍者残影剪影（像素块轮廓）
+        var flicker = 0.62f + 0.22f * MathF.Sin(_animTime * 15f);
+        var bodyCol = new Color(0.18f, 0.04f, 0.08f, flicker);
+        var rimCol = new Color(crimson.R, crimson.G, crimson.B, flicker * 0.9f);
+        var bob = MathF.Sin(_animTime * 7f) * 2f;
+
+        // 身体与斗笠/头罩轮廓
+        DrawRect(new Rect2(-9f, -14f + bob, 18f, 20f), bodyCol);
+        DrawRect(new Rect2(-7f, -24f + bob, 14f, 11f), bodyCol);
+        DrawRect(new Rect2(-10f, -15f + bob, 20f, 2f), rimCol);
+        // 猩红双目
+        DrawRect(new Rect2(-4f, -20f + bob, 3f, 2f), new Color("ff4d6d", 0.95f));
+        DrawRect(new Rect2(1f, -20f + bob, 3f, 2f), new Color("ff4d6d", 0.95f));
+        // 飘带
+        var ribbonShift = MathF.Sin(_animTime * 12f) * 4f;
+        DrawLine(new Vector2(-6f, -13f + bob), new Vector2(-18f, -10f + ribbonShift + bob), rimCol, 2.5f);
+        DrawLine(new Vector2(6f, -13f + bob), new Vector2(18f, -10f - ribbonShift + bob), rimCol, 2.5f);
+    }
+}

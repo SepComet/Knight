@@ -417,5 +417,5 @@ func maxCharacterLevel() uint32 {
 	if lv := world.Global().MaxCharacterLevel; lv > 0 {
 		return lv
 	}
-	return 5
+	return world.MaxCharacterLevel
 }

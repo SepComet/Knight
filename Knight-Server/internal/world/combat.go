@@ -8,11 +8,13 @@ import (
 
 // EntityState.status_flags 位掩码（对齐 M3/M4 跨端契约）。
 const (
-	StatusFlagInvuln     uint32 = 1 << 0 // 无敌/冲刺帧
-	StatusFlagShield     uint32 = 1 << 1 // 护盾减伤（50%）
-	StatusFlagAtkBuff    uint32 = 1 << 2 // 保留位（原攻击增益道具已移除）
-	StatusFlagBossPhase2 uint32 = 1 << 3 // Boss 二阶段狂暴
-	StatusFlagElite      uint32 = 1 << 4 // 精英词条强化（16）
+	StatusFlagInvuln      uint32 = 1 << 0 // 无敌/冲刺帧
+	StatusFlagShield      uint32 = 1 << 1 // 护盾减伤（50%）
+	StatusFlagHasteBuff   uint32 = 1 << 2 // 4：圣光阵攻速/增伤增益
+	StatusFlagAtkBuff     uint32 = 1 << 2 // 兼容别名（同 StatusFlagHasteBuff）
+	StatusFlagBossPhase2  uint32 = 1 << 3 // Boss 二阶段狂暴
+	StatusFlagElite       uint32 = 1 << 4 // 精英词条强化（16）
+	StatusFlagShadowBoost uint32 = 1 << 5 // 32：刺客残像移速/暴击增益
 )
 
 // 实体逻辑识别 config_id 常量（按 EntityType 分域，仅作查表主键，数值全部来自 Luban 表）。
@@ -168,8 +170,10 @@ type ProjectileEntity struct {
 	PierceLeft        int                 // 剩余可穿透次数（<=1 表示命中即销毁）
 	BounceLeft        int                 // 剩余墙面反弹次数（>0 时碰墙反射而不销毁）
 	IsCrit            bool                // 本发弹道是否触发暴击（伤害已翻倍，透传至 DamageEvent）
-	HomingTurnRateDeg float32             // 追踪最大转向角速度（度/秒，<=0 不追踪）
-	HitEntities       map[uint32]struct{} // 已命中的实体集合，防止穿透弹同一目标多次判定
+	HomingTurnRateDeg float32                      // 追踪最大转向角速度（度/秒，<=0 不追踪）
+	HitEntities       map[uint32]struct{}          // 已命中的实体集合，防止穿透弹同一目标多次判定
+	EnhanceKind       knight.ProjectileEnhanceKind // 战场交互物强化/弹反视觉类型
+	PassedFields      map[uint32]struct{}          // 已触发过的战场交互物 ID，防多 Tick 重复触发
 }
 
 // PickupEntity 地面可拾取道具实体。
@@ -184,15 +188,16 @@ type PickupEntity struct {
 
 func (p *ProjectileEntity) toProto() *knight.EntityState {
 	return &knight.EntityState{
-		EntityId: p.EntityID,
-		Type:     knight.EntityType_ENTITY_PROJECTILE,
-		PosX:     p.Pos.X,
-		PosY:     p.Pos.Y,
-		Facing:   p.Facing,
-		State:    knight.EntityAnimState_ANIM_MOVING,
-		Hp:       1,
-		MaxHp:    1,
-		ConfigId: p.ConfigID,
+		EntityId:          p.EntityID,
+		Type:              knight.EntityType_ENTITY_PROJECTILE,
+		PosX:              p.Pos.X,
+		PosY:              p.Pos.Y,
+		Facing:            p.Facing,
+		State:             knight.EntityAnimState_ANIM_MOVING,
+		Hp:                1,
+		MaxHp:             1,
+		ConfigId:          p.ConfigID,
+		ProjectileEnhance: p.EnhanceKind,
 	}
 }
 
@@ -215,11 +220,22 @@ func (pk *PickupEntity) toProto() *knight.EntityState {
 }
 
 func (r *Room) calcPlayerDamage(p *PlayerEntity, base int32) int32 {
-	return ScaleDamage(base, p.DamageScale)
+	scale := p.DamageScale
+	if p.HasteBuffTimer > 0 {
+		scale *= hasteBuffDamageMult
+	}
+	return ScaleDamage(base, scale)
 }
 
 func (r *Room) rollCrit(p *PlayerEntity, w WeaponConfig) bool {
-	chance := p.BaseCrit + w.CritRate
+	return r.rollCritWithBonus(p, w, 0)
+}
+
+func (r *Room) rollCritWithBonus(p *PlayerEntity, w WeaponConfig, bonus float32) bool {
+	chance := p.BaseCrit + w.CritRate + bonus
+	if p.ShadowBoostTimer > 0 {
+		chance += shadowBoostCritBonus
+	}
 	if chance <= 0 {
 		return false
 	}
@@ -233,8 +249,12 @@ func (r *Room) rollCrit(p *PlayerEntity, w WeaponConfig) bool {
 }
 
 func (r *Room) calcShotDamage(p *PlayerEntity, w WeaponConfig) (int32, bool) {
+	return r.calcShotDamageWithBonus(p, w, 0)
+}
+
+func (r *Room) calcShotDamageWithBonus(p *PlayerEntity, w WeaponConfig, critBonus float32) (int32, bool) {
 	dmg := r.calcPlayerDamage(p, w.Damage)
-	if r.rollCrit(p, w) {
+	if r.rollCritWithBonus(p, w, critBonus) {
 		return ScaleDamage(dmg, 2.0), true
 	}
 	return dmg, false
@@ -262,12 +282,16 @@ func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle flo
 	if muzzleExtra <= 0 {
 		muzzleExtra = r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
 	}
+	// 游侠 Lv6 被动「致命穿透」：所有远程暴击子弹额外 +1 穿透。
+	if isCrit && p.PassiveUnlocked && p.PassiveID == PassiveRangerCritPierce {
+		pierce++
+	}
 	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
 	proj.BounceLeft = w.BounceCount
 	proj.IsCrit = isCrit
 	proj.HomingTurnRateDeg = w.HomingTurnRateDeg
 	proj.Speed = w.ProjSpeed
-	if proj.BounceLeft > 0 && proj.HitEntities == nil {
+	if (proj.BounceLeft > 0 || pierce > 1) && proj.HitEntities == nil {
 		proj.HitEntities = make(map[uint32]struct{}, pierce)
 	}
 	return proj
@@ -481,12 +505,18 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 
 	origin := p.Pos
 	actualLunge := float32(hypot(p.Pos.X-preLungePos.X, p.Pos.Y-preLungePos.Y))
+	// 刺客 Lv6 被动「弹反大师」：近战范围提升，且格挡转为弹反敌弹。
+	deflectActive := p.PassiveUnlocked && p.PassiveID == PassiveAssassinDeflect
+	effectiveRange := w.Range
+	if deflectActive {
+		effectiveRange *= globalCfg.AssassinPassiveMeleeRangeMult
+	}
 	hitTest := func(targetPos Vec2, targetRadius float32) bool {
 		if isThrust {
 			// 从突进前起点扫掠至突进后枪尖最远位置，避免大步突进漏掉贴脸目标/子弹。
-			return isCircleInOBB(preLungePos, p.Facing, actualLunge+w.Range, w.MeleeHalfWidth, targetPos, targetRadius)
+			return isCircleInOBB(preLungePos, p.Facing, actualLunge+effectiveRange, w.MeleeHalfWidth, targetPos, targetRadius)
 		}
-		return isCircleInSector(origin, p.Facing, w.Range, w.MeleeArcDeg, targetPos, targetRadius)
+		return isCircleInSector(origin, p.Facing, effectiveRange, w.MeleeArcDeg, targetPos, targetRadius)
 	}
 
 	type chainTrigger struct {
@@ -504,7 +534,11 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		if !hitTest(e.Pos, e.Radius) {
 			continue
 		}
-		dmg, isCrit := r.calcShotDamage(p, w)
+		var critBonus float32
+		if e.BeaconTimer > 0 {
+			critBonus = beaconCritBonus
+		}
+		dmg, isCrit := r.calcShotDamageWithBonus(p, w, critBonus)
 		primaryPos := e.Pos
 		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, primaryPos, isCrit)
 		if w.KnockbackForce > 0 && e.Alive {
@@ -543,15 +577,19 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		r.damageDestructibleWithCrit(p.EntityID, d, dmg, d.Pos, isCrit)
 	}
 
-	// 3. 消弹机制（仅清除敌方飞行子弹）
+	// 3. 消弹/弹反机制（仅影响敌方飞行子弹）
 	var destroyedBullets uint32
 	if w.CanDestroyBullets && len(r.projectiles) > 0 {
 		var despawnBullets []uint32
 		kept := r.projectiles[:0]
 		for _, proj := range r.projectiles {
 			if !proj.FromPlayer && hitTest(proj.Pos, proj.Radius) {
-				// TODO(C5): 刺客弹反钩子 —— 此处可扩展为反转 proj.Vel、改 FromPlayer=true 并归属到 p.EntityID/p.UID。
 				destroyedBullets++
+				if deflectActive {
+					r.deflectEnemyProjectile(proj, p)
+					kept = append(kept, proj)
+					continue
+				}
 				despawnBullets = append(despawnBullets, proj.EntityID)
 				continue
 			}
@@ -575,7 +613,7 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 				PosX:             origin.X,
 				PosY:             origin.Y,
 				DirAngle:         p.Facing,
-				Range:            w.Range,
+				Range:            effectiveRange,
 				ArcOrWidth:       arcOrWidth,
 				DestroyedBullets: destroyedBullets,
 			},
@@ -646,7 +684,11 @@ func (r *Room) createProjectileFull(ownerID uint32, ownerUID uint64, fromPlayer 
 		PierceLeft:    pierce,
 		HitEntities:   hitSet,
 	}
-	r.projectiles = append(r.projectiles, proj)
+	if r.iteratingProjectiles {
+		r.pendingProjectiles = append(r.pendingProjectiles, proj)
+	} else {
+		r.projectiles = append(r.projectiles, proj)
+	}
 	return proj
 }
 
@@ -711,7 +753,10 @@ func (r *Room) tickProjectiles(dtSec float32) {
 	const bouncePushEpsilon float32 = 0.02
 	var despawnLifetime []uint32
 	var despawnKilled []uint32
+	var extraProjectiles []*ProjectileEntity
+	var extraSpawns []*knight.EntityState
 
+	r.iteratingProjectiles = true
 	kept := r.projectiles[:0]
 	for _, proj := range r.projectiles {
 		// 0. 追踪弹转向（如元素法杖：有上限角速度转向最近存活敌怪/矿石）
@@ -760,6 +805,19 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		}
 		proj.Pos = nextPos
 
+		// 1b. 战场交互物穿越 Hook（烈焰战旗/奥术棱镜/单向转换光盾）
+		fieldConsumed, splitProjs := r.onProjectilePassFields(proj, prevPos, nextPos, len(extraProjectiles))
+		if len(splitProjs) > 0 {
+			extraProjectiles = append(extraProjectiles, splitProjs...)
+			for _, sp := range splitProjs {
+				extraSpawns = append(extraSpawns, sp.toProto())
+			}
+		}
+		if fieldConsumed {
+			despawnKilled = append(despawnKilled, proj.EntityID)
+			continue
+		}
+
 		// 2. 命中实体检测（支持穿透）
 		consumed := false
 		if proj.FromPlayer {
@@ -776,10 +834,26 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					if proj.HitEntities != nil {
 						proj.HitEntities[e.EntityID] = struct{}{}
 					}
+					hitDmg := proj.Damage
+					hitCrit := proj.IsCrit
+					if !hitCrit && e.BeaconTimer > 0 && r.rng != nil && r.rng.Float32() < beaconCritBonus {
+						hitDmg = ScaleDamage(hitDmg, 2.0)
+						hitCrit = true
+						// 弱点信标触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透。
+						if proj.OwnerUID != 0 {
+							if owner, ok := r.byUID[proj.OwnerUID]; ok && owner.PassiveUnlocked && owner.PassiveID == PassiveRangerCritPierce {
+								proj.PierceLeft++
+								if proj.HitEntities == nil {
+									proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
+								}
+								proj.HitEntities[e.EntityID] = struct{}{}
+							}
+						}
+					}
 					if proj.AOERadius > 0 {
-						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, hitDmg, hitCrit)
 					} else {
-						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, proj.Damage, proj.Pos, proj.IsCrit)
+						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, hitDmg, proj.Pos, hitCrit)
 					}
 					proj.PierceLeft--
 					if proj.PierceLeft <= 0 {
@@ -844,8 +918,18 @@ func (r *Room) tickProjectiles(dtSec float32) {
 
 		kept = append(kept, proj)
 	}
+	r.iteratingProjectiles = false
 	clear(r.projectiles[len(kept):])
 	r.projectiles = kept
+	if len(r.pendingProjectiles) > 0 {
+		r.projectiles = append(r.projectiles, r.pendingProjectiles...)
+		clear(r.pendingProjectiles)
+		r.pendingProjectiles = r.pendingProjectiles[:0]
+	}
+	if len(extraProjectiles) > 0 {
+		r.projectiles = append(r.projectiles, extraProjectiles...)
+		r.broadcastEntitySpawn(extraSpawns)
+	}
 
 	if len(despawnKilled) > 0 {
 		r.broadcastEntityDespawn(despawnKilled, knight.DespawnReason_DESPAWN_KILLED)
@@ -910,6 +994,9 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 		return
 	}
 	dmg := rawDamage
+	if e.ShadowMarkTimer > 0 {
+		dmg = ScaleDamage(dmg, shadowMarkDamageMult)
+	}
 	if e.ShieldTimer > 0 {
 		dmg = applyShieldReduction(dmg)
 	}
@@ -973,11 +1060,24 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 			}
 		}
 		r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		// 法师 Lv6 被动「奥术虹吸」：暴击击杀敌怪恢复能量。
+		if isCrit && attackerUID != 0 {
+			if killer, ok := r.byUID[attackerUID]; ok && killer.PassiveUnlocked && killer.PassiveID == PassiveMageArcaneSiphon {
+				killer.RestoreEnergy(globalCfg.MagePassiveEnergyRestore)
+			}
+		}
+		// 游侠弱点信标：即使第 8 击直接致死也必须触发引爆 AOE 与冷却返还。
+		r.onEnemyHitMarks(attackerUID, e)
+		// 刺客暗影裂痕死亡爆发：360° 飞镖 + 减冷却。
+		r.onEnemyDeathMarks(e)
 		if e.IsBoss {
 			r.dropLootForBoss(e)
 		} else {
 			r.dropResourcesForEnemy(e)
 		}
+	} else {
+		// 游侠弱点信标命中累计与满 8 层引爆。
+		r.onEnemyHitMarks(attackerUID, e)
 	}
 }
 
@@ -996,6 +1096,7 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 
 	var shieldAbsorbed int32
 	var hpDmg int32
+	hadShield := p.Shield > 0
 	if p.Shield > 0 {
 		if dmg <= p.Shield {
 			shieldAbsorbed = dmg
@@ -1010,6 +1111,12 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 		}
 	} else {
 		hpDmg = dmg
+	}
+	// 骑士 Lv6 被动「破盾庇护」：破盾瞬间获得无敌帧（与防溢出保护叠加）。
+	if hadShield && p.Shield == 0 && p.PassiveUnlocked && p.PassiveID == PassiveKnightShieldBreak {
+		if p.InvulnTimer < globalCfg.KnightPassiveBreakInvulnSec {
+			p.InvulnTimer = globalCfg.KnightPassiveBreakInvulnSec
+		}
 	}
 
 	actualHP := hpDmg

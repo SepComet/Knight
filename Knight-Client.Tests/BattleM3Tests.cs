@@ -61,7 +61,7 @@ public sealed class BattleM3Tests
     [Fact]
     public void ProtoVersionIsThirteenAndSkillEventRoundTrips()
     {
-        Assert.Equal(14u, NetworkClient.ProtoVersion);
+        Assert.Equal(15u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgSkillEvent, EnvelopeCodec.MsgIdFor<SkillEvent>());
 
         var original = new SkillEvent

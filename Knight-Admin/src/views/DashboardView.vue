@@ -587,7 +587,7 @@ const stageFunnelOption = computed<EChartsOption>(() => {
       <div class="ops-card p-4 flex flex-col">
         <div class="mb-2">
           <h2 class="text-sm font-semibold text-slate-100">角色表现多维对比</h2>
-          <p class="text-[11px] text-slate-500">4 角色胜率、存活率与场均输出/承伤明细</p>
+          <p class="text-[11px] text-slate-500">6 角色胜率、存活率与场均输出/承伤明细</p>
         </div>
 
         <StateBanner v-if="loading && !balance" mode="loading" compact />

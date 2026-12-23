@@ -159,32 +159,22 @@ func TestActiveSkillsAndCooldown(t *testing.T) {
 	p2.Pos = Vec2{X: 8, Y: 10}
 	e := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 9.5, Y: 10}, ConfigID: EnemyConfigMelee})
 
-	// 技能 1：冲刺闪避斩（位移 + 无敌 + AOE + SkillEvent + 冷却）
+	// 技能 1：烈焰战旗（部署 Field + SkillEvent + 冷却）
 	room.applyInput(p1, &knight.InputCmd{
 		Seq:      1,
-		MoveX:    1,
 		AimAngle: 0,
 		Buttons:  uint32(knight.InputButtons_BTN_SKILL),
 	}, 1.0/30.0)
-	if p1.Pos.X <= 8.5 {
-		t.Fatalf("expected dash forward, pos=%+v", p1.Pos)
+	if len(room.fields) != 1 || room.fields[0].Kind != knight.FieldKind_FIELD_FLAME_BANNER {
+		t.Fatalf("expected flame banner field deployed, got %+v", room.fields)
 	}
-	if p1.InvulnTimer <= 0 || p1.SkillCD <= 0 {
-		t.Fatalf("expected invuln and cooldown active: invuln=%v cd=%v", p1.InvulnTimer, p1.SkillCD)
-	}
-	if e.HP >= e.MaxHP {
-		t.Fatalf("expected dash slash AOE damage to enemy, hp=%d/%d", e.HP, e.MaxHP)
-	}
-	// 无敌期间免疫伤害
-	hpBefore := p1.HP
-	room.damagePlayer(e.EntityID, p1, 30, p1.Pos)
-	if p1.HP != hpBefore {
-		t.Fatalf("invuln player took damage: %d -> %d", hpBefore, p1.HP)
+	if p1.SkillCD <= 0 {
+		t.Fatalf("expected cooldown active: cd=%v", p1.SkillCD)
 	}
 
 	gotSkillEvent := false
 	for _, m := range sender.drain(101) {
-		if se := m.GetSkillEvent(); se != nil && se.CasterId == p1.EntityID && se.SkillId == SkillConfigDashSlash {
+		if se := m.GetSkillEvent(); se != nil && se.CasterId == p1.EntityID && se.SkillId == SkillConfigFlameBanner {
 			gotSkillEvent = true
 		}
 	}
@@ -192,24 +182,24 @@ func TestActiveSkillsAndCooldown(t *testing.T) {
 		t.Fatal("expected SkillEvent broadcast")
 	}
 
-	// 技能 2：护盾减伤 50%（先清空护盾值以直接验证 HP 减伤比例）
+	// 护盾减伤 50%（先清空护盾值并赋予 ShieldTimer 以直接验证 HP 减伤比例）
 	p2.Shield = 0
-	p2.SkillID = SkillConfigShield
-	room.triggerPlayerSkill(p2, &knight.InputCmd{Seq: 1})
+	p2.ShieldTimer = 2.0
 	room.damagePlayer(e.EntityID, p2, 20, p2.Pos)
-	if p2.HP != DefaultPlayerHP-10 {
-		t.Fatalf("shield should halve 20 dmg to 10, hp=%d", p2.HP)
+	if p2.HP != p2.MaxHP-10 {
+		t.Fatalf("shield should halve 20 dmg to 10, hp=%d/%d", p2.HP, p2.MaxHP)
 	}
 
-	// 技能 4：群体治疗
+	// 技能 4：共鸣圣光阵（部署后 1.0s 脉冲治疗）
 	p1.InvulnTimer = 0
 	p1.HP = 50
 	p2.HP = 60
-	p2.SkillID = SkillConfigHealAura
+	p2.SkillID = SkillConfigResonanceAura
 	p2.SkillCD = 0
 	room.triggerPlayerSkill(p2, &knight.InputCmd{Seq: 2})
-	if p1.HP != 85 || p2.HP != 95 {
-		t.Fatalf("heal aura failed: p1=%d p2=%d", p1.HP, p2.HP)
+	room.tickFields(1.05)
+	if p1.HP != 62 || p2.HP != 72 {
+		t.Fatalf("resonance aura pulse failed: p1=%d p2=%d", p1.HP, p2.HP)
 	}
 }
 

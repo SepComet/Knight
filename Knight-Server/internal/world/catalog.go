@@ -11,10 +11,20 @@ import (
 
 // 角色与武器逻辑识别 ID（对应 Luban 表主键；数值全部来自 Luban JSON，不在此硬编码）。
 const (
-	CharacterConfigKnight uint32 = 1 // 骑士
-	CharacterConfigRanger uint32 = 2 // 游侠
-	CharacterConfigMage   uint32 = 3 // 法师
-	CharacterConfigPriest uint32 = 4 // 牧师
+	CharacterConfigKnight   uint32 = 1 // 骑士
+	CharacterConfigRanger   uint32 = 2 // 游侠
+	CharacterConfigMage     uint32 = 3 // 法师
+	CharacterConfigPriest   uint32 = 4 // 牧师
+	CharacterConfigPaladin  uint32 = 5 // 圣骑士
+	CharacterConfigAssassin uint32 = 6 // 刺客
+
+	// 专属被动天赋 ID（Lv >= 6 生效）。
+	PassiveKnightShieldBreak   uint32 = 1 // 破盾庇护
+	PassiveRangerCritPierce    uint32 = 2 // 致命穿透
+	PassiveMageArcaneSiphon    uint32 = 3 // 奥术虹吸
+	PassivePriestPotionMastery uint32 = 4 // 药水精通
+	PassivePaladinFastRegen    uint32 = 5 // 坚壁再生
+	PassiveAssassinDeflect     uint32 = 6 // 弹反大师
 
 	// 武器 config_id（1..14）。
 	WeaponConfigRifle          uint32 = 1  // 突击步枪
@@ -54,6 +64,9 @@ type CharacterConfig struct {
 	ShieldOverflowProtection bool    `json:"shield_overflow_protection"`
 	BaseCrit                 float32 `json:"base_crit"`
 	Description              string  `json:"description"`
+	PassiveID                uint32  `json:"passive_id"`
+	PassiveName              string  `json:"passive_name"`
+	PassiveDescription       string  `json:"passive_description"`
 }
 
 type lubanCharacterStatsRow struct {
@@ -76,6 +89,9 @@ type lubanCharacterStatsRow struct {
 	ShieldOverflowProtection bool    `json:"shieldOverflowProtection"`
 	BaseCrit                 float32 `json:"baseCrit"`
 	Description              string  `json:"description"`
+	PassiveID                uint32  `json:"passiveId"`
+	PassiveName              string  `json:"passiveName"`
+	PassiveDescription       string  `json:"passiveDescription"`
 }
 
 var (
@@ -151,6 +167,9 @@ func parseCharacterStatsTable(raw []byte) (map[uint32]CharacterConfig, []uint32,
 			ShieldOverflowProtection: row.ShieldOverflowProtection,
 			BaseCrit:                 row.BaseCrit,
 			Description:              row.Description,
+			PassiveID:                row.PassiveID,
+			PassiveName:              row.PassiveName,
+			PassiveDescription:       row.PassiveDescription,
 		}
 		order = append(order, row.ID)
 	}
@@ -205,24 +224,97 @@ func ClampCharacterLevel(level uint32) uint32 {
 	return level
 }
 
-// CharacterMaxHP 计算指定角色在 level 级时的最大生命值：BaseHP + HPPerCharacterLevel*(level-1)。
+// CharacterMaxHP 阶梯养成：Lv>=2 时 BaseHP + lv2HpBonus。
 func CharacterMaxHP(cfg CharacterConfig, level uint32) int32 {
-	lv := ClampCharacterLevel(level)
-	return cfg.BaseHP + int32(lv-1)*globalCfg.HPPerCharacterLevel
-}
-
-// CharacterDamageScale 计算指定等级的伤害倍率：1.0 + DamageBonusPerLevel*(level-1)。
-func CharacterDamageScale(level uint32) float64 {
-	lv := ClampCharacterLevel(level)
-	return 1.0 + globalCfg.DamageBonusPerLevel*float64(lv-1)
-}
-
-// CharacterUpgradeCost 计算从 currentLevel 升到下一级所需的蓝币：currentLevel * UpgradeCostPerLevel。
-func CharacterUpgradeCost(currentLevel uint32) uint64 {
-	if currentLevel < 1 {
-		currentLevel = 1
+	if ClampCharacterLevel(level) >= 2 {
+		return cfg.BaseHP + globalCfg.Lv2HPBonus
 	}
-	return uint64(currentLevel) * globalCfg.UpgradeCostPerLevel
+	return cfg.BaseHP
+}
+
+// CharacterMaxShield 阶梯养成：Lv>=3 时 BaseShield + lv3ShieldBonus。
+func CharacterMaxShield(cfg CharacterConfig, level uint32) int32 {
+	if ClampCharacterLevel(level) >= 3 {
+		return cfg.BaseShield + globalCfg.Lv3ShieldBonus
+	}
+	return cfg.BaseShield
+}
+
+// CharacterMaxEnergy 阶梯养成：Lv>=4 时 BaseEnergy + lv4EnergyBonus。
+func CharacterMaxEnergy(cfg CharacterConfig, level uint32) int32 {
+	if ClampCharacterLevel(level) >= 4 {
+		return cfg.BaseEnergy + globalCfg.Lv4EnergyBonus
+	}
+	return cfg.BaseEnergy
+}
+
+// CharacterSkillCooldownScale 阶梯养成：Lv>=5 时返回 lv5SkillCooldownScale（默认 0.8），否则 1.0。
+func CharacterSkillCooldownScale(level uint32) float32 {
+	if ClampCharacterLevel(level) >= 5 {
+		return globalCfg.Lv5SkillCooldownScale
+	}
+	return 1.0
+}
+
+// CharacterPassiveUnlocked 阶梯养成：Lv>=6 解锁专属被动天赋。
+func CharacterPassiveUnlocked(level uint32) bool {
+	return ClampCharacterLevel(level) >= 6
+}
+
+// CharacterDamageScale 阶梯养成：Lv>=7 时返回 1.0 + lv7DamageBonus（默认 1.10），否则 1.0。
+func CharacterDamageScale(level uint32) float64 {
+	if ClampCharacterLevel(level) >= 7 {
+		return 1.0 + globalCfg.Lv7DamageBonus
+	}
+	return 1.0
+}
+
+// CharacterBaseCrit 阶梯养成：Lv>=7 时返回 BaseCrit + lv7CritBonus（上限 1.0），否则 BaseCrit。
+func CharacterBaseCrit(cfg CharacterConfig, level uint32) float32 {
+	if ClampCharacterLevel(level) >= 7 {
+		c := cfg.BaseCrit + globalCfg.Lv7CritBonus
+		if c > 1.0 {
+			return 1.0
+		}
+		return c
+	}
+	return cfg.BaseCrit
+}
+
+// CharacterUpgradeCost 计算从 currentLevel 升到下一级所需的蓝币（源自 TbGlobalConfig upgradeCostLv2..Lv7）。
+// 仅 1..MaxCharacterLevel-1 返回对应升级费用，越界（<1 或 >=MaxCharacterLevel）返回 0，与客户端保持一致。
+func CharacterUpgradeCost(currentLevel uint32) uint64 {
+	if currentLevel < 1 || currentLevel >= globalCfg.MaxCharacterLevel {
+		return 0
+	}
+	switch currentLevel {
+	case 1:
+		return globalCfg.UpgradeCostLv2
+	case 2:
+		return globalCfg.UpgradeCostLv3
+	case 3:
+		return globalCfg.UpgradeCostLv4
+	case 4:
+		return globalCfg.UpgradeCostLv5
+	case 5:
+		return globalCfg.UpgradeCostLv6
+	case 6:
+		return globalCfg.UpgradeCostLv7
+	default:
+		return 0
+	}
+}
+
+// CharacterUpgradeCosts 返回长度为 6 的阶梯升级消耗数组（对应 1→2 .. 6→7）。
+func CharacterUpgradeCosts() []uint64 {
+	return []uint64{
+		globalCfg.UpgradeCostLv2,
+		globalCfg.UpgradeCostLv3,
+		globalCfg.UpgradeCostLv4,
+		globalCfg.UpgradeCostLv5,
+		globalCfg.UpgradeCostLv6,
+		globalCfg.UpgradeCostLv7,
+	}
 }
 
 // ScaleDamage 按伤害倍率缩放基础伤害（四舍五入，至少为 1）。

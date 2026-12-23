@@ -579,12 +579,12 @@ async function submitBan(reason: string) {
       @close="charModalOpen = false"
       @confirm="submitCharacter"
     >
-      <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center justify-between gap-4">
-        <div class="flex items-center gap-2.5">
+      <div class="p-3 rounded-lg bg-obsidian border border-border flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 shrink-0">
           <PixelSprite :src="getCharacterMeta(targetCharId).sprite" :alt="getCharacterMeta(targetCharId).displayName" :size="28" />
           <span class="text-sm font-semibold text-slate-200">{{ getCharacterMeta(targetCharId).displayName }}</span>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center justify-end gap-1.5">
           <button
             v-for="lv in MAX_CHARACTER_LEVEL"
             :key="lv"

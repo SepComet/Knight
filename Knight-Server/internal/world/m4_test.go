@@ -13,24 +13,36 @@ import (
 
 func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 	chars := AllCharacters()
-	if len(chars) != 4 {
-		t.Fatalf("expected 4 characters, got %d", len(chars))
+	if len(chars) != 6 {
+		t.Fatalf("expected 6 characters, got %d", len(chars))
 	}
 	weapons := AllWeapons()
 	if len(weapons) != 14 {
 		t.Fatalf("expected 14 weapons, got %d", len(weapons))
 	}
 
-	// 验证角色配置与等级成长公式
+	// 验证角色配置与 C5 Lv1~Lv7 阶梯养成公式
 	ranger, ok := GetCharacterConfig(CharacterConfigRanger)
-	if !ok || ranger.BaseHP != 95 || ranger.Speed != 5.8 || ranger.SkillID != SkillConfigShield || ranger.UnlockCost != 100 {
+	if !ok || ranger.BaseHP != 85 || ranger.Speed != 5.8 || ranger.SkillID != SkillConfigWeaknessBeacon || ranger.UnlockCost != 120 {
 		t.Fatalf("unexpected ranger config: %+v", ranger)
 	}
-	if got := CharacterMaxHP(ranger, 5); got != 95+40 {
-		t.Fatalf("ranger lv5 MaxHP = %d, want 135", got)
+	if got := CharacterMaxHP(ranger, 5); got != 85+15 {
+		t.Fatalf("ranger lv5 MaxHP = %d, want 100", got)
 	}
-	if got := CharacterDamageScale(5); math.Abs(got-1.20) > 1e-6 {
-		t.Fatalf("lv5 DamageScale = %v, want 1.20", got)
+	if got := CharacterMaxShield(ranger, 5); got != 40+15 {
+		t.Fatalf("ranger lv5 MaxShield = %d, want 55", got)
+	}
+	if got := CharacterMaxEnergy(ranger, 5); got != 180+40 {
+		t.Fatalf("ranger lv5 MaxEnergy = %d, want 220", got)
+	}
+	if got := CharacterSkillCooldownScale(5); math.Abs(float64(got-0.8)) > 1e-6 {
+		t.Fatalf("lv5 SkillCooldownScale = %v, want 0.8", got)
+	}
+	if got := CharacterDamageScale(5); math.Abs(got-1.0) > 1e-6 {
+		t.Fatalf("lv5 DamageScale = %v, want 1.0", got)
+	}
+	if got := CharacterDamageScale(7); math.Abs(got-1.10) > 1e-6 {
+		t.Fatalf("lv7 DamageScale = %v, want 1.10", got)
 	}
 	if got := CharacterUpgradeCost(3); got != 150 {
 		t.Fatalf("lv3 UpgradeCost = %d, want 150", got)
@@ -54,14 +66,14 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 		uidSender:          sender,
 	}, 6)
 	p1 := room.byUID[101]
-	if p1.ConfigID != CharacterConfigRanger || p1.WeaponID != WeaponConfigSniper || p1.MaxHP != 135 || p1.MoveSpeed != 5.8 || p1.SkillID != SkillConfigShield {
+	if p1.ConfigID != CharacterConfigRanger || p1.WeaponID != WeaponConfigSniper || p1.MaxHP != 100 || p1.MaxShield != 55 || p1.MaxEnergy != 220 || p1.MoveSpeed != 5.8 || p1.SkillID != SkillConfigWeaknessBeacon {
 		t.Fatalf("p1 loadout mismatch: %+v", p1)
 	}
 	if proto1 := p1.toProto(); proto1.WeaponId != WeaponConfigSniper {
 		t.Fatalf("EntityState.WeaponId = %d, want %d", proto1.WeaponId, WeaponConfigSniper)
 	}
 	p2 := room.byUID[102]
-	if p2.ConfigID != CharacterConfigPriest || p2.WeaponID != WeaponConfigPlasma || p2.MaxHP != 130 || p2.SkillID != SkillConfigHealAura {
+	if p2.ConfigID != CharacterConfigPriest || p2.WeaponID != WeaponConfigPlasma || p2.MaxHP != 105 || p2.MaxShield != 65 || p2.MaxEnergy != 220 || p2.SkillID != SkillConfigResonanceAura {
 		t.Fatalf("p2 loadout mismatch: %+v", p2)
 	}
 }

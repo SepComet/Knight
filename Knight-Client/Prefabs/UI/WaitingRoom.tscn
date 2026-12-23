@@ -84,10 +84,16 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"CardPanel"
 
-[node name="CharacterTiles" type="HBoxContainer" parent="Margin/Layout/LoadoutBar/CharacterPickerCard"]
+[node name="CharacterScroll" type="ScrollContainer" parent="Margin/Layout/LoadoutBar/CharacterPickerCard"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 12
+vertical_scroll_mode = 0
+
+[node name="CharacterTiles" type="HBoxContainer" parent="Margin/Layout/LoadoutBar/CharacterPickerCard/CharacterScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
 
 [node name="WeaponPickerCard" type="PanelContainer" parent="Margin/Layout"]
 layout_mode = 2

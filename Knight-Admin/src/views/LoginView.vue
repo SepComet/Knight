@@ -97,6 +97,8 @@ async function handleLogin() {
             <PixelSprite src="/sprites/char_2.png" alt="游侠" :size="22" />
             <PixelSprite src="/sprites/char_3.png" alt="法师" :size="22" />
             <PixelSprite src="/sprites/char_4.png" alt="牧师" :size="22" />
+            <PixelSprite src="/sprites/char_5.png" alt="圣骑士" :size="22" />
+            <PixelSprite src="/sprites/char_6.png" alt="刺客" :size="22" />
           </div>
           <div class="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
             <Shield class="w-3.5 h-3.5 text-shield" />

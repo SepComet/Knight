@@ -45,6 +45,9 @@ public sealed class TriStatResourceTests
         buf.WriteString("ffffff");
         buf.WriteString("测试骑士配置");
         buf.WriteFloat(0.05f);
+        buf.WriteInt(1);
+        buf.WriteString("破盾庇护");
+        buf.WriteString("护盾被击破时免疫溢出伤害并获得0.5秒无敌。");
 
         // Row 3: Mage
         buf.WriteInt(3);
@@ -68,6 +71,9 @@ public sealed class TriStatResourceTests
         buf.WriteString("e9d5ff");
         buf.WriteString("测试法师配置");
         buf.WriteFloat(0.10f);
+        buf.WriteInt(3);
+        buf.WriteString("奥术虹吸");
+        buf.WriteString("释放主动技能或暴击击杀敌人时恢复20点能量。");
 
         return buf;
     }
@@ -75,7 +81,7 @@ public sealed class TriStatResourceTests
     [Fact]
     public void ProtoVersion_Is13_AndTriStatMessagesRoundTrip()
     {
-        Assert.Equal(14u, NetworkClient.ProtoVersion);
+        Assert.Equal(15u, NetworkClient.ProtoVersion);
 
         var snapshot = new Snapshot
         {
@@ -199,17 +205,19 @@ public sealed class TriStatResourceTests
 
         var bytes = Convert.FromBase64String(match.Groups[1].Value);
         var table = new TbCharacterStatsConfig(new ByteBuf(bytes));
-        Assert.Equal(4, table.DataList.Count);
+        Assert.Equal(6, table.DataList.Count);
 
         try
         {
             var applied = GameCatalog.ApplyCharacterStatsTable(table);
-            Assert.Equal(4, applied);
+            Assert.Equal(6, applied);
 
             AssertCharacterTriStats(1, "Knight", "骑士", 120, 60, 180, 5.0f, 1, 0);
-            AssertCharacterTriStats(2, "Ranger", "游侠", 95, 40, 180, 5.8f, 2, 100);
-            AssertCharacterTriStats(3, "Mage", "法师", 90, 50, 260, 4.8f, 3, 150);
-            AssertCharacterTriStats(4, "Priest", "牧师", 110, 50, 220, 4.8f, 4, 150);
+            AssertCharacterTriStats(2, "Ranger", "游侠", 85, 40, 180, 5.8f, 2, 120);
+            AssertCharacterTriStats(3, "Mage", "法师", 80, 50, 260, 4.8f, 3, 150);
+            AssertCharacterTriStats(4, "Priest", "牧师", 90, 50, 220, 4.8f, 4, 150);
+            AssertCharacterTriStats(5, "Paladin", "圣骑士", 60, 100, 140, 4.6f, 5, 300);
+            AssertCharacterTriStats(6, "Assassin", "刺客", 95, 50, 180, 5.5f, 6, 300);
         }
         finally
         {
@@ -222,11 +230,13 @@ public sealed class TriStatResourceTests
     {
         LubanTestBootstrap.ReloadFromExportedTres();
 
-        Assert.Equal(4, GameCatalog.Characters.Count);
+        Assert.Equal(6, GameCatalog.Characters.Count);
         AssertCharacterTriStats(1, "Knight", "骑士", 120, 60, 180, 5.0f, 1, 0);
-        AssertCharacterTriStats(2, "Ranger", "游侠", 95, 40, 180, 5.8f, 2, 100);
-        AssertCharacterTriStats(3, "Mage", "法师", 90, 50, 260, 4.8f, 3, 150);
-        AssertCharacterTriStats(4, "Priest", "牧师", 110, 50, 220, 4.8f, 4, 150);
+        AssertCharacterTriStats(2, "Ranger", "游侠", 85, 40, 180, 5.8f, 2, 120);
+        AssertCharacterTriStats(3, "Mage", "法师", 80, 50, 260, 4.8f, 3, 150);
+        AssertCharacterTriStats(4, "Priest", "牧师", 90, 50, 220, 4.8f, 4, 150);
+        AssertCharacterTriStats(5, "Paladin", "圣骑士", 60, 100, 140, 4.6f, 5, 300);
+        AssertCharacterTriStats(6, "Assassin", "刺客", 95, 50, 180, 5.5f, 6, 300);
 
         Assert.Equal(14, GameCatalog.Weapons.Count);
         Assert.Equal(8u, GameCatalog.DefaultWeaponId);
@@ -359,10 +369,10 @@ public sealed class TriStatResourceTests
         Assert.True(match.Success, "tbcharacterstatsconfig.tres missing metadata/bin");
 
         var clientTable = new TbCharacterStatsConfig(new ByteBuf(Convert.FromBase64String(match.Groups[1].Value)));
-        Assert.Equal(4, serverById.Count);
-        Assert.Equal(4, clientTable.DataList.Count);
+        Assert.Equal(6, serverById.Count);
+        Assert.Equal(6, clientTable.DataList.Count);
 
-        for (var id = 1; id <= 4; id++)
+        for (var id = 1; id <= 6; id++)
         {
             Assert.True(serverById.TryGetValue(id, out var s), $"Server json missing character id={id}");
             var c = clientTable.GetOrDefault(id);
@@ -437,7 +447,7 @@ public sealed class TriStatResourceTests
             emptyBuf.WriteSize(0);
             var emptyTable = new TbCharacterStatsConfig(emptyBuf);
             Assert.Equal(0, GameCatalog.ApplyCharacterStatsTable(emptyTable));
-            Assert.Equal(4, GameCatalog.Characters.Count);
+            Assert.Equal(6, GameCatalog.Characters.Count);
             Assert.Equal("Knight", GameCatalog.GetCharacter(1).CodeName);
 
             var invalidBuf = new ByteBuf();
@@ -450,8 +460,8 @@ public sealed class TriStatResourceTests
                 regenDelay: 4.0f, regenInterval: 1.0f, regenAmount: 10, overflowProtection: true);
             var invalidTable = new TbCharacterStatsConfig(invalidBuf);
             Assert.Equal(0, GameCatalog.ApplyCharacterStatsTable(invalidTable));
-            Assert.Equal(4, GameCatalog.Characters.Count);
-            Assert.Equal("Priest", GameCatalog.GetCharacter(4).CodeName);
+            Assert.Equal(6, GameCatalog.Characters.Count);
+            Assert.Equal("Assassin", GameCatalog.GetCharacter(6).CodeName);
         }
         finally
         {
@@ -571,6 +581,9 @@ public sealed class TriStatResourceTests
         buf.WriteString("ffffff");
         buf.WriteString("test");
         buf.WriteFloat(0.05f);
+        buf.WriteInt(Math.Max(0, id));
+        buf.WriteString($"Passive_{id}");
+        buf.WriteString($"PassiveDesc_{id}");
     }
 
     private static void AssertCharacterTriStats(

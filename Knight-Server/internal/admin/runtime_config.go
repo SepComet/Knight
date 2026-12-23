@@ -560,6 +560,9 @@ func (s *Server) defaultWorldCatalogData(rt RuntimeParams) ConfigCatalogData {
 			SkillID:             c.SkillID,
 			SkillName:           c.SkillName,
 			Description:         c.Description,
+			PassiveID:           c.PassiveID,
+			PassiveName:         c.PassiveName,
+			PassiveDescription:  c.PassiveDescription,
 		})
 	}
 

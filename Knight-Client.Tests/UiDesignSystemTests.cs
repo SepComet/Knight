@@ -174,7 +174,7 @@ public class UiDesignSystemTests
             AssertPngDimensions(fullPath, expectedW: 48, expectedH: 24);
         }
 
-        for (var charId = 1u; charId <= 4u; charId++)
+        for (var charId = 1u; charId <= 6u; charId++)
         {
             var rel = UiActorArt.GetCharacterIdleSheetPath(charId)["res://".Length..].Replace('/', Path.DirectorySeparatorChar);
             Assert.True(File.Exists(Path.Combine(clientDir, rel)), $"Missing character sprite: {rel}");
@@ -218,8 +218,8 @@ public class UiDesignSystemTests
         Assert.Contains("DangerButton", waitingText);
 
         LubanTestBootstrap.ReloadFromExportedTres();
-        Assert.Equal(5, GameCatalog.MaxCharacterLevel);
-        Assert.Equal(5, StarLevelBar.ComputeState(5, GameCatalog.MaxCharacterLevel, unlocked: true).FilledStars);
+        Assert.Equal(7, GameCatalog.MaxCharacterLevel);
+        Assert.Equal(7, StarLevelBar.ComputeState(7, GameCatalog.MaxCharacterLevel, unlocked: true).FilledStars);
     }
 
     [Fact]

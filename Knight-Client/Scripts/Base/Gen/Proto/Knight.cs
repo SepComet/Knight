@@ -92,7 +92,7 @@ namespace SepCore.Definition {
             "YWdlX3Rha2VuGAQgASgFEg0KBWFsaXZlGAUgASgIEhQKDGNvaW5zX2Vhcm5l",
             "ZBgGIAEoDRIWCg5jb2luc19wcm9ncmVzcxgHIAEoDRITCgtjb2luc19raWxs",
             "cxgIIAEoDRIaChJjb2luc19nb2xkX2NvbnZlcnQYCSABKA0SEwoLY29pbnNf",
-            "Ym9udXMYCiABKA0SFgoOZ29sZF9yZW1haW5pbmcYCyABKA0i3AMKC0VudGl0",
+            "Ym9udXMYCiABKA0SFgoOZ29sZF9yZW1haW5pbmcYCyABKA0ixAUKC0VudGl0",
             "eVN0YXRlEhEKCWVudGl0eV9pZBgBIAEoDRIgCgR0eXBlGAIgASgOMhIua25p",
             "Z2h0LkVudGl0eVR5cGUSDQoFcG9zX3gYAyABKAISDQoFcG9zX3kYBCABKAIS",
             "DgoGZmFjaW5nGAUgASgCEiYKBXN0YXRlGAYgASgOMhcua25pZ2h0LkVudGl0",
@@ -103,96 +103,109 @@ namespace SepCore.Definition {
             "GA8gASgFEhIKCm1heF9zaGllbGQYECABKAUSDgoGZW5lcmd5GBEgASgFEhIK",
             "Cm1heF9lbmVyZ3kYEiABKAUSDAoEZ29sZBgTIAEoDRIbChNzZWNvbmRhcnlf",
             "d2VhcG9uX2lkGBQgASgNEhIKCnNob3BfcHJpY2UYFSABKA0SGwoTc2hvcF9p",
-            "dGVtX2NvbmZpZ19pZBgWIAEoDSJtCghTbmFwc2hvdBIMCgR0aWNrGAEgASgN",
-            "EhYKDmxhc3RfaW5wdXRfc2VxGAIgASgNEhQKDGJhc2VsaW5lX3NlcRgDIAEo",
-            "DRIlCghlbnRpdGllcxgEIAMoCzITLmtuaWdodC5FbnRpdHlTdGF0ZSJbCghJ",
-            "bnB1dENtZBILCgNzZXEYASABKA0SDgoGbW92ZV94GAIgASgCEg4KBm1vdmVf",
-            "eRgDIAEoAhIRCglhaW1fYW5nbGUYBCABKAISDwoHYnV0dG9ucxgFIAEoDSJB",
-            "CgpJbnB1dEJhdGNoEhEKCWZpcnN0X3NlcRgBIAEoDRIgCgZpbnB1dHMYAiAD",
-            "KAsyEC5rbmlnaHQuSW5wdXRDbWQinQsKCEVudmVsb3BlEh0KBm1zZ19pZBgB",
-            "IAEoDjINLmtuaWdodC5Nc2dJZBItCg1oYW5kc2hha2VfcmVxGAogASgLMhQu",
-            "a25pZ2h0LkhhbmRzaGFrZVJlcUgAEi0KDWhhbmRzaGFrZV9hY2sYCyABKAsy",
-            "FC5rbmlnaHQuSGFuZHNoYWtlQWNrSAASJgoJaGVhcnRiZWF0GAwgASgLMhEu",
-            "a25pZ2h0LkhlYXJ0YmVhdEgAEh4KBWVycm9yGA0gASgLMg0ua25pZ2h0LkVy",
-            "cm9ySAASMAoPY3JlYXRlX3Jvb21fcmVxGBQgASgLMhUua25pZ2h0LkNyZWF0",
-            "ZVJvb21SZXFIABIsCg1qb2luX3Jvb21fcmVxGBUgASgLMhMua25pZ2h0Lkpv",
-            "aW5Sb29tUmVxSAASJwoKbGVhdmVfcm9vbRgWIAEoCzIRLmtuaWdodC5MZWF2",
-            "ZVJvb21IABIlCglzZXRfcmVhZHkYFyABKAsyEC5rbmlnaHQuU2V0UmVhZHlI",
-            "ABInCgpzdGFydF9nYW1lGBggASgLMhEua25pZ2h0LlN0YXJ0R2FtZUgAEjAK",
-            "D3Jvb21fc3RhdGVfcHVzaBgZIAEoCzIVLmtuaWdodC5Sb29tU3RhdGVQdXNo",
-            "SAASJwoKZ2FtZV9zdGFydBgaIAEoCzIRLmtuaWdodC5HYW1lU3RhcnRIABIz",
-            "ChFnZXRfcm9vbV9saXN0X3JlcRgbIAEoCzIWLmtuaWdodC5HZXRSb29tTGlz",
-            "dFJlcUgAEjUKEmdldF9yb29tX2xpc3RfcmVzcBgcIAEoCzIXLmtuaWdodC5H",
-            "ZXRSb29tTGlzdFJlc3BIABIpCgtzZXRfbG9hZG91dBgdIAEoCzISLmtuaWdo",
-            "dC5TZXRMb2Fkb3V0SAASLAoNcm9vbV9jaGF0X3JlcRgqIAEoCzITLmtuaWdo",
-            "dC5Sb29tQ2hhdFJlcUgAEi4KDnJvb21fY2hhdF9wdXNoGCsgASgLMhQua25p",
-            "Z2h0LlJvb21DaGF0UHVzaEgAEisKDGVudGl0eV9zcGF3bhgeIAEoCzITLmtu",
-            "aWdodC5FbnRpdHlTcGF3bkgAEi8KDmVudGl0eV9kZXNwYXduGB8gASgLMhUu",
-            "a25pZ2h0LkVudGl0eURlc3Bhd25IABIrCgxkYW1hZ2VfZXZlbnQYICABKAsy",
-            "Ey5rbmlnaHQuRGFtYWdlRXZlbnRIABInCgpkb29yX3N0YXRlGCEgASgLMhEu",
-            "a25pZ2h0LkRvb3JTdGF0ZUgAEjEKD3Jvb21fdHJhbnNpdGlvbhgiIAEoCzIW",
-            "LmtuaWdodC5Sb29tVHJhbnNpdGlvbkgAEikKC3Jvb21fbG9hZGVkGCMgASgL",
-            "MhIua25pZ2h0LlJvb21Mb2FkZWRIABIpCgtpdGVtX3BpY2tlZBgkIAEoCzIS",
-            "LmtuaWdodC5JdGVtUGlja2VkSAASKQoLcGxheWVyX2xlZnQYJSABKAsyEi5r",
-            "bmlnaHQuUGxheWVyTGVmdEgAEikKC2dhbWVfcmVzdWx0GCYgASgLMhIua25p",
-            "Z2h0LkdhbWVSZXN1bHRIABIpCgtza2lsbF9ldmVudBgnIAEoCzISLmtuaWdo",
-            "dC5Ta2lsbEV2ZW50SAASKwoMZmxvb3JfbGF5b3V0GCwgASgLMhMua25pZ2h0",
-            "LkZsb29yTGF5b3V0SAASMQoPcGlja3VwX3JlamVjdGVkGC0gASgLMhYua25p",
-            "Z2h0LlBpY2t1cFJlamVjdGVkSAASKQoLbWVsZWVfZXZlbnQYLiABKAsyEi5r",
-            "bmlnaHQuTWVsZWVFdmVudEgAEiQKCHNuYXBzaG90GCggASgLMhAua25pZ2h0",
-            "LlNuYXBzaG90SAASKQoLaW5wdXRfYmF0Y2gYKSABKAsyEi5rbmlnaHQuSW5w",
-            "dXRCYXRjaEgAQgkKB3BheWxvYWQqvQUKBU1zZ0lkEgwKCE1TR19OT05FEAAS",
-            "FQoRTVNHX0hBTkRTSEFLRV9SRVEQARIVChFNU0dfSEFORFNIQUtFX0FDSxAC",
-            "EhEKDU1TR19IRUFSVEJFQVQQAxINCglNU0dfRVJST1IQBBIXChNNU0dfQ1JF",
-            "QVRFX1JPT01fUkVRECASFQoRTVNHX0pPSU5fUk9PTV9SRVEQIRISCg5NU0df",
-            "TEVBVkVfUk9PTRAiEhEKDU1TR19TRVRfUkVBRFkQIxISCg5NU0dfU1RBUlRf",
-            "R0FNRRAkEhcKE01TR19ST09NX1NUQVRFX1BVU0gQJRISCg5NU0dfR0FNRV9T",
-            "VEFSVBAmEhkKFU1TR19HRVRfUk9PTV9MSVNUX1JFURAnEhoKFk1TR19HRVRf",
-            "Uk9PTV9MSVNUX1JFU1AQKBITCg9NU0dfU0VUX0xPQURPVVQQKRIVChFNU0df",
-            "Uk9PTV9DSEFUX1JFURAqEhYKEk1TR19ST09NX0NIQVRfUFVTSBArEhQKEE1T",
-            "R19FTlRJVFlfU1BBV04QQBIWChJNU0dfRU5USVRZX0RFU1BBV04QQRIUChBN",
-            "U0dfREFNQUdFX0VWRU5UEEISEgoOTVNHX0RPT1JfU1RBVEUQQxIXChNNU0df",
-            "Uk9PTV9UUkFOU0lUSU9OEEQSEwoPTVNHX1JPT01fTE9BREVEEEUSEwoPTVNH",
-            "X0lURU1fUElDS0VEEEYSEwoPTVNHX1BMQVlFUl9MRUZUEEcSEwoPTVNHX0dB",
-            "TUVfUkVTVUxUEEgSEwoPTVNHX1NLSUxMX0VWRU5UEEkSEwoPTVNHX01FTEVF",
-            "X0VWRU5UEEoSFAoQTVNHX0ZMT09SX0xBWU9VVBBLEhcKE01TR19QSUNLVVBf",
-            "UkVKRUNURUQQTBIQCgxNU0dfU05BUFNIT1QQYBITCg9NU0dfSU5QVVRfQkFU",
-            "Q0gQYSrFAgoJRXJyb3JDb2RlEgoKBkVSUl9PSxAAEhgKFEVSUl9WRVJTSU9O",
-            "X01JU01BVENIEAESFQoRRVJSX0lOVkFMSURfVE9LRU4QAhIWChJFUlJfQUxS",
-            "RUFEWV9PTkxJTkUQAxIWChJFUlJfUk9PTV9OT1RfRk9VTkQQBBIRCg1FUlJf",
-            "Uk9PTV9GVUxMEAUSHAoYRVJSX0dBTUVfQUxSRUFEWV9TVEFSVEVEEAYSFgoS",
-            "RVJSX05PVF9ST09NX09XTkVSEAcSFwoTRVJSX0lOVkFMSURfUkVRVUVTVBAI",
-            "EhMKD0VSUl9TRVJWRVJfRlVMTBAJEhYKEkVSUl9LSUNLRURfVElNRU9VVBAK",
-            "Eh4KGkVSUl9ST09NX1BBU1NXT1JEX01JU01BVENIEAsSHAoYRVJSX1JPT01f",
-            "TEFZT1VUX01JU01BVENIEAwqfgoQUm9vbVNlc3Npb25TdGF0ZRIQCgxST09N",
-            "X1dBSVRJTkcQABISCg5ST09NX1BSRVBBUklORxABEhAKDFJPT01fUlVOTklO",
-            "RxACEhAKDFJPT01fVklDVE9SWRADEg8KC1JPT01fREVGRUFUEAQSDwoLUk9P",
-            "TV9DTE9TRUQQBSptCg1EZXNwYXduUmVhc29uEhIKDkRFU1BBV05fS0lMTEVE",
-            "EAASFAoQREVTUEFXTl9DT05TVU1FRBABEhgKFERFU1BBV05fTElGRVRJTUVf",
-            "RU5EEAISGAoUREVTUEFXTl9ST09NX0NMRUFOVVAQAyowCg5Eb29yU3RhdGVW",
-            "YWx1ZRIPCgtET09SX0xPQ0tFRBAAEg0KCURPT1JfT1BFThABKtABChJQaWNr",
-            "dXBSZWplY3RSZWFzb24SFgoSUElDS1VQX1JFSkVDVF9OT05FEAASGQoVUElD",
-            "S1VQX1JFSkVDVF9IUF9GVUxMEAESHQoZUElDS1VQX1JFSkVDVF9FTkVSR1lf",
-            "RlVMTBACEhsKF1BJQ0tVUF9SRUpFQ1RfQk9USF9GVUxMEAMSIwofUElDS1VQ",
-            "X1JFSkVDVF9JTlNVRkZJQ0lFTlRfR09MRBAEEiYKIlBJQ0tVUF9SRUpFQ1Rf",
-            "QUxSRUFEWV9PV05FRF9XRUFQT04QBSpXChBNZWxlZUF0dGFja1N0eWxlEhQK",
-            "EE1FTEVFX1NUWUxFX05PTkUQABIVChFNRUxFRV9TVFlMRV9TTEFTSBABEhYK",
-            "Ek1FTEVFX1NUWUxFX1RIUlVTVBACKiEKCkxlZnRSZWFzb24SEwoPTEVGVF9E",
-            "SVNDT05ORUNUEAAqSAoLR2FtZU91dGNvbWUSEAoMT1VUQ09NRV9OT05FEAAS",
-            "EwoPT1VUQ09NRV9WSUNUT1JZEAESEgoOT1VUQ09NRV9ERUZFQVQQAiqtAQoK",
-            "RW50aXR5VHlwZRIPCgtFTlRJVFlfTk9ORRAAEhEKDUVOVElUWV9QTEFZRVIQ",
-            "ARIQCgxFTlRJVFlfRU5FTVkQAhIPCgtFTlRJVFlfQk9TUxADEhUKEUVOVElU",
-            "WV9QUk9KRUNUSUxFEAQSEQoNRU5USVRZX1BJQ0tVUBAFEhcKE0VOVElUWV9E",
-            "RVNUUlVDVElCTEUQBhIVChFFTlRJVFlfU0hPUF9TVEFORBAHKnUKD0VudGl0",
-            "eUFuaW1TdGF0ZRINCglBTklNX05PTkUQABINCglBTklNX0lETEUQARIPCgtB",
-            "TklNX01PVklORxACEhIKDkFOSU1fQVRUQUNLSU5HEAMSEAoMQU5JTV9EQU1B",
-            "R0VEEAQSDQoJQU5JTV9ERUFEEAUqYgoMSW5wdXRCdXR0b25zEgwKCEJUTl9O",
-            "T05FEAASDgoKQlROX0FUVEFDSxABEhAKDEJUTl9JTlRFUkFDVBACEg0KCUJU",
-            "Tl9TS0lMTBAEEhMKD0JUTl9TV0FQX1dFQVBPThAIQi1aFmtuaWdodC1zZXJ2",
-            "ZXIvcHJvdG9nZW6qAhJTZXBDb3JlLkRlZmluaXRpb25iBnByb3RvMw=="));
+            "dGVtX2NvbmZpZ19pZBgWIAEoDRIlCgpmaWVsZF9raW5kGBcgASgOMhEua25p",
+            "Z2h0LkZpZWxkS2luZBIWCg5maWVsZF9vd25lcl9pZBgYIAEoDRIUCgxmaWVs",
+            "ZF9yYWRpdXMYGSABKAISGgoSZmllbGRfY2hhcmdlX3JhdGlvGBogASgCEhIK",
+            "CmZpZWxkX3RpZXIYGyABKA0SEQoJbWFya19tYXNrGBwgASgNEhMKC21hcmtf",
+            "c3RhY2tzGB0gASgNEjkKEnByb2plY3RpbGVfZW5oYW5jZRgeIAEoDjIdLmtu",
+            "aWdodC5Qcm9qZWN0aWxlRW5oYW5jZUtpbmQibQoIU25hcHNob3QSDAoEdGlj",
+            "axgBIAEoDRIWCg5sYXN0X2lucHV0X3NlcRgCIAEoDRIUCgxiYXNlbGluZV9z",
+            "ZXEYAyABKA0SJQoIZW50aXRpZXMYBCADKAsyEy5rbmlnaHQuRW50aXR5U3Rh",
+            "dGUiWwoISW5wdXRDbWQSCwoDc2VxGAEgASgNEg4KBm1vdmVfeBgCIAEoAhIO",
+            "CgZtb3ZlX3kYAyABKAISEQoJYWltX2FuZ2xlGAQgASgCEg8KB2J1dHRvbnMY",
+            "BSABKA0iQQoKSW5wdXRCYXRjaBIRCglmaXJzdF9zZXEYASABKA0SIAoGaW5w",
+            "dXRzGAIgAygLMhAua25pZ2h0LklucHV0Q21kIp0LCghFbnZlbG9wZRIdCgZt",
+            "c2dfaWQYASABKA4yDS5rbmlnaHQuTXNnSWQSLQoNaGFuZHNoYWtlX3JlcRgK",
+            "IAEoCzIULmtuaWdodC5IYW5kc2hha2VSZXFIABItCg1oYW5kc2hha2VfYWNr",
+            "GAsgASgLMhQua25pZ2h0LkhhbmRzaGFrZUFja0gAEiYKCWhlYXJ0YmVhdBgM",
+            "IAEoCzIRLmtuaWdodC5IZWFydGJlYXRIABIeCgVlcnJvchgNIAEoCzINLmtu",
+            "aWdodC5FcnJvckgAEjAKD2NyZWF0ZV9yb29tX3JlcRgUIAEoCzIVLmtuaWdo",
+            "dC5DcmVhdGVSb29tUmVxSAASLAoNam9pbl9yb29tX3JlcRgVIAEoCzITLmtu",
+            "aWdodC5Kb2luUm9vbVJlcUgAEicKCmxlYXZlX3Jvb20YFiABKAsyES5rbmln",
+            "aHQuTGVhdmVSb29tSAASJQoJc2V0X3JlYWR5GBcgASgLMhAua25pZ2h0LlNl",
+            "dFJlYWR5SAASJwoKc3RhcnRfZ2FtZRgYIAEoCzIRLmtuaWdodC5TdGFydEdh",
+            "bWVIABIwCg9yb29tX3N0YXRlX3B1c2gYGSABKAsyFS5rbmlnaHQuUm9vbVN0",
+            "YXRlUHVzaEgAEicKCmdhbWVfc3RhcnQYGiABKAsyES5rbmlnaHQuR2FtZVN0",
+            "YXJ0SAASMwoRZ2V0X3Jvb21fbGlzdF9yZXEYGyABKAsyFi5rbmlnaHQuR2V0",
+            "Um9vbUxpc3RSZXFIABI1ChJnZXRfcm9vbV9saXN0X3Jlc3AYHCABKAsyFy5r",
+            "bmlnaHQuR2V0Um9vbUxpc3RSZXNwSAASKQoLc2V0X2xvYWRvdXQYHSABKAsy",
+            "Ei5rbmlnaHQuU2V0TG9hZG91dEgAEiwKDXJvb21fY2hhdF9yZXEYKiABKAsy",
+            "Ey5rbmlnaHQuUm9vbUNoYXRSZXFIABIuCg5yb29tX2NoYXRfcHVzaBgrIAEo",
+            "CzIULmtuaWdodC5Sb29tQ2hhdFB1c2hIABIrCgxlbnRpdHlfc3Bhd24YHiAB",
+            "KAsyEy5rbmlnaHQuRW50aXR5U3Bhd25IABIvCg5lbnRpdHlfZGVzcGF3bhgf",
+            "IAEoCzIVLmtuaWdodC5FbnRpdHlEZXNwYXduSAASKwoMZGFtYWdlX2V2ZW50",
+            "GCAgASgLMhMua25pZ2h0LkRhbWFnZUV2ZW50SAASJwoKZG9vcl9zdGF0ZRgh",
+            "IAEoCzIRLmtuaWdodC5Eb29yU3RhdGVIABIxCg9yb29tX3RyYW5zaXRpb24Y",
+            "IiABKAsyFi5rbmlnaHQuUm9vbVRyYW5zaXRpb25IABIpCgtyb29tX2xvYWRl",
+            "ZBgjIAEoCzISLmtuaWdodC5Sb29tTG9hZGVkSAASKQoLaXRlbV9waWNrZWQY",
+            "JCABKAsyEi5rbmlnaHQuSXRlbVBpY2tlZEgAEikKC3BsYXllcl9sZWZ0GCUg",
+            "ASgLMhIua25pZ2h0LlBsYXllckxlZnRIABIpCgtnYW1lX3Jlc3VsdBgmIAEo",
+            "CzISLmtuaWdodC5HYW1lUmVzdWx0SAASKQoLc2tpbGxfZXZlbnQYJyABKAsy",
+            "Ei5rbmlnaHQuU2tpbGxFdmVudEgAEisKDGZsb29yX2xheW91dBgsIAEoCzIT",
+            "LmtuaWdodC5GbG9vckxheW91dEgAEjEKD3BpY2t1cF9yZWplY3RlZBgtIAEo",
+            "CzIWLmtuaWdodC5QaWNrdXBSZWplY3RlZEgAEikKC21lbGVlX2V2ZW50GC4g",
+            "ASgLMhIua25pZ2h0Lk1lbGVlRXZlbnRIABIkCghzbmFwc2hvdBgoIAEoCzIQ",
+            "LmtuaWdodC5TbmFwc2hvdEgAEikKC2lucHV0X2JhdGNoGCkgASgLMhIua25p",
+            "Z2h0LklucHV0QmF0Y2hIAEIJCgdwYXlsb2FkKr0FCgVNc2dJZBIMCghNU0df",
+            "Tk9ORRAAEhUKEU1TR19IQU5EU0hBS0VfUkVREAESFQoRTVNHX0hBTkRTSEFL",
+            "RV9BQ0sQAhIRCg1NU0dfSEVBUlRCRUFUEAMSDQoJTVNHX0VSUk9SEAQSFwoT",
+            "TVNHX0NSRUFURV9ST09NX1JFURAgEhUKEU1TR19KT0lOX1JPT01fUkVRECES",
+            "EgoOTVNHX0xFQVZFX1JPT00QIhIRCg1NU0dfU0VUX1JFQURZECMSEgoOTVNH",
+            "X1NUQVJUX0dBTUUQJBIXChNNU0dfUk9PTV9TVEFURV9QVVNIECUSEgoOTVNH",
+            "X0dBTUVfU1RBUlQQJhIZChVNU0dfR0VUX1JPT01fTElTVF9SRVEQJxIaChZN",
+            "U0dfR0VUX1JPT01fTElTVF9SRVNQECgSEwoPTVNHX1NFVF9MT0FET1VUECkS",
+            "FQoRTVNHX1JPT01fQ0hBVF9SRVEQKhIWChJNU0dfUk9PTV9DSEFUX1BVU0gQ",
+            "KxIUChBNU0dfRU5USVRZX1NQQVdOEEASFgoSTVNHX0VOVElUWV9ERVNQQVdO",
+            "EEESFAoQTVNHX0RBTUFHRV9FVkVOVBBCEhIKDk1TR19ET09SX1NUQVRFEEMS",
+            "FwoTTVNHX1JPT01fVFJBTlNJVElPThBEEhMKD01TR19ST09NX0xPQURFRBBF",
+            "EhMKD01TR19JVEVNX1BJQ0tFRBBGEhMKD01TR19QTEFZRVJfTEVGVBBHEhMK",
+            "D01TR19HQU1FX1JFU1VMVBBIEhMKD01TR19TS0lMTF9FVkVOVBBJEhMKD01T",
+            "R19NRUxFRV9FVkVOVBBKEhQKEE1TR19GTE9PUl9MQVlPVVQQSxIXChNNU0df",
+            "UElDS1VQX1JFSkVDVEVEEEwSEAoMTVNHX1NOQVBTSE9UEGASEwoPTVNHX0lO",
+            "UFVUX0JBVENIEGEqxQIKCUVycm9yQ29kZRIKCgZFUlJfT0sQABIYChRFUlJf",
+            "VkVSU0lPTl9NSVNNQVRDSBABEhUKEUVSUl9JTlZBTElEX1RPS0VOEAISFgoS",
+            "RVJSX0FMUkVBRFlfT05MSU5FEAMSFgoSRVJSX1JPT01fTk9UX0ZPVU5EEAQS",
+            "EQoNRVJSX1JPT01fRlVMTBAFEhwKGEVSUl9HQU1FX0FMUkVBRFlfU1RBUlRF",
+            "RBAGEhYKEkVSUl9OT1RfUk9PTV9PV05FUhAHEhcKE0VSUl9JTlZBTElEX1JF",
+            "UVVFU1QQCBITCg9FUlJfU0VSVkVSX0ZVTEwQCRIWChJFUlJfS0lDS0VEX1RJ",
+            "TUVPVVQQChIeChpFUlJfUk9PTV9QQVNTV09SRF9NSVNNQVRDSBALEhwKGEVS",
+            "Ul9ST09NX0xBWU9VVF9NSVNNQVRDSBAMKn4KEFJvb21TZXNzaW9uU3RhdGUS",
+            "EAoMUk9PTV9XQUlUSU5HEAASEgoOUk9PTV9QUkVQQVJJTkcQARIQCgxST09N",
+            "X1JVTk5JTkcQAhIQCgxST09NX1ZJQ1RPUlkQAxIPCgtST09NX0RFRkVBVBAE",
+            "Eg8KC1JPT01fQ0xPU0VEEAUqbQoNRGVzcGF3blJlYXNvbhISCg5ERVNQQVdO",
+            "X0tJTExFRBAAEhQKEERFU1BBV05fQ09OU1VNRUQQARIYChRERVNQQVdOX0xJ",
+            "RkVUSU1FX0VORBACEhgKFERFU1BBV05fUk9PTV9DTEVBTlVQEAMqMAoORG9v",
+            "clN0YXRlVmFsdWUSDwoLRE9PUl9MT0NLRUQQABINCglET09SX09QRU4QASrQ",
+            "AQoSUGlja3VwUmVqZWN0UmVhc29uEhYKElBJQ0tVUF9SRUpFQ1RfTk9ORRAA",
+            "EhkKFVBJQ0tVUF9SRUpFQ1RfSFBfRlVMTBABEh0KGVBJQ0tVUF9SRUpFQ1Rf",
+            "RU5FUkdZX0ZVTEwQAhIbChdQSUNLVVBfUkVKRUNUX0JPVEhfRlVMTBADEiMK",
+            "H1BJQ0tVUF9SRUpFQ1RfSU5TVUZGSUNJRU5UX0dPTEQQBBImCiJQSUNLVVBf",
+            "UkVKRUNUX0FMUkVBRFlfT1dORURfV0VBUE9OEAUqVwoQTWVsZWVBdHRhY2tT",
+            "dHlsZRIUChBNRUxFRV9TVFlMRV9OT05FEAASFQoRTUVMRUVfU1RZTEVfU0xB",
+            "U0gQARIWChJNRUxFRV9TVFlMRV9USFJVU1QQAiohCgpMZWZ0UmVhc29uEhMK",
+            "D0xFRlRfRElTQ09OTkVDVBAAKkgKC0dhbWVPdXRjb21lEhAKDE9VVENPTUVf",
+            "Tk9ORRAAEhMKD09VVENPTUVfVklDVE9SWRABEhIKDk9VVENPTUVfREVGRUFU",
+            "EAIqvwEKCkVudGl0eVR5cGUSDwoLRU5USVRZX05PTkUQABIRCg1FTlRJVFlf",
+            "UExBWUVSEAESEAoMRU5USVRZX0VORU1ZEAISDwoLRU5USVRZX0JPU1MQAxIV",
+            "ChFFTlRJVFlfUFJPSkVDVElMRRAEEhEKDUVOVElUWV9QSUNLVVAQBRIXChNF",
+            "TlRJVFlfREVTVFJVQ1RJQkxFEAYSFQoRRU5USVRZX1NIT1BfU1RBTkQQBxIQ",
+            "CgxFTlRJVFlfRklFTEQQCCqaAQoJRmllbGRLaW5kEg4KCkZJRUxEX05PTkUQ",
+            "ABIWChJGSUVMRF9GTEFNRV9CQU5ORVIQARIWChJGSUVMRF9BUkNBTkVfUFJJ",
+            "U00QAhIYChRGSUVMRF9SRVNPTkFOQ0VfQVVSQRADEhsKF0ZJRUxEX0NPTlZF",
+            "UlNJT05fU0hJRUxEEAQSFgoSRklFTERfU0hBRE9XX0NMT05FEAUqlQEKFVBy",
+            "b2plY3RpbGVFbmhhbmNlS2luZBIVChFQUk9KX0VOSEFOQ0VfTk9ORRAAEhYK",
+            "ElBST0pfRU5IQU5DRV9GTEFNRRABEhcKE1BST0pfRU5IQU5DRV9BUkNBTkUQ",
+            "AhIYChRQUk9KX0VOSEFOQ0VfVEhVTkRFUhADEhoKFlBST0pfRU5IQU5DRV9E",
+            "RUZMRUNURUQQBCp1Cg9FbnRpdHlBbmltU3RhdGUSDQoJQU5JTV9OT05FEAAS",
+            "DQoJQU5JTV9JRExFEAESDwoLQU5JTV9NT1ZJTkcQAhISCg5BTklNX0FUVEFD",
+            "S0lORxADEhAKDEFOSU1fREFNQUdFRBAEEg0KCUFOSU1fREVBRBAFKmIKDElu",
+            "cHV0QnV0dG9ucxIMCghCVE5fTk9ORRAAEg4KCkJUTl9BVFRBQ0sQARIQCgxC",
+            "VE5fSU5URVJBQ1QQAhINCglCVE5fU0tJTEwQBBITCg9CVE5fU1dBUF9XRUFQ",
+            "T04QCEItWhZrbmlnaHQtc2VydmVyL3Byb3RvZ2VuqgISU2VwQ29yZS5EZWZp",
+            "bml0aW9uYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::SepCore.Definition.MsgId), typeof(global::SepCore.Definition.ErrorCode), typeof(global::SepCore.Definition.RoomSessionState), typeof(global::SepCore.Definition.DespawnReason), typeof(global::SepCore.Definition.DoorStateValue), typeof(global::SepCore.Definition.PickupRejectReason), typeof(global::SepCore.Definition.MeleeAttackStyle), typeof(global::SepCore.Definition.LeftReason), typeof(global::SepCore.Definition.GameOutcome), typeof(global::SepCore.Definition.EntityType), typeof(global::SepCore.Definition.EntityAnimState), typeof(global::SepCore.Definition.InputButtons), }, null, new pbr::GeneratedClrTypeInfo[] {
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::SepCore.Definition.MsgId), typeof(global::SepCore.Definition.ErrorCode), typeof(global::SepCore.Definition.RoomSessionState), typeof(global::SepCore.Definition.DespawnReason), typeof(global::SepCore.Definition.DoorStateValue), typeof(global::SepCore.Definition.PickupRejectReason), typeof(global::SepCore.Definition.MeleeAttackStyle), typeof(global::SepCore.Definition.LeftReason), typeof(global::SepCore.Definition.GameOutcome), typeof(global::SepCore.Definition.EntityType), typeof(global::SepCore.Definition.FieldKind), typeof(global::SepCore.Definition.ProjectileEnhanceKind), typeof(global::SepCore.Definition.EntityAnimState), typeof(global::SepCore.Definition.InputButtons), }, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.HandshakeReq), global::SepCore.Definition.HandshakeReq.Parser, new[]{ "ProtoVersion", "Token", "RoomLayoutHash" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.HandshakeAck), global::SepCore.Definition.HandshakeAck.Parser, new[]{ "Uid", "Name" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Heartbeat), global::SepCore.Definition.Heartbeat.Parser, null, null, null, null, null),
@@ -227,7 +240,7 @@ namespace SepCore.Definition {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerLeft), global::SepCore.Definition.PlayerLeft.Parser, new[]{ "Uid", "Reason" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.GameResult), global::SepCore.Definition.GameResult.Parser, new[]{ "MatchId", "Outcome", "DurationSec", "Results" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerResult), global::SepCore.Definition.PlayerResult.Parser, new[]{ "Uid", "Kills", "DamageDealt", "DamageTaken", "Alive", "CoinsEarned", "CoinsProgress", "CoinsKills", "CoinsGoldConvert", "CoinsBonus", "GoldRemaining" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntityState), global::SepCore.Definition.EntityState.Parser, new[]{ "EntityId", "Type", "PosX", "PosY", "Facing", "State", "Hp", "PlayerUid", "ConfigId", "MaxHp", "SkillCdRemaining", "SkillCdTotal", "StatusFlags", "WeaponId", "Shield", "MaxShield", "Energy", "MaxEnergy", "Gold", "SecondaryWeaponId", "ShopPrice", "ShopItemConfigId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.EntityState), global::SepCore.Definition.EntityState.Parser, new[]{ "EntityId", "Type", "PosX", "PosY", "Facing", "State", "Hp", "PlayerUid", "ConfigId", "MaxHp", "SkillCdRemaining", "SkillCdTotal", "StatusFlags", "WeaponId", "Shield", "MaxShield", "Energy", "MaxEnergy", "Gold", "SecondaryWeaponId", "ShopPrice", "ShopItemConfigId", "FieldKind", "FieldOwnerId", "FieldRadius", "FieldChargeRatio", "FieldTier", "MarkMask", "MarkStacks", "ProjectileEnhance" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Snapshot), global::SepCore.Definition.Snapshot.Parser, new[]{ "Tick", "LastInputSeq", "BaselineSeq", "Entities" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputCmd), global::SepCore.Definition.InputCmd.Parser, new[]{ "Seq", "MoveX", "MoveY", "AimAngle", "Buttons" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputBatch), global::SepCore.Definition.InputBatch.Parser, new[]{ "FirstSeq", "Inputs" }, null, null, null, null),
@@ -531,6 +544,60 @@ namespace SepCore.Definition {
     /// 地牢商店展台
     /// </summary>
     [pbr::OriginalName("ENTITY_SHOP_STAND")] EntityShopStand = 7,
+    /// <summary>
+    /// 部署型战场交互物/场域（烈焰战旗/奥术棱镜/圣光阵/转换光盾/暗影残像）
+    /// </summary>
+    [pbr::OriginalName("ENTITY_FIELD")] EntityField = 8,
+  }
+
+  /// <summary>
+  /// 战场交互物类型（仅 ENTITY_FIELD 使用）
+  /// </summary>
+  public enum FieldKind {
+    [pbr::OriginalName("FIELD_NONE")] FieldNone = 0,
+    /// <summary>
+    /// 骑士：烈焰战旗增幅门
+    /// </summary>
+    [pbr::OriginalName("FIELD_FLAME_BANNER")] FieldFlameBanner = 1,
+    /// <summary>
+    /// 法师：奥术棱镜折射水晶
+    /// </summary>
+    [pbr::OriginalName("FIELD_ARCANE_PRISM")] FieldArcanePrism = 2,
+    /// <summary>
+    /// 牧师：共鸣圣光阵
+    /// </summary>
+    [pbr::OriginalName("FIELD_RESONANCE_AURA")] FieldResonanceAura = 3,
+    /// <summary>
+    /// 圣骑士：单向转换光盾
+    /// </summary>
+    [pbr::OriginalName("FIELD_CONVERSION_SHIELD")] FieldConversionShield = 4,
+    /// <summary>
+    /// 刺客：暗影残像
+    /// </summary>
+    [pbr::OriginalName("FIELD_SHADOW_CLONE")] FieldShadowClone = 5,
+  }
+
+  /// <summary>
+  /// 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用）
+  /// </summary>
+  public enum ProjectileEnhanceKind {
+    [pbr::OriginalName("PROJ_ENHANCE_NONE")] ProjEnhanceNone = 0,
+    /// <summary>
+    /// 烈焰战旗强化火焰弹
+    /// </summary>
+    [pbr::OriginalName("PROJ_ENHANCE_FLAME")] ProjEnhanceFlame = 1,
+    /// <summary>
+    /// 奥术棱镜折射/分裂电弧弹
+    /// </summary>
+    [pbr::OriginalName("PROJ_ENHANCE_ARCANE")] ProjEnhanceArcane = 2,
+    /// <summary>
+    /// 单向转换光盾强化穿透雷电弹
+    /// </summary>
+    [pbr::OriginalName("PROJ_ENHANCE_THUNDER")] ProjEnhanceThunder = 3,
+    /// <summary>
+    /// 刺客弹反敌方子弹
+    /// </summary>
+    [pbr::OriginalName("PROJ_ENHANCE_DEFLECTED")] ProjEnhanceDeflected = 4,
   }
 
   /// <summary>
@@ -569,7 +636,7 @@ namespace SepCore.Definition {
 
   #region Messages
   /// <summary>
-  /// PROTO_VERSION = 14（任何改动 +1，见文件头规则 2）
+  /// PROTO_VERSION = 15（任何改动 +1，见文件头规则 2）
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class HandshakeReq : pb::IMessage<HandshakeReq>
@@ -2347,7 +2414,7 @@ namespace SepCore.Definition {
     public const int CharacterIdFieldNumber = 1;
     private uint characterId_;
     /// <summary>
-    /// 1..4（须已持有）
+    /// 1..6（须已持有）
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -8612,7 +8679,7 @@ namespace SepCore.Definition {
     public const int SkillIdFieldNumber = 2;
     private uint skillId_;
     /// <summary>
-    /// 技能配置 ID（1=冲刺闪避斩, 2=护盾, 3=范围爆发, 4=群体治疗）
+    /// 技能配置 ID（1=烈焰战旗, 2=弱点信标, 3=奥术棱镜, 4=共鸣圣光阵, 5=单向转换光盾, 6=暗影裂隙）
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -10629,6 +10696,14 @@ namespace SepCore.Definition {
       secondaryWeaponId_ = other.secondaryWeaponId_;
       shopPrice_ = other.shopPrice_;
       shopItemConfigId_ = other.shopItemConfigId_;
+      fieldKind_ = other.fieldKind_;
+      fieldOwnerId_ = other.fieldOwnerId_;
+      fieldRadius_ = other.fieldRadius_;
+      fieldChargeRatio_ = other.fieldChargeRatio_;
+      fieldTier_ = other.fieldTier_;
+      markMask_ = other.markMask_;
+      markStacks_ = other.markStacks_;
+      projectileEnhance_ = other.projectileEnhance_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -10810,7 +10885,7 @@ namespace SepCore.Definition {
     public const int StatusFlagsFieldNumber = 13;
     private uint statusFlags_;
     /// <summary>
-    /// 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=保留位, 8=Boss二阶段, 16=精英词条
+    /// 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=圣光阵攻速增伤(HasteBuff), 8=Boss二阶段, 16=精英词条, 32=暗影残像移速暴击(ShadowBoost)
     /// </summary>
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
@@ -10956,6 +11031,126 @@ namespace SepCore.Definition {
       }
     }
 
+    /// <summary>Field number for the "field_kind" field.</summary>
+    public const int FieldKindFieldNumber = 23;
+    private global::SepCore.Definition.FieldKind fieldKind_ = global::SepCore.Definition.FieldKind.FieldNone;
+    /// <summary>
+    /// 仅 ENTITY_FIELD：战场交互物类型
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.FieldKind FieldKind {
+      get { return fieldKind_; }
+      set {
+        fieldKind_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "field_owner_id" field.</summary>
+    public const int FieldOwnerIdFieldNumber = 24;
+    private uint fieldOwnerId_;
+    /// <summary>
+    /// 仅 ENTITY_FIELD：施放者实体 ID
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint FieldOwnerId {
+      get { return fieldOwnerId_; }
+      set {
+        fieldOwnerId_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "field_radius" field.</summary>
+    public const int FieldRadiusFieldNumber = 25;
+    private float fieldRadius_;
+    /// <summary>
+    /// 仅 ENTITY_FIELD：作用半径或半宽（世界单位）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float FieldRadius {
+      get { return fieldRadius_; }
+      set {
+        fieldRadius_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "field_charge_ratio" field.</summary>
+    public const int FieldChargeRatioFieldNumber = 26;
+    private float fieldChargeRatio_;
+    /// <summary>
+    /// 仅 ENTITY_FIELD：蓄能进度（0~1）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float FieldChargeRatio {
+      get { return fieldChargeRatio_; }
+      set {
+        fieldChargeRatio_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "field_tier" field.</summary>
+    public const int FieldTierFieldNumber = 27;
+    private uint fieldTier_;
+    /// <summary>
+    /// 仅 ENTITY_FIELD：档位（如圣光阵人数档位 1/2/3）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint FieldTier {
+      get { return fieldTier_; }
+      set {
+        fieldTier_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "mark_mask" field.</summary>
+    public const int MarkMaskFieldNumber = 28;
+    private uint markMask_;
+    /// <summary>
+    /// 仅敌怪：共享标记位掩码（1=弱点信标, 2=暗影裂痕）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint MarkMask {
+      get { return markMask_; }
+      set {
+        markMask_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "mark_stacks" field.</summary>
+    public const int MarkStacksFieldNumber = 29;
+    private uint markStacks_;
+    /// <summary>
+    /// 仅敌怪：弱点信标命中累计层数
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint MarkStacks {
+      get { return markStacks_; }
+      set {
+        markStacks_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "projectile_enhance" field.</summary>
+    public const int ProjectileEnhanceFieldNumber = 30;
+    private global::SepCore.Definition.ProjectileEnhanceKind projectileEnhance_ = global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone;
+    /// <summary>
+    /// 仅 ENTITY_PROJECTILE：子弹强化/元素视觉类型
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.ProjectileEnhanceKind ProjectileEnhance {
+      get { return projectileEnhance_; }
+      set {
+        projectileEnhance_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -10993,6 +11188,14 @@ namespace SepCore.Definition {
       if (SecondaryWeaponId != other.SecondaryWeaponId) return false;
       if (ShopPrice != other.ShopPrice) return false;
       if (ShopItemConfigId != other.ShopItemConfigId) return false;
+      if (FieldKind != other.FieldKind) return false;
+      if (FieldOwnerId != other.FieldOwnerId) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(FieldRadius, other.FieldRadius)) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(FieldChargeRatio, other.FieldChargeRatio)) return false;
+      if (FieldTier != other.FieldTier) return false;
+      if (MarkMask != other.MarkMask) return false;
+      if (MarkStacks != other.MarkStacks) return false;
+      if (ProjectileEnhance != other.ProjectileEnhance) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -11022,6 +11225,14 @@ namespace SepCore.Definition {
       if (SecondaryWeaponId != 0) hash ^= SecondaryWeaponId.GetHashCode();
       if (ShopPrice != 0) hash ^= ShopPrice.GetHashCode();
       if (ShopItemConfigId != 0) hash ^= ShopItemConfigId.GetHashCode();
+      if (FieldKind != global::SepCore.Definition.FieldKind.FieldNone) hash ^= FieldKind.GetHashCode();
+      if (FieldOwnerId != 0) hash ^= FieldOwnerId.GetHashCode();
+      if (FieldRadius != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(FieldRadius);
+      if (FieldChargeRatio != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(FieldChargeRatio);
+      if (FieldTier != 0) hash ^= FieldTier.GetHashCode();
+      if (MarkMask != 0) hash ^= MarkMask.GetHashCode();
+      if (MarkStacks != 0) hash ^= MarkStacks.GetHashCode();
+      if (ProjectileEnhance != global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone) hash ^= ProjectileEnhance.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -11128,6 +11339,38 @@ namespace SepCore.Definition {
         output.WriteRawTag(176, 1);
         output.WriteUInt32(ShopItemConfigId);
       }
+      if (FieldKind != global::SepCore.Definition.FieldKind.FieldNone) {
+        output.WriteRawTag(184, 1);
+        output.WriteEnum((int) FieldKind);
+      }
+      if (FieldOwnerId != 0) {
+        output.WriteRawTag(192, 1);
+        output.WriteUInt32(FieldOwnerId);
+      }
+      if (FieldRadius != 0F) {
+        output.WriteRawTag(205, 1);
+        output.WriteFloat(FieldRadius);
+      }
+      if (FieldChargeRatio != 0F) {
+        output.WriteRawTag(213, 1);
+        output.WriteFloat(FieldChargeRatio);
+      }
+      if (FieldTier != 0) {
+        output.WriteRawTag(216, 1);
+        output.WriteUInt32(FieldTier);
+      }
+      if (MarkMask != 0) {
+        output.WriteRawTag(224, 1);
+        output.WriteUInt32(MarkMask);
+      }
+      if (MarkStacks != 0) {
+        output.WriteRawTag(232, 1);
+        output.WriteUInt32(MarkStacks);
+      }
+      if (ProjectileEnhance != global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone) {
+        output.WriteRawTag(240, 1);
+        output.WriteEnum((int) ProjectileEnhance);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -11226,6 +11469,38 @@ namespace SepCore.Definition {
         output.WriteRawTag(176, 1);
         output.WriteUInt32(ShopItemConfigId);
       }
+      if (FieldKind != global::SepCore.Definition.FieldKind.FieldNone) {
+        output.WriteRawTag(184, 1);
+        output.WriteEnum((int) FieldKind);
+      }
+      if (FieldOwnerId != 0) {
+        output.WriteRawTag(192, 1);
+        output.WriteUInt32(FieldOwnerId);
+      }
+      if (FieldRadius != 0F) {
+        output.WriteRawTag(205, 1);
+        output.WriteFloat(FieldRadius);
+      }
+      if (FieldChargeRatio != 0F) {
+        output.WriteRawTag(213, 1);
+        output.WriteFloat(FieldChargeRatio);
+      }
+      if (FieldTier != 0) {
+        output.WriteRawTag(216, 1);
+        output.WriteUInt32(FieldTier);
+      }
+      if (MarkMask != 0) {
+        output.WriteRawTag(224, 1);
+        output.WriteUInt32(MarkMask);
+      }
+      if (MarkStacks != 0) {
+        output.WriteRawTag(232, 1);
+        output.WriteUInt32(MarkStacks);
+      }
+      if (ProjectileEnhance != global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone) {
+        output.WriteRawTag(240, 1);
+        output.WriteEnum((int) ProjectileEnhance);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -11301,6 +11576,30 @@ namespace SepCore.Definition {
       }
       if (ShopItemConfigId != 0) {
         size += 2 + pb::CodedOutputStream.ComputeUInt32Size(ShopItemConfigId);
+      }
+      if (FieldKind != global::SepCore.Definition.FieldKind.FieldNone) {
+        size += 2 + pb::CodedOutputStream.ComputeEnumSize((int) FieldKind);
+      }
+      if (FieldOwnerId != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeUInt32Size(FieldOwnerId);
+      }
+      if (FieldRadius != 0F) {
+        size += 2 + 4;
+      }
+      if (FieldChargeRatio != 0F) {
+        size += 2 + 4;
+      }
+      if (FieldTier != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeUInt32Size(FieldTier);
+      }
+      if (MarkMask != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeUInt32Size(MarkMask);
+      }
+      if (MarkStacks != 0) {
+        size += 2 + pb::CodedOutputStream.ComputeUInt32Size(MarkStacks);
+      }
+      if (ProjectileEnhance != global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone) {
+        size += 2 + pb::CodedOutputStream.ComputeEnumSize((int) ProjectileEnhance);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -11379,6 +11678,30 @@ namespace SepCore.Definition {
       }
       if (other.ShopItemConfigId != 0) {
         ShopItemConfigId = other.ShopItemConfigId;
+      }
+      if (other.FieldKind != global::SepCore.Definition.FieldKind.FieldNone) {
+        FieldKind = other.FieldKind;
+      }
+      if (other.FieldOwnerId != 0) {
+        FieldOwnerId = other.FieldOwnerId;
+      }
+      if (other.FieldRadius != 0F) {
+        FieldRadius = other.FieldRadius;
+      }
+      if (other.FieldChargeRatio != 0F) {
+        FieldChargeRatio = other.FieldChargeRatio;
+      }
+      if (other.FieldTier != 0) {
+        FieldTier = other.FieldTier;
+      }
+      if (other.MarkMask != 0) {
+        MarkMask = other.MarkMask;
+      }
+      if (other.MarkStacks != 0) {
+        MarkStacks = other.MarkStacks;
+      }
+      if (other.ProjectileEnhance != global::SepCore.Definition.ProjectileEnhanceKind.ProjEnhanceNone) {
+        ProjectileEnhance = other.ProjectileEnhance;
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -11487,6 +11810,38 @@ namespace SepCore.Definition {
             ShopItemConfigId = input.ReadUInt32();
             break;
           }
+          case 184: {
+            FieldKind = (global::SepCore.Definition.FieldKind) input.ReadEnum();
+            break;
+          }
+          case 192: {
+            FieldOwnerId = input.ReadUInt32();
+            break;
+          }
+          case 205: {
+            FieldRadius = input.ReadFloat();
+            break;
+          }
+          case 213: {
+            FieldChargeRatio = input.ReadFloat();
+            break;
+          }
+          case 216: {
+            FieldTier = input.ReadUInt32();
+            break;
+          }
+          case 224: {
+            MarkMask = input.ReadUInt32();
+            break;
+          }
+          case 232: {
+            MarkStacks = input.ReadUInt32();
+            break;
+          }
+          case 240: {
+            ProjectileEnhance = (global::SepCore.Definition.ProjectileEnhanceKind) input.ReadEnum();
+            break;
+          }
         }
       }
     #endif
@@ -11592,6 +11947,38 @@ namespace SepCore.Definition {
           }
           case 176: {
             ShopItemConfigId = input.ReadUInt32();
+            break;
+          }
+          case 184: {
+            FieldKind = (global::SepCore.Definition.FieldKind) input.ReadEnum();
+            break;
+          }
+          case 192: {
+            FieldOwnerId = input.ReadUInt32();
+            break;
+          }
+          case 205: {
+            FieldRadius = input.ReadFloat();
+            break;
+          }
+          case 213: {
+            FieldChargeRatio = input.ReadFloat();
+            break;
+          }
+          case 216: {
+            FieldTier = input.ReadUInt32();
+            break;
+          }
+          case 224: {
+            MarkMask = input.ReadUInt32();
+            break;
+          }
+          case 232: {
+            MarkStacks = input.ReadUInt32();
+            break;
+          }
+          case 240: {
+            ProjectileEnhance = (global::SepCore.Definition.ProjectileEnhanceKind) input.ReadEnum();
             break;
           }
         }

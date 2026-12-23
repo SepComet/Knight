@@ -405,6 +405,9 @@ export interface CharacterConfigItem {
   base_crit?: number
   skill_name?: string
   description?: string
+  passive_id?: number
+  passive_name?: string
+  passive_description?: string
 }
 
 export interface WeaponConfigItem {
@@ -580,6 +583,19 @@ export interface RadarProjectile {
   from_player: boolean
 }
 
+export interface RadarField {
+  id: number
+  kind?: number | string
+  field_kind?: number | string
+  owner_id?: number
+  x: number
+  y: number
+  radius?: number
+  dir_angle?: number
+  tier?: number
+  charge_ratio?: number
+}
+
 export interface RadarFrame {
   room_id: number
   stage: string
@@ -602,6 +618,7 @@ export interface RadarFrame {
   ores: RadarOre[]
   pickups: RadarPickup[]
   projectiles: RadarProjectile[]
+  fields?: RadarField[]
 }
 
 export interface RadarClosedEvent {

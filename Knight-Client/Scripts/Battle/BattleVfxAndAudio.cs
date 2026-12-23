@@ -108,7 +108,8 @@ public static class PickupPopupResolver
 
 /// <summary>
 /// 战斗特效与音效管理器：
-/// - 弹跳描边飘字（受击扣血 / 回血 / 增益提示）
+/// - 战斗伤害不显示具体数字，仅以受击火花 / 暴击星爆 / 护盾蓝光与音效反馈
+/// - 弹跳描边飘字（仅保留拾取 / 回血 / 回蓝 / 金币 / 商店 / 增益提示）
 /// - Ninja Adventure FX 序列帧动画（斩击、爆发、治疗、烟尘火花）
 /// - 复用 Ninja Adventure 音效资源，静默兼容无音频设备（headless）环境
 /// </summary>
@@ -141,11 +142,17 @@ public partial class BattleVfxAndAudio : Node2D
     private const string FxCircularSlash = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/CircularSlash/SpriteSheet.png";
     private const string FxSlashCurved = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/SlashCurved/SpriteSheet.png";
     private const string FxSlashDoubleCurved = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/SlashDoubleCurved/SpriteSheet.png";
+    private const string FxCutX = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/CutX/SpriteSheet.png";
     private const string FxThunder = "res://Textures/Ninja Adventure - Asset Pack/FX/Elemental/Thunder/SpriteSheet.png";
     private const string FxMagicSparkCircle = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Circle/SpriteSheetSpark.png";
     private const string FxMagicAura = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Aura/SpriteSheet.png";
+    private const string FxShieldBlue = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Shield/SpriteSheetBlue.png";
     private const string FxExplosion = "res://Textures/Ninja Adventure - Asset Pack/FX/Elemental/Explosion/SpriteSheet.png";
     private const string FxSmoke = "res://Textures/Ninja Adventure - Asset Pack/FX/Smoke/Smoke/SpriteSheet.png";
+    private const string SfxFireball = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Elemental/Fireball.wav";
+    private const string SfxMagic1 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic1.wav";
+    private const string SfxMagic2 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic2.wav";
+    private const string SfxMagic5 = "res://Textures/Ninja Adventure - Asset Pack/Audio/Sounds/Magic & Skill/Magic5.wav";
 
     public override void _Ready()
     {
@@ -167,24 +174,26 @@ public partial class BattleVfxAndAudio : Node2D
     {
         if (damage <= 0 && shieldAbsorbed > 0)
         {
-            var shieldColor = new Color("60a5fa");
-            SpawnFloatingText(godotPos + new Vector2(0, -14), $"-{shieldAbsorbed} 盾", shieldColor, 0.95f);
-            SpawnImpactEffect(godotPos, shieldColor, false);
+            SpawnImpactEffect(godotPos, new Color("60a5fa"), false);
             PlaySfx(SfxHit);
             return;
         }
 
         var showCrit = isCrit && !isLocalTarget;
-        var color = isLocalTarget
-            ? new Color("ff6b6b")
-            : (showCrit ? new Color("fde047") : new Color("ffe066"));
-        var text = showCrit ? $"-{Math.Max(0, damage)}!" : $"-{Math.Max(0, damage)}";
-        var scale = showCrit ? 1.38f : 1.0f;
-        SpawnFloatingText(godotPos + new Vector2(0, -16), text, color, scale, lifetime: showCrit ? 0.85f : 0.72f);
         if (shieldAbsorbed > 0)
-            SpawnFloatingText(godotPos + new Vector2(0, -30), $"-{shieldAbsorbed} 盾", new Color("60a5fa"), 0.88f);
+            SpawnImpactEffect(godotPos, new Color("60a5fa"), false);
+
         if (showCrit)
+        {
             SpawnSparkBurst(godotPos, new Color("fbbf24"), 7, 24f);
+            SpawnRingEffect(godotPos, 18f, new Color("fde047"), 0.16f);
+        }
+        else
+        {
+            var impactColor = isLocalTarget ? new Color("ff6b6b") : new Color("ffe066");
+            SpawnImpactEffect(godotPos, impactColor, false);
+        }
+
         PlaySfx(SfxHit);
     }
 
@@ -461,32 +470,61 @@ public partial class BattleVfxAndAudio : Node2D
     {
         var skill = GameCatalog.GetSkill(skillId);
         var color = new Color(skill.VfxColorHex);
+        var ringRadius = skill.VfxRingRadiusPx > 8f ? skill.VfxRingRadiusPx : 40f;
         switch (skill.Id)
         {
-            case 2:
-                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 15f, 0f, color);
-                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
-                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
+            case 1: // 骑士：烈焰战旗
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, color);
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 0f, new Color("fb923c"));
+                SpawnSparkBurst(godotPos, new Color("fef08a"), 10, 26f);
+                SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
+                PlaySfx(SfxFireball);
                 break;
-            case 3:
+            case 2: // 游侠：弱点信标
+                SpawnSpriteSheetFx(godotPos + Vector2.FromAngle(facingRadians) * 14f, FxSlashCurved, 4, 22f, facingRadians, color);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, new Color("fde047"));
+                SpawnRingEffect(godotPos, ringRadius, color, 0.34f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.10f);
+                PlaySfx(SfxSkill);
+                break;
+            case 3: // 法师：奥术棱镜
                 SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 0f, color);
                 SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 24f, 0f, new Color("e879f9"));
-                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
+                SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.15f);
+                PlaySfx(SfxMagic1);
                 break;
-            case 4:
+            case 4: // 牧师：共鸣圣光阵
                 SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 0f, color);
-                SpawnRingEffect(godotPos, skill.VfxRingRadiusPx, color, 0.35f);
-                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, new Color("fef08a"));
+                SpawnRingEffect(godotPos, ringRadius, color, 0.38f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.10f);
+                PlaySfx(SfxHeal);
+                break;
+            case 5: // 圣骑士：单向转换光盾
+                SpawnSpriteSheetFx(godotPos, FxShieldBlue, 6, 16f, 0f, color);
+                SpawnSparkBurst(godotPos, new Color("bae6fd"), 8, 22f);
+                SpawnRingEffect(godotPos, ringRadius, color, 0.36f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
+                PlaySfx(SfxMagic2);
+                break;
+            case 6: // 刺客：暗影裂隙
+                SpawnSpriteSheetFx(godotPos + Vector2.FromAngle(facingRadians) * 18f, FxCutX, 4, 22f, facingRadians, color);
+                SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, facingRadians, new Color("f43f5e"));
+                SpawnSparkBurst(godotPos, new Color("fda4af"), 9, 26f);
+                SpawnRingEffect(godotPos, ringRadius, color, 0.34f);
+                SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.12f);
+                PlaySfx(SfxMagic5);
                 break;
             default:
                 var slashOffset = Vector2.FromAngle(facingRadians) * 18f;
                 SpawnSpriteSheetFx(godotPos + slashOffset, FxSlashCurved, 4, 22f, facingRadians, color);
                 SpawnSpriteSheetFx(godotPos, FxCircularSlash, 4, 20f, facingRadians, new Color("bae6fd"));
                 SpawnFloatingText(godotPos + new Vector2(0, -24), skill.PopupText, color, 1.1f);
+                PlaySfx(skill.HealHp > 0 || skill.HealShield > 0 ? SfxHeal : SfxSkill);
                 break;
         }
-        PlaySfx(skill.HealHp > 0 || skill.HealShield > 0 ? SfxHeal : SfxSkill);
     }
 
     public void PlayShootSfx() => PlaySfx(SfxShoot);

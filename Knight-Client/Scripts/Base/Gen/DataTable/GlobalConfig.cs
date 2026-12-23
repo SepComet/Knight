@@ -112,6 +112,23 @@ public sealed partial class GlobalConfig : BeanBase
         VisualErrorDecayRate = _buf.ReadFloat();
         RemoteInterpDelaySec = _buf.ReadFloat();
         RemoteInterpMaxBuffer = _buf.ReadInt();
+        UpgradeCostLv2 = _buf.ReadInt();
+        UpgradeCostLv3 = _buf.ReadInt();
+        UpgradeCostLv4 = _buf.ReadInt();
+        UpgradeCostLv5 = _buf.ReadInt();
+        UpgradeCostLv6 = _buf.ReadInt();
+        UpgradeCostLv7 = _buf.ReadInt();
+        Lv2HpBonus = _buf.ReadInt();
+        Lv3ShieldBonus = _buf.ReadInt();
+        Lv4EnergyBonus = _buf.ReadInt();
+        Lv5SkillCooldownScale = _buf.ReadFloat();
+        Lv7DamageBonus = _buf.ReadFloat();
+        Lv7CritBonus = _buf.ReadFloat();
+        PaladinPassiveRegenDelay = _buf.ReadFloat();
+        KnightPassiveBreakInvulnSec = _buf.ReadFloat();
+        MagePassiveEnergyRestore = _buf.ReadInt();
+        PriestPassivePotionMult = _buf.ReadFloat();
+        AssassinPassiveMeleeRangeMult = _buf.ReadFloat();
     }
 
     public static GlobalConfig DeserializeGlobalConfig(ByteBuf _buf)
@@ -507,12 +524,97 @@ public sealed partial class GlobalConfig : BeanBase
     /// 远端实体插值最大缓存帧数
     /// </summary>
     public readonly int RemoteInterpMaxBuffer;
+    /// <summary>
+    /// Lv1升Lv2所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv2;
+    /// <summary>
+    /// Lv2升Lv3所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv3;
+    /// <summary>
+    /// Lv3升Lv4所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv4;
+    /// <summary>
+    /// Lv4升Lv5所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv5;
+    /// <summary>
+    /// Lv5升Lv6所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv6;
+    /// <summary>
+    /// Lv6升Lv7所需蓝币
+    /// </summary>
+    public readonly int UpgradeCostLv7;
+    /// <summary>
+    /// Lv2里程碑生命上限加成
+    /// </summary>
+    public readonly int Lv2HpBonus;
+    /// <summary>
+    /// Lv3里程碑护盾上限加成
+    /// </summary>
+    public readonly int Lv3ShieldBonus;
+    /// <summary>
+    /// Lv4里程碑能量上限加成
+    /// </summary>
+    public readonly int Lv4EnergyBonus;
+    /// <summary>
+    /// Lv5里程碑主动技能冷却倍率
+    /// </summary>
+    public readonly float Lv5SkillCooldownScale;
+    /// <summary>
+    /// Lv7里程碑全武器伤害加成
+    /// </summary>
+    public readonly float Lv7DamageBonus;
+    /// <summary>
+    /// Lv7里程碑基础暴击率加成
+    /// </summary>
+    public readonly float Lv7CritBonus;
+    /// <summary>
+    /// 圣骑士Lv6被动坚壁再生脱战延迟（秒）
+    /// </summary>
+    public readonly float PaladinPassiveRegenDelay;
+    /// <summary>
+    /// 骑士Lv6被动破盾庇护无敌时长（秒）
+    /// </summary>
+    public readonly float KnightPassiveBreakInvulnSec;
+    /// <summary>
+    /// 法师Lv6被动奥术虹吸回复能量
+    /// </summary>
+    public readonly int MagePassiveEnergyRestore;
+    /// <summary>
+    /// 牧师Lv6被动药水精通回复倍率
+    /// </summary>
+    public readonly float PriestPassivePotionMult;
+    /// <summary>
+    /// 刺客Lv6被动弹反大师近战范围倍率
+    /// </summary>
+    public readonly float AssassinPassiveMeleeRangeMult;
    
     public const int __ID__ = -958250779;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         
         
         
@@ -712,6 +814,23 @@ public sealed partial class GlobalConfig : BeanBase
         + "visualErrorDecayRate:" + VisualErrorDecayRate + ","
         + "remoteInterpDelaySec:" + RemoteInterpDelaySec + ","
         + "remoteInterpMaxBuffer:" + RemoteInterpMaxBuffer + ","
+        + "upgradeCostLv2:" + UpgradeCostLv2 + ","
+        + "upgradeCostLv3:" + UpgradeCostLv3 + ","
+        + "upgradeCostLv4:" + UpgradeCostLv4 + ","
+        + "upgradeCostLv5:" + UpgradeCostLv5 + ","
+        + "upgradeCostLv6:" + UpgradeCostLv6 + ","
+        + "upgradeCostLv7:" + UpgradeCostLv7 + ","
+        + "lv2HpBonus:" + Lv2HpBonus + ","
+        + "lv3ShieldBonus:" + Lv3ShieldBonus + ","
+        + "lv4EnergyBonus:" + Lv4EnergyBonus + ","
+        + "lv5SkillCooldownScale:" + Lv5SkillCooldownScale + ","
+        + "lv7DamageBonus:" + Lv7DamageBonus + ","
+        + "lv7CritBonus:" + Lv7CritBonus + ","
+        + "paladinPassiveRegenDelay:" + PaladinPassiveRegenDelay + ","
+        + "knightPassiveBreakInvulnSec:" + KnightPassiveBreakInvulnSec + ","
+        + "magePassiveEnergyRestore:" + MagePassiveEnergyRestore + ","
+        + "priestPassivePotionMult:" + PriestPassivePotionMult + ","
+        + "assassinPassiveMeleeRangeMult:" + AssassinPassiveMeleeRangeMult + ","
         + "}";
     }
 }

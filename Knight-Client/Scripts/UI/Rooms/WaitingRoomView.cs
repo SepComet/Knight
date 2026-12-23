@@ -241,7 +241,7 @@ public partial class WaitingRoomView : UIForm
             $"SelectChar_{entry.Id}",
             selected,
             enabled,
-            new Vector2(180f, 88f),
+            new Vector2(208f, 88f),
             $"{entry.DisplayName} · {starterWeapon.DisplayName}");
         btn.Pressed += onSelect;
 
@@ -250,8 +250,8 @@ public partial class WaitingRoomView : UIForm
             MouseFilter = MouseFilterEnum.Ignore,
         };
         margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        margin.AddThemeConstantOverride("margin_left", 12);
-        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_left", 10);
+        margin.AddThemeConstantOverride("margin_right", 10);
         margin.AddThemeConstantOverride("margin_top", 8);
         margin.AddThemeConstantOverride("margin_bottom", 8);
 
@@ -260,7 +260,7 @@ public partial class WaitingRoomView : UIForm
             Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        row.AddThemeConstantOverride("separation", 12);
+        row.AddThemeConstantOverride("separation", 10);
 
         var portraitBox = new CenterContainer
         {
@@ -279,11 +279,11 @@ public partial class WaitingRoomView : UIForm
         };
         infoCol.AddThemeConstantOverride("separation", 6);
 
-        var topRow = new HBoxContainer
+        var topRow = new VBoxContainer
         {
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        topRow.AddThemeConstantOverride("separation", 8);
+        topRow.AddThemeConstantOverride("separation", 2);
 
         var nameLabel = new Label
         {
@@ -299,15 +299,15 @@ public partial class WaitingRoomView : UIForm
 
         if (owned)
         {
-            var stars = new StarLevelBar(iconSizePx: 14);
-            stars.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            stars.Render(level, GameCatalog.MaxCharacterLevel, unlocked: true, iconSizePx: 14);
+            var stars = new StarLevelBar(iconSizePx: 12);
+            stars.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+            stars.Render(level, GameCatalog.MaxCharacterLevel, unlocked: true, iconSizePx: 12);
             topRow.AddChild(stars);
         }
         else
         {
-            var lockIcon = UiIcons.CreatePixelIcon(UiIcons.LockPath, 18);
-            lockIcon.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var lockIcon = UiIcons.CreatePixelIcon(UiIcons.LockPath, 14);
+            lockIcon.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             topRow.AddChild(lockIcon);
         }
         infoCol.AddChild(topRow);

@@ -65,6 +65,46 @@ public partial class PlayerPresentation : Node2D
         AddChild(_weaponRig);
     }
 
+    private uint _characterId = 1;
+    private Texture2D? _resolvedIdleTexture;
+    private Texture2D? _resolvedWalkTexture;
+    private Texture2D? _resolvedDeadTexture;
+
+    public uint CharacterId => _characterId;
+
+    public static string GetCharacterFolderName(uint characterId) => characterId switch
+    {
+        2u => "Hunter",
+        3u => "NinjaMageBlack",
+        4u => "Monk",
+        5u => "KnightGold",
+        6u => "NinjaDark",
+        _ => "Knight",
+    };
+
+    /// <summary>按角色 ID 加载对应 Idle/Walk/Dead 精灵表；若资源缺失则回退至导出贴图。</summary>
+    public void SetCharacterAppearance(uint characterId)
+    {
+        _characterId = characterId > 0 ? characterId : 1u;
+        var baseDir = $"res://Textures/Ninja Adventure - Asset Pack/Actor/Character/{GetCharacterFolderName(_characterId)}/SeparateAnim";
+        _resolvedIdleTexture = LoadTextureOrNull($"{baseDir}/Idle.png") ?? IdleTexture;
+        _resolvedWalkTexture = LoadTextureOrNull($"{baseDir}/Walk.png") ?? WalkTexture;
+        _resolvedDeadTexture = LoadTextureOrNull($"{baseDir}/Dead.png") ?? DeadTexture;
+
+        if (_sprite != null && IsInstanceValid(_sprite))
+        {
+            if (Motor != null && !Motor.Alive)
+                _sprite.Texture = _resolvedDeadTexture ?? DeadTexture;
+            else if (Motor != null && Motor.IsMoving)
+                _sprite.Texture = _resolvedWalkTexture ?? WalkTexture;
+            else
+                _sprite.Texture = _resolvedIdleTexture ?? IdleTexture;
+        }
+    }
+
+    private static Texture2D? LoadTextureOrNull(string path)
+        => ResourceLoader.Exists(path) ? GD.Load<Texture2D>(path) : null;
+
     /// <summary>Triggers a white hit-flash on the character sprite.</summary>
     public void TriggerHitFlash(float duration = 0.11f)
     {
@@ -142,7 +182,7 @@ public partial class PlayerPresentation : Node2D
 
         if (!Motor.Alive)
         {
-            _sprite.Texture = DeadTexture;
+            _sprite.Texture = _resolvedDeadTexture ?? DeadTexture;
             _sprite.Hframes = _sprite.Vframes = 1;
             _sprite.Frame = 0;
             _sprite.Scale = _squashScale * SpriteScale;
@@ -173,7 +213,7 @@ public partial class PlayerPresentation : Node2D
             _facingLeft = false;
         var direction = _facingLeft ? 2 : 3;
 
-        _sprite.Texture = walking ? WalkTexture : IdleTexture;
+        _sprite.Texture = walking ? (_resolvedWalkTexture ?? WalkTexture) : (_resolvedIdleTexture ?? IdleTexture);
         _sprite.Hframes = 4;
         _sprite.Vframes = walking ? 4 : 1;
         _sprite.Frame = direction + (walking ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);

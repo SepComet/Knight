@@ -138,6 +138,25 @@ type GlobalConfig struct {
 	LeaderboardDefaultLimit int     `json:"leaderboardDefaultLimit"`
 	LeaderboardMaxLimit     int     `json:"leaderboardMaxLimit"`
 	RoomLoadedTimeoutSec    float32 `json:"roomLoadedTimeoutSec"`
+
+	// 以下阶梯养成与被动调优参数为进程启动基线配置（不走 runtime config_registry 热更覆盖）。
+	UpgradeCostLv2                uint64  `json:"upgradeCostLv2"`
+	UpgradeCostLv3                uint64  `json:"upgradeCostLv3"`
+	UpgradeCostLv4                uint64  `json:"upgradeCostLv4"`
+	UpgradeCostLv5                uint64  `json:"upgradeCostLv5"`
+	UpgradeCostLv6                uint64  `json:"upgradeCostLv6"`
+	UpgradeCostLv7                uint64  `json:"upgradeCostLv7"`
+	Lv2HPBonus                    int32   `json:"lv2HpBonus"`
+	Lv3ShieldBonus                int32   `json:"lv3ShieldBonus"`
+	Lv4EnergyBonus                int32   `json:"lv4EnergyBonus"`
+	Lv5SkillCooldownScale         float32 `json:"lv5SkillCooldownScale"`
+	Lv7DamageBonus                float64 `json:"lv7DamageBonus"`
+	Lv7CritBonus                  float32 `json:"lv7CritBonus"`
+	PaladinPassiveRegenDelay      float32 `json:"paladinPassiveRegenDelay"`
+	KnightPassiveBreakInvulnSec   float32 `json:"knightPassiveBreakInvulnSec"`
+	MagePassiveEnergyRestore      int32   `json:"magePassiveEnergyRestore"`
+	PriestPassivePotionMult       float32 `json:"priestPassivePotionMult"`
+	AssassinPassiveMeleeRangeMult float32 `json:"assassinPassiveMeleeRangeMult"`
 }
 
 // ProjectileConfig 权威弹道碰撞配置（由 Luban tbprojectileconfig.json 驱动）。
@@ -638,6 +657,27 @@ func parseGlobalTable(raw []byte) (GlobalConfig, error) {
 	}
 	if g.MaxPlayerPartySize <= 0 || g.LeaderboardDefaultLimit <= 0 || g.LeaderboardMaxLimit < g.LeaderboardDefaultLimit {
 		return GlobalConfig{}, fmt.Errorf("invalid party/leaderboard limits")
+	}
+	if g.UpgradeCostLv2 == 0 || g.UpgradeCostLv3 == 0 || g.UpgradeCostLv4 == 0 ||
+		g.UpgradeCostLv5 == 0 || g.UpgradeCostLv6 == 0 || g.UpgradeCostLv7 == 0 {
+		return GlobalConfig{}, fmt.Errorf("invalid upgrade cost table: upgradeCostLv2..Lv7 must be > 0")
+	}
+	if g.Lv2HPBonus < 0 || g.Lv3ShieldBonus < 0 || g.Lv4EnergyBonus < 0 {
+		return GlobalConfig{}, fmt.Errorf("invalid lv2..lv4 stat bonuses")
+	}
+	if !isValidPositiveFloat32(g.Lv5SkillCooldownScale) || g.Lv5SkillCooldownScale > 1.0 {
+		return GlobalConfig{}, fmt.Errorf("invalid lv5SkillCooldownScale=%v (must be in (0, 1])", g.Lv5SkillCooldownScale)
+	}
+	if g.Lv7DamageBonus < 0 || math.IsNaN(g.Lv7DamageBonus) || math.IsInf(g.Lv7DamageBonus, 0) {
+		return GlobalConfig{}, fmt.Errorf("invalid lv7DamageBonus=%v", g.Lv7DamageBonus)
+	}
+	if !isValidNonNegFloat32(g.Lv7CritBonus) || g.Lv7CritBonus > 1.0 {
+		return GlobalConfig{}, fmt.Errorf("invalid lv7CritBonus=%v (must be in [0, 1])", g.Lv7CritBonus)
+	}
+	if !isValidNonNegFloat32(g.PaladinPassiveRegenDelay) || !isValidNonNegFloat32(g.KnightPassiveBreakInvulnSec) ||
+		g.MagePassiveEnergyRestore < 0 || !isValidPositiveFloat32(g.PriestPassivePotionMult) ||
+		!isValidPositiveFloat32(g.AssassinPassiveMeleeRangeMult) {
+		return GlobalConfig{}, fmt.Errorf("invalid passive tuning constants in global config")
 	}
 	return g, nil
 }

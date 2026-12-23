@@ -363,14 +363,24 @@ func applyItemEffectWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigS
 	if !ok {
 		return 0, 0, 0, 0
 	}
+	potionMult := float64(1.0)
+	if p.PassiveUnlocked && p.PassiveID == PassivePriestPotionMastery {
+		potionMult = float64(globalCfg.PriestPassivePotionMult)
+	}
+	scalePotion := func(v int32) int32 {
+		if potionMult == 1.0 || v <= 0 {
+			return v
+		}
+		return int32(math.Round(float64(v) * potionMult))
+	}
 	switch item.EffectType {
 	case ItemEffectHealth:
-		healedHP = p.RestoreHP(item.EffectValue)
+		healedHP = p.RestoreHP(scalePotion(item.EffectValue))
 	case ItemEffectEnergy:
-		restoredEnergy = p.RestoreEnergy(item.EffectValue)
+		restoredEnergy = p.RestoreEnergy(scalePotion(item.EffectValue))
 	case ItemEffectRestore:
-		healedHP = p.RestoreHP(item.EffectValue)
-		restoredEnergy = p.RestoreEnergy(item.SecondaryEffectValue)
+		healedHP = p.RestoreHP(scalePotion(item.EffectValue))
+		restoredEnergy = p.RestoreEnergy(scalePotion(item.SecondaryEffectValue))
 	}
 	return healedHP, restoredEnergy, newWeaponID, droppedWeaponID
 }

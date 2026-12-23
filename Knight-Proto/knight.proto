@@ -71,7 +71,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 14（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 15（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -131,7 +131,7 @@ message SetReady {
 
 // 局前配置角色与初始武器（WAITING 状态可发）
 message SetLoadout {
-  uint32 character_id = 1;  // 1..4（须已持有）
+  uint32 character_id = 1;  // 1..6（须已持有）
   uint32 weapon_id = 2;     // 1..14
 }
 
@@ -326,7 +326,7 @@ message PickupRejected {
 // 主动技能触发事件（S→C，驱动客户端技能特效/音效与冷却同步）
 message SkillEvent {
   uint32 caster_id = 1;    // 施法实体 ID
-  uint32 skill_id = 2;     // 技能配置 ID（1=冲刺闪避斩, 2=护盾, 3=范围爆发, 4=群体治疗）
+  uint32 skill_id = 2;     // 技能配置 ID（1=烈焰战旗, 2=弱点信标, 3=奥术棱镜, 4=共鸣圣光阵, 5=单向转换光盾, 6=暗影裂隙）
   float pos_x = 3;         // 施法/目标点 X
   float pos_y = 4;         // 施法/目标点 Y
   float dir_angle = 5;     // 施法方向（度）
@@ -404,6 +404,26 @@ enum EntityType {
   ENTITY_PICKUP = 5;
   ENTITY_DESTRUCTIBLE = 6;  // 可破坏场景实体（金币矿/能量矿等）
   ENTITY_SHOP_STAND = 7;    // 地牢商店展台
+  ENTITY_FIELD = 8;         // 部署型战场交互物/场域（烈焰战旗/奥术棱镜/圣光阵/转换光盾/暗影残像）
+}
+
+// 战场交互物类型（仅 ENTITY_FIELD 使用）
+enum FieldKind {
+  FIELD_NONE = 0;
+  FIELD_FLAME_BANNER = 1;       // 骑士：烈焰战旗增幅门
+  FIELD_ARCANE_PRISM = 2;       // 法师：奥术棱镜折射水晶
+  FIELD_RESONANCE_AURA = 3;     // 牧师：共鸣圣光阵
+  FIELD_CONVERSION_SHIELD = 4;  // 圣骑士：单向转换光盾
+  FIELD_SHADOW_CLONE = 5;       // 刺客：暗影残像
+}
+
+// 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用）
+enum ProjectileEnhanceKind {
+  PROJ_ENHANCE_NONE = 0;
+  PROJ_ENHANCE_FLAME = 1;      // 烈焰战旗强化火焰弹
+  PROJ_ENHANCE_ARCANE = 2;     // 奥术棱镜折射/分裂电弧弹
+  PROJ_ENHANCE_THUNDER = 3;    // 单向转换光盾强化穿透雷电弹
+  PROJ_ENHANCE_DEFLECTED = 4;  // 刺客弹反敌方子弹
 }
 
 // 对齐 SRS §3.4 玩家状态；怪物/Boss 复用同一动画状态集
@@ -432,7 +452,7 @@ message EntityState {
   int32 max_hp = 10;              // 最大生命值
   float skill_cd_remaining = 11;  // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
   float skill_cd_total = 12;      // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
-  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=保留位, 8=Boss二阶段, 16=精英词条
+  uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=圣光阵攻速增伤(HasteBuff), 8=Boss二阶段, 16=精英词条, 32=暗影残像移速暴击(ShadowBoost)
   uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..14）
   int32 shield = 15;              // 仅 ENTITY_PLAYER：当前护盾值
   int32 max_shield = 16;          // 仅 ENTITY_PLAYER：最大护盾值
@@ -442,6 +462,14 @@ message EntityState {
   uint32 secondary_weapon_id = 20;  // 仅 ENTITY_PLAYER：副武器 ID（0 表示空槽）
   uint32 shop_price = 21;           // 仅 ENTITY_SHOP_STAND：商品售价（局内金币）
   uint32 shop_item_config_id = 22;  // 仅 ENTITY_SHOP_STAND：商品对应道具/武器箱 config_id
+  FieldKind field_kind = 23;                    // 仅 ENTITY_FIELD：战场交互物类型
+  uint32 field_owner_id = 24;                   // 仅 ENTITY_FIELD：施放者实体 ID
+  float field_radius = 25;                      // 仅 ENTITY_FIELD：作用半径或半宽（世界单位）
+  float field_charge_ratio = 26;                // 仅 ENTITY_FIELD：蓄能进度（0~1）
+  uint32 field_tier = 27;                       // 仅 ENTITY_FIELD：档位（如圣光阵人数档位 1/2/3）
+  uint32 mark_mask = 28;                        // 仅敌怪：共享标记位掩码（1=弱点信标, 2=暗影裂痕）
+  uint32 mark_stacks = 29;                      // 仅敌怪：弱点信标命中累计层数
+  ProjectileEnhanceKind projectile_enhance = 30; // 仅 ENTITY_PROJECTILE：子弹强化/元素视觉类型
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）

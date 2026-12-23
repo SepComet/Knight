@@ -6,7 +6,7 @@
     "defaultPlayerMoveSpeed": 5,
     "defaultPlayerColliderRadius": 0.15625,
     "defaultPlayerMaxHp": 120,
-    "maxCharacterLevel": 5,
+    "maxCharacterLevel": 7,
     "hpPerCharacterLevel": 10,
     "damageBonusPerLevel": 0.05,
     "upgradeCostPerLevel": 50,
@@ -88,6 +88,23 @@
     "maxRoomChatRunes": 200,
     "leaderboardDefaultLimit": 20,
     "leaderboardMaxLimit": 100,
-    "roomLoadedTimeoutSec": 3
+    "roomLoadedTimeoutSec": 3,
+    "upgradeCostLv2": 50,
+    "upgradeCostLv3": 100,
+    "upgradeCostLv4": 150,
+    "upgradeCostLv5": 250,
+    "upgradeCostLv6": 400,
+    "upgradeCostLv7": 600,
+    "lv2HpBonus": 15,
+    "lv3ShieldBonus": 15,
+    "lv4EnergyBonus": 40,
+    "lv5SkillCooldownScale": 0.8,
+    "lv7DamageBonus": 0.1,
+    "lv7CritBonus": 0.05,
+    "paladinPassiveRegenDelay": 2.5,
+    "knightPassiveBreakInvulnSec": 0.5,
+    "magePassiveEnergyRestore": 20,
+    "priestPassivePotionMult": 1.5,
+    "assassinPassiveMeleeRangeMult": 1.2
   }
 ]

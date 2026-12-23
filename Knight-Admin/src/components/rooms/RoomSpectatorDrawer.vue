@@ -25,6 +25,7 @@ import type {
 import {
   AIRDROP_ITEMS,
   getCharacterMeta,
+  getFieldKindMeta,
   getPickupDisplayName,
   getRoomRoleMeta,
   getWeaponMeta,
@@ -541,6 +542,111 @@ function drawRadarCanvas() {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
       ctx.fillText(getPickupDisplayName(pk.config_id), cx, cy + 6)
+    }
+    ctx.restore()
+  }
+
+  // 7.5 Battlefield Fields (optional C5 entity_field / field layer)
+  for (const fd of f.fields ?? []) {
+    if (!Number.isFinite(fd.x) || !Number.isFinite(fd.y)) continue
+    const cx = wxToCx(fd.x)
+    const cy = wyToCy(fd.y)
+    const meta = getFieldKindMeta(fd.field_kind ?? fd.kind)
+    const worldRadius = typeof fd.radius === 'number' && fd.radius > 0 ? fd.radius : 1.5
+    const r = Math.max(8, worldRadius * scale)
+    const tag = fd.tier && fd.tier > 1 ? `${meta.label} T${fd.tier}` : meta.label
+
+    ctx.save()
+    if (meta.kindId === 1 || meta.kindId === 4) {
+      // Wall-type field aligned perpendicular to authoritative dir_angle (+X right, +Y up -> flip Y)
+      const dirAngle = typeof fd.dir_angle === 'number' && Number.isFinite(fd.dir_angle) ? fd.dir_angle : 0
+      const fdx = Math.cos(dirAngle)
+      const fdy = -Math.sin(dirAngle)
+      const pdx = -fdy
+      const pdy = fdx
+      const x1 = cx - pdx * r
+      const y1 = cy - pdy * r
+      const x2 = cx + pdx * r
+      const y2 = cy + pdy * r
+
+      if (meta.kindId === 4) {
+        // Conversion Shield: curved arc whose chord endpoints match authoritative ±radius
+        const halfSpan = 0.6
+        const arcR = r / Math.sin(halfSpan)
+        const offset = arcR * Math.cos(halfSpan)
+        const acx = cx - fdx * offset
+        const acy = cy - fdy * offset
+        const midAngle = Math.atan2(fdy, fdx)
+
+        ctx.strokeStyle = meta.color
+        ctx.lineWidth = 1
+        ctx.setLineDash([3, 3])
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+        ctx.setLineDash([])
+
+        ctx.strokeStyle = meta.fill
+        ctx.lineWidth = 8
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.arc(acx, acy, arcR, midAngle - halfSpan, midAngle + halfSpan)
+        ctx.stroke()
+
+        ctx.strokeStyle = meta.color
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.arc(acx, acy, arcR, midAngle - halfSpan, midAngle + halfSpan)
+        ctx.stroke()
+      } else {
+        // Flame Banner: glowing perpendicular energy gate
+        ctx.strokeStyle = meta.fill
+        ctx.lineWidth = 8
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+
+        ctx.strokeStyle = meta.color
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+      }
+
+      // Anchor cap dots at ±radius endpoints
+      ctx.fillStyle = meta.color
+      ctx.beginPath()
+      ctx.arc(x1, y1, 3, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(x2, y2, 3, 0, Math.PI * 2)
+      ctx.fill()
+
+      ctx.fillStyle = meta.color
+      ctx.font = 'bold 9px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(tag, cx + fdx * 12, cy + fdy * 12)
+    } else {
+      ctx.beginPath()
+      ctx.arc(cx, cy, r, 0, Math.PI * 2)
+      ctx.fillStyle = meta.fill
+      ctx.fill()
+      ctx.strokeStyle = meta.color
+      ctx.lineWidth = fd.tier && fd.tier >= 2 ? 2 : 1.3
+      ctx.setLineDash([4, 3])
+      ctx.stroke()
+      ctx.setLineDash([])
+
+      ctx.fillStyle = meta.color
+      ctx.font = 'bold 9px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(tag, cx, cy)
     }
     ctx.restore()
   }
@@ -1121,6 +1227,7 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
               <span class="font-bold text-slate-200">房内冒险者 ({{ frame?.players?.length ?? 0 }})</span>
               <span class="text-[11px] font-mono text-slate-400">
                 怪 {{ frame?.enemies?.length ?? 0 }} · 弹 {{ frame?.projectiles?.length ?? 0 }}
+                <template v-if="frame?.fields?.length"> · 阵 {{ frame.fields.length }}</template>
               </span>
             </div>
 

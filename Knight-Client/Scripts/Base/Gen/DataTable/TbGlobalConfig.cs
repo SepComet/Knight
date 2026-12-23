@@ -416,6 +416,74 @@ public partial class TbGlobalConfig
     /// 远端实体插值最大缓存帧数
     /// </summary>
      public int RemoteInterpMaxBuffer => _data.RemoteInterpMaxBuffer;
+    /// <summary>
+    /// Lv1升Lv2所需蓝币
+    /// </summary>
+     public int UpgradeCostLv2 => _data.UpgradeCostLv2;
+    /// <summary>
+    /// Lv2升Lv3所需蓝币
+    /// </summary>
+     public int UpgradeCostLv3 => _data.UpgradeCostLv3;
+    /// <summary>
+    /// Lv3升Lv4所需蓝币
+    /// </summary>
+     public int UpgradeCostLv4 => _data.UpgradeCostLv4;
+    /// <summary>
+    /// Lv4升Lv5所需蓝币
+    /// </summary>
+     public int UpgradeCostLv5 => _data.UpgradeCostLv5;
+    /// <summary>
+    /// Lv5升Lv6所需蓝币
+    /// </summary>
+     public int UpgradeCostLv6 => _data.UpgradeCostLv6;
+    /// <summary>
+    /// Lv6升Lv7所需蓝币
+    /// </summary>
+     public int UpgradeCostLv7 => _data.UpgradeCostLv7;
+    /// <summary>
+    /// Lv2里程碑生命上限加成
+    /// </summary>
+     public int Lv2HpBonus => _data.Lv2HpBonus;
+    /// <summary>
+    /// Lv3里程碑护盾上限加成
+    /// </summary>
+     public int Lv3ShieldBonus => _data.Lv3ShieldBonus;
+    /// <summary>
+    /// Lv4里程碑能量上限加成
+    /// </summary>
+     public int Lv4EnergyBonus => _data.Lv4EnergyBonus;
+    /// <summary>
+    /// Lv5里程碑主动技能冷却倍率
+    /// </summary>
+     public float Lv5SkillCooldownScale => _data.Lv5SkillCooldownScale;
+    /// <summary>
+    /// Lv7里程碑全武器伤害加成
+    /// </summary>
+     public float Lv7DamageBonus => _data.Lv7DamageBonus;
+    /// <summary>
+    /// Lv7里程碑基础暴击率加成
+    /// </summary>
+     public float Lv7CritBonus => _data.Lv7CritBonus;
+    /// <summary>
+    /// 圣骑士Lv6被动坚壁再生脱战延迟（秒）
+    /// </summary>
+     public float PaladinPassiveRegenDelay => _data.PaladinPassiveRegenDelay;
+    /// <summary>
+    /// 骑士Lv6被动破盾庇护无敌时长（秒）
+    /// </summary>
+     public float KnightPassiveBreakInvulnSec => _data.KnightPassiveBreakInvulnSec;
+    /// <summary>
+    /// 法师Lv6被动奥术虹吸回复能量
+    /// </summary>
+     public int MagePassiveEnergyRestore => _data.MagePassiveEnergyRestore;
+    /// <summary>
+    /// 牧师Lv6被动药水精通回复倍率
+    /// </summary>
+     public float PriestPassivePotionMult => _data.PriestPassivePotionMult;
+    /// <summary>
+    /// 刺客Lv6被动弹反大师近战范围倍率
+    /// </summary>
+     public float AssassinPassiveMeleeRangeMult => _data.AssassinPassiveMeleeRangeMult;
     
     public void ResolveRef(Tables tables)
     {
