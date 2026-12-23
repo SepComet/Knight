@@ -616,12 +616,17 @@ func (s *Server) defaultWorldCatalogData(rt RuntimeParams) ConfigCatalogData {
 		})
 	}
 
-	wItems := world.AllItems()
+	var wItems []world.ItemConfigItem
+	if reg := world.DefaultConfigRegistry(); reg != nil {
+		if snap := reg.Current(); snap != nil {
+			wItems = snap.AllItems()
+		}
+	}
 	items := make([]ItemConfigItem, 0, len(wItems))
 	for _, it := range wItems {
 		items = append(items, ItemConfigItem{
 			ID:                   it.ID,
-			Name:                 it.CodeName,
+			Name:                 it.Name,
 			DisplayName:          it.DisplayName,
 			EffectType:           it.EffectType,
 			EffectValue:          it.EffectValue,

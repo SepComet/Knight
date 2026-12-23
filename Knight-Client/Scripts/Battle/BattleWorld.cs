@@ -217,7 +217,8 @@ public partial class BattleWorld : Node2D
             EntityComponent.Instance.PreloadEntity(EntityAssetNames.BattleProjectile, 24, 160);
             EntityComponent.Instance.PreloadEntity(EntityAssetNames.EnemyMelee, 8, 32);
             EntityComponent.Instance.PreloadEntity(EntityAssetNames.EnemyRanged, 6, 24);
-            EntityComponent.Instance.PreloadEntity(EntityAssetNames.BattlePickup, 12, 64);
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.ItemSmallGold, 12, 64);
+            EntityComponent.Instance.PreloadEntity(EntityAssetNames.ItemEnergyOrb, 12, 64);
         }
     }
 
@@ -1060,7 +1061,8 @@ public partial class BattleWorld : Node2D
 
     private IBattleEntityView CreatePickupEntityView(EntityState entity)
     {
-        var view = SpawnEntityView(EntityAssetNames.BattlePickup, () => new BattlePickupView());
+        var assetName = GameCatalog.ResolvePickupEntityName(entity.ConfigId);
+        var view = SpawnEntityView(assetName, () => new BattlePickupView());
         view.Name = $"Pickup_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         view.Configure(entity.ConfigId);
@@ -1078,7 +1080,10 @@ public partial class BattleWorld : Node2D
 
     private IBattleEntityView CreateShopStandEntityView(EntityState entity)
     {
-        var view = SpawnEntityView(EntityAssetNames.BattlePickup, () => new BattlePickupView());
+        var assetName = entity.ShopItemConfigId == 0
+            ? EntityAssetNames.BattlePickup
+            : GameCatalog.ResolvePickupEntityName(entity.ShopItemConfigId);
+        var view = SpawnEntityView(assetName, () => new BattlePickupView());
         view.Name = $"ShopStand_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         view.ConfigureShopStand(entity.ShopItemConfigId, entity.ShopPrice);

@@ -34,19 +34,22 @@ func TestLubanItemsAndGlobalConfigContractV12(t *testing.T) {
 	}
 
 	smallHP, ok := GetItemConfig(PickupConfigSmallHealth)
-	if !ok || smallHP.EffectType != ItemEffectHealth || smallHP.EffectValue != 30 || smallHP.ShopPrice != 15 {
+	if !ok || !smallHP.HasEffect(ItemEffectRestoreHealth) || smallHP.EffectValue(ItemEffectRestoreHealth) != 30 || smallHP.ShopPrice != 15 {
 		t.Fatalf("unexpected SmallHealth config: %+v", smallHP)
 	}
 	restore, ok := GetItemConfig(PickupConfigRestorePotion)
-	if !ok || restore.EffectType != ItemEffectRestore || restore.EffectValue != 40 || restore.SecondaryEffectValue != 80 || restore.ShopPrice != 45 {
+	if !ok || len(restore.Effects) != 2 ||
+		!restore.HasEffect(ItemEffectRestoreHealth) || restore.EffectValue(ItemEffectRestoreHealth) != 40 ||
+		!restore.HasEffect(ItemEffectRestoreEnergy) || restore.EffectValue(ItemEffectRestoreEnergy) != 80 ||
+		restore.ShopPrice != 45 {
 		t.Fatalf("unexpected RestorePotion config: %+v", restore)
 	}
 	rewardChest, ok := GetItemConfig(PickupConfigRewardChest)
-	if !ok || rewardChest.EffectType != ItemEffectRewardChest || rewardChest.AutoMagnet {
+	if !ok || !rewardChest.IsChest() || rewardChest.ChestEffectType() != ItemEffectOpenRewardChest || rewardChest.AutoMagnet {
 		t.Fatalf("unexpected RewardChest config: %+v", rewardChest)
 	}
 	weaponChest, ok := GetItemConfig(PickupConfigWeaponChest)
-	if !ok || weaponChest.EffectType != ItemEffectWeaponChest || weaponChest.AutoMagnet {
+	if !ok || !weaponChest.IsChest() || weaponChest.ChestEffectType() != ItemEffectOpenWeaponChest || weaponChest.AutoMagnet {
 		t.Fatalf("unexpected WeaponChest config: %+v", weaponChest)
 	}
 	if PickupHealthAmount != 30 || PickupHealthLargeAmount != 70 ||

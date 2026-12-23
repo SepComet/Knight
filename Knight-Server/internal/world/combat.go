@@ -1289,14 +1289,14 @@ func (r *Room) spawnRoomClearRewardChest() *PickupEntity {
 }
 
 // spawnChestLoot 在宝箱开启位置以 ChestLootScatterRadius 四散生成对应战利品。
-func (r *Room) spawnChestLoot(origin Vec2, effectType int32) {
+func (r *Room) spawnChestLoot(origin Vec2, effectType ItemEffectType) {
 	g := globalCfg
 	var cfgIDs []uint32
 	switch effectType {
-	case ItemEffectWeaponChest:
+	case ItemEffectOpenWeaponChest:
 		wID := r.pickRandomUnownedWeaponID(r.rng)
 		cfgIDs = append(cfgIDs, PickupConfigWeaponBase+wID)
-	case ItemEffectRewardChest:
+	case ItemEffectOpenRewardChest:
 		totalWeight := g.RewardChestWeightResource + g.RewardChestWeightPotion + g.RewardChestWeightWeapon
 		roll := 0
 		if totalWeight > 0 && r.rng != nil {
@@ -1390,13 +1390,15 @@ func (r *Room) stepPickups(dtSec float32) {
 			continue
 		}
 
+		hasEnergy := item.HasEffect(ItemEffectRestoreEnergy)
+		hasGold := item.HasEffect(ItemEffectAddGold)
 		var target *PlayerEntity
 		bestD2 := magnetRadiusSq
 		for _, p := range r.players {
 			if !p.Alive {
 				continue
 			}
-			if item.EffectType == ItemEffectEnergy && p.Energy >= p.MaxEnergy {
+			if hasEnergy && !hasGold && p.Energy >= p.MaxEnergy {
 				continue
 			}
 			d2 := distSq(pk.Pos, p.Pos)
@@ -1438,20 +1440,23 @@ func (r *Room) stepPickups(dtSec float32) {
 		if d <= ResourceCollectRadius {
 			var goldGained uint32
 			var restoredEnergy int32
-			switch item.EffectType {
-			case ItemEffectGold:
-				goldGained = uint32(item.EffectValue)
-				if r.sharedResourceDrop {
-					for _, pl := range r.players {
-						if pl.Alive {
-							pl.AddGold(goldGained)
+			for _, ef := range item.Effects {
+				switch ef.Type {
+				case ItemEffectAddGold:
+					g := uint32(ef.Value)
+					goldGained += g
+					if r.sharedResourceDrop {
+						for _, pl := range r.players {
+							if pl.Alive {
+								pl.AddGold(g)
+							}
 						}
+					} else {
+						target.AddGold(g)
 					}
-				} else {
-					target.AddGold(goldGained)
+				case ItemEffectRestoreEnergy:
+					restoredEnergy += target.RestoreEnergy(ef.Value)
 				}
-			case ItemEffectEnergy:
-				restoredEnergy = target.RestoreEnergy(item.EffectValue)
 			}
 			r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 				ItemPicked: &knight.ItemPicked{
@@ -1624,7 +1629,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 	r.pickups[len(r.pickups)-1] = nil
 	r.pickups = r.pickups[:len(r.pickups)-1]
 
-	if item, ok := r.itemConfig(pk.ConfigID); ok && (item.EffectType == ItemEffectRewardChest || item.EffectType == ItemEffectWeaponChest) {
+	if item, ok := r.itemConfig(pk.ConfigID); ok && item.IsChest() {
 		r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ItemPicked{
 			ItemPicked: &knight.ItemPicked{
 				ItemEntityId: pk.EntityID,
@@ -1633,7 +1638,7 @@ func (r *Room) tryPickupInteract(p *PlayerEntity) {
 			},
 		}})
 		r.broadcastEntityDespawn([]uint32{pk.EntityID}, knight.DespawnReason_DESPAWN_CONSUMED)
-		r.spawnChestLoot(pk.Pos, item.EffectType)
+		r.spawnChestLoot(pk.Pos, item.ChestEffectType())
 		return
 	}
 

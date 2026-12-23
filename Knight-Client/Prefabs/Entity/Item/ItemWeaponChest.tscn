@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/BattlePickup.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/BigTreasureChest.png" id="tex"]
+[ext_resource type="Shader" path="res://Shaders/SpriteOutline.gdshader" id="shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline"]
+shader = ExtResource("shader")
+shader_parameter/outline_enabled = 0.0
+shader_parameter/outline_width = 2.0
+shader_parameter/outline_color = Color(1, 1, 1, 1)
+shader_parameter/frame_uv_min = Vector2(0, 0)
+shader_parameter/frame_uv_max = Vector2(0.5, 1)
+
+[node name="ItemWeaponChest" instance=ExtResource("base")]
+AccentColor = Color(0.960784, 0.619608, 0.0431373, 1)
+
+[node name="Sprite" parent="." index="0"]
+material = SubResource("ShaderMaterial_outline")
+texture = ExtResource("tex")
+hframes = 2
+vframes = 1
+frame = 0

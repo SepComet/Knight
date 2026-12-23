@@ -18,18 +18,12 @@ public sealed partial class ItemConfig : BeanBase
         Id = _buf.ReadInt();
         CodeName = _buf.ReadString();
         DisplayName = _buf.ReadString();
-        ShopDisplayName = _buf.ReadString();
         Description = _buf.ReadString();
-        PopupText = _buf.ReadString();
-        EffectType = _buf.ReadInt();
-        EffectValue = _buf.ReadInt();
-        SecondaryEffectValue = _buf.ReadInt();
-        DurationSec = _buf.ReadFloat();
+        EntityName = _buf.ReadString();
+        EntityName_Ref = null;
         AutoMagnet = _buf.ReadBool();
         ShopPrice = _buf.ReadInt();
-        AccentColorHex = _buf.ReadString();
-        TexturePath = _buf.ReadString();
-        SpriteScale = _buf.ReadFloat();
+        {int n0 = System.Math.Min(_buf.ReadSize(), _buf.Size);Effects = new System.Collections.Generic.List<ItemEffect>(n0);for(var i0 = 0 ; i0 < n0 ; i0++) { ItemEffect _e0;  _e0 = ItemEffect.DeserializeItemEffect(_buf); Effects.Add(_e0);}}
     }
 
     public static ItemConfig DeserializeItemConfig(ByteBuf _buf)
@@ -46,37 +40,18 @@ public sealed partial class ItemConfig : BeanBase
     /// </summary>
     public readonly string CodeName;
     /// <summary>
-    /// 地面展示名
+    /// 展示名称
     /// </summary>
     public readonly string DisplayName;
-    /// <summary>
-    /// 商店展示名
-    /// </summary>
-    public readonly string ShopDisplayName;
     /// <summary>
     /// 效果说明文案
     /// </summary>
     public readonly string Description;
     /// <summary>
-    /// 拾取飘字文案
+    /// 实体配置名（TbEntityConfig）
     /// </summary>
-    public readonly string PopupText;
-    /// <summary>
-    /// 效果类型（1生命/2能量/5金币/6双恢复/7奖励宝箱/8武器宝箱）
-    /// </summary>
-    public readonly int EffectType;
-    /// <summary>
-    /// 效果数值（回血/回蓝/金币）
-    /// </summary>
-    public readonly int EffectValue;
-    /// <summary>
-    /// 第二效果数值（复原药水回蓝量，0=无）
-    /// </summary>
-    public readonly int SecondaryEffectValue;
-    /// <summary>
-    /// 持续时间（秒，0=瞬时）
-    /// </summary>
-    public readonly float DurationSec;
+    public readonly string EntityName;
+    public EntityConfig EntityName_Ref;
     /// <summary>
     /// 是否自动磁吸拾取
     /// </summary>
@@ -86,17 +61,9 @@ public sealed partial class ItemConfig : BeanBase
     /// </summary>
     public readonly int ShopPrice;
     /// <summary>
-    /// 提示色/底环色HEX
+    /// 效果类型
     /// </summary>
-    public readonly string AccentColorHex;
-    /// <summary>
-    /// 贴图路径
-    /// </summary>
-    public readonly string TexturePath;
-    /// <summary>
-    /// 精灵缩放
-    /// </summary>
-    public readonly float SpriteScale;
+    public readonly System.Collections.Generic.List<ItemEffect> Effects;
    
     public const int __ID__ = -764023723;
     public override int GetTypeId() => __ID__;
@@ -107,17 +74,10 @@ public sealed partial class ItemConfig : BeanBase
         
         
         
+        EntityName_Ref = tables.TbEntityConfig.GetOrDefault(EntityName);
         
         
-        
-        
-        
-        
-        
-        
-        
-        
-        
+        foreach (var _e in Effects) { _e?.ResolveRef(tables); }
     }
 
     public override string ToString()
@@ -126,18 +86,11 @@ public sealed partial class ItemConfig : BeanBase
         + "id:" + Id + ","
         + "codeName:" + CodeName + ","
         + "displayName:" + DisplayName + ","
-        + "shopDisplayName:" + ShopDisplayName + ","
         + "description:" + Description + ","
-        + "popupText:" + PopupText + ","
-        + "effectType:" + EffectType + ","
-        + "effectValue:" + EffectValue + ","
-        + "secondaryEffectValue:" + SecondaryEffectValue + ","
-        + "durationSec:" + DurationSec + ","
+        + "entityName:" + EntityName + ","
         + "autoMagnet:" + AutoMagnet + ","
         + "shopPrice:" + ShopPrice + ","
-        + "accentColorHex:" + AccentColorHex + ","
-        + "texturePath:" + TexturePath + ","
-        + "spriteScale:" + SpriteScale + ","
+        + "effects:" + StringUtil.CollectionToString(Effects) + ","
         + "}";
     }
 }

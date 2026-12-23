@@ -299,8 +299,9 @@ func buildBaselineSnapshot() *GameConfigSnapshot {
 	iSpecs := make(map[uint32]ItemConfig, len(itemConfigs))
 	iItems := make(map[uint32]ItemConfigItem, len(itemConfigs))
 	for id, it := range itemConfigs {
-		iSpecs[id] = it
-		iItems[id] = itemSpecToItem(it)
+		cloned := cloneItemConfig(it)
+		iSpecs[id] = cloned
+		iItems[id] = itemSpecToItem(cloned)
 	}
 	iOrd := append([]uint32(nil), itemOrder...)
 
@@ -335,14 +336,31 @@ func enemySpecToItem(e EnemyConfig) EnemyConfigItem {
 	}
 }
 
+func cloneItemConfig(it ItemConfig) ItemConfig {
+	if len(it.Effects) > 0 {
+		effects := make([]ItemEffect, len(it.Effects))
+		copy(effects, it.Effects)
+		it.Effects = effects
+	}
+	return it
+}
+
 func itemSpecToItem(it ItemConfig) ItemConfigItem {
+	var effectType, effectValue, secondaryEffectValue int32
+	if len(it.Effects) >= 1 {
+		effectType = int32(it.Effects[0].Type)
+		effectValue = it.Effects[0].Value
+	}
+	if len(it.Effects) >= 2 {
+		secondaryEffectValue = it.Effects[1].Value
+	}
 	return ItemConfigItem{
 		ID:                   it.ID,
 		Name:                 it.CodeName,
 		DisplayName:          it.DisplayName,
-		EffectType:           it.EffectType,
-		EffectValue:          it.EffectValue,
-		SecondaryEffectValue: it.SecondaryEffectValue,
+		EffectType:           effectType,
+		EffectValue:          effectValue,
+		SecondaryEffectValue: secondaryEffectValue,
 		AutoMagnet:           it.AutoMagnet,
 		ShopPrice:            it.ShopPrice,
 	}
@@ -371,7 +389,7 @@ func cloneSnapshot(src *GameConfigSnapshot) *GameConfigSnapshot {
 	}
 	iSpecs := make(map[uint32]ItemConfig, len(src.itemSpecs))
 	for id, it := range src.itemSpecs {
-		iSpecs[id] = it
+		iSpecs[id] = cloneItemConfig(it)
 	}
 	return &GameConfigSnapshot{
 		Version:        src.Version,
@@ -879,10 +897,13 @@ func applyEnemyPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any) 
 }
 
 func applyItemPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any) error {
-	it, ok := snap.itemSpecs[id]
+	raw, ok := snap.itemSpecs[id]
 	if !ok {
 		return fmt.Errorf("unknown item id=%d", id)
 	}
+	// 深拷贝 Effects 切片，确保绝不原地修改基线或其他快照的底层数组。
+	it := cloneItemConfig(raw)
+	isChest := it.IsChest()
 	for _, field := range sortedMapKeys(patch) {
 		val := patch[field]
 		switch field {
@@ -891,27 +912,35 @@ func applyItemPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any) e
 			if err != nil {
 				return fmt.Errorf("effect_value: %w", err)
 			}
-			if it.EffectType == ItemEffectRewardChest || it.EffectType == ItemEffectWeaponChest {
+			if isChest {
 				if v < 0 {
 					return fmt.Errorf("effect_value=%d must be >= 0", v)
 				}
 			} else if v <= 0 {
 				return fmt.Errorf("effect_value=%d must be > 0", v)
 			}
-			it.EffectValue = v
+			if len(it.Effects) < 1 {
+				return fmt.Errorf("item id=%d has no primary effect", id)
+			}
+			it.Effects[0].Value = v
 		case "secondary_effect_value":
 			v, err := parseStrictInt32(val)
 			if err != nil {
 				return fmt.Errorf("secondary_effect_value: %w", err)
 			}
-			if it.EffectType == ItemEffectRestore {
+			if len(it.Effects) >= 2 {
 				if v <= 0 {
-					return fmt.Errorf("secondary_effect_value=%d must be > 0 for restore item", v)
+					return fmt.Errorf("secondary_effect_value=%d must be > 0 for multi-effect item", v)
 				}
-			} else if v < 0 {
-				return fmt.Errorf("secondary_effect_value=%d must be >= 0", v)
+				it.Effects[1].Value = v
+			} else {
+				if v < 0 {
+					return fmt.Errorf("secondary_effect_value=%d must be >= 0", v)
+				}
+				if v > 0 {
+					return fmt.Errorf("item id=%d does not have a secondary effect", id)
+				}
 			}
-			it.SecondaryEffectValue = v
 		case "shop_price":
 			v, err := parseStrictUint32(val)
 			if err != nil {

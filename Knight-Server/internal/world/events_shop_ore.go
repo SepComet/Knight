@@ -272,23 +272,32 @@ func evaluateItemApplyWithSnap(p *PlayerEntity, configID uint32, snap *GameConfi
 	if !ok {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
-	switch item.EffectType {
-	case ItemEffectHealth:
-		if p.HP >= p.MaxHP {
-			return false, knight.PickupRejectReason_PICKUP_REJECT_HP_FULL
+	var hasHealth, hasEnergy bool
+	for _, ef := range item.Effects {
+		switch ef.Type {
+		case ItemEffectRestoreHealth:
+			hasHealth = true
+		case ItemEffectRestoreEnergy:
+			hasEnergy = true
+		case ItemEffectOpenRewardChest, ItemEffectOpenWeaponChest:
+			return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 		}
-		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
-	case ItemEffectEnergy:
-		if p.Energy >= p.MaxEnergy {
-			return false, knight.PickupRejectReason_PICKUP_REJECT_ENERGY_FULL
-		}
-		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
-	case ItemEffectRestore:
+	}
+	switch {
+	case hasHealth && hasEnergy:
 		if p.HP >= p.MaxHP && p.Energy >= p.MaxEnergy {
 			return false, knight.PickupRejectReason_PICKUP_REJECT_BOTH_FULL
 		}
 		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
-	case ItemEffectRewardChest, ItemEffectWeaponChest:
+	case hasHealth:
+		if p.HP >= p.MaxHP {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_HP_FULL
+		}
+		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
+	case hasEnergy:
+		if p.Energy >= p.MaxEnergy {
+			return false, knight.PickupRejectReason_PICKUP_REJECT_ENERGY_FULL
+		}
 		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	default:
 		return true, knight.PickupRejectReason_PICKUP_REJECT_NONE
@@ -373,14 +382,13 @@ func applyItemEffectWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigS
 		}
 		return int32(math.Round(float64(v) * potionMult))
 	}
-	switch item.EffectType {
-	case ItemEffectHealth:
-		healedHP = p.RestoreHP(scalePotion(item.EffectValue))
-	case ItemEffectEnergy:
-		restoredEnergy = p.RestoreEnergy(scalePotion(item.EffectValue))
-	case ItemEffectRestore:
-		healedHP = p.RestoreHP(scalePotion(item.EffectValue))
-		restoredEnergy = p.RestoreEnergy(scalePotion(item.SecondaryEffectValue))
+	for _, ef := range item.Effects {
+		switch ef.Type {
+		case ItemEffectRestoreHealth:
+			healedHP += p.RestoreHP(scalePotion(ef.Value))
+		case ItemEffectRestoreEnergy:
+			restoredEnergy += p.RestoreEnergy(scalePotion(ef.Value))
+		}
 	}
 	return healedHP, restoredEnergy, newWeaponID, droppedWeaponID
 }

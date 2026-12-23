@@ -269,11 +269,21 @@ public class LubanBinTests
             foreach (var c in tables.TbItemConfig.DataList)
             {
                 var s = serverMap[c.Id];
-                Assert.Equal(s.GetProperty("effectType").GetInt32(), c.EffectType);
-                Assert.Equal(s.GetProperty("effectValue").GetInt32(), c.EffectValue);
-                Assert.Equal(s.GetProperty("secondaryEffectValue").GetInt32(), c.SecondaryEffectValue);
+                Assert.Equal(s.GetProperty("codeName").GetString(), c.CodeName);
+                Assert.Equal(s.GetProperty("displayName").GetString(), c.DisplayName);
                 Assert.Equal(s.GetProperty("autoMagnet").GetBoolean(), c.AutoMagnet);
                 Assert.Equal(s.GetProperty("shopPrice").GetInt32(), c.ShopPrice);
+                Assert.NotNull(tables.TbEntityConfig.GetOrDefault(c.EntityName));
+
+                var sEffects = s.GetProperty("effects");
+                Assert.Equal(JsonValueKind.Array, sEffects.ValueKind);
+                Assert.Equal(sEffects.GetArrayLength(), c.Effects.Count);
+                for (var i = 0; i < c.Effects.Count; i++)
+                {
+                    var se = sEffects[i];
+                    Assert.Equal((ItemEffectType)se.GetProperty("type").GetInt32(), c.Effects[i].Type);
+                    Assert.Equal(se.GetProperty("value").GetInt32(), c.Effects[i].Value);
+                }
             }
         }
 

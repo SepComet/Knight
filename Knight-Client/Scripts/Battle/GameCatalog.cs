@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using SepCore.Definition;
+using SepCore.Runtime.Entity;
 
 namespace SepCore.Battle;
 
@@ -225,23 +226,40 @@ public sealed record EnemyCatalogEntry(
     uint ProjectileId = 0u,
     IReadOnlyDictionary<EnemyStatType, int>? SpecialStats = null);
 
+/// <summary>物品单条效果条目（纯 C#）。</summary>
+public readonly record struct ItemEffectEntry(ItemEffectType Type, int Value);
+
 /// <summary>拾取物 / 消耗品 / 资源球配置（由 Luban TbItemConfig 驱动）。</summary>
 public sealed record ItemCatalogEntry(
     uint Id,
     string CodeName,
     string DisplayName,
-    string ShopDisplayName,
     string Description,
-    string PopupText,
-    int EffectType,
-    int EffectValue,
-    int SecondaryEffectValue,
-    float DurationSec,
+    string EntityName,
     bool AutoMagnet,
     int ShopPrice,
-    string AccentColorHex,
-    string TexturePath,
-    float SpriteScale);
+    IReadOnlyList<ItemEffectEntry> Effects)
+{
+    public bool HasEffect(ItemEffectType type)
+    {
+        for (var i = 0; i < Effects.Count; i++)
+        {
+            if (Effects[i].Type == type)
+                return true;
+        }
+        return false;
+    }
+
+    public int GetEffectValue(ItemEffectType type)
+    {
+        for (var i = 0; i < Effects.Count; i++)
+        {
+            if (Effects[i].Type == type)
+                return Effects[i].Value;
+        }
+        return 0;
+    }
+}
 
 /// <summary>可破坏物 / 矿石配置（由 Luban TbDestructibleConfig 驱动）。</summary>
 public sealed record DestructibleCatalogEntry(
@@ -353,8 +371,6 @@ public static class GameCatalog
     public const uint PickupConfigEnergyOrb = 13u;
     public const uint PickupConfigRewardChest = 31u;
     public const uint PickupConfigWeaponChest = 32u;
-    public const int ItemEffectRewardChest = 7;
-    public const int ItemEffectWeaponChest = 8;
     public const uint DestructibleConfigGoldOre = 201u;
     public const uint DestructibleConfigEnergyOre = 202u;
 
@@ -908,23 +924,30 @@ public static class GameCatalog
         {
             if (row == null || row.Id <= 0)
                 continue;
+            if (string.IsNullOrWhiteSpace(row.EntityName))
+                throw new InvalidOperationException($"ItemConfig id={row.Id} 缺少 entityName 配置。");
+
+            var effects = new List<ItemEffectEntry>(row.Effects?.Count ?? 0);
+            if (row.Effects != null)
+            {
+                for (var i = 0; i < row.Effects.Count; i++)
+                {
+                    var ef = row.Effects[i];
+                    if (ef != null)
+                        effects.Add(new ItemEffectEntry(ef.Type, ef.Value));
+                }
+            }
+
             var id = (uint)row.Id;
             byId[id] = new ItemCatalogEntry(
                 Id: id,
                 CodeName: row.CodeName,
                 DisplayName: row.DisplayName,
-                ShopDisplayName: row.ShopDisplayName,
                 Description: row.Description,
-                PopupText: row.PopupText,
-                EffectType: row.EffectType,
-                EffectValue: row.EffectValue,
-                SecondaryEffectValue: row.SecondaryEffectValue,
-                DurationSec: row.DurationSec,
+                EntityName: row.EntityName,
                 AutoMagnet: row.AutoMagnet,
                 ShopPrice: row.ShopPrice,
-                AccentColorHex: row.AccentColorHex,
-                TexturePath: row.TexturePath,
-                SpriteScale: row.SpriteScale);
+                Effects: effects.AsReadOnly());
         }
 
         if (byId.Count == 0)
@@ -1325,7 +1348,32 @@ public static class GameCatalog
 
     public static bool IsChestPickup(uint configId)
         => TryGetItem(configId, out var item)
-           && (item.EffectType == ItemEffectRewardChest || item.EffectType == ItemEffectWeaponChest);
+           && (item.HasEffect(ItemEffectType.OpenRewardChest)
+               || item.HasEffect(ItemEffectType.OpenWeaponChest));
+
+    public static string ResolveItemAccentColorHex(ItemCatalogEntry item)
+    {
+        var hasHealth = item.HasEffect(ItemEffectType.RestoreHealth);
+        var hasEnergy = item.HasEffect(ItemEffectType.RestoreEnergy);
+        if (hasHealth && hasEnergy)
+            return "c084fc";
+        if (hasHealth)
+            return "4ade80";
+        if (hasEnergy)
+            return "38bdf8";
+        if (item.HasEffect(ItemEffectType.OpenWeaponChest))
+            return "f59e0b";
+        return "fbbf24";
+    }
+
+    public static string ResolvePickupEntityName(uint configId)
+    {
+        if (IsWeaponPickup(configId))
+            return EntityAssetNames.ItemWeaponDrop;
+        if (TryGetItem(configId, out var item) && !string.IsNullOrWhiteSpace(item.EntityName))
+            return item.EntityName;
+        return EntityAssetNames.BattlePickup;
+    }
 
     public static bool IsWeaponPickup(uint pickupConfigId)
     {

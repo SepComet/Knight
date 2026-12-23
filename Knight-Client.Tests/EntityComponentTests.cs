@@ -250,7 +250,7 @@ public class EntityComponentTests
     }
 
     [Fact]
-    public void ExportedEntityConfigTable_ContainsAllNineteenAssetNamesAndPointsToExistingPrefabsOnDisk()
+    public void ExportedEntityConfigTable_ContainsAllThirtyAssetNamesAndPointsToExistingPrefabsOnDisk()
     {
         var tables = LubanTestBootstrap.LoadTablesFromExportedTres();
 
@@ -275,9 +275,20 @@ public class EntityComponentTests
             EntityAssetNames.BattlePickup,
             EntityAssetNames.BattleDestructible,
             EntityAssetNames.BattleField,
+            EntityAssetNames.ItemSmallHealth,
+            EntityAssetNames.ItemLargeHealth,
+            EntityAssetNames.ItemSmallEnergy,
+            EntityAssetNames.ItemLargeEnergy,
+            EntityAssetNames.ItemRestorePotion,
+            EntityAssetNames.ItemSmallGold,
+            EntityAssetNames.ItemLargeGold,
+            EntityAssetNames.ItemEnergyOrb,
+            EntityAssetNames.ItemRewardChest,
+            EntityAssetNames.ItemWeaponChest,
+            EntityAssetNames.ItemWeaponDrop,
         };
 
-        Assert.Equal(19, tables.TbEntityConfig.DataList.Count);
+        Assert.Equal(30, tables.TbEntityConfig.DataList.Count);
 
         foreach (var assetName in expectedNames)
         {

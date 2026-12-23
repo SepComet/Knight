@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using Godot;
+using SepCore.Definition;
 using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
@@ -18,6 +19,8 @@ public readonly record struct PickupSpriteFrameSpec(int Hframes, int Vframes, in
 /// </summary>
 public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 {
+    [Export] public Color AccentColor { get; set; } = new("2ecc71");
+
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
     public bool IsWeaponBox { get; private set; }
@@ -53,8 +56,6 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         return new PickupSpriteFrameSpec(1, 1, 0);
     }
 
-    private const string SpriteOutlineShaderPath = "res://Shaders/SpriteOutline.gdshader";
-    private const float ChestInteractOutlineWidthPx = 2.0f;
     private const float ShopItemBaseOffsetY = -12f;
     private const float NormalLabelOffsetY = -30f;
     private const float ShopLabelOffsetY = -44f;
@@ -63,6 +64,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 
     private Sprite2D? _sprite;
     private ShaderMaterial? _outlineMaterial;
+    private bool _spriteInitialized;
     private Label? _label;
     private PanelContainer? _bubblePanel;
     private Label? _bubbleTitle;
@@ -71,14 +73,47 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
     private bool _groundPromptVisible;
     private GroundPromptInfo _lastGroundPrompt;
     private Color _ringColor = new("2ecc71");
-    private int _chestEffectType;
+    private ItemEffectType _chestEffectType = ItemEffectType.None;
     private float _bobTime;
     private bool _hasPrevPos;
     private Vector2 _prevGlobalPos;
     private Vector2 _flightVelocityDir;
 
+    public override void _Ready()
+    {
+        EnsureSprite();
+    }
+
+    private void EnsureSprite()
+    {
+        if (_spriteInitialized && _sprite != null && IsInstanceValid(_sprite))
+            return;
+
+        _sprite = GetNodeOrNull<Sprite2D>("%Sprite");
+        if (_sprite == null)
+        {
+            _sprite = new Sprite2D
+            {
+                Name = "Sprite",
+                TextureFilter = TextureFilterEnum.Nearest,
+                Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite),
+            };
+            AddChild(_sprite);
+        }
+
+        if (_sprite.Material is ShaderMaterial sharedMaterial)
+        {
+            _outlineMaterial = (ShaderMaterial)sharedMaterial.Duplicate();
+            _outlineMaterial.SetShaderParameter("outline_enabled", 0.0f);
+            _sprite.Material = _outlineMaterial;
+        }
+
+        _spriteInitialized = true;
+    }
+
     public void OnSpawn()
     {
+        EnsureSprite();
         Visible = true;
         _hasPrevPos = false;
         _prevGlobalPos = Vector2.Zero;
@@ -86,6 +121,12 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         IsInteractHighlighted = false;
         IsMagnetizing = false;
         _bobTime = 0f;
+        _outlineMaterial?.SetShaderParameter("outline_enabled", 0.0f);
+        if (_sprite != null && IsInstanceValid(_sprite))
+        {
+            _sprite.Position = Vector2.Zero;
+            _sprite.Visible = _sprite.Texture != null;
+        }
     }
 
     public void OnDespawn()
@@ -101,15 +142,13 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         }
         IsInteractHighlighted = false;
         _outlineMaterial?.SetShaderParameter("outline_enabled", 0.0f);
-        if (_sprite != null)
-            _sprite.Material = null;
         IsMagnetizing = false;
         IsAutoMagnetResource = false;
         IsShopStand = false;
         ShopPrice = 0;
         IsWeaponBox = false;
         IsChest = false;
-        _chestEffectType = 0;
+        _chestEffectType = ItemEffectType.None;
         ConfigId = 0;
         _hasPrevPos = false;
         _prevGlobalPos = Vector2.Zero;
@@ -132,35 +171,34 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         IsAutoMagnetResource = GameCatalog.IsAutoMagnetResourcePickup(configId);
         IsWeaponBox = GameCatalog.TryGetWeaponIdFromPickup(configId, out var weaponId);
         IsChest = GameCatalog.IsChestPickup(configId);
-        _chestEffectType = 0;
+        _chestEffectType = ItemEffectType.None;
 
         string title;
-        Color color;
-        string texturePath;
+        var color = AccentColor;
 
         if (IsWeaponBox)
         {
             var weapon = GameCatalog.GetWeapon(weaponId);
             title = $"武器箱:{weapon.DisplayName}";
             color = new Color(weapon.GlowColorHex);
-            texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/BigTreasureChest.png";
         }
         else if (GameCatalog.TryGetItem(configId, out var item))
         {
             title = (IsAutoMagnetResource || IsChest) ? "" : item.DisplayName;
-            color = new Color(item.AccentColorHex);
-            texturePath = item.TexturePath;
             if (IsChest)
-                _chestEffectType = item.EffectType;
+            {
+                if (item.HasEffect(ItemEffectType.OpenWeaponChest))
+                    _chestEffectType = ItemEffectType.OpenWeaponChest;
+                else if (item.HasEffect(ItemEffectType.OpenRewardChest))
+                    _chestEffectType = ItemEffectType.OpenRewardChest;
+            }
         }
         else
         {
             title = IsAutoMagnetResource ? "" : "道具";
-            color = new Color("a3e635");
-            texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
         }
 
-        ApplyVisual(title, color, texturePath, ResolveSpriteFrame(configId, isShopStand: false));
+        ApplyVisual(title, color, showSprite: true);
     }
 
     public void ConfigureShopStand(uint shopItemConfigId, uint shopPrice)
@@ -177,34 +215,32 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         ConfigId = shopItemConfigId;
         IsWeaponBox = GameCatalog.TryGetWeaponIdFromPickup(shopItemConfigId, out var weaponId);
         IsChest = false;
-        _chestEffectType = 0;
+        _chestEffectType = ItemEffectType.None;
 
         string title;
         Color color = new("fbbf24");
-        string texturePath;
+        var showSprite = shopItemConfigId != 0;
 
         if (shopItemConfigId == 0)
         {
             title = "已售罄";
             color = new Color("64748b");
-            texturePath = "";
         }
         else if (IsWeaponBox)
         {
             var weapon = GameCatalog.GetWeapon(weaponId);
             title = $"{weapon.CompactName} · {shopPrice}G";
-            texturePath = "res://Textures/Ninja Adventure - Asset Pack/Items/Treasure/BigTreasureChest.png";
+        }
+        else if (GameCatalog.TryGetItem(shopItemConfigId, out var shopItem))
+        {
+            title = $"{shopItem.DisplayName} · {shopPrice}G";
         }
         else
         {
-            var (itemTitle, _, _) = GroundPromptFormatter.DescribeItem(shopItemConfigId, isShop: true);
-            title = $"{itemTitle} · {shopPrice}G";
-            texturePath = GameCatalog.TryGetItem(shopItemConfigId, out var shopItem)
-                ? shopItem.TexturePath
-                : "res://Textures/Ninja Adventure - Asset Pack/Items/Potion/Heart.png";
+            title = $"道具 · {shopPrice}G";
         }
 
-        ApplyVisual(title, color, texturePath, ResolveSpriteFrame(shopItemConfigId, isShopStand: true));
+        ApplyVisual(title, color, showSprite);
     }
 
     /// <summary>靠近手动可交互物时弹出大字号地面信息气泡（宝箱仅切换粗描边不高亮文本），远离时自动隐藏；同内容调用短路避免每帧 ResetSize 布局抖动。</summary>
@@ -278,61 +314,18 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
             _label.Visible = false;
     }
 
-    private void ApplyVisual(string title, Color color, string texturePath, PickupSpriteFrameSpec frameSpec)
+    private void ApplyVisual(string title, Color color, bool showSprite)
     {
         _ringColor = color;
+        EnsureSprite();
 
-        if (_sprite == null)
+        if (_sprite != null && IsInstanceValid(_sprite))
         {
-            _sprite = new Sprite2D { TextureFilter = TextureFilterEnum.Nearest };
-            AddChild(_sprite);
-        }
-
-        // 先重置 Frame=0 再设置 Hframes/Vframes 与目标 Frame，避免对象复用切换帧数时产生越界警告
-        _sprite.Frame = 0;
-        _sprite.Hframes = Math.Max(1, frameSpec.Hframes);
-        _sprite.Vframes = Math.Max(1, frameSpec.Vframes);
-        _sprite.Frame = Math.Clamp(frameSpec.Frame, 0, _sprite.Hframes * _sprite.Vframes - 1);
-        _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite); // 全局 2× 像素规则
-        if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
-        {
-            _sprite.Texture = GD.Load<Texture2D>(texturePath);
-            _sprite.Visible = true;
-        }
-        else
-        {
-            _sprite.Visible = false;
+            _sprite.Visible = showSprite && _sprite.Texture != null;
+            _sprite.Position = new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
         }
 
-        if (IsChest)
-        {
-            if (_outlineMaterial == null && ResourceLoader.Exists(SpriteOutlineShaderPath))
-            {
-                var shader = GD.Load<Shader>(SpriteOutlineShaderPath);
-                if (shader != null)
-                    _outlineMaterial = new ShaderMaterial { Shader = shader };
-            }
-            if (_outlineMaterial != null)
-            {
-                var hframes = Math.Max(1, frameSpec.Hframes);
-                var vframes = Math.Max(1, frameSpec.Vframes);
-                var frame = Math.Clamp(frameSpec.Frame, 0, hframes * vframes - 1);
-                var col = frame % hframes;
-                var row = frame / hframes;
-                var uvMin = new Vector2((float)col / hframes, (float)row / vframes);
-                var uvMax = new Vector2((float)(col + 1) / hframes, (float)(row + 1) / vframes);
-                _outlineMaterial.SetShaderParameter("frame_uv_min", uvMin);
-                _outlineMaterial.SetShaderParameter("frame_uv_max", uvMax);
-                _outlineMaterial.SetShaderParameter("outline_width", ChestInteractOutlineWidthPx);
-                _outlineMaterial.SetShaderParameter("outline_color", Colors.White);
-                _outlineMaterial.SetShaderParameter("outline_enabled", IsInteractHighlighted ? 1.0f : 0.0f);
-                _sprite.Material = _outlineMaterial;
-            }
-        }
-        else
-        {
-            _sprite.Material = null;
-        }
+        _outlineMaterial?.SetShaderParameter("outline_enabled", IsChest && IsInteractHighlighted ? 1.0f : 0.0f);
 
         if (_label == null)
         {
@@ -353,7 +346,6 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
         _label.Text = title;
         _label.Modulate = color.Lightened(0.25f);
         _label.Visible = !IsAutoMagnetResource && !IsChest && !string.IsNullOrEmpty(title) && (_bubblePanel == null || !_bubblePanel.Visible);
-        _sprite.Position = new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
         QueueRedraw();
     }
 
@@ -488,11 +480,16 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 
             if (isEnergyOrb)
             {
-                // 蓝光能量球
-                DrawCircle(Vector2.Zero, (IsMagnetizing ? 11.2f : 9.5f) * pulse, new Color(0.22f, 0.74f, 0.97f, IsMagnetizing ? 0.42f : 0.28f));
-                DrawCircle(Vector2.Zero, 5.8f * pulse, new Color("38bdf8"));
-                DrawCircle(new Vector2(-1.5f, -1.5f), 2.5f, new Color("e0f2fe"));
-                DrawArc(Vector2.Zero, 8.5f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), IsMagnetizing ? 2.1f : 1.6f);
+                // 蓝光能量球：脉动底晕由 _Draw 绘制在精灵后方；主体由 EnergyOrb.svg 承载，仅无精灵时回退程序化绘制
+                DrawCircle(Vector2.Zero, (IsMagnetizing ? 11.2f : 9.2f) * pulse, new Color(0.22f, 0.74f, 0.97f, IsMagnetizing ? 0.36f : 0.20f));
+                if (IsMagnetizing)
+                    DrawArc(Vector2.Zero, 9.8f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), 1.8f);
+                if (_sprite == null || !_sprite.Visible)
+                {
+                    DrawCircle(Vector2.Zero, 5.8f * pulse, new Color("38bdf8"));
+                    DrawCircle(new Vector2(-1.5f, -1.5f), 2.5f, new Color("e0f2fe"));
+                    DrawArc(Vector2.Zero, 8.5f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), 1.6f);
+                }
             }
             else
             {
@@ -535,7 +532,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
             return;
         }
 
-        if (_chestEffectType == GameCatalog.ItemEffectRewardChest)
+        if (_chestEffectType == ItemEffectType.OpenRewardChest)
         {
             // 奖励宝箱（31）：温暖琥珀金色底环 + 柔和脉冲
             var softPulse = 1.0f + 0.08f * MathF.Sin(_bobTime * 0.85f);
@@ -556,7 +553,7 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
             return;
         }
 
-        if (_chestEffectType == GameCatalog.ItemEffectWeaponChest)
+        if (_chestEffectType == ItemEffectType.OpenWeaponChest)
         {
             // 武器宝箱（32）：耀眼双层金光环 + 四角闪光微粒点
             var outerGold = new Color("f59e0b");

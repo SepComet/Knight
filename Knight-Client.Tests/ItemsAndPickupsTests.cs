@@ -116,9 +116,9 @@ public sealed class ItemsAndPickupsTests
         var expectedPotions = new (uint Id, string Title, string Detail, string ColorHex)[]
         {
             (GameCatalog.PickupConfigSmallHealth, "小生命药水", "恢复 +30 HP", "4ade80"),
-            (GameCatalog.PickupConfigLargeHealth, "大生命药水", "恢复 +70 HP", "22c55e"),
+            (GameCatalog.PickupConfigLargeHealth, "大生命药水", "恢复 +70 HP", "4ade80"),
             (GameCatalog.PickupConfigSmallEnergy, "小能量药水", "恢复 +60 能量", "38bdf8"),
-            (GameCatalog.PickupConfigLargeEnergy, "大能量药水", "恢复 +150 能量", "0ea5e9"),
+            (GameCatalog.PickupConfigLargeEnergy, "大能量药水", "恢复 +150 能量", "38bdf8"),
             (GameCatalog.PickupConfigRestorePotion, "复原药水", "恢复 +40 HP · +80 能量", "c084fc"),
         };
 
@@ -187,15 +187,15 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal(1u, i1.Id);
         Assert.Equal("SmallHealth", i1.CodeName);
         Assert.Equal("小生命药水", i1.DisplayName);
-        Assert.Equal("小生命药水", i1.ShopDisplayName);
         Assert.Equal("恢复 +30 HP", i1.Description);
-        Assert.Equal("", i1.PopupText);
-        Assert.Equal(1, i1.EffectType);
-        Assert.Equal(30, i1.EffectValue);
-        Assert.Equal(0, i1.SecondaryEffectValue);
+        Assert.Equal("ItemSmallHealth", i1.EntityName);
+        Assert.Single(i1.Effects);
+        Assert.True(i1.HasEffect(ItemEffectType.RestoreHealth));
+        Assert.Equal(30, i1.GetEffectValue(ItemEffectType.RestoreHealth));
+        Assert.Equal(0, i1.GetEffectValue(ItemEffectType.RestoreEnergy));
         Assert.False(i1.AutoMagnet);
         Assert.Equal(15, i1.ShopPrice);
-        Assert.Equal("4ade80", i1.AccentColorHex);
+        Assert.Equal("4ade80", GameCatalog.ResolveItemAccentColorHex(i1));
 
         // 2: LargeHealth
         var i2 = GameCatalog.GetItem(GameCatalog.PickupConfigLargeHealth);
@@ -203,12 +203,13 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal("LargeHealth", i2.CodeName);
         Assert.Equal("大生命药水", i2.DisplayName);
         Assert.Equal("恢复 +70 HP", i2.Description);
-        Assert.Equal(1, i2.EffectType);
-        Assert.Equal(70, i2.EffectValue);
-        Assert.Equal(0, i2.SecondaryEffectValue);
+        Assert.Equal("ItemLargeHealth", i2.EntityName);
+        Assert.Single(i2.Effects);
+        Assert.True(i2.HasEffect(ItemEffectType.RestoreHealth));
+        Assert.Equal(70, i2.GetEffectValue(ItemEffectType.RestoreHealth));
         Assert.False(i2.AutoMagnet);
         Assert.Equal(35, i2.ShopPrice);
-        Assert.Equal("22c55e", i2.AccentColorHex);
+        Assert.Equal("4ade80", GameCatalog.ResolveItemAccentColorHex(i2));
 
         // 3: SmallEnergy
         var i3 = GameCatalog.GetItem(GameCatalog.PickupConfigSmallEnergy);
@@ -216,12 +217,13 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal("SmallEnergy", i3.CodeName);
         Assert.Equal("小能量药水", i3.DisplayName);
         Assert.Equal("恢复 +60 能量", i3.Description);
-        Assert.Equal(2, i3.EffectType);
-        Assert.Equal(60, i3.EffectValue);
-        Assert.Equal(0, i3.SecondaryEffectValue);
+        Assert.Equal("ItemSmallEnergy", i3.EntityName);
+        Assert.Single(i3.Effects);
+        Assert.True(i3.HasEffect(ItemEffectType.RestoreEnergy));
+        Assert.Equal(60, i3.GetEffectValue(ItemEffectType.RestoreEnergy));
         Assert.False(i3.AutoMagnet);
         Assert.Equal(15, i3.ShopPrice);
-        Assert.Equal("38bdf8", i3.AccentColorHex);
+        Assert.Equal("38bdf8", GameCatalog.ResolveItemAccentColorHex(i3));
 
         // 4: LargeEnergy
         var i4 = GameCatalog.GetItem(GameCatalog.PickupConfigLargeEnergy);
@@ -229,43 +231,50 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal("LargeEnergy", i4.CodeName);
         Assert.Equal("大能量药水", i4.DisplayName);
         Assert.Equal("恢复 +150 能量", i4.Description);
-        Assert.Equal(2, i4.EffectType);
-        Assert.Equal(150, i4.EffectValue);
-        Assert.Equal(0, i4.SecondaryEffectValue);
+        Assert.Equal("ItemLargeEnergy", i4.EntityName);
+        Assert.Single(i4.Effects);
+        Assert.True(i4.HasEffect(ItemEffectType.RestoreEnergy));
+        Assert.Equal(150, i4.GetEffectValue(ItemEffectType.RestoreEnergy));
         Assert.False(i4.AutoMagnet);
         Assert.Equal(35, i4.ShopPrice);
-        Assert.Equal("0ea5e9", i4.AccentColorHex);
+        Assert.Equal("38bdf8", GameCatalog.ResolveItemAccentColorHex(i4));
 
-        // 5: RestorePotion
+        // 5: RestorePotion (multi-effect)
         var i5 = GameCatalog.GetItem(GameCatalog.PickupConfigRestorePotion);
         Assert.Equal(5u, i5.Id);
         Assert.Equal("RestorePotion", i5.CodeName);
         Assert.Equal("复原药水", i5.DisplayName);
         Assert.Equal("恢复 +40 HP · +80 能量", i5.Description);
-        Assert.Equal(6, i5.EffectType);
-        Assert.Equal(40, i5.EffectValue);
-        Assert.Equal(80, i5.SecondaryEffectValue);
+        Assert.Equal("ItemRestorePotion", i5.EntityName);
+        Assert.Equal(2, i5.Effects.Count);
+        Assert.True(i5.HasEffect(ItemEffectType.RestoreHealth));
+        Assert.True(i5.HasEffect(ItemEffectType.RestoreEnergy));
+        Assert.Equal(40, i5.GetEffectValue(ItemEffectType.RestoreHealth));
+        Assert.Equal(80, i5.GetEffectValue(ItemEffectType.RestoreEnergy));
         Assert.False(i5.AutoMagnet);
         Assert.Equal(45, i5.ShopPrice);
-        Assert.Equal("c084fc", i5.AccentColorHex);
+        Assert.Equal("c084fc", GameCatalog.ResolveItemAccentColorHex(i5));
 
         // 11: SmallGold
         var i11 = GameCatalog.GetItem(GameCatalog.PickupConfigSmallGold);
         Assert.Equal(11u, i11.Id);
         Assert.Equal("SmallGold", i11.CodeName);
-        Assert.Equal(5, i11.EffectType);
-        Assert.Equal(5, i11.EffectValue);
-        Assert.Equal(0, i11.SecondaryEffectValue);
+        Assert.Equal("ItemSmallGold", i11.EntityName);
+        Assert.Single(i11.Effects);
+        Assert.True(i11.HasEffect(ItemEffectType.AddGold));
+        Assert.Equal(5, i11.GetEffectValue(ItemEffectType.AddGold));
         Assert.True(i11.AutoMagnet);
         Assert.Equal(0, i11.ShopPrice);
+        Assert.Equal("fbbf24", GameCatalog.ResolveItemAccentColorHex(i11));
 
         // 12: LargeGold
         var i12 = GameCatalog.GetItem(GameCatalog.PickupConfigLargeGold);
         Assert.Equal(12u, i12.Id);
         Assert.Equal("LargeGold", i12.CodeName);
-        Assert.Equal(5, i12.EffectType);
-        Assert.Equal(15, i12.EffectValue);
-        Assert.Equal(0, i12.SecondaryEffectValue);
+        Assert.Equal("ItemLargeGold", i12.EntityName);
+        Assert.Single(i12.Effects);
+        Assert.True(i12.HasEffect(ItemEffectType.AddGold));
+        Assert.Equal(15, i12.GetEffectValue(ItemEffectType.AddGold));
         Assert.True(i12.AutoMagnet);
         Assert.Equal(0, i12.ShopPrice);
 
@@ -273,9 +282,10 @@ public sealed class ItemsAndPickupsTests
         var i13 = GameCatalog.GetItem(GameCatalog.PickupConfigEnergyOrb);
         Assert.Equal(13u, i13.Id);
         Assert.Equal("EnergyOrb", i13.CodeName);
-        Assert.Equal(2, i13.EffectType);
-        Assert.Equal(12, i13.EffectValue);
-        Assert.Equal(0, i13.SecondaryEffectValue);
+        Assert.Equal("ItemEnergyOrb", i13.EntityName);
+        Assert.Single(i13.Effects);
+        Assert.True(i13.HasEffect(ItemEffectType.RestoreEnergy));
+        Assert.Equal(12, i13.GetEffectValue(ItemEffectType.RestoreEnergy));
         Assert.True(i13.AutoMagnet);
         Assert.Equal(0, i13.ShopPrice);
 
@@ -284,30 +294,32 @@ public sealed class ItemsAndPickupsTests
         Assert.Equal(31u, i31.Id);
         Assert.Equal("RewardChest", i31.CodeName);
         Assert.Equal("奖励宝箱", i31.DisplayName);
-        Assert.Equal("奖励宝箱", i31.ShopDisplayName);
         Assert.Equal("开启获取能量球、金币或补给", i31.Description);
-        Assert.Equal("开启奖励宝箱!", i31.PopupText);
-        Assert.Equal(GameCatalog.ItemEffectRewardChest, i31.EffectType);
+        Assert.Equal("ItemRewardChest", i31.EntityName);
+        Assert.Single(i31.Effects);
+        Assert.True(i31.HasEffect(ItemEffectType.OpenRewardChest));
         Assert.False(i31.AutoMagnet);
         Assert.Equal(0, i31.ShopPrice);
-        Assert.Equal("fbbf24", i31.AccentColorHex);
-        Assert.EndsWith("LittleTreasureChest.png", i31.TexturePath, StringComparison.Ordinal);
-        Assert.Equal(1.6f, i31.SpriteScale, precision: 3);
+        Assert.Equal("fbbf24", GameCatalog.ResolveItemAccentColorHex(i31));
 
         // 32: WeaponChest
         var i32 = GameCatalog.GetItem(GameCatalog.PickupConfigWeaponChest);
         Assert.Equal(32u, i32.Id);
         Assert.Equal("WeaponChest", i32.CodeName);
         Assert.Equal("武器宝箱", i32.DisplayName);
-        Assert.Equal("武器宝箱", i32.ShopDisplayName);
         Assert.Equal("开启必得一把随机武器", i32.Description);
-        Assert.Equal("开启武器宝箱!", i32.PopupText);
-        Assert.Equal(GameCatalog.ItemEffectWeaponChest, i32.EffectType);
+        Assert.Equal("ItemWeaponChest", i32.EntityName);
+        Assert.Single(i32.Effects);
+        Assert.True(i32.HasEffect(ItemEffectType.OpenWeaponChest));
         Assert.False(i32.AutoMagnet);
         Assert.Equal(0, i32.ShopPrice);
-        Assert.Equal("f59e0b", i32.AccentColorHex);
-        Assert.EndsWith("BigTreasureChest.png", i32.TexturePath, StringComparison.Ordinal);
-        Assert.Equal(1.75f, i32.SpriteScale, precision: 3);
+        Assert.Equal("f59e0b", GameCatalog.ResolveItemAccentColorHex(i32));
+
+        // ResolvePickupEntityName
+        Assert.Equal("ItemSmallHealth", GameCatalog.ResolvePickupEntityName(GameCatalog.PickupConfigSmallHealth));
+        Assert.Equal("ItemRewardChest", GameCatalog.ResolvePickupEntityName(GameCatalog.PickupConfigRewardChest));
+        Assert.Equal("ItemWeaponDrop", GameCatalog.ResolvePickupEntityName(GameCatalog.PickupConfigWeaponBase + 1u));
+        Assert.Equal("BattlePickup", GameCatalog.ResolvePickupEntityName(0u));
 
         // Destructibles: GoldOre shatters to LargeGold (12), EnergyOre shatters to EnergyOrb (13)
         var goldOre = GameCatalog.GetDestructible(GameCatalog.DestructibleConfigGoldOre);

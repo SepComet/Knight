@@ -36,15 +36,23 @@ var itemTableJSON []byte
 //go:embed data/tbdestructibleconfig.json
 var destructibleTableJSON []byte
 
-// ItemEffectType 道具效果类型（对应 TbItemConfig.effectType）。
+// ItemEffectType 道具效果类型（对齐 Luban __enums__.xlsx ItemEffectType）。
+type ItemEffectType uint8
+
 const (
-	ItemEffectHealth      int32 = 1
-	ItemEffectEnergy      int32 = 2
-	ItemEffectGold        int32 = 5
-	ItemEffectRestore     int32 = 6
-	ItemEffectRewardChest int32 = 7
-	ItemEffectWeaponChest int32 = 8
+	ItemEffectNone            ItemEffectType = 0
+	ItemEffectRestoreHealth   ItemEffectType = 1
+	ItemEffectRestoreEnergy   ItemEffectType = 2
+	ItemEffectAddGold         ItemEffectType = 3
+	ItemEffectOpenRewardChest ItemEffectType = 4
+	ItemEffectOpenWeaponChest ItemEffectType = 5
 )
+
+// ItemEffect 单条道具效果条目（对齐 Luban __beans__.xlsx ItemEffect）。
+type ItemEffect struct {
+	Type  ItemEffectType `json:"type"`
+	Value int32          `json:"value"`
+}
 
 // GlobalConfig 权威全局数值配置（由 Luban tbglobalconfig.json 驱动）。
 type GlobalConfig struct {
@@ -351,15 +359,48 @@ type SkillConfig struct {
 
 // ItemConfig 权威拾取物/消耗品/资源球配置（由 Luban tbitemconfig.json 驱动）。
 type ItemConfig struct {
-	ID                   uint32  `json:"id"`
-	CodeName             string  `json:"codeName"`
-	DisplayName          string  `json:"displayName"`
-	EffectType           int32   `json:"effectType"`
-	EffectValue          int32   `json:"effectValue"`
-	SecondaryEffectValue int32   `json:"secondaryEffectValue"`
-	DurationSec          float32 `json:"durationSec"`
-	AutoMagnet           bool    `json:"autoMagnet"`
-	ShopPrice            uint32  `json:"shopPrice"`
+	ID          uint32       `json:"id"`
+	CodeName    string       `json:"codeName"`
+	DisplayName string       `json:"displayName"`
+	AutoMagnet  bool         `json:"autoMagnet"`
+	ShopPrice   uint32       `json:"shopPrice"`
+	Effects     []ItemEffect `json:"effects"`
+}
+
+// HasEffect 判断道具是否包含指定类型的效果。
+func (c ItemConfig) HasEffect(t ItemEffectType) bool {
+	for _, ef := range c.Effects {
+		if ef.Type == t {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectValue 返回道具中指定类型效果的累计数值，不含该效果时返回 0。
+func (c ItemConfig) EffectValue(t ItemEffectType) int32 {
+	var total int32
+	for _, ef := range c.Effects {
+		if ef.Type == t {
+			total += ef.Value
+		}
+	}
+	return total
+}
+
+// IsChest 判断道具是否为宝箱交互物。
+func (c ItemConfig) IsChest() bool {
+	return c.ChestEffectType() != ItemEffectNone
+}
+
+// ChestEffectType 返回道具对应的宝箱开启效果类型，非宝箱返回 ItemEffectNone。
+func (c ItemConfig) ChestEffectType() ItemEffectType {
+	for _, ef := range c.Effects {
+		if ef.Type == ItemEffectOpenRewardChest || ef.Type == ItemEffectOpenWeaponChest {
+			return ef.Type
+		}
+	}
+	return ItemEffectNone
 }
 
 // DestructibleConfig 权威可破坏物/矿石配置（由 Luban tbdestructibleconfig.json 驱动）。
@@ -603,20 +644,20 @@ func init() {
 	maxInputBudget = g.MaxInputsPerTick
 	maxRoomEnemiesCap = g.MaxRoomEnemiesCap
 
-	PickupHealthAmount = mustItem(PickupConfigSmallHealth).EffectValue
-	PickupHealthLargeAmount = mustItem(PickupConfigLargeHealth).EffectValue
-	PickupEnergySmallAmount = mustItem(PickupConfigSmallEnergy).EffectValue
-	PickupEnergyLargeAmount = mustItem(PickupConfigLargeEnergy).EffectValue
-	PickupRestoreHealthAmount = mustItem(PickupConfigRestorePotion).EffectValue
-	PickupRestoreEnergyAmount = mustItem(PickupConfigRestorePotion).SecondaryEffectValue
-	PickupSmallGoldAmount = uint32(mustItem(PickupConfigSmallGold).EffectValue)
-	PickupLargeGoldAmount = uint32(mustItem(PickupConfigLargeGold).EffectValue)
-	PickupEnergyOrbAmount = mustItem(PickupConfigEnergyOrb).EffectValue
-	if rc := mustItem(PickupConfigRewardChest); rc.EffectType != ItemEffectRewardChest {
-		panic(fmt.Sprintf("world: item id=%d effectType=%d, want %d", rc.ID, rc.EffectType, ItemEffectRewardChest))
+	PickupHealthAmount = mustItem(PickupConfigSmallHealth).EffectValue(ItemEffectRestoreHealth)
+	PickupHealthLargeAmount = mustItem(PickupConfigLargeHealth).EffectValue(ItemEffectRestoreHealth)
+	PickupEnergySmallAmount = mustItem(PickupConfigSmallEnergy).EffectValue(ItemEffectRestoreEnergy)
+	PickupEnergyLargeAmount = mustItem(PickupConfigLargeEnergy).EffectValue(ItemEffectRestoreEnergy)
+	PickupRestoreHealthAmount = mustItem(PickupConfigRestorePotion).EffectValue(ItemEffectRestoreHealth)
+	PickupRestoreEnergyAmount = mustItem(PickupConfigRestorePotion).EffectValue(ItemEffectRestoreEnergy)
+	PickupSmallGoldAmount = uint32(mustItem(PickupConfigSmallGold).EffectValue(ItemEffectAddGold))
+	PickupLargeGoldAmount = uint32(mustItem(PickupConfigLargeGold).EffectValue(ItemEffectAddGold))
+	PickupEnergyOrbAmount = mustItem(PickupConfigEnergyOrb).EffectValue(ItemEffectRestoreEnergy)
+	if rc := mustItem(PickupConfigRewardChest); !rc.HasEffect(ItemEffectOpenRewardChest) {
+		panic(fmt.Sprintf("world: item id=%d missing effect %d (effects=%+v)", rc.ID, ItemEffectOpenRewardChest, rc.Effects))
 	}
-	if wc := mustItem(PickupConfigWeaponChest); wc.EffectType != ItemEffectWeaponChest {
-		panic(fmt.Sprintf("world: item id=%d effectType=%d, want %d", wc.ID, wc.EffectType, ItemEffectWeaponChest))
+	if wc := mustItem(PickupConfigWeaponChest); !wc.HasEffect(ItemEffectOpenWeaponChest) {
+		panic(fmt.Sprintf("world: item id=%d missing effect %d (effects=%+v)", wc.ID, ItemEffectOpenWeaponChest, wc.Effects))
 	}
 
 	goldOre := mustDestructible(DestructibleConfigGoldOre)
@@ -1117,25 +1158,32 @@ func parseItemTable(raw []byte) (map[uint32]ItemConfig, []uint32, error) {
 		if _, dup := out[r.ID]; dup {
 			return nil, nil, fmt.Errorf("duplicate item id=%d", r.ID)
 		}
-		switch r.EffectType {
-		case ItemEffectHealth, ItemEffectEnergy, ItemEffectGold:
-			if r.EffectValue <= 0 || r.SecondaryEffectValue < 0 {
-				return nil, nil, fmt.Errorf("item id=%d: invalid effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
-			}
-		case ItemEffectRestore:
-			if r.EffectValue <= 0 || r.SecondaryEffectValue <= 0 {
-				return nil, nil, fmt.Errorf("item id=%d: restore item requires positive primary & secondary effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
-			}
-		case ItemEffectRewardChest, ItemEffectWeaponChest:
-			if r.AutoMagnet {
-				return nil, nil, fmt.Errorf("item id=%d: chest item must not have autoMagnet=true", r.ID)
-			}
-			if r.EffectValue < 0 || r.SecondaryEffectValue < 0 {
-				return nil, nil, fmt.Errorf("item id=%d: invalid chest effect values (%d, %d)", r.ID, r.EffectValue, r.SecondaryEffectValue)
-			}
-		default:
-			return nil, nil, fmt.Errorf("item id=%d: unsupported effectType=%d", r.ID, r.EffectType)
+		if len(r.Effects) == 0 {
+			return nil, nil, fmt.Errorf("item id=%d: effects must not be empty", r.ID)
 		}
+		var hasChest bool
+		for idx, ef := range r.Effects {
+			switch ef.Type {
+			case ItemEffectRestoreHealth, ItemEffectRestoreEnergy, ItemEffectAddGold:
+				if ef.Value <= 0 {
+					return nil, nil, fmt.Errorf("item id=%d: effect[%d] type=%d requires positive value, got %d", r.ID, idx, ef.Type, ef.Value)
+				}
+			case ItemEffectOpenRewardChest, ItemEffectOpenWeaponChest:
+				hasChest = true
+				if r.AutoMagnet {
+					return nil, nil, fmt.Errorf("item id=%d: chest item must not have autoMagnet=true", r.ID)
+				}
+				if ef.Value < 0 {
+					return nil, nil, fmt.Errorf("item id=%d: invalid chest effect[%d] value=%d", r.ID, idx, ef.Value)
+				}
+			default:
+				return nil, nil, fmt.Errorf("item id=%d: unsupported effect[%d] type=%d", r.ID, idx, ef.Type)
+			}
+		}
+		if hasChest && len(r.Effects) != 1 {
+			return nil, nil, fmt.Errorf("item id=%d: chest item must have exactly 1 effect, got %d", r.ID, len(r.Effects))
+		}
+		r.Effects = append([]ItemEffect(nil), r.Effects...)
 		out[r.ID] = r
 		order = append(order, r.ID)
 	}

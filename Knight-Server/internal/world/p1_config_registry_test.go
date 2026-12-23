@@ -109,8 +109,10 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 		t.Fatalf("expected version=2, got snap=%d cur=%d", snap.Version, reg.Current().Version)
 	}
 
-	// 校验 Base() 依然不可变
-	if base.Characters[1].BaseHP == 180 || base.Weapons[4].Damage == 55 || base.Enemies[101].MaxHP == 800 || base.Items[5].EffectValue == 65 {
+	// 校验 Base() 依然不可变（含 ItemConfig.Effects 切片深拷贝隔离）
+	if base.Characters[1].BaseHP == 180 || base.Weapons[4].Damage == 55 || base.Enemies[101].MaxHP == 800 ||
+		base.Items[5].EffectValue == 65 || base.Items[5].SecondaryEffectValue == 120 ||
+		base.itemSpecs[5].EffectValue(ItemEffectRestoreHealth) != 40 || base.itemSpecs[5].EffectValue(ItemEffectRestoreEnergy) != 80 {
 		t.Fatal("Base() snapshot was mutated by ApplyOverrides!")
 	}
 
@@ -143,8 +145,11 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	}
 
 	it5, ok := GetItemConfig(5)
-	if !ok || it5.EffectValue != 65 || it5.SecondaryEffectValue != 120 || it5.ShopPrice != 60 {
+	if !ok || it5.EffectValue(ItemEffectRestoreHealth) != 65 || it5.EffectValue(ItemEffectRestoreEnergy) != 120 || it5.ShopPrice != 60 {
 		t.Fatalf("GetItemConfig(5) = %+v", it5)
+	}
+	if snap.Items[5].EffectValue != 65 || snap.Items[5].SecondaryEffectValue != 120 || snap.Items[5].ShopPrice != 60 {
+		t.Fatalf("snap.Items[5] = %+v", snap.Items[5])
 	}
 	if ShopPriceForItem(5) != 60 {
 		t.Fatalf("ShopPriceForItem(5) = %d, want 60", ShopPriceForItem(5))
@@ -232,6 +237,7 @@ func TestConfigRegistryRejectsInvalidOverrides(t *testing.T) {
 		{"item unknown id", ConfigOverrideEntry{Scope: "item", ItemKey: "999", Patch: map[string]any{"shop_price": 10}}},
 		{"item zero effect", ConfigOverrideEntry{Scope: "item", ItemKey: "1", Patch: map[string]any{"effect_value": 0}}},
 		{"item restore zero secondary", ConfigOverrideEntry{Scope: "item", ItemKey: "5", Patch: map[string]any{"secondary_effect_value": 0}}},
+		{"item single positive secondary", ConfigOverrideEntry{Scope: "item", ItemKey: "1", Patch: map[string]any{"secondary_effect_value": 10}}},
 		{"item neg price", ConfigOverrideEntry{Scope: "item", ItemKey: "1", Patch: map[string]any{"shop_price": -5}}},
 		{"item string val", ConfigOverrideEntry{Scope: "item", ItemKey: "1", Patch: map[string]any{"shop_price": "20"}}},
 		{"item unknown field", ConfigOverrideEntry{Scope: "item", ItemKey: "1", Patch: map[string]any{"duration_sec": 5}}},
@@ -345,8 +351,8 @@ func TestConfigRegistryPerRoomSnapshotIsolation(t *testing.T) {
 		healed1, _, _, _ := applyItemEffectWithSnap(room1.players[0], PickupConfigSmallHealth, room1.cfgSnap)
 		room2.players[0].HP = 10
 		healed2, _, _, _ := applyItemEffectWithSnap(room2.players[0], PickupConfigSmallHealth, room2.cfgSnap)
-		if healed1 != baseItem1.EffectValue || healed2 != 85 {
-			t.Errorf("item heal isolation failed: room1=%d (want %d) room2=%d (want 85)", healed1, baseItem1.EffectValue, healed2)
+		if healed1 != baseItem1.EffectValue(ItemEffectRestoreHealth) || healed2 != 85 {
+			t.Errorf("item heal isolation failed: room1=%d (want %d) room2=%d (want 85)", healed1, baseItem1.EffectValue(ItemEffectRestoreHealth), healed2)
 		}
 
 		// 验证 Room 102 结算应用 3.0 蓝币倍率

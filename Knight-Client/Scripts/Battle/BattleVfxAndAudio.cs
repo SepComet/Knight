@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using SepCore.Definition;
 using SepCore.Runtime.Sound;
 
 namespace SepCore.Battle;
@@ -28,7 +29,7 @@ public readonly record struct PickupPopupEntry(
 /// 道具拾取飘字/音效决策器（纯 C#，可脱离 Godot 单元测试）：
 /// - 武器/金币/回血/回蓝按实际正增量生成对应条目；
 /// - 复原药水（5）同时携带正回血与正回蓝时，依次产出两条叠层飘字（<c>+HP</c> 绿色 + <c>+能量</c> 蓝色）；
-/// - 当增量均为 0 时仅在 Luban 配置显式提供 <c>PopupText</c> 时生成增益飘字，
+/// - 当增量均为 0 时仅对宝箱（<c>OpenRewardChest</c>/<c>OpenWeaponChest</c>）生成开启飘字，
 ///   5 种药水（1~5）与自动吸附资源（11/12/13）的 0 增量事件一律跳过，不弹出误导性“道具拾取”。
 /// </summary>
 public static class PickupPopupResolver
@@ -67,13 +68,7 @@ public static class PickupPopupResolver
             return entries;
 
         if (TryResolveChestPopup(itemConfigId, out var chestEntry))
-        {
             entries.Add(chestEntry);
-            return entries;
-        }
-
-        if (TryResolveBuffPopup(itemConfigId, out var buffEntry))
-            entries.Add(buffEntry);
 
         return entries;
     }
@@ -82,26 +77,14 @@ public static class PickupPopupResolver
     {
         if (GameCatalog.IsChestPickup(itemConfigId) && GameCatalog.TryGetItem(itemConfigId, out var item))
         {
-            var text = !string.IsNullOrWhiteSpace(item.PopupText)
-                ? item.PopupText
-                : (item.EffectType == GameCatalog.ItemEffectWeaponChest ? "开启武器宝箱!" : "开启奖励宝箱!");
-            var colorHex = !string.IsNullOrWhiteSpace(item.AccentColorHex) ? item.AccentColorHex : "fbbf24";
-            var scale = item.EffectType == GameCatalog.ItemEffectWeaponChest ? 1.22f : 1.15f;
+            var isWeaponChest = item.HasEffect(ItemEffectType.OpenWeaponChest);
+            var text = $"开启{item.DisplayName}!";
+            var colorHex = GameCatalog.ResolveItemAccentColorHex(item);
+            var scale = isWeaponChest ? 1.22f : 1.15f;
             entry = new PickupPopupEntry(PickupPopupKind.Chest, text, colorHex, scale);
             return true;
         }
 
-        entry = default;
-        return false;
-    }
-
-    public static bool TryResolveBuffPopup(uint itemConfigId, out PickupPopupEntry entry)
-    {
-        if (GameCatalog.TryGetItem(itemConfigId, out var item) && !string.IsNullOrWhiteSpace(item.PopupText))
-        {
-            entry = new PickupPopupEntry(PickupPopupKind.Buff, item.PopupText, item.AccentColorHex, 1.05f);
-            return true;
-        }
         entry = default;
         return false;
     }

@@ -622,7 +622,7 @@ func TestSameTickDualContestRewardChestPotionNoBlindPickupOrSpuriousReject(t *te
 		probeRoom.handleRoomLoaded(101, 2)
 		probeRoom.handleRoomLoaded(102, 2)
 		probeRoom.pickups = nil
-		probeRoom.spawnChestLoot(Vec2{X: 15, Y: 10}, ItemEffectRewardChest)
+		probeRoom.spawnChestLoot(Vec2{X: 15, Y: 10}, ItemEffectOpenRewardChest)
 		for _, pk := range probeRoom.pickups {
 			if isPotionConfig(pk.ConfigID) {
 				potionSeed = seed
@@ -830,17 +830,49 @@ func TestParseGlobalAndItemTableChestBoundsValidation(t *testing.T) {
 		t.Fatal("isValidNonNegFloat32 must reject NaN/Inf")
 	}
 
-	// ItemTable 宝箱项校验：autoMagnet=true 或负值必须被拒
+	// ItemTable 宝箱项与效果列表校验：autoMagnet=true、负值、空效果或未知类型必须被拒
 	badChestMagnet, _ := json.Marshal([]ItemConfig{{
-		ID: 31, CodeName: "RewardChest", EffectType: ItemEffectRewardChest, AutoMagnet: true,
+		ID: 31, CodeName: "RewardChest", AutoMagnet: true,
+		Effects: []ItemEffect{{Type: ItemEffectOpenRewardChest, Value: 0}},
 	}})
 	if _, _, err := parseItemTable(badChestMagnet); err == nil {
 		t.Fatal("parseItemTable must reject chest with autoMagnet=true")
 	}
 	badChestVal, _ := json.Marshal([]ItemConfig{{
-		ID: 32, CodeName: "WeaponChest", EffectType: ItemEffectWeaponChest, EffectValue: -1,
+		ID: 32, CodeName: "WeaponChest",
+		Effects: []ItemEffect{{Type: ItemEffectOpenWeaponChest, Value: -1}},
 	}})
 	if _, _, err := parseItemTable(badChestVal); err == nil {
-		t.Fatal("parseItemTable must reject chest with negative effectValue")
+		t.Fatal("parseItemTable must reject chest with negative effect value")
+	}
+	badEmptyEffects, _ := json.Marshal([]ItemConfig{{
+		ID: 1, CodeName: "Empty",
+	}})
+	if _, _, err := parseItemTable(badEmptyEffects); err == nil {
+		t.Fatal("parseItemTable must reject item with empty effects")
+	}
+	badNoneEffect, _ := json.Marshal([]ItemConfig{{
+		ID: 1, CodeName: "NoneEffect",
+		Effects: []ItemEffect{{Type: ItemEffectNone, Value: 10}},
+	}})
+	if _, _, err := parseItemTable(badNoneEffect); err == nil {
+		t.Fatal("parseItemTable must reject item with ItemEffectNone")
+	}
+	badNonPosHeal, _ := json.Marshal([]ItemConfig{{
+		ID: 1, CodeName: "ZeroHeal",
+		Effects: []ItemEffect{{Type: ItemEffectRestoreHealth, Value: 0}},
+	}})
+	if _, _, err := parseItemTable(badNonPosHeal); err == nil {
+		t.Fatal("parseItemTable must reject restore/gold item with non-positive value")
+	}
+	badMixedChest, _ := json.Marshal([]ItemConfig{{
+		ID: 31, CodeName: "MixedChest",
+		Effects: []ItemEffect{
+			{Type: ItemEffectOpenRewardChest, Value: 0},
+			{Type: ItemEffectAddGold, Value: 10},
+		},
+	}})
+	if _, _, err := parseItemTable(badMixedChest); err == nil {
+		t.Fatal("parseItemTable must reject chest item mixed with extra effects")
 	}
 }

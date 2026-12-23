@@ -119,10 +119,7 @@ public static class GroundPromptFormatter
 
         if (GameCatalog.TryGetItem(itemConfigId, out var item))
         {
-            var title = isShop && !string.IsNullOrWhiteSpace(item.ShopDisplayName)
-                ? item.ShopDisplayName
-                : item.DisplayName;
-            return (title, item.Description, item.AccentColorHex);
+            return (item.DisplayName, item.Description, GameCatalog.ResolveItemAccentColorHex(item));
         }
 
         return ("补给道具", "点击交互使用", "a3e635");
