@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { Clock, FlaskConical, Hash, Skull, Swords, Trophy } from 'lucide-vue-next'
 import { getMatchDetail } from '@/api/endpoints'
 import type { MatchDetailResponse } from '@/types/admin'
-import { getBossName, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
+import { getBossName, getBossSprite, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
 import {
   formatDateTime,
   formatDuration,
@@ -105,8 +105,14 @@ watch(
             <Skull class="w-3.5 h-3.5 text-hp" />
             <span>遭遇 Boss</span>
           </div>
-          <div class="text-sm font-semibold text-slate-100 mt-1.5">
-            {{ getBossName(detail.match.boss_id) }}
+          <div class="text-sm font-semibold text-slate-100 mt-1.5 flex items-center gap-2">
+            <PixelSprite
+              v-if="getBossSprite(detail.match.boss_id)"
+              :src="getBossSprite(detail.match.boss_id)!"
+              :alt="getBossName(detail.match.boss_id)"
+              :size="22"
+            />
+            <span>{{ getBossName(detail.match.boss_id) }}</span>
           </div>
         </div>
 

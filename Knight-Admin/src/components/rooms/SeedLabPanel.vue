@@ -11,7 +11,6 @@ import {
   ImageDown,
   Play,
   Route,
-  Skull,
   Timer,
 } from 'lucide-vue-next'
 import { benchmarkSeeds, inspectSeed } from '@/api/endpoints'
@@ -23,9 +22,10 @@ import type {
   SeedFloorNode,
   SeedInspectResult,
 } from '@/types/admin'
-import { getBossName, getRoomRoleMeta } from '@/constants/gameMeta'
+import { getBossName, getEnemyMeta, getRoomRoleMeta } from '@/constants/gameMeta'
 import { formatNumber, formatPercent } from '@/utils/format'
 import EChartBox from '@/components/common/EChartBox.vue'
+import PixelSprite from '@/components/common/PixelSprite.vue'
 import StateBanner from '@/components/common/StateBanner.vue'
 
 const props = defineProps<{
@@ -602,14 +602,18 @@ onMounted(() => {
         <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center gap-3 md:col-span-2">
             <div
-              class="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
+              class="w-11 h-11 rounded-lg border flex items-center justify-center shrink-0"
               :class="
                 inspectData.boss_id === 101
-                  ? 'bg-hp/15 border-hp/40 text-hp'
-                  : 'bg-gems/15 border-gems/40 text-purple-300'
+                  ? 'bg-hp/15 border-hp/40'
+                  : 'bg-gems/15 border-gems/40'
               "
             >
-              <Skull class="w-5 h-5" />
+              <PixelSprite
+                :src="getEnemyMeta(inspectData.boss_id).sprite"
+                :alt="inspectData.boss_name || getBossName(inspectData.boss_id)"
+                :size="34"
+              />
             </div>
             <div class="min-w-0">
               <div class="text-[11px] text-slate-500">1-3 终局 Boss 分配</div>

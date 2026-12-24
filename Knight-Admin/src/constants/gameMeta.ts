@@ -18,10 +18,20 @@ export interface WeaponMeta {
   rarity: number
 }
 
+export interface EnemyMeta {
+  id: number
+  codeName: string
+  displayName: string
+  sprite: string
+  isBoss: boolean
+  color: string
+}
+
 export interface BossMeta {
   id: number
   displayName: string
   codeName: string
+  sprite: string
   color: string
 }
 
@@ -113,9 +123,21 @@ export const WEAPONS: Record<number, WeaponMeta> = {
   14: { id: 14, codeName: 'ThunderSpear', displayName: '雷电长矛', sprite: '/sprites/weapon_14.png', rarity: 5 },
 }
 
+export const ENEMIES: Record<number, EnemyMeta> = {
+  1: { id: 1, codeName: 'Melee', displayName: '近战追击怪', sprite: '/sprites/enemy_1.png', isBoss: false, color: '#4CD137' },
+  2: { id: 2, codeName: 'Ranged', displayName: '远程射手', sprite: '/sprites/enemy_2.png', isBoss: false, color: '#9B59B6' },
+  3: { id: 3, codeName: 'Elite', displayName: '精英近战卫士', sprite: '/sprites/enemy_3.png', isBoss: false, color: '#E67E22' },
+  4: { id: 4, codeName: 'Sniper', displayName: '远程狙击手', sprite: '/sprites/enemy_4.png', isBoss: false, color: '#38BDF8' },
+  5: { id: 5, codeName: 'Turret', displayName: '散射炮台', sprite: '/sprites/enemy_5.png', isBoss: false, color: '#F97316' },
+  6: { id: 6, codeName: 'Kamikaze', displayName: '自爆冲锋怪', sprite: '/sprites/enemy_6.png', isBoss: false, color: '#EF4444' },
+  7: { id: 7, codeName: 'Priest', displayName: '召唤祭司', sprite: '/sprites/enemy_7.png', isBoss: false, color: '#2DD4BF' },
+  101: { id: 101, codeName: 'BossLord', displayName: '地牢领主', sprite: '/sprites/enemy_101.png', isBoss: true, color: '#E5534B' },
+  102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', sprite: '/sprites/enemy_102.png', isBoss: true, color: '#8B5CF6' },
+}
+
 export const BOSSES: Record<number, BossMeta> = {
-  101: { id: 101, codeName: 'BossLord', displayName: '地牢领主', color: '#E5534B' },
-  102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', color: '#8B5CF6' },
+  101: { id: 101, codeName: 'BossLord', displayName: '地牢领主', sprite: '/sprites/enemy_101.png', color: '#E5534B' },
+  102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', sprite: '/sprites/enemy_102.png', color: '#8B5CF6' },
 }
 
 export const MAX_CHARACTER_LEVEL = 7
@@ -185,9 +207,26 @@ export function getWeaponMeta(id?: number): WeaponMeta {
   }
 }
 
+export function getEnemyMeta(id?: number): EnemyMeta {
+  if (id && ENEMIES[id]) return ENEMIES[id]
+  return {
+    id: id ?? 0,
+    codeName: `Enemy#${id ?? 0}`,
+    displayName: id ? `怪物 #${id}` : '未知怪物',
+    sprite: '/sprites/enemy_1.png',
+    isBoss: Boolean(id && id >= 100),
+    color: '#94A3B8',
+  }
+}
+
 export function getBossName(id?: number): string {
   if (!id) return '未遭遇 Boss'
   return BOSSES[id]?.displayName ?? `Boss #${id}`
+}
+
+export function getBossSprite(id?: number): string | null {
+  if (!id) return null
+  return BOSSES[id]?.sprite ?? null
 }
 
 export const COIN_SOURCE_LABELS: Record<string, { label: string; colorClass: string }> = {

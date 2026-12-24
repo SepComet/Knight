@@ -18,6 +18,7 @@ import type {
 } from '@/types/admin'
 import {
   BOSSES,
+  getBossSprite,
   getCharacterMeta,
   getWeaponMeta,
 } from '@/constants/gameMeta'
@@ -678,18 +679,36 @@ const stageFunnelOption = computed<EChartsOption>(() => {
             <div
               v-for="b in balance.bosses"
               :key="b.boss_id"
-              class="p-2.5 rounded-lg bg-obsidian border border-border flex items-center justify-between"
+              class="p-2.5 rounded-lg bg-obsidian border border-border flex items-center justify-between gap-2.5"
             >
-              <div>
-                <div class="text-xs font-semibold text-slate-200">
-                  {{ b.name || BOSSES[b.boss_id]?.displayName || `Boss #${b.boss_id}` }}
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div
+                  class="w-9 h-9 rounded-md border flex items-center justify-center shrink-0"
+                  :class="
+                    b.boss_id === 101
+                      ? 'bg-hp/15 border-hp/40'
+                      : 'bg-gems/15 border-gems/40'
+                  "
+                >
+                  <PixelSprite
+                    v-if="getBossSprite(b.boss_id)"
+                    :src="getBossSprite(b.boss_id)!"
+                    :alt="b.name || BOSSES[b.boss_id]?.displayName || `Boss #${b.boss_id}`"
+                    :size="28"
+                  />
+                  <Skull v-else class="w-4 h-4 text-hp" />
                 </div>
-                <div class="text-[11px] font-mono tabular-nums text-slate-500">
-                  遭遇 {{ b.matches }} 局 · 击败 {{ b.victories }} 次
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-200 truncate">
+                    {{ b.name || BOSSES[b.boss_id]?.displayName || `Boss #${b.boss_id}` }}
+                  </div>
+                  <div class="text-[11px] font-mono tabular-nums text-slate-500">
+                    遭遇 {{ b.matches }} 局 · 击败 {{ b.victories }} 次
+                  </div>
                 </div>
               </div>
               <span
-                class="text-sm font-bold font-mono tabular-nums"
+                class="text-sm font-bold font-mono tabular-nums shrink-0"
                 :class="(b.win_rate > 1 ? b.win_rate : b.win_rate * 100) >= 50 ? 'text-healthy' : 'text-hp'"
               >
                 {{ formatPercent(b.win_rate) }}

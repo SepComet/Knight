@@ -34,6 +34,7 @@ import type {
 } from '@/types/admin'
 import {
   getCharacterMeta,
+  getEnemyMeta,
   getItemSprite,
   getWeaponMeta,
 } from '@/constants/gameMeta'
@@ -976,14 +977,18 @@ onMounted(loadConfig)
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div
-              class="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
+              class="w-11 h-11 rounded-lg border flex items-center justify-center shrink-0"
               :class="
                 en.is_boss || en.id >= 100
-                  ? 'bg-hp/20 border-hp/50 text-hp'
-                  : 'bg-obsidian border-border text-slate-300'
+                  ? 'bg-hp/15 border-hp/45'
+                  : 'bg-obsidian border-border'
               "
             >
-              <Skull class="w-5 h-5" />
+              <PixelSprite
+                :src="getEnemyMeta(en.id).sprite"
+                :alt="en.display_name || getEnemyMeta(en.id).displayName"
+                :size="en.is_boss || en.id >= 100 ? 34 : 28"
+              />
             </div>
             <div>
               <div class="flex items-center gap-2">

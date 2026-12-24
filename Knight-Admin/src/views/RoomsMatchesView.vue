@@ -24,7 +24,7 @@ import type {
   RunningRoomSummary,
   WaitingRoomSummary,
 } from '@/types/admin'
-import { getBossName, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
+import { getBossName, getBossSprite, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
 import {
   formatDateTime,
   formatDuration,
@@ -590,7 +590,17 @@ onMounted(() => {
                   {{ m.reached_stage || '—' }}
                   <span class="text-slate-500">({{ m.rooms_cleared ?? 0 }} 房)</span>
                 </td>
-                <td class="px-4 py-2.5 text-slate-300">{{ getBossName(m.boss_id) }}</td>
+                <td class="px-4 py-2.5 text-slate-300">
+                  <div class="inline-flex items-center gap-1.5">
+                    <PixelSprite
+                      v-if="getBossSprite(m.boss_id)"
+                      :src="getBossSprite(m.boss_id)!"
+                      :alt="getBossName(m.boss_id)"
+                      :size="20"
+                    />
+                    <span>{{ getBossName(m.boss_id) }}</span>
+                  </div>
+                </td>
                 <td class="px-4 py-2.5 font-mono tabular-nums" @click.stop>
                   <button
                     v-if="m.seed"
