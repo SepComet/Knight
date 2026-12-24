@@ -21,10 +21,10 @@ LubanComponent="*res://Scripts/Runtime/Luban/LubanComponent.cs"
 EventComponent="*res://Scripts/Runtime/Event/EventComponent.cs"
 NetworkComponent="*res://Scripts/Runtime/Network/NetworkComponent.cs"
 UIComponent="*res://Scripts/Runtime/UI/UIComponent.cs"
-SoundComponent="*res://Scripts/Runtime/Sound/SoundComponent.cs"
-EntityComponent="*res://Scripts/Runtime/Entity/EntityComponent.cs"
 DevAgentComponent="*res://Scripts/DevAgent/DevAgentComponent.cs"
 _fennara_game_capture="*res://addons/fennara/runtime/game_capture_helper.gd"
+SoundComponent="*res://Scripts/Runtime/Sound/SoundComponent.cs"
+EntityComponent="*res://Scripts/Runtime/Entity/EntityComponent.cs"
 
 [dotnet]
 
@@ -82,3 +82,7 @@ player_skill={
 http_base_url="http://106.12.111.150:37780/"
 kcp_host="106.12.111.150"
 kcp_port=37777
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true

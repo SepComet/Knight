@@ -6,7 +6,19 @@
     <!-- Luban 运行时 ByteBuf 使用指针读写 -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('android'))">
+    <!-- Android 发布启用 partial 裁剪（link/full 会因类库无入口点报 IL1034） -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" Version="3.33.0" />
   </ItemGroup>
+  <Target Name="RemoveAndroidStaticArchives" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('android'))">
+    <!-- 运行时只加载 .so，剔除 runtime pack 附带的编译期静态库 *.a（约 57 MB） -->
+    <ItemGroup>
+      <_AndroidStaticArchives Include="$(PublishDir)*.a" />
+    </ItemGroup>
+    <Delete Files="@(_AndroidStaticArchives)" />
+  </Target>
 </Project>
