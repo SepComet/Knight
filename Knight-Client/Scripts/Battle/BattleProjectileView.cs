@@ -7,25 +7,84 @@ using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
 
+/// <summary>子弹多交互物增幅视觉分类（纯 C#，可直接单元测试）。</summary>
+public enum ProjectileVisualStyle
+{
+    None = 0,
+    Flame = 1,
+    Arcane = 2,
+    Thunder = 3,
+    Deflected = 4,
+    FlameArcane = 5,
+    FlameThunder = 6,
+    ArcaneThunder = 7,
+    TriElement = 8,
+}
+
 /// <summary>
 /// 投射物实体视图（实现 <see cref="IBattleEntityView"/>）。
 /// 按服务端 config_id 区分玩家武器弹道（含 7 反弹等离子球、8 制式手枪弹、9 元素法球、10 加特林密集弹等）、远程怪火球与 Boss 弹幕，
-/// 并支持 C5 子弹强化视觉（烈焰/奥术/雷电/弹反）与世界坐标渐变拖尾。
+/// 并支持 C5/D1 子弹多交互物增幅位掩码视觉（单色烈焰/奥术/雷电/弹反 + 火奥联动/火雷复合/奥雷/三元）与世界坐标渐变拖尾。
 /// </summary>
 public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
 {
     public Node2D Node => this;
     public uint ConfigId { get; private set; }
     public ProjectileEnhanceKind Enhancement { get; private set; } = ProjectileEnhanceKind.ProjEnhanceNone;
+    public uint EnhanceFlags { get; private set; }
+    public ProjectileVisualStyle VisualStyle { get; private set; } = ProjectileVisualStyle.None;
     public Color CoreColor => _coreColor;
 
     private Color _baseCoreColor = new("fff4a3");
     private Color _baseGlowColor = new("ff9f43", 0.45f);
     private Color _coreColor = new("fff4a3");
     private Color _glowColor = new("ff9f43", 0.45f);
+    private Color? _secondaryTrailColor;
     private float _radius = 4.5f;
     private float _lengthScale = 3.2f;
     private bool _elongated = true;
+
+    /// <summary>将旧版单枚举与新版位掩码统一归一化为最终视觉类别（纯 C#，可直接单元测试）。</summary>
+    public static ProjectileVisualStyle ResolveVisualStyle(ProjectileEnhanceKind legacyEnhance, uint enhanceFlags)
+    {
+        var flags = enhanceFlags;
+        if (flags == 0u && legacyEnhance != ProjectileEnhanceKind.ProjEnhanceNone)
+        {
+            flags = legacyEnhance switch
+            {
+                ProjectileEnhanceKind.ProjEnhanceFlame => (uint)ProjectileEnhanceFlag.EnhanceFlagFlame,
+                ProjectileEnhanceKind.ProjEnhanceArcane => (uint)ProjectileEnhanceFlag.EnhanceFlagArcane,
+                ProjectileEnhanceKind.ProjEnhanceThunder => (uint)ProjectileEnhanceFlag.EnhanceFlagThunder,
+                ProjectileEnhanceKind.ProjEnhanceDeflected => (uint)ProjectileEnhanceFlag.EnhanceFlagDeflected,
+                _ => 0u,
+            };
+        }
+
+        var hasFlame = (flags & (uint)ProjectileEnhanceFlag.EnhanceFlagFlame) != 0u;
+        var hasArcane = (flags & (uint)ProjectileEnhanceFlag.EnhanceFlagArcane) != 0u;
+        var hasThunder = (flags & (uint)ProjectileEnhanceFlag.EnhanceFlagThunder) != 0u;
+        var hasDeflected = (flags & (uint)ProjectileEnhanceFlag.EnhanceFlagDeflected) != 0u;
+        var hasFlameArcane = (flags & (uint)ProjectileEnhanceFlag.EnhanceFlagFlameArcane) != 0u
+            || (hasFlame && hasArcane);
+
+        if (hasFlameArcane && hasThunder)
+            return ProjectileVisualStyle.TriElement;
+        if (hasFlameArcane)
+            return ProjectileVisualStyle.FlameArcane;
+        if (hasFlame && hasThunder)
+            return ProjectileVisualStyle.FlameThunder;
+        if (hasArcane && hasThunder)
+            return ProjectileVisualStyle.ArcaneThunder;
+        if (hasDeflected)
+            return ProjectileVisualStyle.Deflected;
+        if (hasThunder)
+            return ProjectileVisualStyle.Thunder;
+        if (hasArcane)
+            return ProjectileVisualStyle.Arcane;
+        if (hasFlame)
+            return ProjectileVisualStyle.Flame;
+        return ProjectileVisualStyle.None;
+    }
 
     private Line2D? _trail;
     private readonly Queue<Vector2> _trailPoints = new();
@@ -45,6 +104,9 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         _pulseTime = 0f;
         _trailPoints.Clear();
         Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
+        EnhanceFlags = 0u;
+        VisualStyle = ProjectileVisualStyle.None;
+        _secondaryTrailColor = null;
         Rotation = 0f;
         if (_trail != null)
         {
@@ -75,7 +137,10 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         _baseGlowColor = new Color(glow.R, glow.G, glow.B, proj.IsExplosiveVfx ? 0.6f : 0.55f);
         _coreColor = _baseCoreColor;
         _glowColor = _baseGlowColor;
+        _secondaryTrailColor = null;
         Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
+        EnhanceFlags = 0u;
+        VisualStyle = ProjectileVisualStyle.None;
         _elongated = proj.Elongated;
         _lengthScale = proj.LengthScale;
 
@@ -87,29 +152,56 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         QueueRedraw();
     }
 
-    public void UpdateEnhancement(ProjectileEnhanceKind enhance)
+    public void UpdateEnhancement(ProjectileEnhanceKind enhance, uint enhanceFlags = 0u)
     {
-        if (Enhancement == enhance)
+        var style = ResolveVisualStyle(enhance, enhanceFlags);
+        if (Enhancement == enhance && EnhanceFlags == enhanceFlags && VisualStyle == style)
             return;
 
         Enhancement = enhance;
-        switch (enhance)
+        EnhanceFlags = enhanceFlags;
+        VisualStyle = style;
+        _secondaryTrailColor = null;
+
+        switch (style)
         {
-            case ProjectileEnhanceKind.ProjEnhanceFlame:
+            case ProjectileVisualStyle.Flame:
                 _coreColor = new Color("fef08a");
                 _glowColor = new Color("f97316", 0.85f);
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceArcane:
+            case ProjectileVisualStyle.Arcane:
                 _coreColor = new Color("f5d0fe");
                 _glowColor = new Color("a855f7", 0.85f);
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceThunder:
+            case ProjectileVisualStyle.Thunder:
                 _coreColor = new Color("fef9c3");
                 _glowColor = new Color("38bdf8", 0.90f);
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceDeflected:
+            case ProjectileVisualStyle.Deflected:
                 _coreColor = Colors.White;
                 _glowColor = new Color("f43f5e", 0.92f);
+                break;
+            case ProjectileVisualStyle.FlameArcane:
+                // 烈焰×棱镜联动弹：炽金橙 + 奥术紫双色强化外观与拖尾
+                _coreColor = new Color("fef08a");
+                _glowColor = new Color("fb923c", 0.92f);
+                _secondaryTrailColor = new Color("a855f7", 0.88f);
+                break;
+            case ProjectileVisualStyle.FlameThunder:
+                // 火焰+雷电复合：橙青双色电火外观
+                _coreColor = new Color("fef9c3");
+                _glowColor = new Color("f97316", 0.92f);
+                _secondaryTrailColor = new Color("38bdf8", 0.92f);
+                break;
+            case ProjectileVisualStyle.ArcaneThunder:
+                _coreColor = new Color("f5d0fe");
+                _glowColor = new Color("a855f7", 0.90f);
+                _secondaryTrailColor = new Color("38bdf8", 0.90f);
+                break;
+            case ProjectileVisualStyle.TriElement:
+                _coreColor = Colors.White;
+                _glowColor = new Color("fb923c", 0.95f);
+                _secondaryTrailColor = new Color("c084fc", 0.92f);
                 break;
             default:
                 _coreColor = _baseCoreColor;
@@ -174,10 +266,20 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         if (_trail == null)
             return;
 
-        _trail.Width = Math.Max(2.5f, _radius * 1.45f);
+        var isComposite = _secondaryTrailColor.HasValue;
+        _trail.Width = Math.Max(2.5f, _radius * (isComposite ? 1.85f : 1.45f));
         var grad = new Gradient();
-        grad.SetColor(0, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0f));
-        grad.SetColor(1, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.72f));
+        if (_secondaryTrailColor is { } sec)
+        {
+            grad.SetColor(0, new Color(sec.R, sec.G, sec.B, 0f));
+            grad.AddPoint(0.45f, new Color(sec.R, sec.G, sec.B, 0.72f));
+            grad.SetColor(1, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.88f));
+        }
+        else
+        {
+            grad.SetColor(0, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0f));
+            grad.SetColor(1, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.72f));
+        }
         _trail.Gradient = grad;
     }
 
@@ -264,31 +366,78 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
 
     private void DrawEnhancementOverlay(float pulse)
     {
-        switch (Enhancement)
+        switch (VisualStyle)
         {
-            case ProjectileEnhanceKind.ProjEnhanceFlame:
+            case ProjectileVisualStyle.Flame:
                 DrawArc(Vector2.Zero, MathF.Max(6.5f, _radius * 1.65f) * pulse, 0f, Mathf.Tau, 14,
                     new Color("fb923c", 0.88f), 2.0f);
                 DrawRect(new Rect2(-_radius * 2.2f, -2.5f, _radius * 1.4f, 5f), new Color("ef4444", 0.85f));
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceArcane:
+            case ProjectileVisualStyle.Arcane:
                 DrawArc(Vector2.Zero, MathF.Max(7.0f, _radius * 1.8f) * pulse, _pulseTime * 0.6f, _pulseTime * 0.6f + Mathf.Tau, 12,
                     new Color("e879f9", 0.90f), 1.8f);
                 var p = new Vector2(MathF.Cos(_pulseTime), MathF.Sin(_pulseTime)) * (_radius * 1.8f);
                 DrawCircle(p, 2.0f, new Color("f5d0fe"));
                 DrawCircle(-p, 2.0f, new Color("c084fc"));
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceThunder:
+            case ProjectileVisualStyle.Thunder:
                 var tr = MathF.Max(7.5f, _radius * 1.9f) * pulse;
                 DrawArc(Vector2.Zero, tr, 0f, Mathf.Tau, 16, new Color("38bdf8", 0.92f), 2.0f);
                 DrawLine(new Vector2(-tr, -3f), new Vector2(0f, 3f), new Color("fde047", 0.95f), 1.6f);
                 DrawLine(new Vector2(0f, 3f), new Vector2(tr, -3f), new Color("fde047", 0.95f), 1.6f);
                 break;
-            case ProjectileEnhanceKind.ProjEnhanceDeflected:
+            case ProjectileVisualStyle.Deflected:
                 var dr = MathF.Max(7.0f, _radius * 1.8f) * pulse;
                 DrawArc(Vector2.Zero, dr, 0f, Mathf.Tau, 16, new Color("f43f5e", 0.95f), 2.2f);
                 DrawCircle(Vector2.Zero, MathF.Max(3.5f, _radius * 0.72f), Colors.White);
                 break;
+            case ProjectileVisualStyle.FlameArcane:
+            {
+                // 炽金橙外火环 + 旋转奥术紫内环 + 双色环绕光粒
+                var outerR = MathF.Max(8.5f, _radius * 2.15f) * pulse;
+                var innerR = MathF.Max(6.0f, _radius * 1.45f);
+                DrawArc(Vector2.Zero, outerR, 0f, Mathf.Tau, 18, new Color("fb923c", 0.94f), 2.2f);
+                DrawArc(Vector2.Zero, innerR, _pulseTime * 0.7f, _pulseTime * 0.7f + Mathf.Tau, 14,
+                    new Color("c084fc", 0.94f), 2.0f);
+                DrawRect(new Rect2(-_radius * 2.6f, -3f, _radius * 1.7f, 6f), new Color("f97316", 0.85f));
+                var orb = new Vector2(MathF.Cos(_pulseTime * 1.2f), MathF.Sin(_pulseTime * 1.2f)) * outerR;
+                DrawCircle(orb, 2.4f, new Color("fef08a"));
+                DrawCircle(-orb, 2.4f, new Color("e879f9"));
+                break;
+            }
+            case ProjectileVisualStyle.FlameThunder:
+            {
+                // 炽橙外环 + 青雷内弧 + 金青锯齿电火
+                var r = MathF.Max(8.5f, _radius * 2.1f) * pulse;
+                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 18, new Color("f97316", 0.92f), 2.2f);
+                DrawArc(Vector2.Zero, r * 0.74f, -_pulseTime * 0.8f, -_pulseTime * 0.8f + Mathf.Tau, 14,
+                    new Color("38bdf8", 0.94f), 1.9f);
+                DrawLine(new Vector2(-r, -3.5f), new Vector2(0f, 3.5f), new Color("7dd3fc", 0.95f), 1.8f);
+                DrawLine(new Vector2(0f, 3.5f), new Vector2(r, -3.5f), new Color("fde047", 0.95f), 1.8f);
+                break;
+            }
+            case ProjectileVisualStyle.ArcaneThunder:
+            {
+                var r = MathF.Max(8.2f, _radius * 2.05f) * pulse;
+                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 16, new Color("38bdf8", 0.92f), 2.0f);
+                DrawArc(Vector2.Zero, r * 0.72f, _pulseTime * 0.8f, _pulseTime * 0.8f + Mathf.Tau, 12,
+                    new Color("e879f9", 0.92f), 1.8f);
+                DrawLine(new Vector2(-r * 0.9f, -3f), new Vector2(r * 0.9f, 3f), new Color("f5d0fe", 0.92f), 1.5f);
+                break;
+            }
+            case ProjectileVisualStyle.TriElement:
+            {
+                var r = MathF.Max(9.2f, _radius * 2.3f) * pulse;
+                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 20, new Color("fb923c", 0.95f), 2.3f);
+                DrawArc(Vector2.Zero, r * 0.76f, _pulseTime * 0.9f, _pulseTime * 0.9f + Mathf.Tau, 16,
+                    new Color("c084fc", 0.95f), 2.0f);
+                DrawLine(new Vector2(-r, -3.5f), new Vector2(0f, 3.5f), new Color("38bdf8", 0.96f), 1.8f);
+                DrawLine(new Vector2(0f, 3.5f), new Vector2(r, -3.5f), new Color("fde047", 0.96f), 1.8f);
+                var orb = new Vector2(MathF.Cos(_pulseTime * 1.3f), MathF.Sin(_pulseTime * 1.3f)) * r;
+                DrawCircle(orb, 2.4f, new Color("fef08a"));
+                DrawCircle(-orb, 2.4f, new Color("7dd3fc"));
+                break;
+            }
         }
     }
 }

@@ -560,6 +560,8 @@ func safeAirdropPos(origin Vec2, geom CollisionGeom) Vec2 {
 }
 
 func (r *Room) gmClearEnemies() (string, error) {
+	// GM 一键清怪同时清空尚未刷出的后续波次与预警，保证立即解锁房间。
+	r.resetWaveState()
 	snapshot := append([]*EnemyEntity(nil), r.enemies...)
 	killed := 0
 	for _, e := range snapshot {

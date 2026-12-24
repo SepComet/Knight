@@ -47,6 +47,13 @@ public partial class GameHudView : UIForm
     private DungeonMinimapControl? _minimapCanvas;
     private PanelContainer? _softHintPanel;
     private Label? _softHintLabel;
+    private PanelContainer? _topBannerPanel;
+    private Label? _topBannerLabel;
+    private PanelContainer? _downedBannerPanel;
+    private Label? _downedStatusLabel;
+    private ProgressBar? _downedBleedBar;
+    private ProgressBar? _downedReviveBar;
+    private bool _isDowned;
     private PanelContainer? _netDebugPanel;
     private StyleBoxFlat? _netDebugCollapsedStyle;
     private HBoxContainer? _buffChipsRow;
@@ -78,6 +85,8 @@ public partial class GameHudView : UIForm
         RenderBoss(BossHudModel.Hidden);
         RenderDungeonProgress(DungeonProgressModel.Empty);
         RenderSoftHint(SoftHintHudModel.Hidden);
+        RenderTopBanner(TopBannerHudModel.Hidden);
+        RenderDowned(DownedHudModel.Hidden);
         RenderNetDebug(NetSyncDebugModel.Default);
     }
 
@@ -199,6 +208,7 @@ public partial class GameHudView : UIForm
             return;
 
         _bossPanel.Visible = model.Visible;
+        UpdateTopBannerOffset();
         if (!model.Visible)
             return;
 
@@ -272,6 +282,69 @@ public partial class GameHudView : UIForm
             ? new Color("e2e8f0")
             : new Color(model.ColorHex);
         _softHintLabel.Modulate = tint;
+    }
+
+    public void RenderTopBanner(TopBannerHudModel model)
+    {
+        WireControls();
+        if (_topBannerPanel == null || _topBannerLabel == null)
+            return;
+
+        var show = model.Visible && !string.IsNullOrWhiteSpace(model.Message);
+        _topBannerPanel.Visible = show;
+        if (!show)
+        {
+            _topBannerLabel.Text = "";
+            return;
+        }
+
+        UpdateTopBannerOffset();
+        _topBannerLabel.Text = model.Message;
+        var tint = string.IsNullOrWhiteSpace(model.ColorHex)
+            ? new Color("fde047")
+            : new Color(model.ColorHex);
+        _topBannerLabel.Modulate = tint;
+    }
+
+    public void RenderDowned(DownedHudModel model)
+    {
+        WireControls();
+        _isDowned = model.IsDowned;
+        if (_downedBannerPanel == null)
+            return;
+
+        _downedBannerPanel.Visible = model.IsDowned;
+        if (!model.IsDowned)
+            return;
+
+        if (_downedStatusLabel != null)
+        {
+            _downedStatusLabel.Text = model.StatusText;
+            _downedStatusLabel.Modulate = model.IsBeingRevived ? new Color("86efac") : new Color("fca5a5");
+        }
+
+        if (_downedBleedBar != null)
+        {
+            _downedBleedBar.MaxValue = 1.0;
+            _downedBleedBar.Value = model.SafeDownedRatio;
+        }
+
+        if (_downedReviveBar != null)
+        {
+            _downedReviveBar.Visible = model.IsBeingRevived;
+            _downedReviveBar.MaxValue = 1.0;
+            _downedReviveBar.Value = model.SafeReviveRatio;
+        }
+    }
+
+    private void UpdateTopBannerOffset()
+    {
+        if (_topBannerPanel == null)
+            return;
+        var bossVisible = _bossPanel != null && _bossPanel.Visible;
+        var top = bossVisible ? 100f : 22f;
+        _topBannerPanel.OffsetTop = top;
+        _topBannerPanel.OffsetBottom = top + 40f;
     }
 
     private static DungeonMinimapModel BuildLinearMinimapFallback(DungeonProgressModel model)
@@ -420,6 +493,7 @@ public partial class GameHudView : UIForm
         _minimapCanvas = GetNodeOrNull<DungeonMinimapControl>("%MinimapCanvas");
         _softHintPanel = GetNodeOrNull<PanelContainer>("%SoftHintPanel");
         _softHintLabel = GetNodeOrNull<Label>("%SoftHintLabel");
+        EnsureDynamicTacticalPanels();
 
         if (_netDebugToggleButton != null)
             _netDebugToggleButton.Pressed += OnNetDebugTogglePressed;
@@ -482,12 +556,14 @@ public partial class GameHudView : UIForm
 
         if (_vignetteMaterial != null)
         {
-            var targetIntensity = _healthRatio is > 0f and <= 0.30f
-                ? (1f - _healthRatio / 0.30f) * 0.45f + 0.25f
-                : 0f;
+            var targetIntensity = _isDowned
+                ? 0.72f
+                : (_healthRatio is > 0f and <= 0.30f
+                    ? (1f - _healthRatio / 0.30f) * 0.45f + 0.25f
+                    : 0f);
             if (targetIntensity > 0f)
             {
-                _vignettePulseTime += dt * 5.2f;
+                _vignettePulseTime += dt * (_isDowned ? 6.4f : 5.2f);
                 var pulse = 0.75f + 0.25f * MathF.Sin(_vignettePulseTime);
                 _vignetteMaterial.SetShaderParameter("intensity", targetIntensity * pulse);
             }
@@ -495,6 +571,158 @@ public partial class GameHudView : UIForm
             {
                 _vignetteMaterial.SetShaderParameter("intensity", 0f);
             }
+        }
+    }
+
+    private void EnsureDynamicTacticalPanels()
+    {
+        if (_topBannerPanel == null || !IsInstanceValid(_topBannerPanel))
+        {
+            var panel = new PanelContainer
+            {
+                Name = "TopBannerPanel",
+                Visible = false,
+                MouseFilter = MouseFilterEnum.Ignore,
+                AnchorLeft = 0.5f,
+                AnchorRight = 0.5f,
+                AnchorTop = 0f,
+                AnchorBottom = 0f,
+                OffsetLeft = -210f,
+                OffsetRight = 210f,
+                OffsetTop = 22f,
+                OffsetBottom = 62f,
+                GrowHorizontal = GrowDirection.Both,
+            };
+            panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+            {
+                BgColor = new Color(0.05f, 0.07f, 0.12f, 0.88f),
+                BorderColor = new Color(0.95f, 0.72f, 0.25f, 0.92f),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2,
+                AntiAliasing = false,
+                ContentMarginLeft = 14f,
+                ContentMarginRight = 14f,
+                ContentMarginTop = 6f,
+                ContentMarginBottom = 6f,
+            });
+            var label = new Label
+            {
+                Name = "TopBannerLabel",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            label.AddThemeFontSizeOverride("font_size", 18);
+            label.AddThemeConstantOverride("outline_size", 4);
+            label.AddThemeColorOverride("font_outline_color", new Color(0.04f, 0.05f, 0.08f, 0.95f));
+            panel.AddChild(label);
+            AddChild(panel);
+            _topBannerPanel = panel;
+            _topBannerLabel = label;
+        }
+
+        if (_downedBannerPanel == null || !IsInstanceValid(_downedBannerPanel))
+        {
+            var panel = new PanelContainer
+            {
+                Name = "DownedBannerPanel",
+                Visible = false,
+                MouseFilter = MouseFilterEnum.Ignore,
+                AnchorLeft = 0.5f,
+                AnchorRight = 0.5f,
+                AnchorTop = 1f,
+                AnchorBottom = 1f,
+                OffsetLeft = -230f,
+                OffsetRight = 230f,
+                OffsetTop = -152f,
+                OffsetBottom = -86f,
+                GrowHorizontal = GrowDirection.Both,
+                GrowVertical = GrowDirection.Begin,
+            };
+            panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+            {
+                BgColor = new Color(0.16f, 0.04f, 0.06f, 0.92f),
+                BorderColor = new Color(0.94f, 0.27f, 0.27f, 0.95f),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2,
+                AntiAliasing = false,
+                ContentMarginLeft = 14f,
+                ContentMarginRight = 14f,
+                ContentMarginTop = 8f,
+                ContentMarginBottom = 8f,
+            });
+            var vbox = new VBoxContainer
+            {
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            vbox.AddThemeConstantOverride("separation", 5);
+
+            var status = new Label
+            {
+                Name = "DownedStatusLabel",
+                Text = "濒死倒地 · 等待队友靠近救援（可缓慢爬行）",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            status.AddThemeFontSizeOverride("font_size", 16);
+            status.AddThemeConstantOverride("outline_size", 3);
+            status.AddThemeColorOverride("font_outline_color", new Color(0.05f, 0.04f, 0.06f, 0.96f));
+            vbox.AddChild(status);
+
+            var bleedBar = new ProgressBar
+            {
+                Name = "DownedBleedBar",
+                ShowPercentage = false,
+                MouseFilter = MouseFilterEnum.Ignore,
+                CustomMinimumSize = new Vector2(0f, 8f),
+                MaxValue = 1.0,
+                Value = 1.0,
+            };
+            bleedBar.AddThemeStyleboxOverride("background", new StyleBoxFlat
+            {
+                BgColor = new Color(0.10f, 0.04f, 0.06f, 0.95f),
+                AntiAliasing = false,
+            });
+            bleedBar.AddThemeStyleboxOverride("fill", new StyleBoxFlat
+            {
+                BgColor = new Color("ef4444"),
+                AntiAliasing = false,
+            });
+            vbox.AddChild(bleedBar);
+
+            var reviveBar = new ProgressBar
+            {
+                Name = "DownedReviveBar",
+                Visible = false,
+                ShowPercentage = false,
+                MouseFilter = MouseFilterEnum.Ignore,
+                CustomMinimumSize = new Vector2(0f, 8f),
+                MaxValue = 1.0,
+                Value = 0.0,
+            };
+            reviveBar.AddThemeStyleboxOverride("background", new StyleBoxFlat
+            {
+                BgColor = new Color(0.04f, 0.11f, 0.08f, 0.95f),
+                AntiAliasing = false,
+            });
+            reviveBar.AddThemeStyleboxOverride("fill", new StyleBoxFlat
+            {
+                BgColor = new Color("4ade80"),
+                AntiAliasing = false,
+            });
+            vbox.AddChild(reviveBar);
+
+            panel.AddChild(vbox);
+            AddChild(panel);
+            _downedBannerPanel = panel;
+            _downedStatusLabel = status;
+            _downedBleedBar = bleedBar;
+            _downedReviveBar = reviveBar;
         }
     }
 

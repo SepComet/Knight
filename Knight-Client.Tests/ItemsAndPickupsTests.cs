@@ -44,7 +44,7 @@ public sealed class ItemsAndPickupsTests
     [Fact]
     public void PickupRejected_EnvelopeRoundTripAndSessionClientSubscription()
     {
-        Assert.Equal(15u, NetworkClient.ProtoVersion);
+        Assert.Equal(16u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgPickupRejected, EnvelopeCodec.MsgIdFor<PickupRejected>());
         Assert.Equal(76, (int)MsgId.MsgPickupRejected);
 

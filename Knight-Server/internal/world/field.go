@@ -13,30 +13,35 @@ const (
 
 	maxRoomProjectiles = 120
 
-	flameBannerHalfWidth    float32 = 1.6
-	flameBannerDamageMult   float64 = 1.35
-	flameBannerMinAOERadius float32 = 1.2
-	flameBannerChargeGoal   uint32  = 5
+	flameBannerHalfWidth         float32 = 1.6
+	flameBannerDamageMult        float64 = 1.35
+	flameBannerMinAOERadius      float32 = 1.2
+	flameBannerChargeGoal        uint32  = 5
+	flameBannerOverlapRadiusMult float32 = 1.15
 
-	arcanePrismRadius         float32 = 0.85
-	arcanePrismDamageMult     float64 = 1.15
-	arcanePrismSplitRatio     float64 = 0.60
-	arcanePrismNovaChargeGoal int32   = 200
-	arcanePrismRefractTurnDeg float32 = 45.0
-	arcanePrismSplitHomingDeg float32 = 180.0
+	arcanePrismRadius           float32 = 0.85
+	arcanePrismDamageMult       float64 = 1.15
+	arcanePrismSplitRatio       float64 = 0.60
+	arcanePrismNovaChargeGoal   int32   = 200
+	arcanePrismRefractTurnDeg   float32 = 45.0
+	arcanePrismSplitHomingDeg   float32 = 180.0
+	arcanePrismComboThrottleSec float32 = 0.5
 
-	resonanceAuraPulseSec    float32 = 1.0
-	resonanceAuraHasteSec    float32 = 2.0
-	resonanceAuraTier2Energy int32   = 15
-	hasteBuffCooldownRate    float32 = 1.2
-	hasteBuffDamageMult      float64 = 1.15
+	resonanceAuraPulseSec      float32 = 1.0
+	resonanceAuraPulseDedupSec float32 = 0.95
+	resonanceAuraHasteSec      float32 = 2.0
+	resonanceAuraTier2Energy   int32   = 15
+	hasteBuffCooldownRate      float32 = 1.2
+	hasteBuffDamageMult        float64 = 1.15
 
-	conversionShieldHalfWidth    float32 = 1.9
-	conversionShieldEnergyGain   int32   = 8
-	conversionShieldOrbThreshold int32   = 20
-	conversionShieldFullAbsorb   int32   = 60
-	conversionShieldEnhanceRatio float32 = 0.5
-	conversionShieldDamageMult   float64 = 1.25
+	conversionShieldHalfWidth        float32 = 1.9
+	conversionShieldEnergyGain       int32   = 8
+	conversionShieldOrbThreshold     int32   = 20
+	conversionShieldFullAbsorb       int32   = 60
+	conversionShieldEnhanceRatio     float32 = 0.5
+	conversionShieldDamageMult       float64 = 1.25
+	sanctuaryBastionShieldRestore    int32   = 8
+	sanctuaryBastionComboThrottleSec float32 = 0.4
 
 	shadowCloneDelaySec        float32 = 0.8
 	shadowCloneBoostRadius     float32 = 1.6
@@ -54,8 +59,23 @@ const (
 	assassinDeflectMinBaseDmg  int32   = 20
 	assassinDeflectMinRange    float32 = 14.0
 
-	beaconCritBonus   float32 = 0.25
-	beaconDetonateMax uint32  = 8
+	beaconCritBonus        float32 = 0.25
+	beaconDetonateMax      uint32  = 8
+	beaconDualMarkDetonate uint32  = 5
+
+	sameClassOverlapRadius   float32 = 3.0
+	supernovaRadiusMult      float32 = 1.25
+	supernovaDamageMult      float64 = 1.35
+	supernovaBurnDurationSec float32 = 3.0
+	supernovaBurnIntervalSec float32 = 0.5
+	supernovaBurnTickDamage  int32   = 12
+
+	meleeFieldEnhanceRadius float32 = 2.2
+	meleeFlameWaveRange     float32 = 5.5
+	meleeThunderWaveRange   float32 = 6.5
+	meleeWaveSpeed          float32 = 16.0
+	meleeWaveRadius         float32 = 0.25
+	meleeWaveDamageRatio    float64 = 0.70
 )
 
 // FieldEntity 部署型战场交互物/场域实体（ENTITY_FIELD）。
@@ -77,6 +97,8 @@ type FieldEntity struct {
 	AbsorbedDamage     int32
 	StoredDamage       int32
 	Tier               uint32
+	FlameInfused       bool
+	ComboThrottleTimer float32
 }
 
 func (f *FieldEntity) chargeRatio() float32 {
@@ -193,7 +215,7 @@ func (r *Room) countAliveAlliesInRadius(center Vec2, radius float32) int {
 	r2 := radius * radius
 	count := 0
 	for _, p := range r.players {
-		if p.Alive && distSq(center, p.Pos) <= r2 {
+		if p.Alive && !p.Downed && distSq(center, p.Pos) <= r2 {
 			count++
 		}
 	}
@@ -345,17 +367,346 @@ func (r *Room) deflectEnemyProjectile(proj *ProjectileEntity, owner *PlayerEntit
 	proj.PassedFields = nil
 	proj.PierceLeft = 1
 	proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_DEFLECTED
+	proj.EnhanceFlags = uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_DEFLECTED)
 	minDmg := r.calcPlayerDamage(owner, assassinDeflectMinBaseDmg)
 	if proj.Damage < minDmg {
 		proj.Damage = minDmg
 	}
 }
 
+func (r *Room) applyEnemyBurn(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32, tickDmg int32) {
+	if e == nil || !e.Alive || durationSec <= 0 || tickDmg <= 0 {
+		return
+	}
+	if e.BurnTimer < durationSec {
+		e.BurnTimer = durationSec
+	}
+	if e.BurnTickTimer <= 0 {
+		e.BurnTickTimer = supernovaBurnIntervalSec
+	}
+	if tickDmg > e.BurnDamageTick {
+		e.BurnDamageTick = tickDmg
+	}
+	e.BurnOwnerID = ownerID
+	e.BurnOwnerUID = ownerUID
+}
+
+func (r *Room) tickEnemyBurn(e *EnemyEntity, dtSec float32) {
+	if e == nil || !e.Alive || e.BurnTimer <= 0 {
+		return
+	}
+	e.BurnTimer -= dtSec
+	e.BurnTickTimer -= dtSec
+	for e.BurnTickTimer <= 0 && e.Alive {
+		e.BurnTickTimer += supernovaBurnIntervalSec
+		r.damageEnemyWithOptions(e.BurnOwnerID, e.BurnOwnerUID, e, e.BurnDamageTick, e.Pos, damageEnemyOptions{TriggerHitMarks: false})
+		if e.BurnTimer <= 0 {
+			break
+		}
+	}
+	if e.BurnTimer <= 0 || !e.Alive {
+		e.BurnTimer = 0
+		e.BurnTickTimer = 0
+		e.BurnDamageTick = 0
+		e.BurnOwnerID = 0
+		e.BurnOwnerUID = 0
+	}
+}
+
+func (r *Room) findEnclosingResonanceAuras(pos Vec2) []*FieldEntity {
+	var out []*FieldEntity
+	for _, f := range r.fields {
+		if f.Duration > 0 && f.Kind == knight.FieldKind_FIELD_RESONANCE_AURA {
+			if distSq(f.Pos, pos) <= f.Radius*f.Radius {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+func (r *Room) isPosInsideResonanceAura(pos Vec2) bool {
+	for _, f := range r.fields {
+		if f.Duration > 0 && f.Kind == knight.FieldKind_FIELD_RESONANCE_AURA {
+			if distSq(f.Pos, pos) <= f.Radius*f.Radius {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// refreshResonanceAuraTiers 计算重叠共鸣圣光阵连通分量的共享 Tier（合并覆盖范围内的去重存活队友数，钳制 1..3）。
+func (r *Room) refreshResonanceAuraTiers() {
+	var auras []*FieldEntity
+	for _, f := range r.fields {
+		if f.Duration > 0 && f.Kind == knight.FieldKind_FIELD_RESONANCE_AURA {
+			auras = append(auras, f)
+		}
+	}
+	n := len(auras)
+	if n == 0 {
+		return
+	}
+	visited := make([]bool, n)
+	for i := 0; i < n; i++ {
+		if visited[i] {
+			continue
+		}
+		visited[i] = true
+		comp := []int{i}
+		for head := 0; head < len(comp); head++ {
+			u := comp[head]
+			au := auras[u]
+			for v := 0; v < n; v++ {
+				if visited[v] {
+					continue
+				}
+				av := auras[v]
+				sumR := au.Radius + av.Radius
+				if distSq(au.Pos, av.Pos) <= sumR*sumR {
+					visited[v] = true
+					comp = append(comp, v)
+				}
+			}
+		}
+		covered := 0
+		for _, p := range r.players {
+			if !p.Alive || p.Downed {
+				continue
+			}
+			for _, idx := range comp {
+				a := auras[idx]
+				if distSq(a.Pos, p.Pos) <= a.Radius*a.Radius {
+					covered++
+					break
+				}
+			}
+		}
+		tier := uint32(covered)
+		if tier < 1 {
+			tier = 1
+		} else if tier > 3 {
+			tier = 3
+		}
+		for _, idx := range comp {
+			auras[idx].Tier = tier
+		}
+	}
+}
+
+// refreshConversionShieldTiers 同步转换光盾的圣域堡垒协同态（位于任意有效圣光阵内时 Tier=2）。
+func (r *Room) refreshConversionShieldTiers() {
+	for _, f := range r.fields {
+		if f.Duration <= 0 || f.Kind != knight.FieldKind_FIELD_CONVERSION_SHIELD {
+			continue
+		}
+		if len(r.findEnclosingResonanceAuras(f.Pos)) > 0 {
+			f.Tier = 2
+		} else {
+			f.Tier = 1
+		}
+	}
+}
+
+// addFlameBannerCharge 推进烈焰战旗充能，并与 <= 3.0u 内的重叠同类战旗共享充能推进；
+// 同重叠组内任意战旗达阈值时仅释放 1 次火焰冲击波（重叠时范围小幅扩大至 1.15x）并统一清零组内充能，防止多倍冲击波膨胀。
+func (r *Room) addFlameBannerCharge(source *FieldEntity, delta uint32) {
+	if source == nil || delta == 0 {
+		return
+	}
+	overlapR2 := sameClassOverlapRadius * sameClassOverlapRadius
+	targets := make([]*FieldEntity, 0, 2)
+	for _, f := range r.fields {
+		if f.Duration <= 0 || f.Kind != knight.FieldKind_FIELD_FLAME_BANNER {
+			continue
+		}
+		if f.EntityID == source.EntityID || distSq(source.Pos, f.Pos) <= overlapR2 {
+			targets = append(targets, f)
+		}
+	}
+	if len(targets) == 0 {
+		return
+	}
+	triggered := false
+	for _, b := range targets {
+		b.ChargeCount += delta
+		if b.ChargeThreshold > 0 && b.ChargeCount >= b.ChargeThreshold {
+			triggered = true
+		}
+	}
+	if !triggered {
+		return
+	}
+	for _, b := range targets {
+		b.ChargeCount = 0
+	}
+	cfg := mustSkillConfig(SkillConfigFlameBanner)
+	radius := cfg.AOERadius
+	if len(targets) > 1 {
+		radius *= flameBannerOverlapRadiusMult
+	}
+	shockDmg := r.calcFieldDamage(source.OwnerUID, cfg.BaseDamage)
+	r.triggerAOE(source.OwnerID, source.OwnerUID, true, source.Pos, radius, shockDmg)
+}
+
+// addConversionShieldAbsorb 结算转换光盾挡弹吸收量与能量球掉落，并向 <= 3.0u 内的重叠同类光盾共享充能进度。
+func (r *Room) addConversionShieldAbsorb(source *FieldEntity, dmg int32, dir Vec2) {
+	if source == nil || dmg <= 0 {
+		return
+	}
+	prevOrbs := source.AbsorbedDamage / conversionShieldOrbThreshold
+	source.AbsorbedDamage += dmg
+	newOrbs := source.AbsorbedDamage / conversionShieldOrbThreshold
+	for i := prevOrbs; i < newOrbs; i++ {
+		orbPos := resolveCollisions(Vec2{
+			X: source.Pos.X - dir.X*0.8,
+			Y: source.Pos.Y - dir.Y*0.8,
+		}, globalCfg.PickupPlacementRadius, r.geom)
+		pk := &PickupEntity{
+			EntityID:  r.allocEntityID(),
+			ConfigID:  PickupConfigEnergyOrb,
+			Pos:       orbPos,
+			SpawnTick: r.tickNum,
+		}
+		r.pickups = append(r.pickups, pk)
+		r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
+	}
+
+	overlapR2 := sameClassOverlapRadius * sameClassOverlapRadius
+	for _, other := range r.fields {
+		if other.Duration <= 0 || other.Kind != knight.FieldKind_FIELD_CONVERSION_SHIELD || other.EntityID == source.EntityID {
+			continue
+		}
+		if distSq(source.Pos, other.Pos) <= overlapR2 {
+			other.AbsorbedDamage += dmg
+		}
+	}
+}
+
+func (r *Room) isConversionShieldEnhanced(f *FieldEntity) bool {
+	if f == nil || f.Duration <= 0 || f.Kind != knight.FieldKind_FIELD_CONVERSION_SHIELD {
+		return false
+	}
+	if f.Tier >= 2 || len(r.findEnclosingResonanceAuras(f.Pos)) > 0 {
+		return true
+	}
+	return float32(f.AbsorbedDamage)/float32(conversionShieldFullAbsorb) >= conversionShieldEnhanceRatio
+}
+
+// tryEmitMeleeFieldWave 近战兼容交互物增幅：玩家靠近战旗(<=2.2u)或满能/圣域激活态光盾(<=2.2u)时，
+// 发射短程火焰剑气(5.5u, AOE, 战旗+1充能)、雷电穿透剑气(6.5u, 穿透2)或融合火雷剑气，并返回 EnhanceFlags。
+func (r *Room) tryEmitMeleeFieldWave(p *PlayerEntity, w WeaponConfig, preLungePos, origin Vec2) uint32 {
+	if p == nil || len(r.fields) == 0 {
+		return 0
+	}
+	r2 := meleeFieldEnhanceRadius * meleeFieldEnhanceRadius
+	var flameBanner *FieldEntity
+	var thunderShield *FieldEntity
+	for _, f := range r.fields {
+		if f.Duration <= 0 {
+			continue
+		}
+		near := distSq(origin, f.Pos) <= r2 || distSq(preLungePos, f.Pos) <= r2
+		if !near {
+			continue
+		}
+		switch f.Kind {
+		case knight.FieldKind_FIELD_FLAME_BANNER:
+			if flameBanner == nil {
+				flameBanner = f
+			}
+		case knight.FieldKind_FIELD_CONVERSION_SHIELD:
+			if thunderShield == nil && r.isConversionShieldEnhanced(f) {
+				thunderShield = f
+			}
+		}
+	}
+	var flags uint32
+	if flameBanner != nil {
+		flags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+	}
+	if thunderShield != nil {
+		flags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
+	}
+	if flags == 0 {
+		return 0
+	}
+
+	if flameBanner != nil {
+		r.addFlameBannerCharge(flameBanner, 1)
+	}
+
+	if len(r.projectiles)+len(r.pendingProjectiles) < maxRoomProjectiles {
+		waveDmg := ScaleDamage(r.calcPlayerDamage(p, w.Damage), meleeWaveDamageRatio)
+		waveRange := meleeFlameWaveRange
+		waveAOE := float32(0)
+		wavePierce := 1
+		waveKind := knight.ProjectileEnhanceKind_PROJ_ENHANCE_NONE
+
+		if flameBanner != nil {
+			waveDmg = ScaleDamage(waveDmg, flameBannerDamageMult)
+			waveAOE = flameBannerMinAOERadius
+			waveKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_FLAME
+		}
+		if thunderShield != nil {
+			waveDmg = ScaleDamage(waveDmg, conversionShieldDamageMult)
+			waveRange = meleeThunderWaveRange
+			wavePierce = 2
+			if flameBanner == nil {
+				waveKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
+			}
+		}
+
+		wave := r.createProjectileFull(p.EntityID, p.UID, true, ProjConfigPistol, origin, p.Facing, meleeWaveSpeed, waveRange, meleeWaveRadius, waveDmg, waveAOE, wavePierce, 0.25)
+		wave.EnhanceKind = waveKind
+		wave.EnhanceFlags = flags
+		wave.PassedFields = make(map[uint32]struct{}, 2)
+		if flameBanner != nil {
+			wave.PassedFields[flameBanner.EntityID] = struct{}{}
+		}
+		if thunderShield != nil {
+			wave.PassedFields[thunderShield.EntityID] = struct{}{}
+		}
+		r.broadcastEntitySpawn([]*knight.EntityState{wave.toProto()})
+	}
+
+	return flags
+}
+
 func (r *Room) triggerPrismNova(f *FieldEntity) {
 	cfg := mustSkillConfig(SkillConfigArcanePrism)
 	baseDmg := cfg.BaseDamage + f.StoredDamage/4
+	radius := cfg.AOERadius
+	if f.FlameInfused {
+		radius *= supernovaRadiusMult
+		baseDmg = ScaleDamage(baseDmg, supernovaDamageMult)
+		dmg := r.calcFieldDamage(f.OwnerUID, baseDmg)
+		burnTickDmg := r.calcFieldDamage(f.OwnerUID, supernovaBurnTickDamage)
+		for _, e := range r.enemies {
+			if !e.Alive {
+				continue
+			}
+			if circlesOverlap(f.Pos, radius, e.Pos, e.Radius) {
+				r.damageEnemy(f.OwnerID, f.OwnerUID, e, dmg, e.Pos)
+				if e.Alive {
+					r.applyEnemyBurn(e, f.OwnerID, f.OwnerUID, supernovaBurnDurationSec, burnTickDmg)
+				}
+			}
+		}
+		for _, d := range r.destructibles {
+			if !d.Alive {
+				continue
+			}
+			if circlesOverlap(f.Pos, radius, d.Pos, d.Radius) {
+				r.damageDestructible(f.OwnerID, d, dmg, d.Pos)
+			}
+		}
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_FLAME_PRISM_STORM, f.Pos, radius, f.OwnerID, f.EntityID)
+		return
+	}
 	dmg := r.calcFieldDamage(f.OwnerUID, baseDmg)
-	r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, cfg.AOERadius, dmg)
+	r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, radius, dmg)
 }
 
 // onProjectilePassFields 处理子弹穿过战场交互物的通用 Hook（返回 consumed 与需延迟加入房间的分裂弹列表）。
@@ -377,18 +728,17 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
+			// 同职业防膨胀：已含 ENHANCE_FLAG_FLAME 的子弹绝不重复乘算战旗倍率。
+			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME) != 0 {
+				continue
+			}
 			proj.Damage = ScaleDamage(proj.Damage, flameBannerDamageMult)
 			if proj.AOERadius < flameBannerMinAOERadius {
 				proj.AOERadius = flameBannerMinAOERadius
 			}
 			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_FLAME
-			f.ChargeCount++
-			if f.ChargeThreshold > 0 && f.ChargeCount >= f.ChargeThreshold {
-				f.ChargeCount = 0
-				cfg := mustSkillConfig(SkillConfigFlameBanner)
-				shockDmg := r.calcFieldDamage(f.OwnerUID, cfg.BaseDamage)
-				r.triggerAOE(f.OwnerID, f.OwnerUID, true, f.Pos, cfg.AOERadius, shockDmg)
-			}
+			proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+			r.addFlameBannerCharge(f, 1)
 
 		case knight.FieldKind_FIELD_ARCANE_PRISM:
 			if !proj.FromPlayer || hasProjectilePassedField(proj, f.EntityID) {
@@ -399,9 +749,18 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
+			// 同职业防膨胀：已含 ENHANCE_FLAG_ARCANE 的子弹绝不二次折射或递归分裂。
+			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE) != 0 {
+				continue
+			}
+			isFlameShot := proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME) != 0
 			origDmg := proj.Damage
 			proj.Damage = ScaleDamage(proj.Damage, arcanePrismDamageMult)
 			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE
+			proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+			if isFlameShot {
+				proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME_ARCANE)
+			}
 
 			// 折射并轻微索敌最近敌怪，保持速率恒定。
 			speed := proj.Speed
@@ -426,16 +785,40 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				}
 			}
 
-			// 额外分裂 1 枚 60% 伤害的索敌电弧弹（预标记本棱镜防递归，并受房间 120 总弹数上限保护）。
-			if len(r.projectiles)+len(r.pendingProjectiles)+currentExtraCount+len(spawned) < maxRoomProjectiles {
+			// 额外分裂索敌弹：普通弹 +1 发，含火焰强化的友弹触发「烈焰折射风暴」升为 +2 发火焰追踪 AOE 弹。
+			var splitAngles []float32
+			if isFlameShot {
+				baseCenter := proj.Facing
+				if nearest != nil {
+					baseCenter = angleDeg(f.Pos, nearest.Pos)
+				}
+				splitAngles = []float32{
+					normalizeAngleDeg(baseCenter - 16),
+					normalizeAngleDeg(baseCenter + 16),
+				}
+			} else {
 				splitAngle := normalizeAngleDeg(proj.Facing + 20)
 				if nearest != nil {
 					splitAngle = normalizeAngleDeg(angleDeg(f.Pos, nearest.Pos) + 12)
 				}
-				splitDmg := ScaleDamage(origDmg, arcanePrismSplitRatio)
-				splitRange := proj.RemainingDist
-				if splitRange < 8.0 {
-					splitRange = 8.0
+				splitAngles = []float32{splitAngle}
+			}
+
+			splitDmg := ScaleDamage(origDmg, arcanePrismSplitRatio)
+			splitRange := proj.RemainingDist
+			if splitRange < 8.0 {
+				splitRange = 8.0
+			}
+			splitFlags := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+			splitAOE := float32(0)
+			if isFlameShot {
+				splitFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME | knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME_ARCANE)
+				splitAOE = flameBannerMinAOERadius
+			}
+
+			for _, splitAngle := range splitAngles {
+				if len(r.projectiles)+len(r.pendingProjectiles)+currentExtraCount+len(spawned) >= maxRoomProjectiles {
+					break
 				}
 				splitDir := degToDir(splitAngle)
 				split := &ProjectileEntity{
@@ -451,15 +834,31 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 					Damage:            splitDmg,
 					Radius:            proj.Radius,
 					RemainingDist:     splitRange,
+					AOERadius:         splitAOE,
 					PierceLeft:        1,
 					HomingTurnRateDeg: arcanePrismSplitHomingDeg,
 					EnhanceKind:       knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE,
+					EnhanceFlags:      splitFlags,
 					PassedFields:      map[uint32]struct{}{f.EntityID: {}},
 				}
 				spawned = append(spawned, split)
 			}
 
-			f.StoredDamage += proj.Damage
+			chargeGain := proj.Damage
+			if isFlameShot {
+				chargeGain *= 2
+			}
+			willTriggerNova := f.StoredDamage+chargeGain >= arcanePrismNovaChargeGoal && !f.DelayedActionDone
+			if isFlameShot {
+				wasInfused := f.FlameInfused
+				f.FlameInfused = true
+				f.Tier = 2
+				if !willTriggerNova && (!wasInfused || f.ComboThrottleTimer <= 0) {
+					f.ComboThrottleTimer = arcanePrismComboThrottleSec
+					r.broadcastComboEvent(knight.ComboEventKind_COMBO_FLAME_PRISM_STORM, f.Pos, f.Radius, proj.OwnerID, f.EntityID)
+				}
+			}
+			f.StoredDamage += chargeGain
 			if f.StoredDamage >= arcanePrismNovaChargeGoal && !f.DelayedActionDone {
 				f.DelayedActionDone = true
 				f.Duration = 0
@@ -477,41 +876,50 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				if dot > 0 {
 					continue
 				}
-				if owner := r.fieldOwner(f); owner != nil && owner.Alive {
+				if owner := r.fieldOwner(f); owner != nil && owner.Alive && !owner.Downed {
 					owner.RestoreEnergy(conversionShieldEnergyGain)
 				}
-				prevOrbs := f.AbsorbedDamage / conversionShieldOrbThreshold
-				f.AbsorbedDamage += proj.Damage
-				newOrbs := f.AbsorbedDamage / conversionShieldOrbThreshold
-				for i := prevOrbs; i < newOrbs; i++ {
-					orbPos := resolveCollisions(Vec2{
-						X: f.Pos.X - dir.X*0.8,
-						Y: f.Pos.Y - dir.Y*0.8,
-					}, globalCfg.PickupPlacementRadius, r.geom)
-					pk := &PickupEntity{
-						EntityID:  r.allocEntityID(),
-						ConfigID:  PickupConfigEnergyOrb,
-						Pos:       orbPos,
-						SpawnTick: r.tickNum,
+				r.addConversionShieldAbsorb(f, proj.Damage, dir)
+
+				// 圣域堡垒协同：光盾位于共鸣圣光阵内时，挡弹为阵内全体存活站立队友恢复 8 点护盾并节流广播 COMBO_SANCTUARY_BASTION。
+				if auras := r.findEnclosingResonanceAuras(f.Pos); len(auras) > 0 {
+					f.Tier = 2
+					for _, ally := range r.players {
+						if !ally.Alive || ally.Downed {
+							continue
+						}
+						for _, aura := range auras {
+							if distSq(aura.Pos, ally.Pos) <= aura.Radius*aura.Radius {
+								ally.RestoreShield(sanctuaryBastionShieldRestore)
+								break
+							}
+						}
 					}
-					r.pickups = append(r.pickups, pk)
-					r.broadcastEntitySpawn([]*knight.EntityState{pk.toProto()})
+					if f.ComboThrottleTimer <= 0 {
+						f.ComboThrottleTimer = sanctuaryBastionComboThrottleSec
+						r.broadcastComboEvent(knight.ComboEventKind_COMBO_SANCTUARY_BASTION, f.Pos, auras[0].Radius, f.OwnerID, auras[0].EntityID)
+					}
 				}
 				return true, spawned
 			}
 
-			// 友方子弹穿过光壁：蓄能 >= 50%（>=30/60）则强化 +25% 伤、+1 穿透、雷电视觉。
+			// 友方子弹穿过光壁：蓄能 >= 50% 或处于圣域堡垒协同态时立即获得雷电穿透强化。
 			if hasProjectilePassedField(proj, f.EntityID) {
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
-			if float32(f.AbsorbedDamage)/float32(conversionShieldFullAbsorb) >= conversionShieldEnhanceRatio {
+			// 同职业防膨胀：已含 ENHANCE_FLAG_THUNDER 的子弹绝不重复叠伤或叠加穿透。
+			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER) != 0 {
+				continue
+			}
+			if r.isConversionShieldEnhanced(f) {
 				proj.Damage = ScaleDamage(proj.Damage, conversionShieldDamageMult)
 				proj.PierceLeft++
 				if proj.HitEntities == nil {
 					proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
 				}
 				proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
+				proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
 			}
 		}
 	}
@@ -520,12 +928,19 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 
 // tickFields 驱动所有战场交互物的单位进入/周期脉冲/延时复刻/到期销毁逻辑。
 func (r *Room) tickFields(dtSec float32) {
+	for _, p := range r.players {
+		tickTimer(&p.AuraPulseDedupTimer, dtSec)
+	}
 	if len(r.fields) == 0 {
 		return
 	}
+	r.refreshResonanceAuraTiers()
+	r.refreshConversionShieldTiers()
+
 	var expiredIDs []uint32
 	kept := r.fields[:0]
 	for _, f := range r.fields {
+		tickTimer(&f.ComboThrottleTimer, dtSec)
 		if f.Duration > 0 {
 			f.Duration -= dtSec
 			if f.Duration < 0 {
@@ -537,32 +952,29 @@ func (r *Room) tickFields(dtSec float32) {
 		case knight.FieldKind_FIELD_RESONANCE_AURA:
 			cfg := mustSkillConfig(SkillConfigResonanceAura)
 			inside := r.countAliveAlliesInRadius(f.Pos, f.Radius)
-			tier := uint32(inside)
-			if tier < 1 {
-				tier = 1
-			} else if tier > 3 {
-				tier = 3
-			}
-			f.Tier = tier
 			f.PulseTimer -= dtSec
 			if f.PulseTimer <= 0 && f.Duration >= 0 {
 				f.PulseTimer += resonanceAuraPulseSec
 				if inside >= 1 {
 					r2 := f.Radius * f.Radius
 					for _, ally := range r.players {
-						if !ally.Alive || distSq(f.Pos, ally.Pos) > r2 {
+						if !ally.Alive || ally.Downed || distSq(f.Pos, ally.Pos) > r2 {
 							continue
 						}
-						hpH := ally.RestoreHP(cfg.HealHP)
-						shH := ally.RestoreShield(cfg.HealShield)
-						if hpH == 0 && shH == 0 && ally.HasteBuffTimer < resonanceAuraHasteSec {
-							ally.HasteBuffTimer = resonanceAuraHasteSec
-						}
-						if f.Tier >= 2 {
-							if ally.HasteBuffTimer < resonanceAuraHasteSec {
+						// 多个重叠圣光阵每脉冲对同一玩家去重只奶/回蓝 1 次。
+						if ally.AuraPulseDedupTimer <= 0 {
+							ally.AuraPulseDedupTimer = resonanceAuraPulseDedupSec
+							hpH := ally.RestoreHP(cfg.HealHP)
+							shH := ally.RestoreShield(cfg.HealShield)
+							if hpH == 0 && shH == 0 && ally.HasteBuffTimer < resonanceAuraHasteSec {
 								ally.HasteBuffTimer = resonanceAuraHasteSec
 							}
-							ally.RestoreEnergy(resonanceAuraTier2Energy)
+							if f.Tier >= 2 {
+								ally.RestoreEnergy(resonanceAuraTier2Energy)
+							}
+						}
+						if f.Tier >= 2 && ally.HasteBuffTimer < resonanceAuraHasteSec {
+							ally.HasteBuffTimer = resonanceAuraHasteSec
 						}
 					}
 					if f.Tier >= 3 {
@@ -575,7 +987,7 @@ func (r *Room) tickFields(dtSec float32) {
 			// 队友（含刺客）处于残像 1.6u 范围内刷新 ShadowBoostTimer=2.5s。
 			boostR2 := shadowCloneBoostRadius * shadowCloneBoostRadius
 			for _, ally := range r.players {
-				if ally.Alive && distSq(f.Pos, ally.Pos) <= boostR2 {
+				if ally.Alive && !ally.Downed && distSq(f.Pos, ally.Pos) <= boostR2 {
 					if ally.ShadowBoostTimer < shadowBoostDurationSec {
 						ally.ShadowBoostTimer = shadowBoostDurationSec
 					}
@@ -610,6 +1022,13 @@ func (r *Room) tickFields(dtSec float32) {
 	}
 	clear(r.fields[len(kept):])
 	r.fields = kept
+
+	if r.phase == phaseClosed {
+		return
+	}
+
+	r.refreshResonanceAuraTiers()
+	r.refreshConversionShieldTiers()
 
 	if len(expiredIDs) > 0 {
 		r.broadcastEntityDespawn(expiredIDs, knight.DespawnReason_DESPAWN_LIFETIME_END)
@@ -661,33 +1080,95 @@ func (r *Room) tickEnemyMarks(e *EnemyEntity, dtSec float32) {
 	}
 }
 
-// onEnemyHitMarks 处理游侠弱点信标命中累计与满 8 层引爆（含 50% 冷却返还）。
+func (r *Room) spawnShadowDarts(ownerID uint32, ownerUID uint64, pos Vec2) {
+	dmg := r.calcFieldDamage(ownerUID, shadowMarkDeathDartDmg)
+	projR := projectileRadiusFor(ProjConfigPistol)
+	var spawned []*knight.EntityState
+	for i := 0; i < shadowMarkDeathDartCount; i++ {
+		if len(r.projectiles)+len(r.pendingProjectiles) >= maxRoomProjectiles {
+			break
+		}
+		angle := float32(i) * 360.0 / float32(shadowMarkDeathDartCount)
+		dart := r.createProjectileFull(ownerID, ownerUID, true, ProjConfigPistol, pos, angle, shadowMarkDeathDartSpeed, shadowMarkDeathDartRange, projR, dmg, 0, 1, 0)
+		dart.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_DEFLECTED
+		dart.EnhanceFlags = uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_DEFLECTED)
+		spawned = append(spawned, dart.toProto())
+	}
+	if len(spawned) > 0 {
+		r.broadcastEntitySpawn(spawned)
+	}
+}
+
+// onEnemyHitMarks 处理游侠弱点信标命中累计与满层引爆（单标记 8 击；与暗影裂痕双标记触发「处决连锁」5 击提前引爆）。
 func (r *Room) onEnemyHitMarks(attackerUID uint64, e *EnemyEntity) {
 	if attackerUID == 0 || e.BeaconTimer <= 0 {
 		return
 	}
 	e.BeaconHits++
-	if e.BeaconHits < beaconDetonateMax {
+	hasDualMark := e.ShadowMarkTimer > 0
+	threshold := beaconDetonateMax
+	if hasDualMark {
+		threshold = beaconDualMarkDetonate
+	}
+	if e.BeaconHits < threshold {
 		return
 	}
 	ownerID := e.BeaconOwnerID
 	ownerUID := e.BeaconOwnerUID
+	shadowOwnerID := e.ShadowMarkOwnerID
+	shadowOwnerUID := e.ShadowMarkOwnerUID
 	pos := e.Pos
-	// 先清空信标再触发 AOE，确保引爆伤害绝不递归重入。
+	// 先清空标记再触发 AOE，确保引爆伤害绝不递归重入且双标记不会重复炸飞镖。
 	e.BeaconTimer = 0
 	e.BeaconHits = 0
 	e.BeaconOwnerID = 0
 	e.BeaconOwnerUID = 0
 
 	cfg := mustSkillConfig(SkillConfigWeaknessBeacon)
-	dmg := r.calcFieldDamage(ownerUID, cfg.BaseDamage)
-	r.triggerAOE(ownerID, ownerUID, true, pos, cfg.AOERadius, dmg)
+	baseDmg := r.calcFieldDamage(ownerUID, cfg.BaseDamage)
+	if hasDualMark {
+		e.ShadowMarkTimer = 0
+		e.ShadowMarkOwnerID = 0
+		e.ShadowMarkOwnerUID = 0
+	}
+	// 破甲 1.20x 仅补算给已清空标记的主目标；范围内其他带暗影裂痕的敌怪在 damageEnemy 中自然只吃 1 次 1.20x，避免二次叠乘 1.44x。
+	for _, other := range r.enemies {
+		if !other.Alive {
+			continue
+		}
+		if circlesOverlap(pos, cfg.AOERadius, other.Pos, other.Radius) {
+			dmg := baseDmg
+			if hasDualMark && other == e {
+				dmg = ScaleDamage(baseDmg, shadowMarkDamageMult)
+			}
+			r.damageEnemy(ownerID, ownerUID, other, dmg, other.Pos)
+		}
+	}
+	for _, d := range r.destructibles {
+		if !d.Alive {
+			continue
+		}
+		if circlesOverlap(pos, cfg.AOERadius, d.Pos, d.Radius) {
+			r.damageDestructibleWithCrit(ownerID, d, baseDmg, d.Pos, false)
+		}
+	}
 
 	if owner, ok := r.byUID[ownerUID]; ok && owner.SkillCD > 0 {
 		owner.SkillCD -= 0.5 * owner.SkillCDTotal
 		if owner.SkillCD < 0 {
 			owner.SkillCD = 0
 		}
+	}
+
+	if hasDualMark {
+		r.spawnShadowDarts(shadowOwnerID, shadowOwnerUID, pos)
+		if shadowOwner, ok := r.byUID[shadowOwnerUID]; ok && shadowOwner.SkillCD > 0 {
+			shadowOwner.SkillCD -= shadowMarkCooldownRefund
+			if shadowOwner.SkillCD < 0 {
+				shadowOwner.SkillCD = 0
+			}
+		}
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_EXECUTION_CHAIN, pos, cfg.AOERadius, ownerID, e.EntityID)
 	}
 }
 
@@ -703,21 +1184,7 @@ func (r *Room) onEnemyDeathMarks(e *EnemyEntity) {
 	e.ShadowMarkOwnerID = 0
 	e.ShadowMarkOwnerUID = 0
 
-	dmg := r.calcFieldDamage(ownerUID, shadowMarkDeathDartDmg)
-	projR := projectileRadiusFor(ProjConfigPistol)
-	var spawned []*knight.EntityState
-	for i := 0; i < shadowMarkDeathDartCount; i++ {
-		if len(r.projectiles)+len(r.pendingProjectiles) >= maxRoomProjectiles {
-			break
-		}
-		angle := float32(i) * 360.0 / float32(shadowMarkDeathDartCount)
-		dart := r.createProjectileFull(ownerID, ownerUID, true, ProjConfigPistol, pos, angle, shadowMarkDeathDartSpeed, shadowMarkDeathDartRange, projR, dmg, 0, 1, 0)
-		dart.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_DEFLECTED
-		spawned = append(spawned, dart.toProto())
-	}
-	if len(spawned) > 0 {
-		r.broadcastEntitySpawn(spawned)
-	}
+	r.spawnShadowDarts(ownerID, ownerUID, pos)
 	if owner, ok := r.byUID[ownerUID]; ok && owner.SkillCD > 0 {
 		owner.SkillCD -= shadowMarkCooldownRefund
 		if owner.SkillCD < 0 {

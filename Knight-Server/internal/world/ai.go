@@ -155,6 +155,13 @@ type EnemyEntity struct {
 	ShadowMarkTimer    float32
 	ShadowMarkOwnerID  uint32
 	ShadowMarkOwnerUID uint64
+
+	// 轻量灼烧 DoT（供火奥超新星持续灼烧使用，伤害走标准扣血流程）
+	BurnTimer      float32
+	BurnTickTimer  float32
+	BurnDamageTick int32
+	BurnOwnerID    uint32
+	BurnOwnerUID   uint64
 }
 
 func (e *EnemyEntity) entityType() knight.EntityType {
@@ -218,9 +225,16 @@ func (r *Room) spawnEnemy(spec EnemySpawnSpec) *EnemyEntity {
 	maxHP := cfg.MaxHP
 	damage := cfg.Damage
 	isElite := spec.IsElite && !cfg.IsBoss
+	hpScale := r.enemyHPMultiplier(cfg.IsBoss)
 	if isElite {
-		maxHP = int32(math.Round(float64(maxHP) * globalCfg.EliteHPMultiplier))
+		hpScale *= globalCfg.EliteHPMultiplier
 		damage = int32(math.Round(float64(damage) * globalCfg.EliteDamageMultiplier))
+	}
+	if hpScale != 1.0 {
+		maxHP = int32(math.Round(float64(maxHP) * hpScale))
+		if maxHP < 1 {
+			maxHP = 1
+		}
 	}
 
 	pos := resolveCollisions(spec.Pos, cfg.Radius, r.geom)
@@ -253,6 +267,9 @@ func (r *Room) tickEnemies(dtSec float32) {
 	// 快照当前切片长度，避免遍历中召唤新怪导致并发修改/重复 tick
 	n := len(r.enemies)
 	for i := 0; i < n; i++ {
+		if r.phase == phaseClosed {
+			break
+		}
 		e := r.enemies[i]
 		if !e.Alive {
 			continue
@@ -270,6 +287,10 @@ func (r *Room) tickEnemies(dtSec float32) {
 			}
 		}
 		r.tickEnemyMarks(e, dtSec)
+		r.tickEnemyBurn(e, dtSec)
+		if !e.Alive {
+			continue
+		}
 
 		target := r.nearestAlivePlayer(e.Pos)
 		if target == nil {
@@ -299,6 +320,10 @@ func (r *Room) tickEnemies(dtSec float32) {
 		}
 	}
 
+	if r.phase == phaseClosed {
+		return
+	}
+
 	kept := r.enemies[:0]
 	for _, e := range r.enemies {
 		if e.Alive {
@@ -313,7 +338,7 @@ func (r *Room) nearestAlivePlayer(from Vec2) *PlayerEntity {
 	var best *PlayerEntity
 	bestD2 := float32(math.MaxFloat32)
 	for _, p := range r.players {
-		if !p.Alive {
+		if !p.Alive || p.Downed {
 			continue
 		}
 		d2 := distSq(from, p.Pos)
@@ -481,7 +506,9 @@ func (r *Room) tickKamikazeAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 		r.triggerAOE(e.EntityID, 0, false, e.Pos, cfg.StatFixed(EnemyStatSelfDestructRadius, 0), e.Damage)
 		e.HP = 0
 		e.Alive = false
-		r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		if r.phase != phaseClosed {
+			r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		}
 		return
 	}
 
@@ -583,7 +610,7 @@ func (r *Room) tickBossLordAI(e *EnemyEntity, target *PlayerEntity, dtSec float3
 		chargeMult := cfg.StatFixed(EnemyStatBossChargeSpeedMult, 1.0)
 		r.moveEnemyToward(e, e.ChargeDir, speed*chargeMult, dtSec)
 		for _, p := range r.players {
-			if p.Alive && p.InvulnTimer <= 0 && circlesOverlap(e.Pos, e.Radius, p.Pos, r.playerRadius+0.25) {
+			if p.Alive && !p.Downed && p.InvulnTimer <= 0 && circlesOverlap(e.Pos, e.Radius, p.Pos, r.playerRadius+0.25) {
 				r.damagePlayer(e.EntityID, p, e.Damage, p.Pos)
 				e.ChargeTimer = 0
 				break

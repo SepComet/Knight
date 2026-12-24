@@ -38,11 +38,15 @@ public readonly record struct ReconciliationResult(
 /// </summary>
 public sealed class LocalPlayerPredictor
 {
+    /// <summary>濒死倒地缓慢爬行移速缩放系数（与服务端 downedMoveSpeedMult = 0.35 严格一致）。</summary>
+    public const float DownedMoveSpeedMultiplier = GameCatalog.DownedMoveSpeedMultiplier;
+
     private readonly record struct PredictedEntry(uint Seq, BattleVec2 Position);
 
     private readonly PredictionConfig _config;
     private readonly List<PredictedEntry> _history = new();
     private float _moveSpeedTiles;
+    private float _lastReconciledEffectiveSpeed;
     private float _impulseSmoothTimer;
     private bool _enabled = true;
     private BattleVec2 _basePosition;
@@ -50,6 +54,8 @@ public sealed class LocalPlayerPredictor
 
     public PredictionConfig Config => _config;
     public float MoveSpeedTiles => _moveSpeedTiles;
+    public bool Downed { get; private set; }
+    public float EffectiveMoveSpeedTiles => Downed ? _moveSpeedTiles * DownedMoveSpeedMultiplier : _moveSpeedTiles;
     public bool HasState { get; private set; }
     public BattleVec2 PreviousPredictedPosition { get; private set; }
     public BattleVec2 PredictedPosition { get; private set; }
@@ -104,6 +110,7 @@ public sealed class LocalPlayerPredictor
         _moveSpeedTiles = float.IsFinite(_config.MoveSpeedTiles) && _config.MoveSpeedTiles > 0f
             ? _config.MoveSpeedTiles
             : BattleMapCatalog.DefaultPlayerMoveSpeedTiles;
+        _lastReconciledEffectiveSpeed = EffectiveMoveSpeedTiles;
     }
 
     /// <summary>动态更新本地预测移速（世界单位/秒）；非法或非正值将被忽略。</summary>
@@ -114,8 +121,14 @@ public sealed class LocalPlayerPredictor
         _moveSpeedTiles = moveSpeedTiles;
     }
 
+    /// <summary>同步濒死倒地态（倒地时按 0.35× 移速预测爬行，与服务端权威模拟对齐）。</summary>
+    public void SetDowned(bool downed)
+    {
+        Downed = Alive && downed;
+    }
+
     /// <summary>使用初始权威状态重置预测器（出生/切房时调用）。</summary>
-    public void Reset(BattleVec2 position, float facingDegrees = 0f, bool alive = true)
+    public void Reset(BattleVec2 position, float facingDegrees = 0f, bool alive = true, bool downed = false)
     {
         var safePos = SanitizeVec2(position);
         HasState = true;
@@ -128,6 +141,8 @@ public sealed class LocalPlayerPredictor
         FacingDegrees = float.IsFinite(facingDegrees) ? facingDegrees : 0f;
         IsMoving = false;
         Alive = alive;
+        Downed = alive && downed;
+        _lastReconciledEffectiveSpeed = EffectiveMoveSpeedTiles;
         LastReconciledSeq = 0;
         _impulseSmoothTimer = 0f;
         _history.Clear();
@@ -146,6 +161,8 @@ public sealed class LocalPlayerPredictor
         FacingDegrees = 0f;
         IsMoving = false;
         Alive = true;
+        Downed = false;
+        _lastReconciledEffectiveSpeed = EffectiveMoveSpeedTiles;
         LastReconciledSeq = 0;
         _impulseSmoothTimer = 0f;
         _history.Clear();
@@ -158,7 +175,7 @@ public sealed class LocalPlayerPredictor
     /// </summary>
     public void ApplyAuthoritativeImpulse(BattleVec2 targetPos)
     {
-        if (!HasState || !Alive)
+        if (!HasState || !Alive || Downed)
             return;
 
         var safeTarget = SanitizeVec2(targetPos);
@@ -220,7 +237,7 @@ public sealed class LocalPlayerPredictor
                 pos,
                 cmd.MoveX,
                 cmd.MoveY,
-                _moveSpeedTiles,
+                EffectiveMoveSpeedTiles,
                 _config.StepSeconds,
                 _config.PlayerRadius,
                 map,
@@ -241,6 +258,7 @@ public sealed class LocalPlayerPredictor
         PredictedPosition = pos;
         FacingDegrees = facing;
         IsMoving = moving;
+        _lastReconciledEffectiveSpeed = EffectiveMoveSpeedTiles;
     }
 
     /// <summary>
@@ -332,7 +350,7 @@ public sealed class LocalPlayerPredictor
             PredictedPosition,
             cmd.MoveX,
             cmd.MoveY,
-            _moveSpeedTiles,
+            EffectiveMoveSpeedTiles,
             _config.StepSeconds,
             _config.PlayerRadius,
             map,
@@ -360,7 +378,8 @@ public sealed class LocalPlayerPredictor
         bool authAlive,
         uint lastInputSeq,
         IReadOnlyList<InputCmd> unackedInputs,
-        IBattleCollisionWorld map)
+        IBattleCollisionWorld map,
+        bool authDowned = false)
     {
         ArgumentNullException.ThrowIfNull(unackedInputs);
         ArgumentNullException.ThrowIfNull(map);
@@ -378,6 +397,10 @@ public sealed class LocalPlayerPredictor
         LastAuthoritativePosition = safeAuthPos;
         LastReconciledSeq = lastInputSeq;
         Alive = authAlive;
+        Downed = authAlive && authDowned;
+
+        var currentEffectiveSpeed = EffectiveMoveSpeedTiles;
+        var speedChanged = MathF.Abs(currentEffectiveSpeed - _lastReconciledEffectiveSpeed) > 1e-4f;
 
         if (!HasState || !authAlive || !wasAlive)
         {
@@ -390,6 +413,7 @@ public sealed class LocalPlayerPredictor
             FacingDegrees = safeAuthFacing;
             IsMoving = authAlive && authMoving;
             _history.Clear();
+            _lastReconciledEffectiveSpeed = currentEffectiveSpeed;
             return new ReconciliationResult(0f, false, false, 0);
         }
 
@@ -404,6 +428,7 @@ public sealed class LocalPlayerPredictor
             FacingDegrees = safeAuthFacing;
             IsMoving = authMoving;
             _history.Clear();
+            _lastReconciledEffectiveSpeed = currentEffectiveSpeed;
             return new ReconciliationResult(0f, false, false, 0);
         }
 
@@ -418,7 +443,22 @@ public sealed class LocalPlayerPredictor
         if (!foundPredicted && unackedInputs.Count == 0)
             posError = Distance(safeAuthPos, PredictedPosition);
 
-        if (posError <= _config.ReconcileThreshold)
+        var hasUnackedToReplay = false;
+        if (speedChanged && unackedInputs.Count > 0)
+        {
+            for (var i = 0; i < unackedInputs.Count; i++)
+            {
+                if (unackedInputs[i].Seq > lastInputSeq)
+                {
+                    hasUnackedToReplay = true;
+                    break;
+                }
+            }
+        }
+
+        _lastReconciledEffectiveSpeed = currentEffectiveSpeed;
+
+        if (posError <= _config.ReconcileThreshold && !hasUnackedToReplay)
         {
             _basePosition = safeAuthPos;
             _baseSeq = lastInputSeq;
@@ -451,7 +491,7 @@ public sealed class LocalPlayerPredictor
                 replayedPos,
                 cmd.MoveX,
                 cmd.MoveY,
-                _moveSpeedTiles,
+                EffectiveMoveSpeedTiles,
                 _config.StepSeconds,
                 _config.PlayerRadius,
                 map,

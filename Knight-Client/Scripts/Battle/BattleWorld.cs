@@ -75,6 +75,15 @@ public partial class BattleWorld : Node2D
 
     private readonly record struct NameTagEntry(PlayerMotor Motor, Label Label);
 
+    /// <summary>DevAgent / E2E 观测用化学反应与团队救援事件记录。</summary>
+    public readonly record struct ComboEventRecord(
+        string Kind,
+        float PosX,
+        float PosY,
+        float Radius,
+        uint ActorId,
+        uint TargetId);
+
     private BattleRoomView _roomView = null!;
     private Node2D _entitiesRoot = null!;
     private PlayerCamera _camera = null!;
@@ -113,6 +122,16 @@ public partial class BattleWorld : Node2D
     private bool _insufficientEnergyHint;
     private float _insufficientEnergyHintTimer;
     private float _softHintTimer;
+    private float _topBannerTimer;
+    private bool _localDowned;
+    private float _localDownedRatio;
+    private float _localReviveRatio;
+    private int _waveWarningCount;
+    private uint _lastWaveIndex;
+    private uint _lastWaveTotalWaves;
+    private readonly Dictionary<string, int> _comboEventCounts = new();
+    private readonly List<ComboEventRecord> _recentComboEvents = new();
+    private readonly Dictionary<uint, BattleVec2> _lastRemoteDownedPos = new();
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private readonly List<AutoAimCandidate> _autoAimCandidates = new();
     private readonly GroundPromptTracker _groundPromptTracker = new();
@@ -124,6 +143,8 @@ public partial class BattleWorld : Node2D
 
     private const float InsufficientEnergyHintDurationSeconds = 0.8f;
     private const float SoftHintDurationSeconds = 1.5f;
+    private const float TopBannerDurationSeconds = 2.2f;
+    private const int MaxRecentComboEvents = 32;
 
     private BattleRoomKind EffectiveRoomRole => _session != null && (_session.CurrentFloorLayout != null || _session.CurrentNodeId > 0)
         ? (BattleRoomKind)_session.CurrentRoomRole
@@ -136,6 +157,14 @@ public partial class BattleWorld : Node2D
     public uint LocalSecondaryWeaponId => _localSecondaryWeaponId;
     public uint LocalGold => _localGold;
     public BattleResourceState LocalResources => _localResources;
+    public bool LocalPlayerDowned => _localDowned;
+    public float LocalDownedRatio => _localDownedRatio;
+    public float LocalReviveRatio => _localReviveRatio;
+    public int WaveWarningCount => _waveWarningCount;
+    public uint LastWaveIndex => _lastWaveIndex;
+    public uint LastWaveTotalWaves => _lastWaveTotalWaves;
+    public IReadOnlyDictionary<string, int> ComboEventCounts => _comboEventCounts;
+    public IReadOnlyList<ComboEventRecord> RecentComboEvents => _recentComboEvents;
     public bool InsufficientEnergyHint => _insufficientEnergyHint;
     public uint GetPlayerWeaponId(ulong uid) => _playerWeapons.TryGetValue(uid, out var wp) && wp > 0 ? wp : GameCatalog.DefaultWeaponId;
     public LocalPlayerInput? LocalInput => _localInput;
@@ -262,7 +291,7 @@ public partial class BattleWorld : Node2D
                 _localPredictor.IsMoving,
                 _localPredictor.Alive);
 
-            if (_localPredictor.Alive)
+            if (_localPredictor.Alive && !_localPredictor.Downed)
                 UpdateLocalInteractionHint(renderWorldPos);
             else
                 ClearLocalInteractionHint();
@@ -342,6 +371,13 @@ public partial class BattleWorld : Node2D
                     _hud.ClearSoftHint();
             }
 
+            if (_topBannerTimer > 0f)
+            {
+                _topBannerTimer = Math.Max(0f, _topBannerTimer - (float)clampedDelta);
+                if (_topBannerTimer <= 0f)
+                    _hud.ClearTopBanner();
+            }
+
             _netDebugRefreshAccumulator += (float)delta;
             if (_netDebugRefreshAccumulator >= NetDebugRefreshIntervalSeconds)
             {
@@ -377,6 +413,8 @@ public partial class BattleWorld : Node2D
         _session.PickupRejectedReceived += OnPickupRejected;
         _session.SkillEventReceived += OnSkillEvent;
         _session.MeleeEventReceived += OnMeleeEvent;
+        _session.WaveWarningReceived += OnWaveWarning;
+        _session.ComboEventReceived += OnComboEvent;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
         if (_hud != null)
@@ -419,6 +457,8 @@ public partial class BattleWorld : Node2D
             _session.PickupRejectedReceived -= OnPickupRejected;
             _session.SkillEventReceived -= OnSkillEvent;
             _session.MeleeEventReceived -= OnMeleeEvent;
+            _session.WaveWarningReceived -= OnWaveWarning;
+            _session.ComboEventReceived -= OnComboEvent;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
         }
@@ -429,6 +469,8 @@ public partial class BattleWorld : Node2D
             _hud.InterpolationToggled -= OnHudInterpolationToggled;
             _hud.SetTouchControlsVisible(false);
             _hud.ClearSoftHint();
+            _hud.ClearTopBanner();
+            _hud.ClearDownedModel();
         }
         DetachHudViewTelemetry();
         _telemetryReporter?.ResetThrottle();
@@ -442,6 +484,12 @@ public partial class BattleWorld : Node2D
         _localSecondaryWeaponId = 0;
         _lastSkillModel = SkillHudModel.Default;
         _softHintTimer = 0f;
+        _topBannerTimer = 0f;
+        _waveWarningCount = 0;
+        _lastWaveIndex = 0;
+        _lastWaveTotalWaves = 0;
+        _comboEventCounts.Clear();
+        _recentComboEvents.Clear();
         LastPickupRejectReason = PickupRejectReason.PickupRejectNone;
         LastPickupRejectMessage = "";
         LastPickupRejectItemConfigId = 0;
@@ -536,6 +584,13 @@ public partial class BattleWorld : Node2D
     {
         _softHintTimer = 0f;
         _hud?.ClearSoftHint();
+    }
+
+    /// <summary>清空顶部战术横幅提示并归零倒计时。</summary>
+    public void ClearTopBanner()
+    {
+        _topBannerTimer = 0f;
+        _hud?.ClearTopBanner();
     }
 
     public void PlayResultSfx(bool victory)
@@ -764,6 +819,7 @@ public partial class BattleWorld : Node2D
         _insufficientEnergyHint = false;
         _insufficientEnergyHintTimer = 0f;
         ClearSoftHint();
+        ClearTopBanner();
         UpdateHud(transitionResources);
         _hud?.SetBossModel(BossHudModel.Hidden);
         PushDungeonProgressToHud();
@@ -796,6 +852,7 @@ public partial class BattleWorld : Node2D
         if (entity.Type == EntityType.EntityProjectile)
         {
             var isPlayerWeapon = GameCatalog.TryGetWeaponByProjectileConfigId(entity.ConfigId, out var matchedWeapon);
+            var isDirectPlayerShot = IsDirectPlayerWeaponShot(isPlayerWeapon, entity.EnhanceFlags, entity.ProjectileEnhance);
             var godotFacing = BattleMapDefinition.WorldDegreesToGodotRadians(entity.Facing);
             var projColliderRadius = GameCatalog.TryGetProjectile(entity.ConfigId, out var projCfg)
                 ? projCfg.ColliderRadius
@@ -805,7 +862,7 @@ public partial class BattleWorld : Node2D
 
             PlayerPresentation? shooterPres = null;
             var initialVisualOffsetTiles = new BattleVec2(0f, 0f);
-            if (isPlayerWeapon)
+            if (isDirectPlayerShot)
             {
                 var (shooterMotor, pres) = FindProjectileShooter(entity, matchedWeapon, projColliderRadius, godotFacing);
                 shooterPres = pres;
@@ -850,7 +907,7 @@ public partial class BattleWorld : Node2D
             view.Node.ResetPhysicsInterpolation();
             _entityViews[entity.EntityId] = view;
 
-            if (isPlayerWeapon)
+            if (isDirectPlayerShot)
             {
                 _vfx.PlayShootSfx();
                 _camera.AddTrauma(0.10f);
@@ -957,23 +1014,36 @@ public partial class BattleWorld : Node2D
         motor.GlobalPosition = godotPos;
         motor.GetNodeOrNull<PlayerPresentation>("Presentation")?.SetCharacterAppearance(characterId);
 
-        var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
+        var downed = entity.State == EntityAnimState.AnimDowned;
+        var inPlay = IsEntityAlive(entity);
+        motor.IsLocalPlayer = isLocal;
+        motor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
+        motor.ApplyDownedState(downed, entity.DownedRatio, entity.ReviveRatio);
+        motor.HighlightRescueZone = !isLocal && downed && _localPredictor.Alive && !_localDowned;
+
         var localInput = motor.GetNode<LocalPlayerInput>("%LocalInput");
         if (isLocal)
         {
             _localPlayerEntityId = entity.EntityId;
             _localCharacterId = characterId;
             _localInput = localInput;
+            _localDowned = downed;
+            _localDownedRatio = downed ? Math.Clamp(entity.DownedRatio, 0f, 1f) : 0f;
+            _localReviveRatio = downed ? Math.Clamp(entity.ReviveRatio, 0f, 1f) : 0f;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
-            _localPredictor.Reset(new BattleVec2(entity.PosX, entity.PosY), entity.Facing, alive);
+            _localPredictor.Reset(new BattleVec2(entity.PosX, entity.PosY), entity.Facing, alive: inPlay, downed: downed);
             localInput.AutoAimMaxRange = AutoAimSelector.DefaultMaxRangeWorldTiles * CurrentMap.TileSizePixels;
             localInput.AutoAimCandidatesProvider = CollectAutoAimCandidates;
             var touchVisible = TouchUiVisible;
             localInput.TouchMode = touchVisible;
             if (touchVisible && _touch != null)
                 localInput.BindTouch(_touch);
-            localInput.SetEnabled(alive);
+            localInput.SetEnabled(inPlay);
+            localInput.ActionsBlocked = downed;
             localInput.CommandSampled += OnLocalCommandSampled;
+            _hud?.SetDownedModel(inPlay && downed
+                ? new DownedHudModel(true, _localDownedRatio, _localReviveRatio)
+                : DownedHudModel.Hidden);
             _camera.Target = motor;
             _camera.UseMouseLookAhead = !touchVisible;
             _camera.SnapToTarget();
@@ -986,7 +1056,7 @@ public partial class BattleWorld : Node2D
             localInput.SetProcessUnhandledInput(false);
             motor.InputSource = null;
             motor.SetPhysicsProcess(false);
-            motor.Modulate = new Color("b8e3ff");
+            motor.Modulate = downed ? Colors.White : new Color("b8e3ff");
         }
 
         AttachNameTag(entity.EntityId, motor, entity.PlayerUid, isLocal);
@@ -1022,7 +1092,7 @@ public partial class BattleWorld : Node2D
 
         foreach (var (entityId, view) in _entityViews)
         {
-            if (view is not PlayerMotor pm || !IsInstanceValid(pm) || !pm.Alive)
+            if (view is not PlayerMotor pm || !IsInstanceValid(pm) || !pm.Alive || pm.IsDowned)
                 continue;
 
             var distSq = pm.GlobalPosition.DistanceSquaredTo(expectedOrigin);
@@ -1055,7 +1125,7 @@ public partial class BattleWorld : Node2D
         view.Name = $"Proj_{entity.EntityId}";
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         view.Configure(entity.ConfigId);
-        view.UpdateEnhancement(entity.ProjectileEnhance);
+        view.UpdateEnhancement(entity.ProjectileEnhance, entity.EnhanceFlags);
         return view;
     }
 
@@ -1143,7 +1213,7 @@ public partial class BattleWorld : Node2D
             return;
         }
         else if (view is BattleProjectileView projEnhanceView)
-            projEnhanceView.UpdateEnhancement(entity.ProjectileEnhance);
+            projEnhanceView.UpdateEnhancement(entity.ProjectileEnhance, entity.EnhanceFlags);
         else if (view is BattlePickupView shopView && entity.Type == EntityType.EntityShopStand)
         {
             if (shopView.ConfigId != entity.ShopItemConfigId || shopView.ShopPrice != entity.ShopPrice)
@@ -1175,24 +1245,44 @@ public partial class BattleWorld : Node2D
             _localSecondaryWeaponId = entity.SecondaryWeaponId;
             _localGold = entity.Gold;
 
+            var downed = entity.State == EntityAnimState.AnimDowned;
+            var inPlay = IsEntityAlive(entity);
             var baseMoveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
             var hasShadowBoost = (entity.StatusFlags & GameCatalog.StatusFlagShadowBoost) != 0;
-            var moveSpeedTiles = hasShadowBoost ? baseMoveSpeedTiles * GameCatalog.ShadowBoostMoveMultiplier : baseMoveSpeedTiles;
+            var moveSpeedTiles = (!downed && hasShadowBoost)
+                ? baseMoveSpeedTiles * GameCatalog.ShadowBoostMoveMultiplier
+                : baseMoveSpeedTiles;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
 
-            var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
-            var moving = entity.State == EntityAnimState.AnimMoving;
+            var prevAuth = _localPredictor.LastAuthoritativePosition;
+            var authDx = entity.PosX - prevAuth.X;
+            var authDy = entity.PosY - prevAuth.Y;
+            var authCrawling = downed && (authDx * authDx + authDy * authDy > 1e-5f);
+            var moving = entity.State == EntityAnimState.AnimMoving || authCrawling;
             var result = _localPredictor.Reconcile(
                 new BattleVec2(entity.PosX, entity.PosY),
                 entity.Facing,
                 moving,
-                alive,
+                inPlay,
                 _session?.LastAckedInputSeq ?? 0u,
                 _session?.PendingInputs ?? Array.Empty<InputCmd>(),
-                CurrentCollision);
+                CurrentCollision,
+                authDowned: downed);
 
-            if (!alive)
+            var prevLocalDowned = _localDowned;
+            _localDowned = inPlay && downed;
+            _localDownedRatio = _localDowned && float.IsFinite(entity.DownedRatio) ? Math.Clamp(entity.DownedRatio, 0f, 1f) : 0f;
+            _localReviveRatio = _localDowned && float.IsFinite(entity.ReviveRatio) ? Math.Clamp(entity.ReviveRatio, 0f, 1f) : 0f;
+
+            if (!inPlay || downed)
                 ClearLocalInteractionHint();
+
+            if (_localInput != null && IsInstanceValid(_localInput) && (_session == null || !_session.IsMatchFinished))
+            {
+                if (_localInput.IsEnabled != inPlay)
+                    _localInput.SetEnabled(inPlay);
+                _localInput.ActionsBlocked = downed;
+            }
 
             _syncMetrics.RecordSample(_syncClockSeconds, result.PositionError, result.Reconciled);
 
@@ -1205,17 +1295,38 @@ public partial class BattleWorld : Node2D
 
             if (view.Node is PlayerMotor localMotor)
             {
-                localMotor.MoveSpeed = moveSpeedTiles * CurrentMap.TileSizePixels;
-                localMotor.Modulate = (entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0
-                    ? new Color("7dd3fc")
-                    : (hasShadowBoost
-                        ? new Color("fda4af")
-                        : ((entity.StatusFlags & GameCatalog.StatusFlagHasteBuff) != 0 ? new Color("fde047") : Colors.White));
+                localMotor.MoveSpeed = _localPredictor.EffectiveMoveSpeedTiles * CurrentMap.TileSizePixels;
+                localMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
+                localMotor.ApplyDownedState(_localDowned, _localDownedRatio, _localReviveRatio);
+                localMotor.HighlightRescueZone = false;
+                localMotor.Modulate = _localDowned
+                    ? Colors.White
+                    : ((entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0
+                        ? new Color("7dd3fc")
+                        : (hasShadowBoost
+                            ? new Color("fda4af")
+                            : ((entity.StatusFlags & GameCatalog.StatusFlagHasteBuff) != 0 ? new Color("fde047") : Colors.White)));
             }
+
+            if (prevLocalDowned != _localDowned)
+                RefreshTeammateRescueHighlights();
+
+            _hud?.SetDownedModel(_localDowned
+                ? new DownedHudModel(true, _localDownedRatio, _localReviveRatio)
+                : DownedHudModel.Hidden);
 
             UpdateHudFromEntity(entity);
             UpdateSkillHud(entity);
             return;
+        }
+
+        if (entity.Type == EntityType.EntityPlayer && view is PlayerMotor remoteMotor)
+        {
+            var remoteDowned = entity.State == EntityAnimState.AnimDowned;
+            remoteMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
+            remoteMotor.ApplyDownedState(remoteDowned, entity.DownedRatio, entity.ReviveRatio);
+            remoteMotor.HighlightRescueZone = remoteDowned && _localPredictor.Alive && !_localDowned;
+            remoteMotor.Modulate = remoteDowned ? Colors.White : new Color("b8e3ff");
         }
 
         if (entity.Type == EntityType.EntityProjectile)
@@ -1288,6 +1399,7 @@ public partial class BattleWorld : Node2D
     private void OnEntityDespawned(uint entityId, ulong playerUid, DespawnReason reason)
     {
         _remoteInterpolators.Remove(entityId);
+        _lastRemoteDownedPos.Remove(entityId);
         var hadProjectileTracker = _projectileTrackers.Remove(entityId, out var projectileTracker);
         RemoveNameTag(entityId);
         if (entityId == _activeBossEntityId)
@@ -1350,7 +1462,12 @@ public partial class BattleWorld : Node2D
                 _localInput = null;
             }
             _localPlayerEntityId = 0;
+            _localDowned = false;
+            _localDownedRatio = 0f;
+            _localReviveRatio = 0f;
+            _hud?.ClearDownedModel();
             _localPredictor.Clear();
+            RefreshTeammateRescueHighlights();
             if (IsInstanceValid(_camera) && _camera.Target == view.Node)
                 _camera.Target = null;
         }
@@ -1373,10 +1490,12 @@ public partial class BattleWorld : Node2D
 
         if (isLocalTarget && damage.NewHp <= 0 && damage.Damage > 0)
         {
-            var deadResources = _localResources with { Hp = 0, Shield = 0 };
-            UpdateHud(deadResources);
+            var zeroHpResources = _localResources with { Hp = 0, Shield = 0 };
+            UpdateHud(zeroHpResources);
             ClearLocalInteractionHint();
-            _localInput?.SetEnabled(false);
+            // 多人倒地时仍允许缓慢爬行，仅先屏蔽战斗动作；若真正团灭/流血致死，由快照/结算彻底关闭输入
+            if (_localInput != null && IsInstanceValid(_localInput))
+                _localInput.ActionsBlocked = true;
         }
 
         if (totalHit > 0 && _entityViews.TryGetValue(damage.TargetId, out var targetView))
@@ -1538,9 +1657,67 @@ public partial class BattleWorld : Node2D
             rangePx,
             arcOrWidth,
             (int)melee.DestroyedBullets,
-            swingSign);
+            swingSign,
+            melee.EnhanceFlags);
         if (melee.DestroyedBullets > 0)
             _camera.AddTrauma(0.14f);
+    }
+
+    private void OnWaveWarning(WaveWarning warning)
+    {
+        _waveWarningCount++;
+        _lastWaveIndex = warning.WaveIndex;
+        _lastWaveTotalWaves = warning.TotalWaves;
+
+        var points = new List<(Vector2 Position, bool IsElite)>(warning.Points.Count);
+        for (var i = 0; i < warning.Points.Count; i++)
+        {
+            var pt = warning.Points[i];
+            points.Add((CurrentMap.WorldToGodot(pt.PosX, pt.PosY), pt.IsElite));
+        }
+
+        _vfx.SpawnWaveWarningEffects(points, warning.DelaySec);
+        var bannerText = ComboEventVfxResolver.FormatWaveWarningBanner(warning.WaveIndex, warning.TotalWaves);
+        ShowTopBanner(bannerText, "fb923c", MathF.Max(1.8f, warning.DelaySec + 0.6f));
+    }
+
+    private void OnComboEvent(ComboEvent combo)
+    {
+        var kindName = combo.Kind.ToString();
+        _comboEventCounts[kindName] = _comboEventCounts.TryGetValue(kindName, out var prev) ? prev + 1 : 1;
+        _recentComboEvents.Add(new ComboEventRecord(
+            kindName,
+            combo.PosX,
+            combo.PosY,
+            combo.Radius,
+            combo.ActorId,
+            combo.TargetId));
+        if (_recentComboEvents.Count > MaxRecentComboEvents)
+            _recentComboEvents.RemoveAt(0);
+
+        var godotPos = CurrentMap.WorldToGodot(combo.PosX, combo.PosY);
+        var radiusPx = MathF.Max(28f, (combo.Radius > 0.1f ? combo.Radius : 2.2f) * CurrentMap.TileSizePixels);
+        _vfx.SpawnComboEffect(godotPos, radiusPx, combo.Kind);
+        _camera.AddTrauma(combo.Kind == ComboEventKind.ComboFlamePrismStorm ? 0.36f : 0.22f);
+
+        if (ComboEventVfxResolver.TryResolve(combo.Kind, out var info))
+            ShowTopBanner(info.BannerText, info.PrimaryColorHex, TopBannerDurationSeconds);
+    }
+
+    private void ShowTopBanner(string message, string colorHex, float durationSec)
+    {
+        _topBannerTimer = MathF.Max(0.8f, durationSec);
+        _hud?.SetTopBanner(new TopBannerHudModel(true, message, colorHex));
+    }
+
+    private void RefreshTeammateRescueHighlights()
+    {
+        var canRescue = _localPredictor.Alive && !_localDowned;
+        foreach (var (id, view) in _entityViews)
+        {
+            if (id != _localPlayerEntityId && view is PlayerMotor pm && IsInstanceValid(pm))
+                pm.HighlightRescueZone = pm.IsDowned && canRescue;
+        }
     }
 
     private void OnPlayerLeft(ulong uid, LeftReason reason)
@@ -1556,24 +1733,27 @@ public partial class BattleWorld : Node2D
         var (moveX, moveY) = BattleMapDefinition.GodotMoveToWorld(command.Movement);
         var aimDeg = BattleMapDefinition.GodotAimRadiansToWorldDegrees(command.AimRadians);
         uint buttons = 0;
-        if (command.AttackHeld)
+        if (!_localDowned)
         {
-            buttons |= (uint)InputButtons.BtnAttack;
-            if (BattleResourceState.IsInsufficientEnergy(_localWeaponId, _localResources.Energy))
+            if (command.AttackHeld)
             {
-                var changed = !_insufficientEnergyHint;
-                _insufficientEnergyHint = true;
-                _insufficientEnergyHintTimer = InsufficientEnergyHintDurationSeconds;
-                if (changed)
-                    UpdateHud(_localResources);
+                buttons |= (uint)InputButtons.BtnAttack;
+                if (BattleResourceState.IsInsufficientEnergy(_localWeaponId, _localResources.Energy))
+                {
+                    var changed = !_insufficientEnergyHint;
+                    _insufficientEnergyHint = true;
+                    _insufficientEnergyHintTimer = InsufficientEnergyHintDurationSeconds;
+                    if (changed)
+                        UpdateHud(_localResources);
+                }
             }
+            if (command.InteractPressed)
+                buttons |= (uint)InputButtons.BtnInteract;
+            if (command.SkillPressed)
+                buttons |= (uint)InputButtons.BtnSkill;
+            if (command.SwitchWeaponPressed)
+                buttons |= (uint)InputButtons.BtnSwapWeapon;
         }
-        if (command.InteractPressed)
-            buttons |= (uint)InputButtons.BtnInteract;
-        if (command.SkillPressed)
-            buttons |= (uint)InputButtons.BtnSkill;
-        if (command.SwitchWeaponPressed)
-            buttons |= (uint)InputButtons.BtnSwapWeapon;
 
         var cmd = _session.SampleAndSendInput(moveX, moveY, aimDeg, buttons);
         if (cmd != null && _localPlayerEntityId != 0 && _localPredictor.HasState)
@@ -1603,7 +1783,7 @@ public partial class BattleWorld : Node2D
             _session.Entities.Values,
             localWorldPos,
             PickupInteractRadiusTiles,
-            localAlive: _localPredictor.Alive);
+            localAlive: _localPredictor.Alive && !_localPredictor.Downed);
 
         _localInput.InteractionKind = update.InteractKind;
         if (!update.Changed)
@@ -1701,13 +1881,27 @@ public partial class BattleWorld : Node2D
         _reticleOverlay.SetTarget(pos, aim.TargetKind, dt);
     }
 
+    /// <summary>判定实体是否仍在场（玩家处于 ANIM_DOWNED 濒死爬行态时 Hp==0 但仍在场，绝不可误判死亡隐藏或销毁）。</summary>
     public static bool IsEntityAlive(EntityState entity)
         => entity.State != EntityAnimState.AnimDead
            && (entity.Type is EntityType.EntityProjectile
                or EntityType.EntityPickup
                or EntityType.EntityShopStand
                or EntityType.EntityField
+               || (entity.Type == EntityType.EntityPlayer && entity.State == EntityAnimState.AnimDowned)
                || entity.Hp > 0);
+
+    /// <summary>
+    /// 判定新出生弹道是否为玩家枪口直发子弹：仅当命中玩家武器配置且出生时未携带任何场域/技能增幅标记时返回 true；
+    /// 棱镜分裂弹、处决暗影飞镖、近战剑气、弹反子弹等衍生弹道直接从服务端坐标起飞，不触发枪口吸附与开火反馈。
+    /// </summary>
+    public static bool IsDirectPlayerWeaponShot(
+        bool isPlayerWeapon,
+        uint enhanceFlags,
+        ProjectileEnhanceKind enhanceKind)
+        => isPlayerWeapon
+           && enhanceFlags == 0u
+           && enhanceKind == ProjectileEnhanceKind.ProjEnhanceNone;
 
     private void ApplyStateToView(IBattleEntityView view, EntityState entity)
     {
@@ -1728,10 +1922,26 @@ public partial class BattleWorld : Node2D
         view.ApplyWorldState(godotPos, godotFacing, moving, alive);
     }
 
-    private static EntitySnapshotSample ToSnapshotSample(EntityState entity, double timestampSeconds)
+    private EntitySnapshotSample ToSnapshotSample(EntityState entity, double timestampSeconds)
     {
         var alive = IsEntityAlive(entity);
         var moving = entity.State == EntityAnimState.AnimMoving;
+        if (entity.Type == EntityType.EntityPlayer && entity.State == EntityAnimState.AnimDowned)
+        {
+            var curPos = new BattleVec2(entity.PosX, entity.PosY);
+            if (_lastRemoteDownedPos.TryGetValue(entity.EntityId, out var prevPos))
+            {
+                var dx = curPos.X - prevPos.X;
+                var dy = curPos.Y - prevPos.Y;
+                moving = (dx * dx + dy * dy) > 1e-5f;
+            }
+            _lastRemoteDownedPos[entity.EntityId] = curPos;
+        }
+        else
+        {
+            _lastRemoteDownedPos.Remove(entity.EntityId);
+        }
+
         return new EntitySnapshotSample(
             timestampSeconds,
             new BattleVec2(entity.PosX, entity.PosY),
@@ -1815,7 +2025,12 @@ public partial class BattleWorld : Node2D
             entry.Label.Position = new Vector2(
                 MathF.Round(screenPos.X - labelSize.X * 0.5f),
                 MathF.Round(screenPos.Y - labelSize.Y));
-            entry.Label.Modulate = entry.Motor.Alive ? Colors.White : new Color(1f, 1f, 1f, 0.55f);
+            if (!entry.Motor.Alive)
+                entry.Label.Modulate = new Color(1f, 1f, 1f, 0.55f);
+            else if (entry.Motor.IsDowned)
+                entry.Label.Modulate = entry.Motor.ReviveRatio > 0.01f ? new Color("86efac") : new Color("fca5a5");
+            else
+                entry.Label.Modulate = Colors.White;
         }
 
         if (stale != null)
@@ -1929,11 +2144,16 @@ public partial class BattleWorld : Node2D
             }
             _localPlayerEntityId = 0;
             _activeBossEntityId = 0;
+            _localDowned = false;
+            _localDownedRatio = 0f;
+            _localReviveRatio = 0f;
+            _hud?.ClearDownedModel();
             _insufficientEnergyHint = false;
             _insufficientEnergyHintTimer = 0f;
             _reticleOverlay?.ClearTarget();
             _localPredictor.Clear();
             _remoteInterpolators.Clear();
+            _lastRemoteDownedPos.Clear();
             _projectileTrackers.Clear();
 
             if (IsInstanceValid(_camera))

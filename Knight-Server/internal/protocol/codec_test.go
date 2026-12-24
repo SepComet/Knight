@@ -139,6 +139,34 @@ func TestEncodeDecodeM4Messages(t *testing.T) {
 			ItemConfigId:   5,
 			Reason:         knight.PickupRejectReason_PICKUP_REJECT_BOTH_FULL,
 		}}},
+		{Payload: &knight.Envelope_MeleeEvent{MeleeEvent: &knight.MeleeEvent{
+			AttackerId:   1,
+			WeaponId:     11,
+			AttackStyle:  knight.MeleeAttackStyle_MELEE_STYLE_SLASH,
+			PosX:         5,
+			PosY:         6,
+			DirAngle:     90,
+			Range:        2.2,
+			ArcOrWidth:   120,
+			EnhanceFlags: uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME | knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER),
+		}}},
+		{Payload: &knight.Envelope_WaveWarning{WaveWarning: &knight.WaveWarning{
+			WaveIndex:  2,
+			TotalWaves: 2,
+			DelaySec:   1.2,
+			Points: []*knight.WaveSpawnPoint{
+				{PosX: 10.5, PosY: 8.5, IsElite: true},
+				{PosX: 18.0, PosY: 12.0, IsElite: false},
+			},
+		}}},
+		{Payload: &knight.Envelope_ComboEvent{ComboEvent: &knight.ComboEvent{
+			Kind:     knight.ComboEventKind_COMBO_FLAME_PRISM_STORM,
+			PosX:     12.0,
+			PosY:     9.0,
+			Radius:   5.25,
+			ActorId:  1,
+			TargetId: 20,
+		}}},
 	}
 	for _, c := range cases {
 		data, err := Encode(c)

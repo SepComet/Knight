@@ -400,8 +400,17 @@ public static class GameCatalog
     /// <summary>刺客暗影残像移速加成倍率（与服务端 ShadowBoost 1.2x 对齐）。</summary>
     public const float ShadowBoostMoveMultiplier = 1.2f;
 
+    /// <summary>濒死倒地爬行移速倍率（与服务端 downedMoveSpeedMult = 0.35 对齐）。</summary>
+    public const float DownedMoveSpeedMultiplier = 0.35f;
+
+    /// <summary>团队救援交互半径（世界单位，与服务端 reviveRadius = 2.0 对齐）。</summary>
+    public const float ReviveRadiusTiles = 2.0f;
+
     /// <summary>游侠弱点信标最大累计层数（与服务端 8 层引爆对齐）。</summary>
     public const uint WeaknessBeaconMaxStacks = 8u;
+
+    /// <summary>弱点信标 × 暗影裂隙双标记处决连锁引爆层数（与服务端 5 击引爆对齐）。</summary>
+    public const uint WeaknessBeaconChainMaxStacks = 5u;
 
     private sealed record CatalogState<T>(
         IReadOnlyList<T> List,

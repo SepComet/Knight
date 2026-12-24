@@ -176,6 +176,7 @@ type ProjectileEntity struct {
 	HomingTurnRateDeg float32                      // 追踪最大转向角速度（度/秒，<=0 不追踪）
 	HitEntities       map[uint32]struct{}          // 已命中的实体集合，防止穿透弹同一目标多次判定
 	EnhanceKind       knight.ProjectileEnhanceKind // 战场交互物强化/弹反视觉类型
+	EnhanceFlags      uint32                       // 多交互物增幅位掩码（ProjectileEnhanceFlag）
 	PassedFields      map[uint32]struct{}          // 已触发过的战场交互物 ID，防多 Tick 重复触发
 }
 
@@ -201,6 +202,7 @@ func (p *ProjectileEntity) toProto() *knight.EntityState {
 		MaxHp:             1,
 		ConfigId:          p.ConfigID,
 		ProjectileEnhance: p.EnhanceKind,
+		EnhanceFlags:      p.EnhanceFlags,
 	}
 }
 
@@ -302,7 +304,7 @@ func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle flo
 
 // tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式执行近战挥砍/突刺或发射远程弹道。
 func (r *Room) tryFireWeapon(p *PlayerEntity) {
-	if !p.Alive || p.WeaponCD > 0 {
+	if !p.Alive || p.Downed || p.WeaponCD > 0 {
 		return
 	}
 	w := r.weaponConfig(p.WeaponID)
@@ -374,7 +376,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 }
 
 func (r *Room) tickPlayerBurst(p *PlayerEntity, dtSec float32) {
-	if !p.Alive || p.BurstRemaining <= 0 {
+	if !p.Alive || p.Downed || p.BurstRemaining <= 0 {
 		p.BurstRemaining = 0
 		return
 	}
@@ -605,6 +607,9 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		}
 	}
 
+	// 3b. 近战兼容交互物增幅：靠近战旗(<=2.2u)或满能/圣域光盾(<=2.2u)发射短程火焰/雷电/融合剑气
+	meleeEnhanceFlags := r.tryEmitMeleeFieldWave(p, w, preLungePos, origin)
+
 	// 4. 广播近战攻击事件（供客户端播放刀光/枪芒/消弹特效）
 	r.broadcastReliable(&knight.Envelope{
 		MsgId: knight.MsgId_MSG_MELEE_EVENT,
@@ -619,6 +624,7 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 				Range:            effectiveRange,
 				ArcOrWidth:       arcOrWidth,
 				DestroyedBullets: destroyedBullets,
+				EnhanceFlags:     meleeEnhanceFlags,
 			},
 		},
 	})
@@ -762,6 +768,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 	r.iteratingProjectiles = true
 	kept := r.projectiles[:0]
 	for _, proj := range r.projectiles {
+		if r.phase == phaseClosed {
+			break
+		}
 		// 0. 追踪弹转向（如元素法杖：有上限角速度转向最近存活敌怪/矿石）
 		if proj.HomingTurnRateDeg > 0 {
 			r.steerHomingProjectile(proj, dtSec)
@@ -792,6 +801,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 				if proj.RemainingDist <= 0 {
 					if proj.AOERadius > 0 {
 						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+						if r.phase == phaseClosed {
+							break
+						}
 					}
 					despawnLifetime = append(despawnLifetime, proj.EntityID)
 					continue
@@ -802,6 +814,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			proj.Pos = wallHitPos
 			if proj.AOERadius > 0 {
 				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+				if r.phase == phaseClosed {
+					break
+				}
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -894,7 +909,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			}
 		} else {
 			for _, p := range r.players {
-				if !p.Alive || p.InvulnTimer > 0 {
+				if !p.Alive || p.Downed || p.InvulnTimer > 0 {
 					continue
 				}
 				if circlesOverlap(proj.Pos, proj.Radius, p.Pos, r.playerRadius) {
@@ -902,6 +917,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					r.damagePlayer(proj.OwnerID, p, proj.Damage, proj.Pos)
 					break
 				}
+			}
+			if r.phase == phaseClosed {
+				break
 			}
 		}
 
@@ -914,6 +932,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		if proj.RemainingDist <= 0 {
 			if proj.AOERadius > 0 {
 				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+				if r.phase == phaseClosed {
+					break
+				}
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -922,6 +943,11 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		kept = append(kept, proj)
 	}
 	r.iteratingProjectiles = false
+	if r.phase == phaseClosed {
+		clear(r.pendingProjectiles)
+		r.pendingProjectiles = r.pendingProjectiles[:0]
+		return
+	}
 	clear(r.projectiles[len(kept):])
 	r.projectiles = kept
 	if len(r.pendingProjectiles) > 0 {
@@ -967,11 +993,14 @@ func (r *Room) triggerAOEWithCrit(attackerID uint32, attackerUID uint64, fromPla
 		return
 	}
 	for _, p := range r.players {
-		if !p.Alive || p.InvulnTimer > 0 {
+		if !p.Alive || p.Downed || p.InvulnTimer > 0 {
 			continue
 		}
 		if circlesOverlap(center, radius, p.Pos, r.playerRadius) {
 			r.damagePlayer(attackerID, p, damage, p.Pos)
+			if r.phase == phaseClosed {
+				return
+			}
 		}
 	}
 }
@@ -988,14 +1017,24 @@ func applyShieldReduction(rawDamage int32) int32 {
 	return dmg
 }
 
+type damageEnemyOptions struct {
+	IsCrit          bool
+	TriggerHitMarks bool
+}
+
 func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2) {
-	r.damageEnemyWithCrit(attackerID, attackerUID, e, rawDamage, hitPos, false)
+	r.damageEnemyWithOptions(attackerID, attackerUID, e, rawDamage, hitPos, damageEnemyOptions{TriggerHitMarks: true})
 }
 
 func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2, isCrit bool) {
+	r.damageEnemyWithOptions(attackerID, attackerUID, e, rawDamage, hitPos, damageEnemyOptions{IsCrit: isCrit, TriggerHitMarks: true})
+}
+
+func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2, opts damageEnemyOptions) {
 	if !e.Alive || rawDamage <= 0 {
 		return
 	}
+	isCrit := opts.IsCrit
 	dmg := rawDamage
 	if e.ShadowMarkTimer > 0 {
 		dmg = ScaleDamage(dmg, shadowMarkDamageMult)
@@ -1070,8 +1109,10 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 				killer.RestoreEnergy(passiveStatInt32(killer.PassiveID, PassiveStatEnergyRestore, 0))
 			}
 		}
-		// 游侠弱点信标：即使第 8 击直接致死也必须触发引爆 AOE 与冷却返还。
-		r.onEnemyHitMarks(attackerUID, e)
+		// 游侠弱点信标：即使第 8 击直接致死也必须触发引爆 AOE 与冷却返还（DoT 不计入命中层数）。
+		if opts.TriggerHitMarks {
+			r.onEnemyHitMarks(attackerUID, e)
+		}
 		// 刺客暗影裂痕死亡爆发：360° 飞镖 + 减冷却。
 		r.onEnemyDeathMarks(e)
 		if e.IsBoss {
@@ -1079,14 +1120,14 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 		} else {
 			r.dropResourcesForEnemy(e)
 		}
-	} else {
-		// 游侠弱点信标命中累计与满 8 层引爆。
+	} else if opts.TriggerHitMarks {
+		// 游侠弱点信标命中累计与满 8 层引爆（DoT 不计入命中层数）。
 		r.onEnemyHitMarks(attackerUID, e)
 	}
 }
 
 func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32, hitPos Vec2) {
-	if !p.Alive || p.InvulnTimer > 0 || rawDamage <= 0 {
+	if !p.Alive || p.Downed || p.InvulnTimer > 0 || rawDamage <= 0 {
 		return
 	}
 	dmg := rawDamage
@@ -1146,10 +1187,25 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 
 	if p.HP <= 0 {
 		p.HP = 0
-		p.Alive = false
-		p.AnimState = knight.EntityAnimState_ANIM_DEAD
+		p.Shield = 0
 		p.BurstRemaining = 0
-		r.broadcastEntityDespawn([]uint32{p.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		p.BurstTimer = 0
+		if r.hasOtherStandingPlayer(p) {
+			p.Downed = true
+			p.DownedTimer = downedDurationSec
+			p.DownedMaxTimer = downedDurationSec
+			p.ReviveProgress = 0
+			p.AnimState = knight.EntityAnimState_ANIM_DOWNED
+		} else {
+			p.Downed = false
+			p.DownedTimer = 0
+			p.DownedMaxTimer = 0
+			p.ReviveProgress = 0
+			p.Alive = false
+			p.AnimState = knight.EntityAnimState_ANIM_DEAD
+			r.broadcastEntityDespawn([]uint32{p.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+			r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
+		}
 	}
 }
 
@@ -1395,7 +1451,7 @@ func (r *Room) stepPickups(dtSec float32) {
 		var target *PlayerEntity
 		bestD2 := magnetRadiusSq
 		for _, p := range r.players {
-			if !p.Alive {
+			if !p.Alive || p.Downed {
 				continue
 			}
 			if hasEnergy && !hasGold && p.Energy >= p.MaxEnergy {
@@ -1483,7 +1539,7 @@ func (r *Room) stepPickups(dtSec float32) {
 
 // trySwapWeapon 处理 BTN_SWAP_WEAPON 上升沿：副槽非空时互换主/副武器并清空连发状态。
 func (r *Room) trySwapWeapon(p *PlayerEntity) {
-	if !p.Alive || p.SecondaryWeaponID == 0 {
+	if !p.Alive || p.Downed || p.SecondaryWeaponID == 0 {
 		return
 	}
 	p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
@@ -1507,7 +1563,7 @@ func canPlayerConsumePickup(p *PlayerEntity, pk *PickupEntity) bool {
 //   - 对地面免费手动道具保留“优先消费最近合法道具”的便利性；
 //   - 若无合法可消费目标且无更近商店展台，则对最近被拒手动道具单播 PickupRejected。
 func (r *Room) tryPickupInteract(p *PlayerEntity) {
-	if !p.Alive || (len(r.pickups) == 0 && len(r.shopStands) == 0) {
+	if !p.Alive || p.Downed || (len(r.pickups) == 0 && len(r.shopStands) == 0) {
 		return
 	}
 	maxDistSq := PickupInteractRadius * PickupInteractRadius

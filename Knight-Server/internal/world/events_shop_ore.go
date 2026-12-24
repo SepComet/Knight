@@ -236,7 +236,7 @@ func evaluateItemApply(p *PlayerEntity, configID uint32) (bool, knight.PickupRej
 }
 
 func evaluateItemApplyWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigSnapshot) (bool, knight.PickupRejectReason) {
-	if p == nil || !p.Alive || configID == 0 {
+	if p == nil || !p.Alive || p.Downed || configID == 0 {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if snap != nil {
@@ -316,7 +316,7 @@ func evaluateShopBuy(p *PlayerEntity, stand *ShopStandEntity) (bool, knight.Pick
 }
 
 func evaluateShopBuyWithSnap(p *PlayerEntity, stand *ShopStandEntity, snap *GameConfigSnapshot) (bool, knight.PickupRejectReason) {
-	if p == nil || !p.Alive || stand == nil || stand.Sold || stand.ItemConfigID == 0 {
+	if p == nil || !p.Alive || p.Downed || stand == nil || stand.Sold || stand.ItemConfigID == 0 {
 		return false, knight.PickupRejectReason_PICKUP_REJECT_NONE
 	}
 	if p.Gold < stand.Price {

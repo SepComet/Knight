@@ -188,6 +188,7 @@ public partial class PlayerPresentation : Node2D
             _sprite.Scale = _squashScale * SpriteScale;
             _sprite.Rotation = 0f;
             _sprite.Position = _baseSpritePos;
+            _sprite.Modulate = Colors.White;
             _walkTime = 0;
             _dashTrailTimer = 0f;
             if (_dustParticles != null)
@@ -197,6 +198,43 @@ public partial class PlayerPresentation : Node2D
             QueueRedraw();
             return;
         }
+
+        if (Motor.IsDowned)
+        {
+            var crawling = Motor.IsMoving;
+            _walkTime = crawling ? _walkTime + delta * 0.55 : 0;
+            var downedFacing = Vector2.FromAngle(Motor.FacingRadians);
+            if (downedFacing.X < -0.05f)
+                _facingLeft = true;
+            else if (downedFacing.X > 0.05f)
+                _facingLeft = false;
+            var downedDirection = _facingLeft ? 2 : 3;
+
+            _sprite.Texture = crawling ? WalkTexture : IdleTexture;
+            _sprite.Hframes = 4;
+            _sprite.Vframes = crawling ? 4 : 1;
+            _sprite.Frame = downedDirection + (crawling ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);
+
+            // 压低倒地爬行姿态 + 暗红脉动染色
+            var pulse = 0.5f + 0.5f * MathF.Sin((float)_animTime * 6.5f);
+            var crawlWobble = crawling ? MathF.Sin((float)_walkTime * 10f) * 0.12f : 0f;
+            _sprite.Scale = new Vector2(1.16f, 0.66f) * SpriteScale;
+            _sprite.Rotation = (_facingLeft ? -0.34f : 0.34f) + crawlWobble;
+            _sprite.Position = _baseSpritePos + new Vector2(0f, 5.0f * SpriteScale);
+            _sprite.Modulate = Motor.ReviveRatio > 0.01f
+                ? new Color(0.88f, 1.0f, 0.88f, 1f).Lerp(new Color("86efac"), 0.35f * pulse)
+                : new Color(0.95f, 0.36f, 0.36f, 1f).Lerp(new Color(0.68f, 0.16f, 0.20f, 1f), pulse);
+
+            _dashTrailTimer = 0f;
+            if (_dustParticles != null)
+                _dustParticles.Emitting = crawling;
+            if (_weaponRig != null)
+                _weaponRig.Visible = false;
+            QueueRedraw();
+            return;
+        }
+
+        _sprite.Modulate = Colors.White;
 
         if (_weaponRig != null)
         {
@@ -262,9 +300,73 @@ public partial class PlayerPresentation : Node2D
     {
         // Soft layered pixel-art ground shadow beneath the character's feet
         var shadowAlpha = Motor.Alive ? 0.36f : 0.2f;
-        var shadowScale = (Motor.Alive ? 1f : 0.85f) * SpriteScale;
+        var shadowScale = (Motor.Alive ? (Motor.IsDowned ? 1.15f : 1f) : 0.85f) * SpriteScale;
         DrawEllipse(new Vector2(0f, 3f * SpriteScale), 7.5f * shadowScale, 3.2f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha));
         DrawEllipse(new Vector2(0f, 3f * SpriteScale), 5.2f * shadowScale, 2.0f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha * 0.65f));
+
+        if (Motor.Alive && Motor.IsDowned)
+            DrawDownedOverlay();
+    }
+
+    private void DrawDownedOverlay()
+    {
+        var t = (float)_animTime;
+        var pulse = 0.5f + 0.5f * MathF.Sin(t * 6.0f);
+        var rescueRadius = MathF.Max(24f, Motor.ReviveRadiusPixels);
+        var beingRevived = Motor.ReviveRatio > 0.01f;
+        var highlight = Motor.HighlightRescueZone;
+
+        // 1. 脚下 2.0u 救援提示圈（对存活队友高亮翠绿/金色）
+        var zoneColor = beingRevived
+            ? new Color("4ade80")
+            : (highlight ? new Color("facc15") : new Color("f87171"));
+        var fillAlpha = beingRevived ? 0.18f + 0.08f * pulse : (highlight ? 0.14f + 0.08f * pulse : 0.08f + 0.04f * pulse);
+        var ringAlpha = beingRevived ? 0.92f : (highlight ? 0.72f + 0.22f * pulse : 0.45f + 0.20f * pulse);
+        var ringWidth = beingRevived || highlight ? 2.6f : 1.8f;
+
+        DrawCircle(Vector2.Zero, rescueRadius, new Color(zoneColor.R, zoneColor.G, zoneColor.B, fillAlpha));
+        const int dashCount = 16;
+        for (var i = 0; i < dashCount; i++)
+        {
+            var a0 = t * (beingRevived ? 1.5f : 0.7f) + i * (Mathf.Tau / dashCount);
+            var a1 = a0 + (Mathf.Tau / dashCount) * 0.62f;
+            DrawArc(Vector2.Zero, rescueRadius, a0, a1, 4, new Color(zoneColor.R, zoneColor.G, zoneColor.B, ringAlpha), ringWidth);
+        }
+
+        // 2. 暗红脉动倒地描边环（角色身周）
+        var dangerRingColor = beingRevived
+            ? new Color("86efac", 0.85f)
+            : new Color("ef4444", 0.55f + 0.40f * pulse);
+        DrawArc(new Vector2(0f, -2f), 17f + 1.5f * pulse, 0f, Mathf.Tau, 24, dangerRingColor, 2.2f);
+
+        // 3. 翠绿/金色救援进度环（ReviveRatio > 0 时高亮推进）
+        var progressRadius = 23f;
+        DrawArc(new Vector2(0f, -2f), progressRadius, 0f, Mathf.Tau, 28,
+            new Color(0.06f, 0.09f, 0.14f, beingRevived ? 0.75f : 0.35f), 3.6f);
+        if (beingRevived)
+        {
+            var startAngle = -MathF.PI * 0.5f;
+            var sweep = Mathf.Tau * Math.Clamp(Motor.ReviveRatio, 0f, 1f);
+            var progressCol = new Color("4ade80").Lerp(new Color("fde047"), Math.Clamp(Motor.ReviveRatio, 0f, 1f));
+            DrawArc(new Vector2(0f, -2f), progressRadius, startAngle, startAngle + sweep, 32, progressCol, 4.2f);
+            // 救援十字徽标脉冲
+            var crossCenter = new Vector2(0f, -28f);
+            DrawRect(new Rect2(crossCenter.X - 2f, crossCenter.Y - 6f, 4f, 12f), progressCol);
+            DrawRect(new Rect2(crossCenter.X - 6f, crossCenter.Y - 2f, 12f, 4f), progressCol);
+        }
+
+        // 4. 脚下红色剩余流血条（DownedRatio）
+        const float barW = 38f;
+        const float barH = 5f;
+        var barOrigin = new Vector2(-barW * 0.5f, 15f);
+        DrawRect(new Rect2(barOrigin - Vector2.One, new Vector2(barW + 2f, barH + 2f)), new Color(0.05f, 0.06f, 0.09f, 0.92f));
+        DrawRect(new Rect2(barOrigin, new Vector2(barW, barH)), new Color(0.24f, 0.06f, 0.08f, 0.90f));
+        var ratio = Math.Clamp(Motor.DownedRatio, 0f, 1f);
+        var bleedCol = ratio < 0.30f
+            ? new Color("ef4444").Lerp(new Color("fca5a5"), pulse)
+            : new Color("dc2626");
+        if (ratio > 0.001f)
+            DrawRect(new Rect2(barOrigin, new Vector2(barW * ratio, barH)), bleedCol);
     }
 
     private void DrawEllipse(Vector2 center, float rx, float ry, Color color)

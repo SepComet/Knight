@@ -52,6 +52,15 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
         return (float)Math.Clamp(elapsed / step, 0.0, 1.0);
     }
     private bool _alive = true;
+    public bool IsDowned { get; private set; }
+    public float DownedRatio { get; private set; }
+    public float ReviveRatio { get; private set; }
+    public bool IsLocalPlayer { get; set; }
+    /// <summary>存活队友观察倒地队友时高亮 2.0u 救援圈。</summary>
+    public bool HighlightRescueZone { get; set; }
+    /// <summary>救援圈像素半径（默认 2.0u × 32px = 64px，由 BattleWorld 按房间 tile 尺寸同步）。</summary>
+    public float ReviveRadiusPixels { get; set; } = GameCatalog.ReviveRadiusTiles * BattleMapCatalog.DefaultTileSizePixels;
+
     public bool Alive
     {
         get => _alive;
@@ -63,9 +72,21 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
                 Command = default;
                 LastMovement = Velocity = Vector2.Zero;
                 IsMoving = false;
+                IsDowned = false;
+                DownedRatio = 0f;
+                ReviveRatio = 0f;
+                HighlightRescueZone = false;
                 _accumulator = 0;
             }
         }
+    }
+
+    /// <summary>同步服务端权威濒死倒地状态与流血/救援进度。</summary>
+    public void ApplyDownedState(bool downed, float downedRatio, float reviveRatio)
+    {
+        IsDowned = _alive && downed;
+        DownedRatio = IsDowned && float.IsFinite(downedRatio) ? Math.Clamp(downedRatio, 0f, 1f) : 0f;
+        ReviveRatio = IsDowned && float.IsFinite(reviveRatio) ? Math.Clamp(reviveRatio, 0f, 1f) : 0f;
     }
 
     public override void _Ready() => MotionMode = MotionModeEnum.Floating;

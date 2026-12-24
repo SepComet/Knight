@@ -484,8 +484,12 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 		p1 := room.byUID[101]
 		p2 := room.byUID[102]
 		p3 := room.byUID[103]
+		room.pendingWaves = nil
 		if len(room.enemies) > 2 {
 			room.enemies = room.enemies[:2]
+		}
+		for _, e := range room.enemies {
+			e.IsElite = false
 		}
 		elite := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 20, Y: 10}, ConfigID: EnemyConfigElite, IsElite: true})
 		for _, e := range room.enemies {

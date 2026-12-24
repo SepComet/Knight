@@ -13,6 +13,8 @@ public sealed class GameHudController : UIController<GameHudView>
     public BossHudModel BossModel { get; private set; } = BossHudModel.Hidden;
     public DungeonProgressModel DungeonModel { get; private set; } = DungeonProgressModel.Empty;
     public SoftHintHudModel SoftHintModel { get; private set; } = SoftHintHudModel.Hidden;
+    public TopBannerHudModel TopBannerModel { get; private set; } = TopBannerHudModel.Hidden;
+    public DownedHudModel DownedModel { get; private set; } = DownedHudModel.Hidden;
     public NetSyncDebugModel NetDebugModel { get; private set; } = NetSyncDebugModel.Default;
     public bool TouchControlsVisible { get; private set; }
 
@@ -31,6 +33,8 @@ public sealed class GameHudController : UIController<GameHudView>
             existing.RenderBoss(BossModel);
             existing.RenderDungeonProgress(DungeonModel);
             existing.RenderSoftHint(SoftHintModel);
+            existing.RenderTopBanner(TopBannerModel);
+            existing.RenderDowned(DownedModel);
             existing.RenderNetDebug(NetDebugModel);
             existing.SetTouchControlsVisible(TouchControlsVisible);
             UI.BringToTop(existing);
@@ -45,6 +49,8 @@ public sealed class GameHudController : UIController<GameHudView>
                 created.RenderBoss(BossModel);
                 created.RenderDungeonProgress(DungeonModel);
                 created.RenderSoftHint(SoftHintModel);
+                created.RenderTopBanner(TopBannerModel);
+                created.RenderDowned(DownedModel);
                 created.RenderNetDebug(NetDebugModel);
                 created.SetTouchControlsVisible(TouchControlsVisible);
             }
@@ -58,6 +64,8 @@ public sealed class GameHudController : UIController<GameHudView>
         BossModel = BossHudModel.Hidden;
         DungeonModel = DungeonProgressModel.Empty;
         SoftHintModel = SoftHintHudModel.Hidden;
+        TopBannerModel = TopBannerHudModel.Hidden;
+        DownedModel = DownedHudModel.Hidden;
         NetDebugModel = NetSyncDebugModel.Default;
         TouchControlsVisible = false;
         base.OnCloseRequest();
@@ -100,6 +108,22 @@ public sealed class GameHudController : UIController<GameHudView>
     }
 
     public void ClearSoftHint() => SetSoftHint(SoftHintHudModel.Hidden);
+
+    public void SetTopBanner(TopBannerHudModel model)
+    {
+        TopBannerModel = model;
+        View?.RenderTopBanner(model);
+    }
+
+    public void ClearTopBanner() => SetTopBanner(TopBannerHudModel.Hidden);
+
+    public void SetDownedModel(DownedHudModel model)
+    {
+        DownedModel = model;
+        View?.RenderDowned(model);
+    }
+
+    public void ClearDownedModel() => SetDownedModel(DownedHudModel.Hidden);
 
     public void SetNetDebugModel(NetSyncDebugModel model)
     {

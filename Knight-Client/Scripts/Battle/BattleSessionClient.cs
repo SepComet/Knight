@@ -12,7 +12,8 @@ namespace SepCore.Battle;
 /// - 消费 RoomTransition (68) 并发送 RoomLoaded (69)；
 /// - 30Hz 采样打包并发送 InputBatch (97)；
 /// - 接收 Snapshot (96) / EntitySpawn (64) / EntityDespawn (65) / DamageEvent (66) /
-///   DoorState (67) / ItemPicked (70) / PlayerLeft (71) / GameResult (72) / SkillEvent (73) / MeleeEvent (74) / PickupRejected (76)；
+///   DoorState (67) / ItemPicked (70) / PlayerLeft (71) / GameResult (72) / SkillEvent (73) /
+///   MeleeEvent (74) / PickupRejected (76) / WaveWarning (77) / ComboEvent (78)；
 /// - 维护权威实体表、地牢房间进度、出口门状态与结算状态。
 /// </summary>
 public sealed class BattleSessionClient : IDisposable
@@ -70,6 +71,8 @@ public sealed class BattleSessionClient : IDisposable
     public event Action<PickupRejected>? PickupRejectedReceived;
     public event Action<SkillEvent>? SkillEventReceived;
     public event Action<MeleeEvent>? MeleeEventReceived;
+    public event Action<WaveWarning>? WaveWarningReceived;
+    public event Action<ComboEvent>? ComboEventReceived;
     public event Action<ulong, LeftReason>? PlayerLeftReceived;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<GameResult>? GameResultReceived;
@@ -89,6 +92,8 @@ public sealed class BattleSessionClient : IDisposable
         _subscriptions.Add(_network.Subscribe<PickupRejected>(OnPickupRejected));
         _subscriptions.Add(_network.Subscribe<SkillEvent>(OnSkillEvent));
         _subscriptions.Add(_network.Subscribe<MeleeEvent>(OnMeleeEvent));
+        _subscriptions.Add(_network.Subscribe<WaveWarning>(OnWaveWarning));
+        _subscriptions.Add(_network.Subscribe<ComboEvent>(OnComboEvent));
         _subscriptions.Add(_network.Subscribe<PlayerLeft>(OnPlayerLeft));
         _subscriptions.Add(_network.Subscribe<GameResult>(OnGameResult));
         _subscriptions.Add(_network.Subscribe<RoomStatePush>(OnRoomStatePush));
@@ -394,6 +399,18 @@ public sealed class BattleSessionClient : IDisposable
     {
         if (_disposed) return;
         MeleeEventReceived?.Invoke(melee.Clone());
+    }
+
+    private void OnWaveWarning(WaveWarning warning)
+    {
+        if (_disposed) return;
+        WaveWarningReceived?.Invoke(warning.Clone());
+    }
+
+    private void OnComboEvent(ComboEvent combo)
+    {
+        if (_disposed) return;
+        ComboEventReceived?.Invoke(combo.Clone());
     }
 
     private void OnPlayerLeft(PlayerLeft left)

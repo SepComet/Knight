@@ -2,6 +2,7 @@ package world
 
 import (
 	"testing"
+	"time"
 
 	knight "knight-server/protogen"
 )
@@ -106,4 +107,28 @@ func linkNeighbor(room *Room, dir uint32, mapID uint32) *FloorNodeState {
 	cur.Neighbors[dir] = nb.NodeID
 	room.refreshGeom()
 	return nb
+}
+
+// clearAllRoomWaves 清理当前房间所有剩余波次的怪物（含推进 1.2s 波次预警期）直至房间清完开门或结束。
+func clearAllRoomWaves(room *Room, killer *PlayerEntity) {
+	var attackerID uint32
+	var attackerUID uint64
+	if killer != nil {
+		attackerID = killer.EntityID
+		attackerUID = killer.UID
+	}
+	for round := 0; round < 6; round++ {
+		for _, e := range append([]*EnemyEntity(nil), room.enemies...) {
+			if e.Alive {
+				room.damageEnemy(attackerID, attackerUID, e, e.HP, e.Pos)
+			}
+		}
+		room.Tick(time.Second / 30)
+		if room.doorOpen || room.phase == phaseClosed {
+			return
+		}
+		for i := 0; i < 45 && room.waveWarningActive; i++ {
+			room.Tick(time.Second / 30)
+		}
+	}
 }

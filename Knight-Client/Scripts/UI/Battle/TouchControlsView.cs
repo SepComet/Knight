@@ -38,6 +38,7 @@ public partial class TouchControlsView : UIForm
     private bool _attackHeld;
     private bool _attackPressedFromPointer;
     private bool _active = true;
+    private bool _combatActionsBlocked;
     private bool _closedNotified;
     private Vector2 _movement;
     private Vector2 _joystickHomePos;
@@ -339,12 +340,37 @@ public partial class TouchControlsView : UIForm
     private void SetActive(bool active)
     {
         _active = active;
+        ApplyCombatButtonAvailability();
+    }
+
+    /// <summary>屏蔽攻击/技能/切枪/交互按钮（保留左下移动摇杆，用于濒死倒地缓慢爬行）。</summary>
+    public void SetCombatActionsBlocked(bool blocked)
+    {
+        if (_combatActionsBlocked == blocked)
+            return;
+
+        _combatActionsBlocked = blocked;
+        if (blocked)
+        {
+            _attackMouse = false;
+            _attackPressedFromPointer = false;
+            RefreshAttack();
+        }
+        ApplyCombatButtonAvailability();
+    }
+
+    private void ApplyCombatButtonAvailability()
+    {
         if (!IsSelfAlive())
             return;
-        if (IsNodeAlive(_attack)) _attack!.Disabled = !active;
-        if (IsNodeAlive(_switch)) _switch!.Disabled = !active;
-        if (IsNodeAlive(_skill)) _skill!.Disabled = !active;
-        if (IsNodeAlive(_interact)) _interact!.Disabled = !active;
+
+        var actionsEnabled = _active && !_combatActionsBlocked;
+        var combatModulate = _combatActionsBlocked ? new Color(0.55f, 0.55f, 0.60f, 0.55f) : Colors.White;
+        if (IsNodeAlive(_attack)) _attack!.Disabled = !actionsEnabled;
+        if (IsNodeAlive(_switch)) _switch!.Disabled = !actionsEnabled;
+        if (IsNodeAlive(_skill)) _skill!.Disabled = !actionsEnabled;
+        if (IsNodeAlive(_interact)) _interact!.Disabled = !actionsEnabled;
+        if (IsNodeAlive(_combatActions)) _combatActions!.Modulate = combatModulate;
     }
 
     private void OnVisibilityChanged()
@@ -359,7 +385,7 @@ public partial class TouchControlsView : UIForm
 
     private void OnAttackDown()
     {
-        if (!_active || _inputDedup.IsActionTouched(TouchControlAction.Attack))
+        if (!_active || _combatActionsBlocked || _inputDedup.IsActionTouched(TouchControlAction.Attack))
             return;
         _attackPressedFromPointer = true;
         _attackMouse = true;
@@ -376,7 +402,7 @@ public partial class TouchControlsView : UIForm
     {
         var fromPointer = _attackPressedFromPointer;
         _attackPressedFromPointer = false;
-        if (!_active || fromPointer || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Attack, NowMs))
+        if (!_active || _combatActionsBlocked || fromPointer || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Attack, NowMs))
             return;
         // Programmatic press (e.g. DevAgent click_button) on interact mode triggers one interaction cleanly.
         if (_primaryMode != PrimaryInteractKind.None)
@@ -385,38 +411,38 @@ public partial class TouchControlsView : UIForm
 
     private void OnSwitch()
     {
-        if (!_active || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.SwitchWeapon, NowMs))
+        if (!_active || _combatActionsBlocked || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.SwitchWeapon, NowMs))
             return;
         TriggerSwitchWeapon();
     }
 
     private void OnInteract()
     {
-        if (!_active || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Interact, NowMs))
+        if (!_active || _combatActionsBlocked || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Interact, NowMs))
             return;
         TriggerInteract();
     }
 
     private void OnSkill()
     {
-        if (!_active || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Skill, NowMs))
+        if (!_active || _combatActionsBlocked || !_inputDedup.ShouldAcceptButtonPressed(TouchControlAction.Skill, NowMs))
             return;
         TriggerSkill();
     }
 
     private void TriggerSwitchWeapon()
     {
-        if (_active) SwitchWeaponRequested?.Invoke();
+        if (_active && !_combatActionsBlocked) SwitchWeaponRequested?.Invoke();
     }
 
     private void TriggerInteract()
     {
-        if (_active) InteractRequested?.Invoke();
+        if (_active && !_combatActionsBlocked) InteractRequested?.Invoke();
     }
 
     private void TriggerSkill()
     {
-        if (_active) SkillRequested?.Invoke();
+        if (_active && !_combatActionsBlocked) SkillRequested?.Invoke();
     }
 
     private bool TryGetTouchActionAt(Vector2 viewportPos, out TouchControlAction action)
@@ -653,7 +679,7 @@ public partial class TouchControlsView : UIForm
 
     private void RefreshAttack()
     {
-        var held = _attackMouse || _inputDedup.IsActionTouched(TouchControlAction.Attack);
+        var held = !_combatActionsBlocked && (_attackMouse || _inputDedup.IsActionTouched(TouchControlAction.Attack));
         if (held == _attackHeld) return;
         _attackHeld = held;
         AttackChanged?.Invoke(held);

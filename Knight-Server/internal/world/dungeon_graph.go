@@ -42,6 +42,9 @@ type FloorNodeState struct {
 	Pickups       []*PickupEntity
 	ShopStands    []*ShopStandEntity
 	Destructibles []*DestructibleEntity
+	WaveIndex     uint32
+	WaveTotal     uint32
+	PendingWaves  [][]EnemySpawnSpec
 }
 
 // ToProto 转换为协议 FloorNodeMeta。

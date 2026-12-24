@@ -59,6 +59,8 @@ public static class EnvelopeCodec
             case MsgId.MsgMeleeEvent: envelope.MeleeEvent = As<MeleeEvent>(message); break;
             case MsgId.MsgFloorLayout: envelope.FloorLayout = As<FloorLayout>(message); break;
             case MsgId.MsgPickupRejected: envelope.PickupRejected = As<PickupRejected>(message); break;
+            case MsgId.MsgWaveWarning: envelope.WaveWarning = As<WaveWarning>(message); break;
+            case MsgId.MsgComboEvent: envelope.ComboEvent = As<ComboEvent>(message); break;
             // 96~127 高频通道
             case MsgId.MsgSnapshot: envelope.Snapshot = As<Snapshot>(message); break;
             case MsgId.MsgInputBatch: envelope.InputBatch = As<InputBatch>(message); break;
@@ -135,6 +137,8 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.MeleeEvent => envelope.MeleeEvent,
             Envelope.PayloadOneofCase.FloorLayout => envelope.FloorLayout,
             Envelope.PayloadOneofCase.PickupRejected => envelope.PickupRejected,
+            Envelope.PayloadOneofCase.WaveWarning => envelope.WaveWarning,
+            Envelope.PayloadOneofCase.ComboEvent => envelope.ComboEvent,
             Envelope.PayloadOneofCase.Snapshot => envelope.Snapshot,
             Envelope.PayloadOneofCase.InputBatch => envelope.InputBatch,
             _ => null,
@@ -175,6 +179,8 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.MeleeEvent => MsgId.MsgMeleeEvent,
             Envelope.PayloadOneofCase.FloorLayout => MsgId.MsgFloorLayout,
             Envelope.PayloadOneofCase.PickupRejected => MsgId.MsgPickupRejected,
+            Envelope.PayloadOneofCase.WaveWarning => MsgId.MsgWaveWarning,
+            Envelope.PayloadOneofCase.ComboEvent => MsgId.MsgComboEvent,
             Envelope.PayloadOneofCase.Snapshot => MsgId.MsgSnapshot,
             Envelope.PayloadOneofCase.InputBatch => MsgId.MsgInputBatch,
             _ => MsgId.MsgNone,
@@ -223,6 +229,8 @@ public static class EnvelopeCodec
             var t when t == typeof(MeleeEvent) => MsgId.MsgMeleeEvent,
             var t when t == typeof(FloorLayout) => MsgId.MsgFloorLayout,
             var t when t == typeof(PickupRejected) => MsgId.MsgPickupRejected,
+            var t when t == typeof(WaveWarning) => MsgId.MsgWaveWarning,
+            var t when t == typeof(ComboEvent) => MsgId.MsgComboEvent,
             // 96~127 高频通道
             var t when t == typeof(Snapshot) => MsgId.MsgSnapshot,
             var t when t == typeof(InputBatch) => MsgId.MsgInputBatch,

@@ -61,6 +61,8 @@ enum MsgId {
   MSG_MELEE_EVENT = 74;      // S→C 近战攻击挥砍/突刺事件
   MSG_FLOOR_LAYOUT = 75;     // S→C 本小关 2D 网格房间拓扑与探索状态
   MSG_PICKUP_REJECTED = 76;  // S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
+  MSG_WAVE_WARNING = 77;     // S→C 多波次战斗房下一波刷怪落雷预警
+  MSG_COMBO_EVENT = 78;      // S→C 跨角色技能化学反应 / 团队救援高光事件
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -71,7 +73,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 15（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 16（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -351,6 +353,41 @@ message MeleeEvent {
   float range = 7;
   float arc_or_width = 8;
   uint32 destroyed_bullets = 9;
+  uint32 enhance_flags = 10;  // 近战交互物增幅位掩码（同 ProjectileEnhanceFlag）
+}
+
+// 多波次战斗房预警落点（世界单位）
+message WaveSpawnPoint {
+  float pos_x = 1;
+  float pos_y = 2;
+  bool is_elite = 3;
+}
+
+// S→C 多波次战斗房下一波刷怪预警（默认 1.2s 后刷怪）
+message WaveWarning {
+  uint32 wave_index = 1;               // 即将刷出的波次（1-based，如 2）
+  uint32 total_waves = 2;              // 当前房间总波次数（如 2）
+  float delay_sec = 3;                 // 预警持续时间（秒，默认 1.2）
+  repeated WaveSpawnPoint points = 4;  // 刷怪预警落点列表
+}
+
+// 跨角色技能化学反应 / 团队救援事件类型
+enum ComboEventKind {
+  COMBO_NONE = 0;
+  COMBO_FLAME_PRISM_STORM = 1;  // 烈焰战旗 × 奥术棱镜：烈焰折射风暴 / 火奥超新星
+  COMBO_SANCTUARY_BASTION = 2;  // 转换光盾 × 共鸣圣光阵：圣域堡垒护盾共鸣
+  COMBO_EXECUTION_CHAIN = 3;    // 弱点信标 × 暗影裂隙：处决连锁提前引爆
+  COMBO_TEAM_REVIVE = 4;        // 濒死倒地救援成功
+}
+
+// S→C 跨角色技能化学反应 / 团队救援高光表现事件（非伤害数字）
+message ComboEvent {
+  ComboEventKind kind = 1;
+  float pos_x = 2;
+  float pos_y = 3;
+  float radius = 4;
+  uint32 actor_id = 5;   // 触发者/施救者实体 ID（可选）
+  uint32 target_id = 6;  // 目标/被救者实体 ID（可选）
 }
 
 // 对局中玩家断线移除；该玩家后续规则判定视同被击败。
@@ -417,13 +454,23 @@ enum FieldKind {
   FIELD_SHADOW_CLONE = 5;       // 刺客：暗影残像
 }
 
-// 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用）
+// 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用；主视觉枚举，组合态详见 enhance_flags）
 enum ProjectileEnhanceKind {
   PROJ_ENHANCE_NONE = 0;
   PROJ_ENHANCE_FLAME = 1;      // 烈焰战旗强化火焰弹
   PROJ_ENHANCE_ARCANE = 2;     // 奥术棱镜折射/分裂电弧弹
   PROJ_ENHANCE_THUNDER = 3;    // 单向转换光盾强化穿透雷电弹
   PROJ_ENHANCE_DEFLECTED = 4;  // 刺客弹反敌方子弹
+}
+
+// 子弹与近战交互物增幅位掩码（EntityState.enhance_flags / MeleeEvent.enhance_flags）
+enum ProjectileEnhanceFlag {
+  ENHANCE_FLAG_NONE = 0;
+  ENHANCE_FLAG_FLAME = 1;              // bit0：烈焰战旗火焰强化
+  ENHANCE_FLAG_ARCANE = 2;             // bit1：奥术棱镜折射/分裂强化
+  ENHANCE_FLAG_THUNDER = 4;            // bit2：转换光盾雷电穿透强化
+  ENHANCE_FLAG_DEFLECTED = 8;          // bit3：刺客弹反/暗影飞镖
+  ENHANCE_FLAG_FLAME_ARCANE = 16;      // bit4：烈焰折射风暴联动弹（战旗×棱镜）
 }
 
 // 对齐 SRS §3.4 玩家状态；怪物/Boss 复用同一动画状态集
@@ -434,6 +481,7 @@ enum EntityAnimState {
   ANIM_ATTACKING = 3;
   ANIM_DAMAGED = 4;
   ANIM_DEAD = 5;
+  ANIM_DOWNED = 6;  // 濒死倒地缓慢爬行态（等待队友救援）
 }
 
 // 全量快照中的单个实体状态（快照 = 当前房间全部存活实体）
@@ -469,7 +517,10 @@ message EntityState {
   uint32 field_tier = 27;                       // 仅 ENTITY_FIELD：档位（如圣光阵人数档位 1/2/3）
   uint32 mark_mask = 28;                        // 仅敌怪：共享标记位掩码（1=弱点信标, 2=暗影裂痕）
   uint32 mark_stacks = 29;                      // 仅敌怪：弱点信标命中累计层数
-  ProjectileEnhanceKind projectile_enhance = 30; // 仅 ENTITY_PROJECTILE：子弹强化/元素视觉类型
+  ProjectileEnhanceKind projectile_enhance = 30; // 仅 ENTITY_PROJECTILE：子弹强化/元素视觉主类型
+  uint32 enhance_flags = 31;                     // 仅 ENTITY_PROJECTILE：子弹多交互物增幅位掩码（ProjectileEnhanceFlag）
+  float downed_ratio = 32;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：剩余流血倒计时比例（0~1）
+  float revive_ratio = 33;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：当前被救援进度比例（0~1）
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）
@@ -547,6 +598,8 @@ message Envelope {
     FloorLayout floor_layout = 44;
     PickupRejected pickup_rejected = 45;
     MeleeEvent melee_event = 46;
+    WaveWarning wave_warning = 47;
+    ComboEvent combo_event = 48;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

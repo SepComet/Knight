@@ -251,6 +251,32 @@ public readonly record struct SoftHintHudModel(
     public static SoftHintHudModel Hidden { get; } = new(false, "", "e2e8f0");
 }
 
+/// <summary>战斗 HUD 顶部居中战术轻提示数据模型（波次落雷预警、化学反应与团队救援高光提示）。</summary>
+public readonly record struct TopBannerHudModel(
+    bool Visible,
+    string Message,
+    string ColorHex)
+{
+    public static TopBannerHudModel Hidden { get; } = new(false, "", "fde047");
+}
+
+/// <summary>本地玩家濒死倒地与被救援进度 HUD 数据模型。</summary>
+public readonly record struct DownedHudModel(
+    bool IsDowned,
+    float DownedRatio,
+    float ReviveRatio)
+{
+    public static DownedHudModel Hidden { get; } = new(false, 0f, 0f);
+
+    public float SafeDownedRatio => float.IsFinite(DownedRatio) ? Math.Clamp(DownedRatio, 0f, 1f) : 0f;
+    public float SafeReviveRatio => float.IsFinite(ReviveRatio) ? Math.Clamp(ReviveRatio, 0f, 1f) : 0f;
+    public bool IsBeingRevived => IsDowned && SafeReviveRatio > 0.01f;
+
+    public string StatusText => IsBeingRevived
+        ? $"队友正在救援… {Math.Clamp((int)MathF.Round(SafeReviveRatio * 100f), 0, 100)}%"
+        : "濒死倒地 · 等待队友靠近救援（可缓慢爬行）";
+}
+
 /// <summary>战斗 HUD 网络同步调试悬浮窗数据模型。</summary>
 public readonly record struct NetSyncDebugModel(
     float Fps,

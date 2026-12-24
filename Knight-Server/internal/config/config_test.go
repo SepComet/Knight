@@ -10,8 +10,8 @@ func TestDefaults(t *testing.T) {
 	if c.HTTPPort != 37780 {
 		t.Fatalf("HTTPPort = %d, want 37780", c.HTTPPort)
 	}
-	if c.ProtoVersion != 15 {
-		t.Fatalf("ProtoVersion = %d, want 15", c.ProtoVersion)
+	if c.ProtoVersion != 16 {
+		t.Fatalf("ProtoVersion = %d, want 16", c.ProtoVersion)
 	}
 	if c.TickRate != 30 {
 		t.Fatalf("TickRate = %d, want 30", c.TickRate)

@@ -90,6 +90,69 @@ public static class PickupPopupResolver
     }
 }
 
+/// <summary>近战攻击交互物增幅视觉分类（纯 C#，可直接单元测试）。</summary>
+public enum MeleeEnhanceVisualKind
+{
+    None = 0,
+    Flame = 1,
+    Thunder = 2,
+    FlameThunder = 3,
+}
+
+/// <summary>跨角色化学反应 / 团队救援高光提示配置（纯 C#，不含任何伤害数字）。</summary>
+public readonly record struct ComboEventVfxInfo(
+    ComboEventKind Kind,
+    string BannerText,
+    string PrimaryColorHex,
+    string SecondaryColorHex);
+
+/// <summary>D1 协作高光事件与多波次预警纯逻辑格式化器（可脱离 Godot 单元测试）。</summary>
+public static class ComboEventVfxResolver
+{
+    public static MeleeEnhanceVisualKind ResolveMeleeEnhanceVisual(uint enhanceFlags)
+    {
+        var hasFlame = (enhanceFlags & ((uint)ProjectileEnhanceFlag.EnhanceFlagFlame
+            | (uint)ProjectileEnhanceFlag.EnhanceFlagFlameArcane)) != 0u;
+        var hasThunder = (enhanceFlags & (uint)ProjectileEnhanceFlag.EnhanceFlagThunder) != 0u;
+        if (hasFlame && hasThunder)
+            return MeleeEnhanceVisualKind.FlameThunder;
+        if (hasFlame)
+            return MeleeEnhanceVisualKind.Flame;
+        if (hasThunder)
+            return MeleeEnhanceVisualKind.Thunder;
+        return MeleeEnhanceVisualKind.None;
+    }
+
+    public static bool TryResolve(ComboEventKind kind, out ComboEventVfxInfo info)
+    {
+        switch (kind)
+        {
+            case ComboEventKind.ComboFlamePrismStorm:
+                info = new ComboEventVfxInfo(kind, "烈焰折射风暴！", "fb923c", "c084fc");
+                return true;
+            case ComboEventKind.ComboSanctuaryBastion:
+                info = new ComboEventVfxInfo(kind, "圣域堡垒共鸣！", "facc15", "38bdf8");
+                return true;
+            case ComboEventKind.ComboExecutionChain:
+                info = new ComboEventVfxInfo(kind, "处决连锁！", "c084fc", "fbbf24");
+                return true;
+            case ComboEventKind.ComboTeamRevive:
+                info = new ComboEventVfxInfo(kind, "救援成功！", "4ade80", "fde047");
+                return true;
+            default:
+                info = default;
+                return false;
+        }
+    }
+
+    public static string FormatWaveWarningBanner(uint waveIndex, uint totalWaves)
+    {
+        var idx = Math.Max(1u, waveIndex);
+        var total = Math.Max(idx, totalWaves);
+        return $"第 {idx}/{total} 波敌军来袭！";
+    }
+}
+
 /// <summary>
 /// 战斗特效与音效管理器：
 /// - 战斗伤害不显示具体数字，仅以受击火花 / 暴击星爆 / 护盾蓝光与音效反馈
@@ -160,7 +223,7 @@ public partial class BattleVfxAndAudio : Node2D
         SoundComponent.Instance?.PlaySound(SoundId.Bounce);
     }
 
-    /// <summary>近战挥砍/前戳像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、消弹火花与差异化音效。</summary>
+    /// <summary>近战挥砍/前戳像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、交互物增幅染色、消弹火花与差异化音效。</summary>
     public void SpawnMeleeEffect(
         Vector2 godotPos,
         float facingRadians,
@@ -169,10 +232,12 @@ public partial class BattleVfxAndAudio : Node2D
         float rangePx,
         float arcDegOrHalfWidthPx,
         int destroyedBullets,
-        int swingSign = 1)
+        int swingSign = 1,
+        uint enhanceFlags = 0u)
     {
         var safeRange = float.IsFinite(rangePx) && rangePx > 8f ? rangePx : 52f;
         var safeSign = swingSign >= 0 ? 1 : -1;
+        var enhanceVisual = ComboEventVfxResolver.ResolveMeleeEnhanceVisual(enhanceFlags);
 
         if (attackStyle == SepCore.Definition.MeleeAttackStyle.MeleeStyleThrust)
         {
@@ -181,7 +246,7 @@ public partial class BattleVfxAndAudio : Node2D
                 ? arcDegOrHalfWidthPx
                 : 14f;
 
-            var frames = PixelMeleeVfxCache.GetThrustFrames(safeRange, halfWidth, isThunder);
+            var frames = PixelMeleeVfxCache.GetThrustFrames(safeRange, halfWidth, isThunder, enhanceVisual);
             var thrustNode = new PixelMeleeFrameNode(frames.Textures, frames.PivotPx, 0.16f, facingRadians, 1, isAdditive: false)
             {
                 Position = godotPos,
@@ -191,10 +256,17 @@ public partial class BattleVfxAndAudio : Node2D
 
             // 矛尖破风像素火星，标注真实最远打击点
             var tip = godotPos + Vector2.FromAngle(facingRadians) * safeRange;
-            var sparkColor = isThunder ? new Color("7dd3fc") : new Color("fef08a");
-            SpawnPixelSparks(tip, facingRadians, sparkColor, Colors.White, isThunder ? 7 : 5, 58f, 40f);
+            var (sparkColor, sparkAccent) = enhanceVisual switch
+            {
+                MeleeEnhanceVisualKind.Flame => (new Color("fb923c"), new Color("fef08a")),
+                MeleeEnhanceVisualKind.Thunder => (new Color("38bdf8"), new Color("fde047")),
+                MeleeEnhanceVisualKind.FlameThunder => (new Color("fb923c"), new Color("38bdf8")),
+                _ => (isThunder ? new Color("7dd3fc") : new Color("fef08a"), Colors.White),
+            };
+            SpawnPixelSparks(tip, facingRadians, sparkColor, sparkAccent,
+                (isThunder || enhanceVisual != MeleeEnhanceVisualKind.None) ? 9 : 5, 62f, 44f);
 
-            if (isThunder)
+            if (isThunder || enhanceVisual is MeleeEnhanceVisualKind.Thunder or MeleeEnhanceVisualKind.FlameThunder)
                 SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
             SoundComponent.Instance?.PlaySound(SoundId.MeleeThrust);
         }
@@ -205,7 +277,7 @@ public partial class BattleVfxAndAudio : Node2D
                 ? arcDegOrHalfWidthPx
                 : (isLightsaber ? 150f : 105f);
 
-            var frames = PixelMeleeVfxCache.GetSlashFrames(safeRange, arcDeg, isLightsaber);
+            var frames = PixelMeleeVfxCache.GetSlashFrames(safeRange, arcDeg, isLightsaber, enhanceVisual);
             var slashNode = new PixelMeleeFrameNode(frames.Textures, frames.PivotPx, 0.17f, facingRadians, safeSign, isAdditive: false)
             {
                 Position = godotPos,
@@ -218,10 +290,18 @@ public partial class BattleVfxAndAudio : Node2D
             var leadAngle = facingRadians + arcRad * 0.25f * safeSign;
             var tangentAngle = leadAngle + MathF.PI * 0.5f * safeSign;
             var arcPoint = godotPos + Vector2.FromAngle(leadAngle) * (safeRange * 0.88f);
-            var sparkMain = isLightsaber ? new Color("7dd3fc") : new Color("e2e8f0");
-            var sparkAccent = isLightsaber ? new Color("fef08a") : Colors.White;
-            SpawnPixelSparks(arcPoint, tangentAngle, sparkMain, sparkAccent, 6, 46f, 52f);
+            var (sparkMain, sparkAccent) = enhanceVisual switch
+            {
+                MeleeEnhanceVisualKind.Flame => (new Color("fb923c"), new Color("fef08a")),
+                MeleeEnhanceVisualKind.Thunder => (new Color("38bdf8"), new Color("fde047")),
+                MeleeEnhanceVisualKind.FlameThunder => (new Color("fb923c"), new Color("38bdf8")),
+                _ => (isLightsaber ? new Color("7dd3fc") : new Color("e2e8f0"), isLightsaber ? new Color("fef08a") : Colors.White),
+            };
+            SpawnPixelSparks(arcPoint, tangentAngle, sparkMain, sparkAccent,
+                enhanceVisual != MeleeEnhanceVisualKind.None ? 9 : 6, 52f, 56f);
 
+            if (enhanceVisual is MeleeEnhanceVisualKind.Thunder or MeleeEnhanceVisualKind.FlameThunder)
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
             SoundComponent.Instance?.PlaySound(isLightsaber ? SoundId.MeleeLightsaber : SoundId.MeleeSlash);
         }
 
@@ -234,6 +314,97 @@ public partial class BattleVfxAndAudio : Node2D
             var label = destroyedBullets > 1 ? $"消弹×{destroyedBullets}" : "格挡!";
             SpawnFloatingText(sparkPos + new Vector2(0, -14f), label, sparkColor, 1.02f, lifetime: 0.55f, driftRange: 8f);
             SoundComponent.Instance?.PlaySound(SoundId.Deflect);
+        }
+    }
+
+    /// <summary>多波次战斗房落雷预警：在每个刷怪点生成持续 delaySec 的地面预警圈、收缩内环与收尾闪光，并播放预警音效。</summary>
+    public void SpawnWaveWarningEffects(IReadOnlyList<(Vector2 Position, bool IsElite)> points, float delaySec)
+    {
+        var duration = float.IsFinite(delaySec) && delaySec > 0.08f ? delaySec : 1.2f;
+        for (var i = 0; i < points.Count; i++)
+        {
+            var (pos, isElite) = points[i];
+            var telegraph = new WaveWarningTelegraphNode(
+                duration,
+                isElite,
+                onStrike: () =>
+                {
+                    var strikeColor = isElite ? new Color("e879f9") : new Color("fb923c");
+                    var accent = isElite ? new Color("facc15") : new Color("fef08a");
+                    SpawnRingEffect(pos, isElite ? 42f : 32f, strikeColor, 0.24f);
+                    SpawnSparkBurst(pos, accent, isElite ? 12 : 8, isElite ? 34f : 24f);
+                    SpawnSpriteSheetFx(pos, FxThunder, 8, 24f, 0f, strikeColor, isElite ? 1.55f : 1.2f);
+                })
+            {
+                Position = pos,
+                ZIndex = 12,
+            };
+            AddChild(telegraph);
+        }
+
+        if (points.Count > 0)
+            SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+    }
+
+    /// <summary>跨角色技能化学反应 / 团队救援高光表现（纯非数字视觉特效、音效与简短战术轻提示）。</summary>
+    public void SpawnComboEffect(Vector2 godotPos, float radiusPx, ComboEventKind kind)
+    {
+        if (!ComboEventVfxResolver.TryResolve(kind, out var info))
+            return;
+
+        var primary = new Color(info.PrimaryColorHex);
+        var secondary = new Color(info.SecondaryColorHex);
+        var safeRadius = float.IsFinite(radiusPx) && radiusPx > 16f ? radiusPx : 68f;
+
+        switch (kind)
+        {
+            case ComboEventKind.ComboFlamePrismStorm:
+                // 火奥超新星双色冲击波
+                SpawnRingEffect(godotPos, safeRadius * 1.15f, primary, 0.48f);
+                SpawnRingEffect(godotPos, safeRadius * 0.85f, secondary, 0.36f);
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 22f, 0f, primary, 2.2f);
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 0f, secondary, 2.0f);
+                SpawnSparkBurst(godotPos, primary, 14, 42f);
+                SpawnSparkBurst(godotPos, secondary, 12, 36f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -30f), info.BannerText, new Color("fef08a"), 1.22f, lifetime: 1.05f, driftRange: 6f);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic1);
+                break;
+
+            case ComboEventKind.ComboSanctuaryBastion:
+                // 圣域金蓝护盾共鸣波
+                SpawnRingEffect(godotPos, safeRadius * 1.08f, primary, 0.44f);
+                SpawnRingEffect(godotPos, safeRadius * 0.78f, secondary, 0.34f);
+                SpawnSpriteSheetFx(godotPos, FxShieldBlue, 6, 16f, 0f, secondary, 2.0f);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 14f, 0f, primary, 2.1f);
+                SpawnSparkBurst(godotPos, primary, 10, 30f);
+                SpawnSparkBurst(godotPos, secondary, 10, 28f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -28f), info.BannerText, primary, 1.15f, lifetime: 0.95f, driftRange: 4f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic2);
+                break;
+
+            case ComboEventKind.ComboExecutionChain:
+                // 暗紫金处决十字爆环
+                AddChild(new ExecutionCrossBurstNode(safeRadius * 0.95f, primary, secondary, 0.42f) { Position = godotPos, ZIndex = 52 });
+                SpawnRingEffect(godotPos, safeRadius, primary, 0.38f);
+                SpawnRingEffect(godotPos, safeRadius * 0.65f, secondary, 0.28f);
+                SpawnSpriteSheetFx(godotPos, FxCutX, 4, 18f, 0f, primary, 2.2f);
+                SpawnSparkBurst(godotPos, secondary, 14, 40f);
+                SpawnSparkBurst(godotPos, primary, 10, 32f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -30f), info.BannerText, secondary, 1.20f, lifetime: 1.0f, driftRange: 6f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic5);
+                break;
+
+            case ComboEventKind.ComboTeamRevive:
+                // 圣金翠绿复活光柱
+                AddChild(new RevivePillarNode(primary, secondary, 0.75f) { Position = godotPos, ZIndex = 52 });
+                SpawnRingEffect(godotPos, MathF.Max(48f, safeRadius * 0.85f), primary, 0.50f);
+                SpawnRingEffect(godotPos, MathF.Max(32f, safeRadius * 0.55f), secondary, 0.38f);
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 14f, 0f, primary, 2.2f);
+                SpawnSparkBurst(godotPos, secondary, 12, 34f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -32f), info.BannerText, primary, 1.18f, lifetime: 1.05f, driftRange: 0f);
+                SoundComponent.Instance?.PlaySound(SoundId.Heal);
+                break;
         }
     }
 
@@ -727,37 +898,45 @@ public partial class BattleVfxAndAudio : Node2D
         private const float PixelScale = 2f;
         private static readonly Dictionary<string, CachedMeleeFrames> Cache = new();
 
-        public static CachedMeleeFrames GetSlashFrames(float rangePx, float arcDeg, bool isLightsaber)
+        public static CachedMeleeFrames GetSlashFrames(
+            float rangePx,
+            float arcDeg,
+            bool isLightsaber,
+            MeleeEnhanceVisualKind enhance = MeleeEnhanceVisualKind.None)
         {
             var radiusPx = Math.Clamp(Mathf.RoundToInt(rangePx / PixelScale), 8, 64);
             var arcKey = Math.Clamp(Mathf.RoundToInt(arcDeg / 5f) * 5, 30, 360);
-            var key = $"slash:{radiusPx}:{arcKey}:{(isLightsaber ? 1 : 0)}";
+            var key = $"slash:{radiusPx}:{arcKey}:{(isLightsaber ? 1 : 0)}:{(int)enhance}";
             if (Cache.TryGetValue(key, out var hit))
                 return hit;
             if (Cache.Count >= MaxCacheEntries)
                 Cache.Clear();
 
-            var built = BuildSlashFrames(radiusPx, arcKey, isLightsaber);
+            var built = BuildSlashFrames(radiusPx, arcKey, isLightsaber, enhance);
             Cache[key] = built;
             return built;
         }
 
-        public static CachedMeleeFrames GetThrustFrames(float rangePx, float halfWidthPx, bool isThunder)
+        public static CachedMeleeFrames GetThrustFrames(
+            float rangePx,
+            float halfWidthPx,
+            bool isThunder,
+            MeleeEnhanceVisualKind enhance = MeleeEnhanceVisualKind.None)
         {
             var lenPx = Math.Clamp(Mathf.RoundToInt(rangePx / PixelScale), 10, 80);
             var hwPx = Math.Clamp(Mathf.RoundToInt(halfWidthPx / PixelScale), 4, 20);
-            var key = $"thrust:{lenPx}:{hwPx}:{(isThunder ? 1 : 0)}";
+            var key = $"thrust:{lenPx}:{hwPx}:{(isThunder ? 1 : 0)}:{(int)enhance}";
             if (Cache.TryGetValue(key, out var hit))
                 return hit;
             if (Cache.Count >= MaxCacheEntries)
                 Cache.Clear();
 
-            var built = BuildThrustFrames(lenPx, hwPx, isThunder);
+            var built = BuildThrustFrames(lenPx, hwPx, isThunder, enhance);
             Cache[key] = built;
             return built;
         }
 
-        private static CachedMeleeFrames BuildSlashFrames(int r, int arcDeg, bool isLightsaber)
+        private static CachedMeleeFrames BuildSlashFrames(int r, int arcDeg, bool isLightsaber, MeleeEnhanceVisualKind enhance)
         {
             // 留出 6px 边距容纳尾部切线拖尾与星点，同时主刃外半径严格 <= r
             var pad = 6;
@@ -768,12 +947,49 @@ public partial class BattleVfxAndAudio : Node2D
             var startA = -arcRad * 0.5f;
             var endA = arcRad * 0.5f;
 
-            var core = new Color(1f, 1f, 1f, 1f);
-            var mid = isLightsaber ? new Color("7dd3fc") with { A = 0.96f } : new Color("e2e8f0") with { A = 0.94f };
-            var edge = isLightsaber ? new Color("38bdf8") with { A = 0.85f } : new Color("94a3b8") with { A = 0.82f };
-            var trail = isLightsaber ? new Color("38bdf8") with { A = 0.90f } : new Color("cbd5e1") with { A = 0.82f };
-            var glintCore = isLightsaber ? new Color("fef08a") with { A = 1f } : new Color(1f, 1f, 1f, 1f);
-            var glintHalo = isLightsaber ? new Color("facc15") with { A = 0.85f } : new Color("bae6fd") with { A = 0.78f };
+            var core = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fef08a") with { A = 1f },
+                MeleeEnhanceVisualKind.Thunder => new Color("f0f9ff") with { A = 1f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("fef08a") with { A = 1f },
+                _ => new Color(1f, 1f, 1f, 1f),
+            };
+            var mid = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fb923c") with { A = 0.96f },
+                MeleeEnhanceVisualKind.Thunder => new Color("38bdf8") with { A = 0.96f },
+                // 火雷双色双层弧光：中层炽橙 + 外/内层电青
+                MeleeEnhanceVisualKind.FlameThunder => new Color("fb923c") with { A = 0.97f },
+                _ => isLightsaber ? new Color("7dd3fc") with { A = 0.96f } : new Color("e2e8f0") with { A = 0.94f },
+            };
+            var edge = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("ef4444") with { A = 0.88f },
+                MeleeEnhanceVisualKind.Thunder => new Color("0284c7") with { A = 0.90f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("38bdf8") with { A = 0.94f },
+                _ => isLightsaber ? new Color("38bdf8") with { A = 0.85f } : new Color("94a3b8") with { A = 0.82f },
+            };
+            var trail = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("f97316") with { A = 0.92f },
+                MeleeEnhanceVisualKind.Thunder => new Color("38bdf8") with { A = 0.92f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("7dd3fc") with { A = 0.94f },
+                _ => isLightsaber ? new Color("38bdf8") with { A = 0.90f } : new Color("cbd5e1") with { A = 0.82f },
+            };
+            var glintCore = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fef08a") with { A = 1f },
+                MeleeEnhanceVisualKind.Thunder => new Color("fde047") with { A = 1f },
+                MeleeEnhanceVisualKind.FlameThunder => Colors.White,
+                _ => isLightsaber ? new Color("fef08a") with { A = 1f } : new Color(1f, 1f, 1f, 1f),
+            };
+            var glintHalo = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("f97316") with { A = 0.90f },
+                MeleeEnhanceVisualKind.Thunder => new Color("38bdf8") with { A = 0.90f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("38bdf8") with { A = 0.92f },
+                _ => isLightsaber ? new Color("facc15") with { A = 0.85f } : new Color("bae6fd") with { A = 0.78f },
+            };
 
             // 5 帧：出刀 -> 满月展开+星点 -> 尾部追赶收束 -> 前沿残月 -> 离散星屑
             var ranges = new (float U0, float U1, float ThickScale, float AlphaScale, bool HasGlint, bool HasTrail)[]
@@ -905,7 +1121,7 @@ public partial class BattleVfxAndAudio : Node2D
             return new CachedMeleeFrames(textures, new Vector2(cx, cy));
         }
 
-        private static CachedMeleeFrames BuildThrustFrames(int lenPx, int halfWidthPx, bool isThunder)
+        private static CachedMeleeFrames BuildThrustFrames(int lenPx, int halfWidthPx, bool isThunder, MeleeEnhanceVisualKind enhance)
         {
             var padX = 5;
             var padY = 6;
@@ -913,10 +1129,34 @@ public partial class BattleVfxAndAudio : Node2D
             var h = halfWidthPx * 2 + padY * 2;
             var cy = h / 2;
 
-            var core = new Color(1f, 1f, 1f, 1f);
-            var main = isThunder ? new Color("7dd3fc") with { A = 0.96f } : new Color("fde68a") with { A = 0.94f };
-            var edge = isThunder ? new Color("38bdf8") with { A = 0.85f } : new Color("f59e0b") with { A = 0.85f };
-            var ringCol = isThunder ? new Color("e0f2fe") with { A = 0.95f } : new Color(1f, 1f, 1f, 0.92f);
+            var showLightning = isThunder || enhance is MeleeEnhanceVisualKind.Thunder or MeleeEnhanceVisualKind.FlameThunder;
+            var core = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fef08a") with { A = 1f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("fef08a") with { A = 1f },
+                _ => new Color(1f, 1f, 1f, 1f),
+            };
+            var main = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fb923c") with { A = 0.96f },
+                MeleeEnhanceVisualKind.Thunder => new Color("7dd3fc") with { A = 0.96f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("fb923c") with { A = 0.97f },
+                _ => isThunder ? new Color("7dd3fc") with { A = 0.96f } : new Color("fde68a") with { A = 0.94f },
+            };
+            var edge = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("ef4444") with { A = 0.88f },
+                MeleeEnhanceVisualKind.Thunder => new Color("38bdf8") with { A = 0.90f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("38bdf8") with { A = 0.94f },
+                _ => isThunder ? new Color("38bdf8") with { A = 0.85f } : new Color("f59e0b") with { A = 0.85f },
+            };
+            var ringCol = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => new Color("fef08a") with { A = 0.95f },
+                MeleeEnhanceVisualKind.Thunder => new Color("e0f2fe") with { A = 0.95f },
+                MeleeEnhanceVisualKind.FlameThunder => new Color("7dd3fc") with { A = 0.95f },
+                _ => isThunder ? new Color("e0f2fe") with { A = 0.95f } : new Color(1f, 1f, 1f, 0.92f),
+            };
 
             var textures = new ImageTexture[5];
             // 5 条水平速度线的纵向偏移比例与前端/后端比例（错落断续，绝无平直切边）
@@ -992,8 +1232,8 @@ public partial class BattleVfxAndAudio : Node2D
                     }
                 }
 
-                // 4. 雷电长矛专属：2 道阶梯锯齿像素闪电（白核 + 电蓝边）
-                if (isThunder && f <= 3)
+                // 4. 雷电长矛或雷电增幅专属：2 道阶梯锯齿像素闪电（白核 + 电蓝边）
+                if (showLightning && f <= 3)
                 {
                     var boltStart = Mathf.RoundToInt(lenPx * (0.14f + f * 0.08f));
                     DrawPixelLightning(img, boltStart, lenPx, cy, Math.Max(3, Mathf.RoundToInt(halfWidthPx * 0.72f)), f, 1, core, edge, alphaScale);
@@ -1168,6 +1408,163 @@ public partial class BattleVfxAndAudio : Node2D
                 var s = t > 0.7f ? 2f : p.Size;
                 DrawRect(new Rect2(px - s * 0.5f, py - s * 0.5f, s, s), p.Color with { A = p.Color.A * alpha });
             }
+        }
+    }
+
+    /// <summary>多波次刷怪地面落雷预警圈（普通橙红 / 精英紫金 + 收缩内环 + 收尾闪光）。</summary>
+    private sealed partial class WaveWarningTelegraphNode : Node2D
+    {
+        private readonly float _duration;
+        private readonly bool _isElite;
+        private readonly Action _onStrike;
+        private float _elapsed;
+        private bool _struck;
+
+        public WaveWarningTelegraphNode(float duration, bool isElite, Action onStrike)
+        {
+            _duration = Math.Max(0.1f, duration);
+            _isElite = isElite;
+            _onStrike = onStrike;
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                if (!_struck)
+                {
+                    _struck = true;
+                    _onStrike();
+                }
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var outerR = _isElite ? 30f : 23f;
+            var primary = _isElite ? new Color("a855f7") : new Color("f97316");
+            var accent = _isElite ? new Color("facc15") : new Color("ef4444");
+            var flash = _isElite ? new Color("f5d0fe") : new Color("fef08a");
+
+            // 地面半透明预警填充（越接近落雷越亮）
+            var fillAlpha = 0.14f + 0.24f * t;
+            DrawCircle(Vector2.Zero, outerR, new Color(primary.R, primary.G, primary.B, fillAlpha));
+
+            // 固定外圈 + 旋转四向警示刻度
+            DrawArc(Vector2.Zero, outerR, 0f, Mathf.Tau, 28, new Color(primary.R, primary.G, primary.B, 0.85f), _isElite ? 2.6f : 2.1f);
+            for (var i = 0; i < 4; i++)
+            {
+                var ang = t * MathF.PI * 1.6f + i * (MathF.PI * 0.5f);
+                var dir = Vector2.FromAngle(ang);
+                DrawLine(dir * (outerR - 4f), dir * (outerR + 4f), accent, 2.0f);
+            }
+
+            // 收缩内环（从 outerR 收缩至中心）
+            var innerR = MathF.Max(2f, outerR * (1f - t));
+            DrawArc(Vector2.Zero, innerR, 0f, Mathf.Tau, 24, new Color(accent.R, accent.G, accent.B, 0.95f), 2.2f);
+            DrawCircle(Vector2.Zero, 3.0f + 2.0f * t, flash);
+
+            // 收尾闪光（最后 15% 时长拉出垂直落雷预兆光束）
+            if (t >= 0.82f)
+            {
+                var p = (t - 0.82f) / 0.18f;
+                var beamW = MathF.Max(3f, (1f - p * 0.4f) * (_isElite ? 12f : 8f));
+                DrawRect(new Rect2(-beamW * 0.5f, -96f, beamW, 96f), new Color(flash.R, flash.G, flash.B, 0.72f * p));
+                DrawCircle(Vector2.Zero, outerR * (0.4f + 0.6f * p), new Color(flash.R, flash.G, flash.B, 0.45f * p));
+            }
+        }
+    }
+
+    /// <summary>弱点信标 × 暗影裂隙：暗紫金处决十字爆环特效节点。</summary>
+    private sealed partial class ExecutionCrossBurstNode : Node2D
+    {
+        private readonly float _maxRadius;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public ExecutionCrossBurstNode(float maxRadius, Color primary, Color secondary, float duration)
+        {
+            _maxRadius = Math.Max(18f, maxRadius);
+            _primary = primary;
+            _secondary = secondary;
+            _duration = Math.Max(0.12f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = 1f - t;
+            var arm = _maxRadius * (0.35f + 0.75f * (1f - (1f - t) * (1f - t)));
+            var w = MathF.Max(2f, 7f * alpha);
+
+            // 斜向暗紫大十字 + 正向金色锐芒
+            var diag = arm * 0.707f;
+            DrawLine(new Vector2(-diag, -diag), new Vector2(diag, diag), _primary with { A = alpha * 0.95f }, w);
+            DrawLine(new Vector2(diag, -diag), new Vector2(-diag, diag), _primary with { A = alpha * 0.95f }, w);
+            DrawLine(new Vector2(-arm * 0.85f, 0f), new Vector2(arm * 0.85f, 0f), _secondary with { A = alpha }, w * 0.65f);
+            DrawLine(new Vector2(0f, -arm * 0.85f), new Vector2(0f, arm * 0.85f), _secondary with { A = alpha }, w * 0.65f);
+            DrawCircle(Vector2.Zero, 6f * alpha, Colors.White with { A = alpha });
+        }
+    }
+
+    /// <summary>团队救援成功：圣金翠绿垂直复活光柱节点。</summary>
+    private sealed partial class RevivePillarNode : Node2D
+    {
+        private readonly Color _emerald;
+        private readonly Color _gold;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public RevivePillarNode(Color emerald, Color gold, float duration)
+        {
+            _emerald = emerald;
+            _gold = gold;
+            _duration = Math.Max(0.2f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = t < 0.25f ? t / 0.25f : (1f - (t - 0.25f) / 0.75f);
+            var pillarH = 128f + 24f * t;
+            var outerW = 28f * (1f - t * 0.35f);
+            var innerW = 12f * (1f - t * 0.45f);
+
+            DrawRect(new Rect2(-outerW * 0.5f, -pillarH, outerW, pillarH + 8f), _emerald with { A = 0.40f * alpha });
+            DrawRect(new Rect2(-innerW * 0.5f, -pillarH * 0.92f, innerW, pillarH * 0.92f + 4f), _gold with { A = 0.78f * alpha });
+            DrawRect(new Rect2(-3f, -pillarH * 0.85f, 6f, pillarH * 0.85f), Colors.White with { A = 0.85f * alpha });
+
+            // 脚底光环
+            DrawArc(Vector2.Zero, 18f + 16f * t, 0f, Mathf.Tau, 24, _gold with { A = 0.85f * alpha }, 2.6f);
         }
     }
 

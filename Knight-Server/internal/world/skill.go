@@ -54,7 +54,7 @@ func skillCooldownForLevel(skillID, level uint32) float32 {
 
 // triggerPlayerSkill 校验冷却与能量并执行玩家主动技能，广播 SkillEvent。
 func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
-	if !p.Alive || p.SkillCD > 0 {
+	if !p.Alive || p.Downed || p.SkillCD > 0 {
 		return
 	}
 	strat := GetSkillStrategy(p.SkillID)
@@ -222,6 +222,8 @@ func (skillResonanceAura) Execute(r *Room, p *PlayerEntity, _ *knight.InputCmd) 
 		PulseTimer:  resonanceAuraPulseSec,
 		Tier:        tier,
 	})
+	r.refreshResonanceAuraTiers()
+	r.refreshConversionShieldTiers()
 	return p.Pos.X, p.Pos.Y, p.Facing
 }
 
@@ -242,6 +244,10 @@ func (skillConversionShield) Execute(r *Room, p *PlayerEntity, _ *knight.InputCm
 	if halfWidth <= 0 {
 		halfWidth = conversionShieldHalfWidth
 	}
+	tier := uint32(1)
+	if len(r.findEnclosingResonanceAuras(pos)) > 0 {
+		tier = 2
+	}
 	r.spawnField(&FieldEntity{
 		Kind:        knight.FieldKind_FIELD_CONVERSION_SHIELD,
 		OwnerID:     p.EntityID,
@@ -251,7 +257,7 @@ func (skillConversionShield) Execute(r *Room, p *PlayerEntity, _ *knight.InputCm
 		Radius:      halfWidth,
 		Duration:    cfg.DurationSec,
 		MaxDuration: cfg.DurationSec,
-		Tier:        1,
+		Tier:        tier,
 	})
 	return pos.X, pos.Y, p.Facing
 }

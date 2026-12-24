@@ -457,7 +457,13 @@ public partial class DevAgentComponent : GlobalComponent
                     entity.Gold,
                     entity.SecondaryWeaponId,
                     entity.ShopPrice,
-                    entity.ShopItemConfigId));
+                    entity.ShopItemConfigId,
+                    entity.EnhanceFlags,
+                    entity.State == EntityAnimState.AnimDowned,
+                    entity.DownedRatio,
+                    entity.ReviveRatio,
+                    entity.Type == EntityType.EntityField ? entity.FieldKind.ToString() : "",
+                    entity.Type == EntityType.EntityField ? entity.FieldTier : 0u));
             }
 
             var netSyncSnapshot = world.GetNetSyncSnapshot();
@@ -520,6 +526,19 @@ public partial class DevAgentComponent : GlobalComponent
                     world.LastPickupRejectTargetEntityId)
                 : null;
 
+            var comboCounts = new Dictionary<string, int>(world.ComboEventCounts);
+            var recentCombos = new List<ComboEventDto>(world.RecentComboEvents.Count);
+            foreach (var ce in world.RecentComboEvents)
+            {
+                recentCombos.Add(new ComboEventDto(
+                    ce.Kind,
+                    ce.PosX,
+                    ce.PosY,
+                    ce.Radius,
+                    ce.ActorId,
+                    ce.TargetId));
+            }
+
             battleState = new BattleStateDto(
                 session.CurrentMapId,
                 session.CurrentRoomIndex,
@@ -563,7 +582,15 @@ public partial class DevAgentComponent : GlobalComponent
                 destructibles,
                 lastPickupReject,
                 entities,
-                netSyncDto);
+                netSyncDto,
+                world.LocalPlayerDowned,
+                world.LocalDownedRatio,
+                world.LocalReviveRatio,
+                world.WaveWarningCount,
+                world.LastWaveIndex,
+                world.LastWaveTotalWaves,
+                comboCounts,
+                recentCombos);
         }
 
         MatchHistoryStateDto? matchHistoryState = null;
@@ -1243,7 +1270,21 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("gold")] uint Gold = 0,
         [property: JsonPropertyName("secondary_weapon_id")] uint SecondaryWeaponId = 0,
         [property: JsonPropertyName("shop_price")] uint ShopPrice = 0,
-        [property: JsonPropertyName("shop_item_config_id")] uint ShopItemConfigId = 0);
+        [property: JsonPropertyName("shop_item_config_id")] uint ShopItemConfigId = 0,
+        [property: JsonPropertyName("enhance_flags")] uint EnhanceFlags = 0,
+        [property: JsonPropertyName("downed")] bool Downed = false,
+        [property: JsonPropertyName("downed_ratio")] float DownedRatio = 0f,
+        [property: JsonPropertyName("revive_ratio")] float ReviveRatio = 0f,
+        [property: JsonPropertyName("field_kind")] string FieldKind = "",
+        [property: JsonPropertyName("field_tier")] uint FieldTier = 0);
+
+    private sealed record ComboEventDto(
+        [property: JsonPropertyName("kind")] string Kind,
+        [property: JsonPropertyName("pos_x")] float PosX,
+        [property: JsonPropertyName("pos_y")] float PosY,
+        [property: JsonPropertyName("radius")] float Radius,
+        [property: JsonPropertyName("actor_id")] uint ActorId,
+        [property: JsonPropertyName("target_id")] uint TargetId);
 
     private sealed record NetSyncStateDto(
         [property: JsonPropertyName("prediction_enabled")] bool PredictionEnabled,
@@ -1357,7 +1398,15 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("destructibles")] List<BattleDestructibleDto> Destructibles,
         [property: JsonPropertyName("last_pickup_reject")] PickupRejectStateDto? LastPickupReject,
         [property: JsonPropertyName("entities")] List<BattleEntityDto> Entities,
-        [property: JsonPropertyName("net_sync")] NetSyncStateDto NetSync);
+        [property: JsonPropertyName("net_sync")] NetSyncStateDto NetSync,
+        [property: JsonPropertyName("downed")] bool Downed = false,
+        [property: JsonPropertyName("downed_ratio")] float DownedRatio = 0f,
+        [property: JsonPropertyName("revive_ratio")] float ReviveRatio = 0f,
+        [property: JsonPropertyName("wave_warning_count")] int WaveWarningCount = 0,
+        [property: JsonPropertyName("last_wave_index")] uint LastWaveIndex = 0,
+        [property: JsonPropertyName("last_wave_total_waves")] uint LastWaveTotalWaves = 0,
+        [property: JsonPropertyName("combo_event_counts")] Dictionary<string, int>? ComboEventCounts = null,
+        [property: JsonPropertyName("recent_combo_events")] List<ComboEventDto>? RecentComboEvents = null);
 
     private sealed record MatchHistoryEntryDto(
         [property: JsonPropertyName("match_id")] string MatchId,

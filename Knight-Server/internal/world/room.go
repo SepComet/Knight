@@ -18,6 +18,17 @@ import (
 
 // 权威模拟与协议常量已全部迁移至 Luban TbGlobalConfig（见 luban_tables.go）。
 
+// 濒死倒地与团队救援权威常量（对齐 玩法内容扩充设计文档 §3.3）。
+const (
+	downedDurationSec   float32 = 18.0
+	downedMoveSpeedMult float32 = 0.35
+	reviveRadius        float32 = 2.0
+	reviveDurationSec   float32 = 2.5
+	reviveDecayRate     float32 = 0.5
+	reviveHPRatio       float64 = 0.30
+	reviveInvulnSec     float32 = 2.0
+)
+
 // UIDSender 按 uid 定向发送（session.Manager 满足）。
 type UIDSender interface {
 	SendToUID(uid uint64, data []byte, channel kcp2k.Channel) bool
@@ -136,7 +147,12 @@ type PlayerEntity struct {
 	ShieldRegenDelayTimer    float32
 	ShieldRegenTickTimer     float32
 	Alive                    bool
-	Loaded        bool
+	Downed                   bool
+	DownedTimer              float32
+	DownedMaxTimer           float32
+	ReviveProgress           float32
+	AuraPulseDedupTimer      float32
+	Loaded                   bool
 	LastInputSeq  uint32
 	InputBudget   int
 	PendingInputs []*knight.InputCmd
@@ -259,8 +275,17 @@ func (p *PlayerEntity) SpendGold(amount uint32) bool {
 
 func (p *PlayerEntity) toProto() *knight.EntityState {
 	state := p.AnimState
+	var downedRatio, reviveRatio float32
 	if !p.Alive {
 		state = knight.EntityAnimState_ANIM_DEAD
+	} else if p.Downed {
+		state = knight.EntityAnimState_ANIM_DOWNED
+		if p.DownedMaxTimer > 0 {
+			downedRatio = clampF32(p.DownedTimer/p.DownedMaxTimer, 0, 1)
+		}
+		if reviveDurationSec > 0 {
+			reviveRatio = clampF32(p.ReviveProgress/reviveDurationSec, 0, 1)
+		}
 	} else if p.DamagedTimer > 0 {
 		state = knight.EntityAnimState_ANIM_DAMAGED
 	}
@@ -289,6 +314,8 @@ func (p *PlayerEntity) toProto() *knight.EntityState {
 		Energy:            p.Energy,
 		MaxEnergy:         p.MaxEnergy,
 		Gold:              p.Gold,
+		DownedRatio:       downedRatio,
+		ReviveRatio:       reviveRatio,
 	}
 }
 
@@ -319,9 +346,18 @@ type Room struct {
 	bossID             uint32
 	currentRoomCleared bool
 	roomsCleared       uint32
+	initialPlayerCount int
 	coinMultiplier     float64
 	cfgSnap            *GameConfigSnapshot
 	summarySnap        atomic.Pointer[BattleRoomSummary]
+
+	// 多波次战斗房运行时状态（Normal / Elite 房启用 2 波次）
+	waveIndex         uint32
+	waveTotal         uint32
+	pendingWaves      [][]EnemySpawnSpec
+	waveWarningActive bool
+	waveWarningTimer  float32
+	waveWarningSpecs  []EnemySpawnSpec
 
 	tickNum             uint32
 	snapshotEveryTicks  int
@@ -398,6 +434,10 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			coinMult = 1.0
 		}
 	}
+	initPlayers := len(cfg.playerUIDs)
+	if initPlayers < 1 {
+		initPlayers = 1
+	}
 	r := &Room{
 		id:                 cfg.roomID,
 		seed:               seed,
@@ -412,6 +452,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		phase:              phaseLoading,
 		loadedTimeoutTicks: cfg.loadedTimeoutTicks,
 		snapshotEveryTicks: cfg.snapshotEveryTicks,
+		initialPlayerCount: initPlayers,
 		coinMultiplier:     coinMult,
 		cfgSnap:            cfgSnap,
 		moveSpeed:          cfg.moveSpeed,
@@ -680,9 +721,10 @@ func (r *Room) tickActive(dt time.Duration) {
 		tickTimer(&p.DamagedTimer, stepSec)
 		tickTimer(&p.HasteBuffTimer, stepSec)
 		tickTimer(&p.ShadowBoostTimer, stepSec)
-		r.tickPlayerShieldRegen(p, stepSec)
-
-		r.tickPlayerBurst(p, stepSec)
+		if !p.Downed {
+			r.tickPlayerShieldRegen(p, stepSec)
+			r.tickPlayerBurst(p, stepSec)
+		}
 
 		// 令牌桶补充：每 30Hz tick 补充 1 个输入额度，上限 maxInputBudget 以吸收网络抖动，
 		// 长期平均速率严格锁定为 1 输入/tick，防止高频输入加速作弊。
@@ -690,7 +732,11 @@ func (r *Room) tickActive(dt time.Duration) {
 			p.InputBudget++
 		}
 		if len(p.PendingInputs) == 0 {
-			p.AnimState = knight.EntityAnimState_ANIM_IDLE
+			if p.Downed {
+				p.AnimState = knight.EntityAnimState_ANIM_DOWNED
+			} else {
+				p.AnimState = knight.EntityAnimState_ANIM_IDLE
+			}
 			continue
 		}
 
@@ -717,12 +763,28 @@ func (r *Room) tickActive(dt time.Duration) {
 
 	// 2. 弹道推进与命中伤害判定
 	r.tickProjectiles(stepSec)
+	if r.phase == phaseClosed {
+		return
+	}
 
 	// 2b. 战场交互物（圣光阵脉冲/暗影残像延时复刻与到期新星）
 	r.tickFields(stepSec)
+	if r.phase == phaseClosed {
+		return
+	}
 
-	// 3. 怪物与 Boss AI，及矿石受击计时器
+	// 2c. 濒死倒地流血倒计时与团队救援推进
+	r.tickDownedPlayers(stepSec)
+	if r.phase == phaseClosed {
+		return
+	}
+
+	// 3. 怪物与 Boss AI、多波次落雷预警刷怪及矿石受击计时器
 	r.tickEnemies(stepSec)
+	if r.phase == phaseClosed {
+		return
+	}
+	r.tickWaveWarning(stepSec)
 	r.tickDestructibles(stepSec)
 
 	// 4. 自动吸附资源掉落（金币 / 能量球）推进与结算
@@ -730,6 +792,7 @@ func (r *Room) tickActive(dt time.Duration) {
 
 	// 5. 胜负判定
 	if r.roomHadBoss && !r.hasAliveBoss() {
+		r.reviveAllDownedPlayers()
 		if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
 			cur.Cleared = true
 			r.currentRoomCleared = true
@@ -739,25 +802,32 @@ func (r *Room) tickActive(dt time.Duration) {
 		r.finishMatch(knight.GameOutcome_OUTCOME_VICTORY)
 		return
 	}
-	if r.alivePlayerCount() == 0 {
+	if r.standingPlayerCount() == 0 {
 		r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
 		return
 	}
 
-	// 6. 清怪解锁出口
+	// 6. 清怪推进下一波或解锁出口
 	if !r.doorOpen && !r.roomHadBoss && r.aliveEnemyCount() == 0 {
-		r.setDoorOpen(true)
-		justCleared := false
-		if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
-			cur.Cleared = true
-			r.currentRoomCleared = true
-			r.roomsCleared++
-			justCleared = true
-		}
-		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
-		r.broadcastFloorLayout()
-		if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
-			r.spawnRoomClearRewardChest()
+		if r.waveWarningActive {
+			// 等待 1.2s 落雷预警倒计时结束后刷出下一波
+		} else if len(r.pendingWaves) > 0 {
+			r.startNextWaveWarning()
+		} else {
+			r.reviveAllDownedPlayers()
+			r.setDoorOpen(true)
+			justCleared := false
+			if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
+				cur.Cleared = true
+				r.currentRoomCleared = true
+				r.roomsCleared++
+				justCleared = true
+			}
+			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+			r.broadcastFloorLayout()
+			if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
+				r.spawnRoomClearRewardChest()
+			}
 		}
 	}
 
@@ -806,7 +876,7 @@ func tickTimer(t *float32, dt float32) {
 
 // tickPlayerShieldRegen 脱战自动回盾：脱离受击 ShieldRegenDelay 后，每 ShieldRegenInterval 回复 ShieldRegenAmount。
 func (r *Room) tickPlayerShieldRegen(p *PlayerEntity, dtSec float32) {
-	if !p.Alive || p.MaxShield <= 0 || p.ShieldRegenAmount <= 0 || p.ShieldRegenInterval <= 0 {
+	if !p.Alive || p.Downed || p.MaxShield <= 0 || p.ShieldRegenAmount <= 0 || p.ShieldRegenInterval <= 0 {
 		return
 	}
 	if p.Shield >= p.MaxShield {
@@ -839,6 +909,25 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 
 	if aim := float64(cmd.AimAngle); !math.IsNaN(aim) && !math.IsInf(aim, 0) {
 		p.Facing = cmd.AimAngle
+	}
+
+	if p.Downed {
+		if mx != 0 || my != 0 {
+			spd := p.MoveSpeed
+			if spd <= 0 {
+				spd = r.moveSpeed
+			}
+			spd *= downedMoveSpeedMult
+			next := Vec2{
+				X: p.Pos.X + mx*spd*stepSec,
+				Y: p.Pos.Y + my*spd*stepSec,
+			}
+			p.Pos = resolveCollisions(next, r.playerRadius, r.geom)
+		}
+		p.AnimState = knight.EntityAnimState_ANIM_DOWNED
+		p.PrevButtons = cmd.Buttons
+		p.LastInputSeq = cmd.Seq
+		return
 	}
 
 	if mx != 0 || my != 0 {
@@ -991,6 +1080,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 		return
 	}
 	r.clearAllFields()
+	r.resetWaveState()
 	r.enemies = nil
 	r.pickups = nil
 	r.shopStands = nil
@@ -1008,10 +1098,16 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 		r.pickups = node.Pickups
 		r.shopStands = node.ShopStands
 		r.destructibles = node.Destructibles
+		if !node.Cleared {
+			r.waveIndex = node.WaveIndex
+			r.waveTotal = node.WaveTotal
+			r.pendingWaves = node.PendingWaves
+		}
 		node.Enemies = nil
 		node.Pickups = nil
 		node.ShopStands = nil
 		node.Destructibles = nil
+		node.PendingWaves = nil
 		for _, e := range r.enemies {
 			if e.Alive {
 				if e.IsBoss {
@@ -1081,20 +1177,28 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				layoutChanged = true
 			}
 		default: // RoleNormal, RoleElite, RoleBoss
-			for _, spec := range r.mapDef.EnemySpawns {
-				adjusted := spec
-				cfgID := spec.ConfigID
-				if spec.IsBoss && cfgID == 0 {
-					cfgID = SelectBossConfigID(r.seed)
+			waves := r.buildCombatWaves(r.mapDef.EnemySpawns, node.Role)
+			if len(waves) > 0 {
+				r.waveIndex = 1
+				r.waveTotal = uint32(len(waves))
+				for _, spec := range waves[0] {
+					adjusted := spec
+					cfgID := spec.ConfigID
+					if spec.IsBoss && cfgID == 0 {
+						cfgID = SelectBossConfigID(r.seed)
+					}
+					cfg := r.enemyConfig(cfgID, spec.IsBoss)
+					adjusted.Pos = safeEnemySpawnPos(spec.Pos, cfg.Radius, r.entryDir, r.mapDef, r.geom)
+					e := r.spawnEnemy(adjusted)
+					if e.IsBoss {
+						r.roomHadBoss = true
+						r.bossID = e.ConfigID
+					}
+					spawned = append(spawned, e.toProto())
 				}
-				cfg := r.enemyConfig(cfgID, spec.IsBoss)
-				adjusted.Pos = safeEnemySpawnPos(spec.Pos, cfg.Radius, r.entryDir, r.mapDef, r.geom)
-				e := r.spawnEnemy(adjusted)
-				if e.IsBoss {
-					r.roomHadBoss = true
-					r.bossID = e.ConfigID
+				if len(waves) > 1 {
+					r.pendingWaves = waves[1:]
 				}
-				spawned = append(spawned, e.toProto())
 			}
 			for _, spec := range r.mapDef.PickupSpawns {
 				pk := &PickupEntity{
@@ -1105,7 +1209,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				r.pickups = append(r.pickups, pk)
 				spawned = append(spawned, pk.toProto())
 			}
-			if len(r.enemies) == 0 && !r.roomHadBoss && !node.Cleared {
+			if len(r.enemies) == 0 && !r.roomHadBoss && len(r.pendingWaves) == 0 && !node.Cleared {
 				node.Cleared = true
 				r.currentRoomCleared = true
 				r.roomsCleared++
@@ -1118,7 +1222,7 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 		r.broadcastEntitySpawn(spawned)
 	}
 
-	if node.Cleared || (r.aliveEnemyCount() == 0 && !r.roomHadBoss) {
+	if node.Cleared || (r.aliveEnemyCount() == 0 && !r.roomHadBoss && len(r.pendingWaves) == 0 && !r.waveWarningActive) {
 		r.setDoorOpen(true)
 		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 	} else {
@@ -1165,6 +1269,22 @@ func (r *Room) saveCurrentNodeState() {
 	cur.Pickups = append([]*PickupEntity(nil), r.pickups...)
 	cur.ShopStands = unsoldStands
 	cur.Destructibles = aliveOres
+	if cur.Cleared {
+		cur.WaveIndex = 0
+		cur.WaveTotal = 0
+		cur.PendingWaves = nil
+	} else {
+		cur.WaveIndex = r.waveIndex
+		cur.WaveTotal = r.waveTotal
+		var savedWaves [][]EnemySpawnSpec
+		if r.waveWarningActive && len(r.waveWarningSpecs) > 0 {
+			savedWaves = append(savedWaves, r.waveWarningSpecs)
+		}
+		if len(r.pendingWaves) > 0 {
+			savedWaves = append(savedWaves, r.pendingWaves...)
+		}
+		cur.PendingWaves = savedWaves
+	}
 }
 
 func (r *Room) cleanupRoomEntities() {
@@ -1204,6 +1324,7 @@ func (r *Room) cleanupRoomEntities() {
 	r.shopStands = nil
 	r.destructibles = nil
 	r.fields = nil
+	r.resetWaveState()
 }
 
 func (r *Room) transitionToGridNode(targetNodeID uint32, exitDir uint32) {
@@ -1272,7 +1393,9 @@ func (r *Room) advanceToNextMinorStage() {
 }
 
 // resetPlayersForTransition 将玩家放到新房间入口出生点（调用前须已切换 mapDef 并 refreshGeom）。
+// 切房或跨小关前兜底拉起所有未流血致死的倒地玩家，防止带倒地态进入 0 怪安全房继续流血致死。
 func (r *Room) resetPlayersForTransition(spawnPoints []Vec2) []*knight.SpawnAssignment {
+	r.reviveAllDownedPlayers()
 	spawns := make([]*knight.SpawnAssignment, 0, len(r.players))
 	for i, p := range r.players {
 		sp := resolveCollisions(spawnPoints[i%len(spawnPoints)], r.playerRadius, r.geom)
@@ -1433,6 +1556,123 @@ func (r *Room) alivePlayerCount() int {
 	return n
 }
 
+func (r *Room) standingPlayerCount() int {
+	n := 0
+	for _, p := range r.players {
+		if p.Alive && !p.Downed {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *Room) hasOtherStandingPlayer(exclude *PlayerEntity) bool {
+	for _, p := range r.players {
+		if p != exclude && p.Alive && !p.Downed {
+			return true
+		}
+	}
+	return false
+}
+
+// revivePlayer 将倒地玩家拉起：恢复 30% HP（向上取整，至少 1）+ 满盾 + 2.0s 无敌，并广播 COMBO_TEAM_REVIVE。
+func (r *Room) revivePlayer(p *PlayerEntity, rescuerEntityID uint32) {
+	if p == nil || !p.Alive || !p.Downed {
+		return
+	}
+	p.Downed = false
+	p.DownedTimer = 0
+	p.DownedMaxTimer = 0
+	p.ReviveProgress = 0
+	hp := int32(math.Ceil(float64(p.MaxHP) * reviveHPRatio))
+	if hp < 1 {
+		hp = 1
+	}
+	if p.MaxHP > 0 && hp > p.MaxHP {
+		hp = p.MaxHP
+	}
+	p.HP = hp
+	p.Shield = p.MaxShield
+	p.ShieldRegenDelayTimer = 0
+	p.ShieldRegenTickTimer = 0
+	if p.InvulnTimer < reviveInvulnSec {
+		p.InvulnTimer = reviveInvulnSec
+	}
+	p.AnimState = knight.EntityAnimState_ANIM_IDLE
+	r.broadcastComboEvent(knight.ComboEventKind_COMBO_TEAM_REVIVE, p.Pos, reviveRadius, rescuerEntityID, p.EntityID)
+}
+
+func (r *Room) reviveAllDownedPlayers() {
+	for _, p := range r.players {
+		if p.Alive && p.Downed {
+			r.revivePlayer(p, 0)
+		}
+	}
+}
+
+// tickDownedPlayers 推进濒死倒地玩家的流血倒计时与团队救援进度（共鸣圣光阵内 2.0/s 翻倍加速）。
+func (r *Room) tickDownedPlayers(dtSec float32) {
+	reviveR2 := reviveRadius * reviveRadius
+	for _, p := range r.players {
+		if !p.Alive || !p.Downed {
+			continue
+		}
+		var rescuer *PlayerEntity
+		bestD2 := reviveR2
+		inAura := r.isPosInsideResonanceAura(p.Pos)
+		for _, other := range r.players {
+			if other == p || !other.Alive || other.Downed {
+				continue
+			}
+			d2 := distSq(p.Pos, other.Pos)
+			if d2 <= reviveR2 {
+				if r.isPosInsideResonanceAura(other.Pos) {
+					inAura = true
+				}
+				if rescuer == nil || d2 < bestD2 {
+					bestD2 = d2
+					rescuer = other
+				}
+			}
+		}
+
+		if rescuer != nil {
+			rate := float32(1.0)
+			if inAura {
+				rate = 2.0
+			}
+			p.ReviveProgress += rate * dtSec
+			if p.ReviveProgress >= reviveDurationSec {
+				r.revivePlayer(p, rescuer.EntityID)
+			}
+			continue
+		}
+
+		if p.ReviveProgress > 0 {
+			p.ReviveProgress -= reviveDecayRate * dtSec
+			if p.ReviveProgress < 0 {
+				p.ReviveProgress = 0
+			}
+		}
+		p.DownedTimer -= dtSec
+		if p.DownedTimer <= 0 {
+			p.Downed = false
+			p.DownedTimer = 0
+			p.DownedMaxTimer = 0
+			p.ReviveProgress = 0
+			p.HP = 0
+			p.Shield = 0
+			p.Alive = false
+			p.AnimState = knight.EntityAnimState_ANIM_DEAD
+			p.BurstRemaining = 0
+			r.broadcastEntityDespawn([]uint32{p.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		}
+	}
+	if r.phase == phaseActive && r.standingPlayerCount() == 0 {
+		r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
+	}
+}
+
 func (r *Room) allAlivePlayersInRect(zone Rect) bool {
 	aliveCount := 0
 	for _, p := range r.players {
@@ -1462,7 +1702,8 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 	recipients := make([]uint64, 0, len(r.players))
 	for _, p := range r.players {
 		recipients = append(recipients, p.UID)
-		bd := applyCoinMultiplier(CalcMatchCoinsBreakdown(outcome, r.roomsCleared, p.NormalKills, p.EliteKills, p.BossKills, p.Gold, p.Alive, dur), r.coinMultiplier)
+		aliveForStats := p.Alive && !p.Downed
+		bd := applyCoinMultiplier(CalcMatchCoinsBreakdown(outcome, r.roomsCleared, p.NormalKills, p.EliteKills, p.BossKills, p.Gold, aliveForStats, dur), r.coinMultiplier)
 		stats = append(stats, MatchPlayerStat{
 			UID:              p.UID,
 			CharacterID:      p.ConfigID,
@@ -1473,7 +1714,7 @@ func (r *Room) finishMatch(outcome knight.GameOutcome) {
 			BossKills:        p.BossKills,
 			DamageDealt:      p.DamageDealt,
 			DamageTaken:      p.DamageTaken,
-			Alive:            p.Alive,
+			Alive:            aliveForStats,
 			GoldRemaining:    p.Gold,
 			CoinsEarned:      bd.Total,
 			CoinsProgress:    bd.Progress,
@@ -1606,7 +1847,7 @@ func (r *Room) removePlayer(uid uint64, reason string) bool {
 		},
 	}})
 
-	if r.phase == phaseActive && r.alivePlayerCount() == 0 {
+	if r.phase == phaseActive && r.standingPlayerCount() == 0 {
 		r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
 		return false
 	}
@@ -1707,6 +1948,19 @@ func (r *Room) broadcastEntityDespawn(ids []uint32, reason knight.DespawnReason)
 func (r *Room) broadcastDoorState(val knight.DoorStateValue) {
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_DoorState{
 		DoorState: &knight.DoorState{State: val},
+	}})
+}
+
+func (r *Room) broadcastComboEvent(kind knight.ComboEventKind, pos Vec2, radius float32, actorID, targetID uint32) {
+	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_ComboEvent{
+		ComboEvent: &knight.ComboEvent{
+			Kind:     kind,
+			PosX:     pos.X,
+			PosY:     pos.Y,
+			Radius:   radius,
+			ActorId:  actorID,
+			TargetId: targetID,
+		},
 	}})
 }
 

@@ -546,9 +546,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 	var clearedCountAfterFirst uint32
 	runner.Post(func() {
 		p := room.byUID[101]
-		for _, e := range room.enemies {
-			room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
-		}
+		clearAllRoomWaves(room, p)
 		leftover := &PickupEntity{
 			EntityID: room.allocEntityID(),
 			ConfigID: PickupConfigLargeHealth,
@@ -633,9 +631,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 				}
 				// BFS 找向 targetRole 的第一步方向
 				nextDir = findFirstStepDirToRole(room.floor, cur.NodeID, targetRole)
-				for _, e := range room.enemies {
-					room.damageEnemy(room.byUID[101].EntityID, 101, e, e.HP, e.Pos)
-				}
+				clearAllRoomWaves(room, room.byUID[101])
 			})
 			runner.Step(2)
 			if curRole == targetRole {

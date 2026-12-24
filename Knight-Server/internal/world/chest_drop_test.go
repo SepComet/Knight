@@ -32,6 +32,14 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 		for _, e := range room.enemies {
 			room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
 		}
+		// 推进第 1 波清完 → 1.2s 预警 → 刷出第 2 波 → 清完第 2 波前先清空旧消息，再推进最后 1 tick 触发清怪开门与宝箱广播
+		room.Tick(time.Second / 30)
+		for i := 0; i < 40 && room.waveWarningActive; i++ {
+			room.Tick(time.Second / 30)
+		}
+		for _, e := range room.enemies {
+			room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
+		}
 		sender.drain(101)
 
 		// 推进 1 tick 触发清怪开门 + 刷奖励宝箱
@@ -412,10 +420,7 @@ func TestChestBacktrackPersistenceAndSameTickDualContest(t *testing.T) {
 	room.transitionToGridNode(combatNode.NodeID, combatDir)
 	room.handleRoomLoadedWithSeq(101, combatNode.MapID, room.transitionSeq)
 	p := room.byUID[101]
-	for _, e := range room.enemies {
-		room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
-	}
-	room.Tick(time.Second / 30)
+	clearAllRoomWaves(room, p)
 
 	var chest *PickupEntity
 	for _, pk := range room.pickups {

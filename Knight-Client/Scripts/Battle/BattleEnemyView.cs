@@ -158,8 +158,11 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             AddChild(_markStackLabel);
         }
 
+        var hasDualMark = (MarkMask & GameCatalog.MarkFlagShadowRift) != 0;
+        var maxStacks = hasDualMark ? GameCatalog.WeaknessBeaconChainMaxStacks : GameCatalog.WeaknessBeaconMaxStacks;
         _markStackLabel.Position = new Vector2(-28f, -RadiusPixels - 34f);
-        _markStackLabel.Text = $"{Math.Min(MarkStacks, GameCatalog.WeaknessBeaconMaxStacks)}/{GameCatalog.WeaknessBeaconMaxStacks}";
+        _markStackLabel.Text = $"{Math.Min(MarkStacks, maxStacks)}/{maxStacks}";
+        _markStackLabel.AddThemeColorOverride("font_color", hasDualMark ? new Color("e879f9") : new Color("fde047"));
         _markStackLabel.Visible = true;
     }
 

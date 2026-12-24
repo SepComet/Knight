@@ -39,6 +39,12 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
     public static float ComputeShadowCloneBoostRadiusPx(float tileSizePixels)
         => ShadowCloneBoostRadiusTiles * MathF.Max(1f, tileSizePixels);
 
+    /// <summary>判定场域是否处于跨角色协同高阶态（Tier >= 2：奥术棱镜火奥充能态 / 转换光盾圣域堡垒态 / 圣光阵共鸣态）。</summary>
+    public static bool IsSynergyActive(FieldKind kind, uint tier)
+        => tier >= 2u && kind is FieldKind.FieldArcanePrism
+            or FieldKind.FieldConversionShield
+            or FieldKind.FieldResonanceAura;
+
     private float _facingRadians;
     private float _animTime;
     private float _tileSizePixels = 32f;
@@ -194,23 +200,41 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         var purple = new Color("a855f7");
         var pink = new Color("e879f9");
         var whiteCore = new Color("faf5ff");
+        var flameOrange = new Color("fb923c");
+        var flameGold = new Color("fef08a");
+        var flameInfused = IsSynergyActive(FieldKind.FieldArcanePrism, Tier);
         var bob = MathF.Sin(_animTime * 4.5f) * 3.5f;
-        var pulse = 1f + 0.08f * MathF.Sin(_animTime * 7f);
+        var pulse = 1f + 0.08f * MathF.Sin(_animTime * (flameInfused ? 10f : 7f));
 
         // 折射作用光晕与蓄能环
         DrawCircle(Vector2.Zero, radiusPx * 0.34f, new Color(purple.R, purple.G, purple.B, 0.14f + ChargeRatio * 0.16f));
         DrawArc(Vector2.Zero, radiusPx * 0.34f * pulse, 0f, Mathf.Tau, 28,
             new Color(pink.R, pink.G, pink.B, 0.55f + ChargeRatio * 0.35f), 2.0f);
 
+        // Tier >= 2：烈焰×棱镜火奥充能态双色共鸣外环
+        if (flameInfused)
+        {
+            var outerR = radiusPx * 0.48f * pulse;
+            DrawCircle(Vector2.Zero, outerR, new Color(flameOrange.R, flameOrange.G, flameOrange.B, 0.14f));
+            const int segs = 8;
+            for (var i = 0; i < segs; i++)
+            {
+                var a0 = _animTime * 2.4f + i * (Mathf.Tau / segs);
+                var a1 = a0 + (Mathf.Tau / segs) * 0.55f;
+                var segCol = i % 2 == 0 ? flameOrange : pink;
+                DrawArc(Vector2.Zero, outerR, a0, a1, 6, new Color(segCol.R, segCol.G, segCol.B, 0.92f), 2.8f);
+            }
+        }
+
         if (ChargeRatio > 0.01f)
         {
             DrawArc(Vector2.Zero, 24f, -MathF.PI * 0.5f, -MathF.PI * 0.5f + Mathf.Tau * ChargeRatio, 28,
-                new Color("f0abfc", 0.95f), 3.0f);
+                flameInfused ? flameGold : new Color("f0abfc", 0.95f), 3.0f);
         }
 
-        // 旋转紫色棱镜水晶
+        // 旋转紫色棱镜水晶（火奥充能态核心炽金脉动）
         var center = new Vector2(0f, -6f + bob);
-        var rot = _animTime * 2.2f;
+        var rot = _animTime * (flameInfused ? 3.2f : 2.2f);
         const int sides = 4;
         var outerPts = new Vector2[sides];
         var innerPts = new Vector2[sides];
@@ -221,17 +245,21 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
             innerPts[i] = center + new Vector2(MathF.Cos(a) * 7f, MathF.Sin(a) * 9f);
         }
 
-        DrawColoredPolygon(outerPts, new Color(purple.R, purple.G, purple.B, 0.88f));
-        DrawColoredPolygon(innerPts, whiteCore);
+        DrawColoredPolygon(outerPts, flameInfused
+            ? new Color("d946ef", 0.90f)
+            : new Color(purple.R, purple.G, purple.B, 0.88f));
+        DrawColoredPolygon(innerPts, flameInfused ? flameGold : whiteCore);
         for (var i = 0; i < sides; i++)
-            DrawLine(outerPts[i], outerPts[(i + 1) % sides], pink, 2.0f);
+            DrawLine(outerPts[i], outerPts[(i + 1) % sides], flameInfused ? flameOrange : pink, flameInfused ? 2.4f : 2.0f);
 
-        // 环绕奥术微粒
-        for (var i = 0; i < 3; i++)
+        // 环绕奥术/火焰微粒
+        var moteCount = flameInfused ? 6 : 3;
+        for (var i = 0; i < moteCount; i++)
         {
-            var a = -_animTime * 3.2f + i * (Mathf.Tau / 3f);
-            var p = center + new Vector2(MathF.Cos(a) * 20f, MathF.Sin(a) * 12f);
-            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), whiteCore);
+            var a = -_animTime * (flameInfused ? 4.2f : 3.2f) + i * (Mathf.Tau / moteCount);
+            var p = center + new Vector2(MathF.Cos(a) * (flameInfused ? 24f : 20f), MathF.Sin(a) * (flameInfused ? 15f : 12f));
+            var moteColor = flameInfused ? (i % 2 == 0 ? flameOrange : flameGold) : whiteCore;
+            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), moteColor);
         }
     }
 
@@ -286,30 +314,54 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         var shieldBlue = new Color("38bdf8");
         var brightCyan = new Color("bae6fd");
         var thunderGold = new Color("fde047");
+        var sanctuaryGold = new Color("facc15");
+        var sanctuarySynergy = IsSynergyActive(FieldKind.FieldConversionShield, Tier);
         var halfSpan = ConversionShieldHalfSpanRad;
         var arcRadius = ComputeConversionShieldArcRadiusPx(radiusPx);
+        var pulse = 1f + 0.05f * MathF.Sin(_animTime * 8f);
+
+        // Tier >= 2：圣域堡垒协同态双色金蓝共鸣光晕与外弧
+        if (sanctuarySynergy)
+        {
+            DrawArc(Vector2.Zero, arcRadius + 9f * pulse, _facingRadians - halfSpan - 0.06f, _facingRadians + halfSpan + 0.06f, 24,
+                new Color(sanctuaryGold.R, sanctuaryGold.G, sanctuaryGold.B, 0.55f + 0.25f * MathF.Sin(_animTime * 7f)), 4.0f);
+            DrawArc(Vector2.Zero, arcRadius + 3f, _facingRadians - halfSpan, _facingRadians + halfSpan, 24,
+                new Color(sanctuaryGold.R, sanctuaryGold.G, sanctuaryGold.B, 0.30f), 11.0f);
+        }
 
         // 蓄能光晕
         if (ChargeRatio > 0.05f)
         {
-            var glowColor = ChargeRatio >= 0.99f ? thunderGold : shieldBlue;
+            var glowColor = (ChargeRatio >= 0.99f || sanctuarySynergy) ? thunderGold : shieldBlue;
             DrawArc(Vector2.Zero, arcRadius + 4f, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
                 new Color(glowColor.R, glowColor.G, glowColor.B, 0.25f + ChargeRatio * 0.45f), 8.0f + ChargeRatio * 4.0f);
         }
 
         // 主弧形光壁
         DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
-            new Color(shieldBlue.R, shieldBlue.G, shieldBlue.B, 0.88f), 5.0f);
+            new Color(shieldBlue.R, shieldBlue.G, shieldBlue.B, 0.90f), sanctuarySynergy ? 6.0f : 5.0f);
         DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan + 0.08f, _facingRadians + halfSpan - 0.08f, 20,
-            ChargeRatio >= 0.99f ? thunderGold : brightCyan, 2.2f);
+            (ChargeRatio >= 0.99f || sanctuarySynergy) ? thunderGold : brightCyan, sanctuarySynergy ? 2.8f : 2.2f);
 
         // 两端锚点菱晶
         foreach (var sign in new[] { -1f, 1f })
         {
             var a = _facingRadians + halfSpan * sign;
             var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * arcRadius;
-            DrawRect(new Rect2(p - new Vector2(4f, 4f), new Vector2(8f, 8f)), shieldBlue);
-            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), brightCyan);
+            DrawRect(new Rect2(p - new Vector2(4f, 4f), new Vector2(8f, 8f)), sanctuarySynergy ? sanctuaryGold : shieldBlue);
+            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), sanctuarySynergy ? Colors.White : brightCyan);
+        }
+
+        // 圣域堡垒态：沿光盾内侧脉动金色圣徽节点
+        if (sanctuarySynergy)
+        {
+            for (var i = -1; i <= 1; i++)
+            {
+                var a = _facingRadians + i * (halfSpan * 0.48f);
+                var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * (arcRadius - 6f);
+                DrawCircle(p, 2.8f * pulse, thunderGold);
+                DrawCircle(p, 1.4f, Colors.White);
+            }
         }
 
         // 地面蓄能进度弧

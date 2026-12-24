@@ -64,7 +64,7 @@ public sealed class DungeonGridAndEventsTests
     [Fact]
     public void ProtoVersion13_FloorLayoutAndTransitionExtensions_RoundTrip()
     {
-        Assert.Equal(15u, NetworkClient.ProtoVersion);
+        Assert.Equal(16u, NetworkClient.ProtoVersion);
         Assert.Equal(MsgId.MsgFloorLayout, EnvelopeCodec.MsgIdFor<FloorLayout>());
 
         var layout = new FloorLayout

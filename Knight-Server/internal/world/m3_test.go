@@ -223,11 +223,8 @@ func TestPickupsDoorUnlockAndRoomTransition(t *testing.T) {
 	}
 	sender.drain(101)
 
-	// 清空 Map 2 全部怪物 → 门解锁
-	for _, e := range room.enemies {
-		room.damageEnemy(room.byUID[101].EntityID, 101, e, e.HP, e.Pos)
-	}
-	room.Tick(time.Second / 30)
+	// 清空 Map 2 全部波次怪物 → 门解锁
+	clearAllRoomWaves(room, room.byUID[101])
 	if !room.doorOpen {
 		t.Fatal("door should open after clearing all enemies")
 	}
@@ -444,10 +441,17 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 	sender.drain(101)
 	sender.drain(102)
 
-	// 玩家 102 阵亡
+	// 玩家 102 濒死倒地后流血归零真正阵亡（D1 倒地与救援规则：倒地流血结束才 DESPAWN_KILLED）
+	p1 := room.byUID[101]
 	p2 := room.byUID[102]
+	p1.Pos = Vec2{X: 3, Y: 10}
+	p2.Pos = Vec2{X: 25, Y: 10} // 远离队友避免触发救援
 	p2.Shield = 0
 	room.damagePlayer(999, p2, p2.HP, p2.Pos)
+	if !p2.Downed || !p2.Alive {
+		t.Fatalf("expected p2 downed before bleedout, alive=%v downed=%v", p2.Alive, p2.Downed)
+	}
+	p2.DownedTimer = 0.01
 	room.Tick(time.Second / 30)
 
 	// 双方均收到快照，但快照实体列表中不应再出现阵亡玩家 102（防止客户端兜底复活）
@@ -465,11 +469,8 @@ func TestDeadPlayerExcludedFromSnapshotAndAliveTeammateAdvances(t *testing.T) {
 		}
 	}
 
-	// 存活队友 101 清光怪物并走进东门洞 → 正常切换至 Map 6（不被已阵亡的 102 阻塞）
-	for _, e := range room.enemies {
-		room.damageEnemy(room.byUID[101].EntityID, 101, e, e.HP, e.Pos)
-	}
-	room.Tick(time.Second / 30)
+	// 存活队友 101 清光全部波次怪物并走进东门洞 → 正常切换至 Map 6（不被已阵亡的 102 阻塞）
+	clearAllRoomWaves(room, p1)
 	if !room.doorOpen {
 		t.Fatal("door should unlock after alive teammate clears room")
 	}
