@@ -50,6 +50,9 @@ public sealed partial class WeaponConfig : BeanBase
         KnockbackForce = _buf.ReadFloat();
         ChainRadius = _buf.ReadFloat();
         HomingTurnRateDeg = _buf.ReadFloat();
+        ChargeMaxSec = _buf.ReadFloat();
+        ElementType = _buf.ReadInt();
+        SpecialValue = _buf.ReadFloat();
     }
 
     public static WeaponConfig DeserializeWeaponConfig(ByteBuf _buf)
@@ -74,7 +77,7 @@ public sealed partial class WeaponConfig : BeanBase
     /// </summary>
     public readonly string ShortName;
     /// <summary>
-    /// 开火模式（0单发/1散射/2连发/3范围爆炸/4反弹/5近战挥砍/6近战突刺）
+    /// 开火模式（0单发/1散射/2连发/3爆炸/4反弹/5挥砍/6突刺/7蓄力/8光束/9喷射/10回旋/11地雷/12震地重锤/13医疗/14牵引/15信号标记）
     /// </summary>
     public readonly int FireMode;
     /// <summary>
@@ -197,12 +200,27 @@ public sealed partial class WeaponConfig : BeanBase
     /// 弹道追踪最大转向速度（度/秒，0为不追踪）
     /// </summary>
     public readonly float HomingTurnRateDeg;
+    /// <summary>
+    /// 蓄力武器满蓄时长（秒，0为非蓄力）
+    /// </summary>
+    public readonly float ChargeMaxSec;
+    /// <summary>
+    /// 武器附带元素异常位掩码（0无/1灼烧/2冰冻/4感电/8中毒）
+    /// </summary>
+    public readonly int ElementType;
+    /// <summary>
+    /// 特殊形态参数（眩晕秒/单发回血/牵引半径/标记秒/地雷触发半径）
+    /// </summary>
+    public readonly float SpecialValue;
    
     public const int __ID__ = 127041694;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        
+        
+        
         
         
         
@@ -278,6 +296,9 @@ public sealed partial class WeaponConfig : BeanBase
         + "knockbackForce:" + KnockbackForce + ","
         + "chainRadius:" + ChainRadius + ","
         + "homingTurnRateDeg:" + HomingTurnRateDeg + ","
+        + "chargeMaxSec:" + ChargeMaxSec + ","
+        + "elementType:" + ElementType + ","
+        + "specialValue:" + SpecialValue + ","
         + "}";
     }
 }

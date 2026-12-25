@@ -24,7 +24,7 @@ public class M4ClientTests
     [Fact]
     public void ProtoVersion_Is13_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(16u, NetworkClient.ProtoVersion);
+        Assert.Equal(17u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);
@@ -53,7 +53,7 @@ public class M4ClientTests
     public void GameCatalog_AlignsCharactersWeaponsEnemiesBossesAndPickups()
     {
         Assert.Equal(6, GameCatalog.Characters.Count);
-        Assert.Equal(14, GameCatalog.Weapons.Count);
+        Assert.Equal(23, GameCatalog.Weapons.Count);
         Assert.Equal(9, GameCatalog.Enemies.Count); // 7 normal + 2 bosses
 
         var knight = GameCatalog.GetCharacter(1);

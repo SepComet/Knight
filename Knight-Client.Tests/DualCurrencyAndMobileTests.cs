@@ -18,7 +18,7 @@ public sealed class DualCurrencyAndMobileTests
     [Fact]
     public void ProtoVersion13_DualCurrencyAndMobileFields_RoundTrip()
     {
-        Assert.Equal(16u, NetworkClient.ProtoVersion);
+        Assert.Equal(17u, NetworkClient.ProtoVersion);
         Assert.Equal(6, (int)EntityType.EntityDestructible);
         Assert.Equal(7, (int)EntityType.EntityShopStand);
         Assert.Equal(8, (int)InputButtons.BtnSwapWeapon);

@@ -123,7 +123,12 @@ public sealed class ProjectileMotionTracker
             for (var i = 0; i < weapons.Count; i++)
             {
                 if (weapons[i].ProjectileConfigId == projectileConfigId && weapons[i].ProjectileSpeed > 0f)
-                    return (weapons[i].ProjectileSpeed, true);
+                {
+                    var isDynamicSpeed = weapons[i].FireMode is GameCatalog.FireModeMine
+                        or GameCatalog.FireModeBoomerang
+                        or GameCatalog.FireModeCharge;
+                    return (weapons[i].ProjectileSpeed, !isDynamicSpeed);
+                }
             }
 
             if (GameCatalog.TryGetProjectile(projectileConfigId, out var proj) && proj.Speed > 0f)
@@ -179,6 +184,7 @@ public sealed class ProjectileMotionTracker
             var deltaX = safePos.X - _lastAuthPosition.X;
             var deltaY = safePos.Y - _lastAuthPosition.Y;
             var forwardDist = deltaX * _direction.X + deltaY * _direction.Y;
+            var totalDistSq = deltaX * deltaX + deltaY * deltaY;
             if (forwardDist > 0.05f)
             {
                 var measuredSpeed = (float)(forwardDist / dt);
@@ -189,6 +195,12 @@ public sealed class ProjectileMotionTracker
                         : measuredSpeed;
                     _hasRefinedSpeed = true;
                 }
+            }
+            else if (ConfigId == 21u && totalDistSq <= 0.0004f && dt > 0.03)
+            {
+                // 感应毒雷落地武装后保持静止，不再按飞行初速外推抖动
+                _speedTilesPerSec = 0f;
+                _hasRefinedSpeed = true;
             }
         }
 

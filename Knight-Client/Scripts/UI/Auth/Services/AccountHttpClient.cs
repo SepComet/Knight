@@ -492,7 +492,21 @@ public sealed class AccountHttpClient
                     SpreadDeg: ReadNullableFloat(item, "spread_deg"),
                     PierceCount: ReadNullableInt(item, "pierce_count"),
                     SplashRadius: ReadNullableFloat(item, "splash_radius"),
-                    EnergyCost: ReadNullableInt(item, "energy_cost")));
+                    EnergyCost: ReadNullableInt(item, "energy_cost"),
+                    Category: ReadNullableInt(item, "category"),
+                    InaccuracyDeg: ReadNullableFloat(item, "inaccuracy_deg"),
+                    CritRate: ReadNullableFloat(item, "crit_rate"),
+                    BounceCount: ReadNullableInt(item, "bounce_count"),
+                    CanDestroyBullets: ReadNullableBool(item, "can_destroy_bullets"),
+                    MeleeArcDeg: ReadNullableFloat(item, "melee_arc_deg"),
+                    MeleeHalfWidth: ReadNullableFloat(item, "melee_half_width"),
+                    LungeDistance: ReadNullableFloat(item, "lunge_distance"),
+                    KnockbackForce: ReadNullableFloat(item, "knockback_force"),
+                    ChainRadius: ReadNullableFloat(item, "chain_radius"),
+                    HomingTurnRateDeg: ReadNullableFloat(item, "homing_turn_rate_deg"),
+                    ChargeMaxSec: ReadNullableFloat(item, "charge_max_sec"),
+                    ElementType: ReadNullableInt(item, "element_type"),
+                    SpecialValue: ReadNullableFloat(item, "special_value")));
             }
         }
 

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"knight-server/internal/world"
 )
 
 type radarClosedEvent struct {
@@ -139,7 +141,7 @@ func (s *Server) handleRoomGM(w http.ResponseWriter, r *http.Request) {
 	switch cmdName {
 	case "airdrop":
 		if !isValidAirdropConfigID(req.ConfigID) {
-			writeError(w, http.StatusBadRequest, "airdrop requires valid config_id (potions 1..5 or weapon boxes 101..107)")
+			writeError(w, http.StatusBadRequest, "airdrop requires valid config_id (potions 1..5 or valid weapon boxes 100+weapon_id)")
 			return
 		}
 	case "clear_enemies", "boss_phase2":
@@ -213,7 +215,10 @@ func (s *Server) handleRoomGM(w http.ResponseWriter, r *http.Request) {
 }
 
 func isValidAirdropConfigID(id uint32) bool {
-	return (id >= 1 && id <= 5) || (id >= 101 && id <= 107)
+	if id >= world.PickupConfigSmallHealth && id <= world.PickupConfigRestorePotion {
+		return true
+	}
+	return id > world.PickupConfigWeaponBase && world.IsValidWeaponID(id-world.PickupConfigWeaponBase)
 }
 
 func normalizeRadarFrame(f *RadarFrame) {

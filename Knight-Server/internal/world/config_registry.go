@@ -46,6 +46,11 @@ const (
 	WeaponChainRadiusMax       = 100.0
 	WeaponHomingTurnRateDegMin = 0.0
 	WeaponHomingTurnRateDegMax = 1080.0
+	WeaponChargeMaxSecMin      = 0.0
+	WeaponChargeMaxSecMax      = 10.0
+	WeaponElementMaskMax       = 31
+	WeaponSpecialValueMin      = 0.0
+	WeaponSpecialValueMax      = 100.0
 )
 
 // ConfigOverrideEntry 单条配置覆盖补丁（对应 MySQL runtime_config_overrides 一行）。
@@ -664,7 +669,7 @@ func applyWeaponPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any)
 			if err != nil {
 				return fmt.Errorf("projectile_speed: %w", err)
 			}
-			if w.Category == WeaponCategoryMelee {
+			if w.Category == WeaponCategoryMelee || w.Mode == FireBeam {
 				if v < 0 {
 					return fmt.Errorf("projectile_speed=%v must be >= 0", v)
 				}
@@ -826,6 +831,33 @@ func applyWeaponPatch(snap *GameConfigSnapshot, id uint32, patch map[string]any)
 				return fmt.Errorf("homing_turn_rate_deg=%v must be in [%.0f, %.0f]", v, WeaponHomingTurnRateDegMin, WeaponHomingTurnRateDegMax)
 			}
 			w.HomingTurnRateDeg = v
+		case "charge_max_sec":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("charge_max_sec: %w", err)
+			}
+			if v < WeaponChargeMaxSecMin || v > WeaponChargeMaxSecMax || (w.Mode == FireCharge && v <= 0) {
+				return fmt.Errorf("charge_max_sec=%v must be in [%.0f, %.0f]", v, WeaponChargeMaxSecMin, WeaponChargeMaxSecMax)
+			}
+			w.ChargeMaxSec = v
+		case "element_type":
+			v, err := parseStrictUint32(val)
+			if err != nil {
+				return fmt.Errorf("element_type: %w", err)
+			}
+			if v > WeaponElementMaskMax {
+				return fmt.Errorf("element_type=%d must be in [0, %d]", v, WeaponElementMaskMax)
+			}
+			w.ElementType = v
+		case "special_value":
+			v, err := parseFiniteFloat32(val)
+			if err != nil {
+				return fmt.Errorf("special_value: %w", err)
+			}
+			if v < WeaponSpecialValueMin || v > WeaponSpecialValueMax {
+				return fmt.Errorf("special_value=%v must be in [%.0f, %.0f]", v, WeaponSpecialValueMin, WeaponSpecialValueMax)
+			}
+			w.SpecialValue = v
 		default:
 			return fmt.Errorf("unknown weapon field %q", field)
 		}

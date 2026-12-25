@@ -121,6 +121,45 @@ export const WEAPONS: Record<number, WeaponMeta> = {
   12: { id: 12, codeName: 'LightsaberBlue', displayName: '光剑·蓝', sprite: '/sprites/weapon_12.png', rarity: 4 },
   13: { id: 13, codeName: 'KnightLance', displayName: '骑士长枪', sprite: '/sprites/weapon_13.png', rarity: 2 },
   14: { id: 14, codeName: 'ThunderSpear', displayName: '雷电长矛', sprite: '/sprites/weapon_14.png', rarity: 5 },
+  15: { id: 15, codeName: 'CompositeBow', displayName: '复合长弓', sprite: '/sprites/weapon_5.png', rarity: 3 },
+  16: { id: 16, codeName: 'PulseLaser', displayName: '脉冲激光枪', sprite: '/sprites/weapon_7.png', rarity: 4 },
+  17: { id: 17, codeName: 'FrostFlamer', displayName: '凛冬喷射器', sprite: '/sprites/weapon_2.png', rarity: 3 },
+  18: { id: 18, codeName: 'BoomerangBlade', displayName: '回旋飞刃', sprite: '/sprites/weapon_12.png', rarity: 4 },
+  19: { id: 19, codeName: 'VenomMine', displayName: '感应毒雷', sprite: '/sprites/weapon_4.png', rarity: 3 },
+  20: { id: 20, codeName: 'QuakeHammer', displayName: '震地重锤', sprite: '/sprites/weapon_14.png', rarity: 4 },
+  21: { id: 21, codeName: 'HolyMedicGun', displayName: '圣光医疗枪', sprite: '/sprites/weapon_9.png', rarity: 3 },
+  22: { id: 22, codeName: 'GravityGun', displayName: '引力牵引枪', sprite: '/sprites/weapon_7.png', rarity: 4 },
+  23: { id: 23, codeName: 'FlareGun', displayName: '标记信号枪', sprite: '/sprites/weapon_8.png', rarity: 2 },
+}
+
+export const WEAPON_LIST: WeaponMeta[] = Object.values(WEAPONS).sort((a, b) => a.id - b.id)
+
+export const PICKUP_WEAPON_BASE = 100
+
+export const ELEMENT_STATUS_FLAGS: ReadonlyArray<{ bit: number; label: string }> = [
+  { bit: 1, label: '灼烧' },
+  { bit: 2, label: '冰冻' },
+  { bit: 4, label: '感电' },
+  { bit: 8, label: '中毒' },
+  { bit: 16, label: '眩晕' },
+]
+
+export function formatElementMask(mask?: number): string {
+  const n = typeof mask === 'number' && Number.isFinite(mask) ? Math.trunc(mask) : 0
+  if (n <= 0) return '无'
+  const parts: string[] = []
+  let covered = 0
+  for (const flag of ELEMENT_STATUS_FLAGS) {
+    if ((n & flag.bit) !== 0) {
+      parts.push(flag.label)
+      covered |= flag.bit
+    }
+  }
+  const rest = n & ~covered
+  if (rest !== 0) {
+    parts.push(`0x${rest.toString(16)}`)
+  }
+  return parts.length ? parts.join(' / ') : '无'
 }
 
 export const ENEMIES: Record<number, EnemyMeta> = {
@@ -272,20 +311,13 @@ export const AIRDROP_ITEMS: AirdropItemOption[] = [
   { configId: 2, label: '大生命药水', category: 'potion', detail: '+70 HP', sprite: '/sprites/icon_hp.png' },
   { configId: 4, label: '大能量药水', category: 'potion', detail: '+150 能量', sprite: '/sprites/icon_energy.png' },
   { configId: 5, label: '复原药水', category: 'potion', detail: '+40 HP / +80 能量', sprite: '/sprites/icon_shield.png' },
-  { configId: 101, label: '武器箱 · 突击步枪', category: 'weapon', detail: 'Weapon #1', sprite: '/sprites/weapon_1.png' },
-  { configId: 102, label: '武器箱 · 战术霰弹枪', category: 'weapon', detail: 'Weapon #2', sprite: '/sprites/weapon_2.png' },
-  { configId: 103, label: '武器箱 · 脉冲连发枪', category: 'weapon', detail: 'Weapon #3', sprite: '/sprites/weapon_3.png' },
-  { configId: 104, label: '武器箱 · 榴弹发射器', category: 'weapon', detail: 'Weapon #4', sprite: '/sprites/weapon_4.png' },
-  { configId: 105, label: '武器箱 · 穿透狙击枪', category: 'weapon', detail: 'Weapon #5', sprite: '/sprites/weapon_5.png' },
-  { configId: 106, label: '武器箱 · 高速冲锋枪', category: 'weapon', detail: 'Weapon #6', sprite: '/sprites/weapon_6.png' },
-  { configId: 107, label: '武器箱 · 反弹等离子炮', category: 'weapon', detail: 'Weapon #7', sprite: '/sprites/weapon_7.png' },
-  { configId: 108, label: '武器箱 · 制式手枪', category: 'weapon', detail: 'Weapon #8', sprite: '/sprites/weapon_8.png' },
-  { configId: 109, label: '武器箱 · 元素法杖', category: 'weapon', detail: 'Weapon #9', sprite: '/sprites/weapon_9.png' },
-  { configId: 110, label: '武器箱 · 加特林机枪', category: 'weapon', detail: 'Weapon #10', sprite: '/sprites/weapon_10.png' },
-  { configId: 111, label: '武器箱 · 铁剑', category: 'weapon', detail: 'Weapon #11', sprite: '/sprites/weapon_11.png' },
-  { configId: 112, label: '武器箱 · 光剑·蓝', category: 'weapon', detail: 'Weapon #12', sprite: '/sprites/weapon_12.png' },
-  { configId: 113, label: '武器箱 · 骑士长枪', category: 'weapon', detail: 'Weapon #13', sprite: '/sprites/weapon_13.png' },
-  { configId: 114, label: '武器箱 · 雷电长矛', category: 'weapon', detail: 'Weapon #14', sprite: '/sprites/weapon_14.png' },
+  ...WEAPON_LIST.map<AirdropItemOption>((w) => ({
+    configId: PICKUP_WEAPON_BASE + w.id,
+    label: `武器箱 · ${w.displayName}`,
+    category: 'weapon',
+    detail: `Weapon #${w.id}`,
+    sprite: w.sprite,
+  })),
 ]
 
 export interface RoomRoleMeta {
@@ -345,7 +377,8 @@ export function getItemSprite(itemId: number): string {
   if (itemId === 5) return '/sprites/icon_shield.png'
   if (itemId === 11 || itemId === 12) return '/sprites/icon_coin_gold.png'
   if (itemId === 31 || itemId === 32) return '/sprites/chest.png'
-  if (itemId >= 101 && itemId <= 114) return `/sprites/weapon_${itemId - 100}.png`
+  const weapon = WEAPONS[itemId - PICKUP_WEAPON_BASE]
+  if (weapon) return weapon.sprite
   return '/sprites/chest.png'
 }
 
@@ -363,8 +396,9 @@ export function getPickupDisplayName(configId: number): string {
     32: '武器宝箱',
   }
   if (map[configId]) return map[configId]
-  if (configId >= 101 && configId <= 114) {
-    return `${getWeaponMeta(configId - 100).displayName}箱`
+  const weapon = WEAPONS[configId - PICKUP_WEAPON_BASE]
+  if (weapon) {
+    return `${weapon.displayName}箱`
   }
   return `掉落 #${configId}`
 }

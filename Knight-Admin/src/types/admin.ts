@@ -438,6 +438,9 @@ export interface WeaponConfigItem {
   knockback_force?: number
   chain_radius?: number
   homing_turn_rate_deg?: number
+  charge_max_sec?: number
+  element_type?: number
+  special_value?: number
   description?: string
 }
 
@@ -472,10 +475,37 @@ export interface ConfigDomainGroup {
 
 export type ConfigPatchValue = number | boolean
 
+export interface WeaponConfigOverridePatch {
+  damage?: number
+  cooldown_sec?: number
+  projectile_speed?: number
+  range?: number
+  energy_cost?: number
+  shop_price?: number
+  pellet_count?: number
+  spread_deg?: number
+  inaccuracy_deg?: number
+  crit_rate?: number
+  pierce_count?: number
+  splash_radius?: number
+  bounce_count?: number
+  can_destroy_bullets?: boolean
+  melee_arc_deg?: number
+  melee_half_width?: number
+  lunge_distance?: number
+  knockback_force?: number
+  chain_radius?: number
+  homing_turn_rate_deg?: number
+  charge_max_sec?: number
+  element_type?: number
+  special_value?: number
+  [key: string]: ConfigPatchValue | undefined
+}
+
 export interface ConfigOverrideGroup {
   runtime?: Partial<RuntimeGlobalParams> | Record<string, Record<string, ConfigPatchValue>> | null
   character?: Record<string, Record<string, ConfigPatchValue>> | null
-  weapon?: Record<string, Record<string, ConfigPatchValue>> | null
+  weapon?: Record<string, WeaponConfigOverridePatch> | null
   enemy?: Record<string, Record<string, ConfigPatchValue>> | null
   item?: Record<string, Record<string, ConfigPatchValue>> | null
 }

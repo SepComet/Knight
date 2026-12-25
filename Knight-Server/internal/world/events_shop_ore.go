@@ -356,6 +356,7 @@ func applyItemEffectWithSnap(p *PlayerEntity, configID uint32, snap *GameConfigS
 			}
 			p.BurstRemaining = 0
 			p.BurstTimer = 0
+			p.clearCharge()
 			return 0, 0, newWeaponID, droppedWeaponID
 		}
 	}

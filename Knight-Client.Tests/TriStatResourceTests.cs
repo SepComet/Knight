@@ -77,7 +77,7 @@ public sealed class TriStatResourceTests
     [Fact]
     public void ProtoVersion_Is13_AndTriStatMessagesRoundTrip()
     {
-        Assert.Equal(16u, NetworkClient.ProtoVersion);
+        Assert.Equal(17u, NetworkClient.ProtoVersion);
 
         var snapshot = new Snapshot
         {
@@ -234,7 +234,7 @@ public sealed class TriStatResourceTests
         AssertCharacterTriStats(5, "Paladin", "圣骑士", 60, 100, 140, 4.6f, 5, 300);
         AssertCharacterTriStats(6, "Assassin", "刺客", 95, 50, 180, 5.5f, 6, 300);
 
-        Assert.Equal(14, GameCatalog.Weapons.Count);
+        Assert.Equal(23, GameCatalog.Weapons.Count);
         Assert.Equal(8u, GameCatalog.DefaultWeaponId);
         Assert.Equal(1, GameCatalog.GetWeapon(1).EnergyCost); // Rifle
         Assert.Equal(3, GameCatalog.GetWeapon(2).EnergyCost); // Shotgun

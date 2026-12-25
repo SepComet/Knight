@@ -859,6 +859,14 @@ const pendingAction = ref<PendingAction | null>(null)
 const executingGM = ref(false)
 const gmLogs = ref<{ time: string; cmd: string; detail: string; ok: boolean }[]>([])
 
+const potionAirdropItems = computed(() => AIRDROP_ITEMS.filter((i) => i.category === 'potion'))
+const weaponAirdropItems = computed(() => AIRDROP_ITEMS.filter((i) => i.category === 'weapon'))
+const weaponAirdropGroupLabel = computed(() => {
+  const items = weaponAirdropItems.value
+  if (!items.length) return '武器箱'
+  return `武器箱 (${items[0].configId}~${items[items.length - 1].configId})`
+})
+
 const selectedAirdropMeta = computed(
   () => AIRDROP_ITEMS.find((item) => item.configId === airdropConfigId.value) ?? AIRDROP_ITEMS[0],
 )
@@ -1374,16 +1382,16 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
                 >
                   <optgroup label="补给药水">
                     <option
-                      v-for="item in AIRDROP_ITEMS.filter((i) => i.category === 'potion')"
+                      v-for="item in potionAirdropItems"
                       :key="item.configId"
                       :value="item.configId"
                     >
                       [#{{ item.configId }}] {{ item.label }} ({{ item.detail }})
                     </option>
                   </optgroup>
-                  <optgroup label="武器箱 (101~114)">
+                  <optgroup :label="weaponAirdropGroupLabel">
                     <option
-                      v-for="item in AIRDROP_ITEMS.filter((i) => i.category === 'weapon')"
+                      v-for="item in weaponAirdropItems"
                       :key="item.configId"
                       :value="item.configId"
                     >

@@ -456,6 +456,9 @@ type lubanWeaponRow struct {
 	KnockbackForce     float32 `json:"knockbackForce"`
 	ChainRadius        float32 `json:"chainRadius"`
 	HomingTurnRateDeg  float32 `json:"homingTurnRateDeg"`
+	ChargeMaxSec       float32 `json:"chargeMaxSec"`
+	ElementType        uint32  `json:"elementType"`
+	SpecialValue       float32 `json:"specialValue"`
 }
 
 type lubanEnemyRow struct {
@@ -957,6 +960,9 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 		if r.Category != uint8(WeaponCategoryRanged) && r.Category != uint8(WeaponCategoryMelee) {
 			return nil, nil, fmt.Errorf("weapon id=%d: invalid category=%d", r.ID, r.Category)
 		}
+		if r.FireMode > uint8(FireFlareMark) {
+			return nil, nil, fmt.Errorf("weapon id=%d: invalid fireMode=%d", r.ID, r.FireMode)
+		}
 		isMelee := WeaponCategory(r.Category) == WeaponCategoryMelee
 		if r.Damage <= 0 || !isValidPositiveFloat32(r.CooldownSec) || !isValidPositiveFloat32(r.Range) {
 			return nil, nil, fmt.Errorf("weapon id=%d: invalid combat stats", r.ID)
@@ -969,7 +975,12 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 				return nil, nil, fmt.Errorf("weapon id=%d: invalid melee energy/pellet/pierce", r.ID)
 			}
 		} else {
-			if !isValidPositiveFloat32(r.ProjectileSpeed) || r.ProjectileConfigID == 0 {
+			isBeam := FireMode(r.FireMode) == FireBeam
+			if isBeam {
+				if !isValidNonNegFloat32(r.ProjectileSpeed) || r.ProjectileConfigID == 0 {
+					return nil, nil, fmt.Errorf("weapon id=%d: invalid beam projectile stats", r.ID)
+				}
+			} else if !isValidPositiveFloat32(r.ProjectileSpeed) || r.ProjectileConfigID == 0 {
 				return nil, nil, fmt.Errorf("weapon id=%d: invalid ranged projectile stats", r.ID)
 			}
 			if r.EnergyCost < 0 || r.PelletCount < 1 || r.PierceCount < 1 {
@@ -988,8 +999,14 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 			!isValidNonNegFloat32(r.LungeDistance) ||
 			!isValidNonNegFloat32(r.KnockbackForce) ||
 			!isValidNonNegFloat32(r.ChainRadius) ||
-			!isValidNonNegFloat32(r.HomingTurnRateDeg) {
+			!isValidNonNegFloat32(r.HomingTurnRateDeg) ||
+			!isValidNonNegFloat32(r.ChargeMaxSec) || r.ChargeMaxSec > WeaponChargeMaxSecMax ||
+			r.ElementType > WeaponElementMaskMax ||
+			!isValidNonNegFloat32(r.SpecialValue) || r.SpecialValue > WeaponSpecialValueMax {
 			return nil, nil, fmt.Errorf("weapon id=%d: invalid extended combat stats", r.ID)
+		}
+		if FireMode(r.FireMode) == FireCharge && !isValidPositiveFloat32(r.ChargeMaxSec) {
+			return nil, nil, fmt.Errorf("weapon id=%d: charge weapon requires chargeMaxSec > 0", r.ID)
 		}
 		out[r.ID] = WeaponConfig{
 			ID:                r.ID,
@@ -1024,6 +1041,9 @@ func parseWeaponTable(raw []byte) (map[uint32]WeaponConfig, []uint32, error) {
 			KnockbackForce:    r.KnockbackForce,
 			ChainRadius:       r.ChainRadius,
 			HomingTurnRateDeg: r.HomingTurnRateDeg,
+			ChargeMaxSec:      r.ChargeMaxSec,
+			ElementType:       r.ElementType,
+			SpecialValue:      r.SpecialValue,
 		}
 		order = append(order, r.ID)
 	}

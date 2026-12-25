@@ -2,6 +2,7 @@ package world
 
 import (
 	"math"
+	"sort"
 
 	knight "knight-server/protogen"
 )
@@ -33,8 +34,16 @@ const (
 	ProjConfigBoss         uint32 = 12
 	ProjConfigEnemySniper  uint32 = 13
 	ProjConfigTurret       uint32 = 14
-	ProjConfigPriest       uint32 = 15
-	ProjConfigVoidArchmage uint32 = 16
+	ProjConfigPriest         uint32 = 15
+	ProjConfigVoidArchmage   uint32 = 16
+	ProjConfigCompositeArrow uint32 = 17
+	ProjConfigPulseLaserBeam uint32 = 18
+	ProjConfigFrostSpray     uint32 = 19
+	ProjConfigBoomerangBlade uint32 = 20
+	ProjConfigVenomMine      uint32 = 21
+	ProjConfigHolyMedicBolt  uint32 = 22
+	ProjConfigGravityOrb     uint32 = 23
+	ProjConfigFlareShot      uint32 = 24
 
 	PickupConfigSmallHealth   uint32 = 1  // 小生命药水（+30 HP）
 	PickupConfigHealth        uint32 = 1  // 兼容别名（同 SmallHealth）
@@ -79,6 +88,41 @@ const (
 	FireBounce
 	FireMeleeSlash
 	FireMeleeThrust
+	FireCharge
+	FireBeam
+	FireSpray
+	FireBoomerang
+	FireMine
+	FireMeleeSlam
+	FireHealBolt
+	FireGravityPull
+	FireFlareMark
+)
+
+// D2 新武器形态权威常量（对齐 玩法内容扩充设计文档 §4.1~§4.3 / D2）。
+const (
+	chargeMinDamageMult    float32 = 0.50
+	chargeFullThreshold    float32 = 0.95
+	chargeSpeedBonusScale  float32 = 0.45
+	chargeFullPierceBonus  int     = 2
+
+	boomerangCatchRadius   float32 = 0.9
+	boomerangReturnTimeout float32 = 2.5
+
+	mineSlideDurationSec  float32 = 0.35
+	mineLifetimeSec       float32 = 12.0
+	mineDefaultTriggerRad float32 = 2.2
+	mineDefaultAOERad     float32 = 2.6
+	maxMinesPerPlayer     int     = 4
+
+	healBoltDefaultHP    int32   = 12
+	healBoltShieldAmount int32   = 15
+	healBoltComboRadius  float32 = 1.2
+
+	gravityPullDefaultRad float32 = 3.5
+	gravityPullMaxNormal  float32 = 2.2
+	gravityPullMaxBoss    float32 = 0.5
+	gravityPullStepSize   float32 = 0.25
 )
 
 // WeaponConfig 权威武器数值配置（由 Luban tbweaponconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。
@@ -115,6 +159,9 @@ type WeaponConfig struct {
 	KnockbackForce    float32        `json:"knockback_force"`      // 近战命中击退力度（世界单位）
 	ChainRadius       float32        `json:"chain_radius"`         // 闪电链跳转半径（世界单位）
 	HomingTurnRateDeg float32        `json:"homing_turn_rate_deg"` // 弹道追踪最大转向速度（度/秒）
+	ChargeMaxSec      float32        `json:"charge_max_sec"`       // 蓄力武器最大蓄力时长（秒）
+	ElementType       uint32         `json:"element_type"`         // 武器附带元素异常类型（ElementStatusFlag）
+	SpecialValue      float32        `json:"special_value"`        // 武器形态专属数值参数
 }
 
 // GetWeaponConfig 按 weapon_id 查找武器配置（读取当前生效配置快照），未知时回退全局默认武器。
@@ -175,9 +222,31 @@ type ProjectileEntity struct {
 	IsCrit            bool                // 本发弹道是否触发暴击（伤害已翻倍，透传至 DamageEvent）
 	HomingTurnRateDeg float32                      // 追踪最大转向角速度（度/秒，<=0 不追踪）
 	HitEntities       map[uint32]struct{}          // 已命中的实体集合，防止穿透弹同一目标多次判定
+	SplashHitEntities map[uint32]struct{}          // 穿透弹道单程战旗/AOE 溅射去重集合，防止聚怪触发 O(N²) 重复爆炸
 	EnhanceKind       knight.ProjectileEnhanceKind // 战场交互物强化/弹反视觉类型
 	EnhanceFlags      uint32                       // 多交互物增幅位掩码（ProjectileEnhanceFlag）
 	PassedFields      map[uint32]struct{}          // 已触发过的战场交互物 ID，防多 Tick 重复触发
+
+	// D2 元素异常与新武器形态扩展字段
+	ElementType              uint32
+	ElementDuration          float32
+	MaxRange                 float32
+	IsBoomerang              bool
+	BoomerangReturning       bool
+	BoomerangReturnTimer     float32
+	BoomerangReturnPassFlags uint32
+	IsMine                   bool
+	MineSlideTimer           float32
+	MineArmed                bool
+	MineLifetime             float32
+	MineTriggerRadius        float32
+	IsHealBolt               bool
+	HealHPAmount             int32
+	HealShieldAmount         int32
+	IsGravityPull            bool
+	GravityPullRadius        float32
+	IsFlareMark              bool
+	FlareMarkDuration        float32
 }
 
 // PickupEntity 地面可拾取道具实体。
@@ -191,13 +260,17 @@ type PickupEntity struct {
 }
 
 func (p *ProjectileEntity) toProto() *knight.EntityState {
+	state := knight.EntityAnimState_ANIM_MOVING
+	if p.IsMine && p.MineArmed {
+		state = knight.EntityAnimState_ANIM_IDLE
+	}
 	return &knight.EntityState{
 		EntityId:          p.EntityID,
 		Type:              knight.EntityType_ENTITY_PROJECTILE,
 		PosX:              p.Pos.X,
 		PosY:              p.Pos.Y,
 		Facing:            p.Facing,
-		State:             knight.EntityAnimState_ANIM_MOVING,
+		State:             state,
 		Hp:                1,
 		MaxHp:             1,
 		ConfigId:          p.ConfigID,
@@ -283,6 +356,10 @@ func normalizeAngleDeg(deg float32) float32 {
 }
 
 func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle float32, dmg int32, isCrit bool, pierce int) *ProjectileEntity {
+	return r.createPlayerProjectileWithSpeed(p, w, angle, w.ProjSpeed, dmg, isCrit, pierce)
+}
+
+func (r *Room) createPlayerProjectileWithSpeed(p *PlayerEntity, w WeaponConfig, angle, speed float32, dmg int32, isCrit bool, pierce int) *ProjectileEntity {
 	muzzleExtra := w.MuzzleOffsetTiles
 	if muzzleExtra <= 0 {
 		muzzleExtra = r.weaponConfig(globalCfg.DefaultWeaponID).MuzzleOffsetTiles
@@ -291,23 +368,27 @@ func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle flo
 	if isCrit && p.PassiveUnlocked && p.PassiveID == PassiveRangerCritPierce {
 		pierce += passiveStatInt(p.PassiveID, PassiveStatCritPierceBonus, 1)
 	}
-	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, w.ProjSpeed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
+	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, speed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
 	proj.BounceLeft = w.BounceCount
 	proj.IsCrit = isCrit
 	proj.HomingTurnRateDeg = w.HomingTurnRateDeg
-	proj.Speed = w.ProjSpeed
+	proj.Speed = speed
+	proj.MaxRange = w.Range
 	if (proj.BounceLeft > 0 || pierce > 1) && proj.HitEntities == nil {
 		proj.HitEntities = make(map[uint32]struct{}, pierce)
 	}
 	return proj
 }
 
-// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式执行近战挥砍/突刺或发射远程弹道。
-func (r *Room) tryFireWeapon(p *PlayerEntity) {
-	if !p.Alive || p.Downed || p.WeaponCD > 0 {
+// releaseChargeWeapon 处理蓄力型武器（如复合长弓 ID=15）松手边沿发射：
+// t = clamp(ChargeTime / ChargeMaxSec, 0, 1)，伤害 0.50x->SpecialValue(2.20x)，弹速 1.0x->1.45x，
+// 满蓄 (t >= 0.95) 必暴 (critBonus=1.0) 且穿透 +2。
+func (r *Room) releaseChargeWeapon(p *PlayerEntity, w WeaponConfig) {
+	chargeTime := p.ChargeTime
+	p.clearCharge()
+	if !p.Alive || p.Downed || p.WeaponCD > 0 || chargeTime <= 0 {
 		return
 	}
-	w := r.weaponConfig(p.WeaponID)
 	if w.EnergyCost > 0 {
 		if p.Energy < w.EnergyCost {
 			return
@@ -317,8 +398,256 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	p.WeaponCD = w.CooldownSec
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 
-	if w.Category == WeaponCategoryMelee || w.Mode == FireMeleeSlash || w.Mode == FireMeleeThrust {
+	maxSec := w.ChargeMaxSec
+	if maxSec <= 0 {
+		maxSec = 0.9
+	}
+	t := clampF32(chargeTime/maxSec, 0, 1)
+	maxMult := w.SpecialValue
+	if maxMult < chargeMinDamageMult {
+		maxMult = 2.2
+	}
+	dmgMult := float64(chargeMinDamageMult + (maxMult-chargeMinDamageMult)*t)
+	speed := w.ProjSpeed * (1.0 + chargeSpeedBonusScale*t)
+
+	pierce := w.PierceCount
+	if pierce < 1 {
+		pierce = 1
+	}
+	var critBonus float32
+	if t >= chargeFullThreshold {
+		critBonus = 1.0
+		pierce += chargeFullPierceBonus
+	}
+
+	baseDmg := ScaleDamage(w.Damage, dmgMult)
+	dmg := r.calcPlayerDamage(p, baseDmg)
+	isCrit := r.rollCritWithBonus(p, w, critBonus)
+	if isCrit {
+		dmg = ScaleDamage(dmg, 2.0)
+	}
+	angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+	proj := r.createPlayerProjectileWithSpeed(p, w, angle, speed, dmg, isCrit, pierce)
+	r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+}
+
+// performBeamAttack 处理瞬时直线穿透光束（如脉冲激光枪 ID=16）：
+// 遇墙精确截断，沿射线兼容烈焰战旗(+35%+灼烧+共享充能)与满能/圣域光盾(+25%+雷电增幅)，
+// 穿透命中沿途所有敌怪（每敌1次、附感电、推进弱点信标）与矿石，广播 MSG_BEAM_EVENT。
+func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
+	dir := degToDir(p.Facing)
+	beamR := w.ProjRadius
+	if beamR <= 0 {
+		beamR = 0.25
+	}
+	muzzleExtra := w.MuzzleOffsetTiles
+	if muzzleExtra <= 0 {
+		muzzleExtra = 0.25
+	}
+	wallR := projectileWallRadius(beamR)
+	desiredStart := Vec2{
+		X: p.Pos.X + dir.X*(beamR+muzzleExtra),
+		Y: p.Pos.Y + dir.Y*(beamR+muzzleExtra),
+	}
+	startPos, muzzleHitWall := sweepCircleAgainstWalls(p.Pos, desiredStart, wallR, r.geom)
+	endPos := startPos
+	if !muzzleHitWall {
+		maxRange := w.Range
+		if maxRange <= 0 {
+			maxRange = 18.0
+		}
+		desiredEnd := Vec2{
+			X: startPos.X + dir.X*maxRange,
+			Y: startPos.Y + dir.Y*maxRange,
+		}
+		endPos, _ = sweepCircleAgainstWalls(startPos, desiredEnd, wallR, r.geom)
+	}
+
+	var enhanceFlags uint32
+	dmgMult := 1.0
+	var flameBannerHit *FieldEntity
+	flameFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+	thunderFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
+
+	for _, f := range r.fields {
+		if f.Duration <= 0 {
+			continue
+		}
+		switch f.Kind {
+		case knight.FieldKind_FIELD_FLAME_BANNER:
+			if enhanceFlags&flameFlag != 0 {
+				continue
+			}
+			if projectileCrossesWall(startPos, endPos, beamR, f.Pos, f.DirAngle, f.Radius) {
+				enhanceFlags |= flameFlag
+				dmgMult *= flameBannerDamageMult
+				flameBannerHit = f
+			}
+		case knight.FieldKind_FIELD_CONVERSION_SHIELD:
+			if enhanceFlags&thunderFlag != 0 {
+				continue
+			}
+			if r.isConversionShieldEnhanced(f) && projectileCrossesWall(startPos, endPos, beamR, f.Pos, f.DirAngle, f.Radius) {
+				enhanceFlags |= thunderFlag
+				dmgMult *= conversionShieldDamageMult
+			}
+		}
+	}
+
+	type beamEnemyHit struct {
+		enemy *EnemyEntity
+		proj  float32
+	}
+	hits := make([]beamEnemyHit, 0, len(r.enemies))
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		hitR := float64(beamR + e.Radius)
+		if distPointToSegmentSq(e.Pos, startPos, endPos) <= hitR*hitR {
+			along := (e.Pos.X-startPos.X)*dir.X + (e.Pos.Y-startPos.Y)*dir.Y
+			hits = append(hits, beamEnemyHit{enemy: e, proj: along})
+		}
+	}
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].proj != hits[j].proj {
+			return hits[i].proj < hits[j].proj
+		}
+		return hits[i].enemy.EntityID < hits[j].enemy.EntityID
+	})
+
+	shockDur := w.SpecialValue
+	if shockDur <= 0 {
+		shockDur = shockDefaultDurationSec
+	}
+	burnTickDmg := r.calcPlayerDamage(p, burnDefaultTickDamage)
+	scaledBase := ScaleDamage(w.Damage, dmgMult)
+
+	var hitCount uint32
+	for _, h := range hits {
+		if r.phase == phaseClosed {
+			break
+		}
+		e := h.enemy
+		if !e.Alive {
+			continue
+		}
+		hitCount++
+		dmg := r.calcPlayerDamage(p, scaledBase)
+		isCrit := r.rollCritWithBonus(p, w, enemyBonusCritRate(e))
+		if isCrit {
+			dmg = ScaleDamage(dmg, 2.0)
+		}
+		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, e.Pos, isCrit)
+		if e.Alive {
+			if w.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK) || enhanceFlags&thunderFlag != 0 {
+				r.applyEnemyShock(e, p.EntityID, p.UID, shockDur)
+			}
+			if enhanceFlags&flameFlag != 0 {
+				r.applyEnemyBurn(e, p.EntityID, p.UID, burnDefaultDurationSec, burnTickDmg)
+			}
+		}
+	}
+
+	if r.phase != phaseClosed {
+		for _, d := range r.destructibles {
+			if !d.Alive {
+				continue
+			}
+			hitR := float64(beamR + d.Radius)
+			if distPointToSegmentSq(d.Pos, startPos, endPos) <= hitR*hitR {
+				dmg := r.calcPlayerDamage(p, scaledBase)
+				isCrit := r.rollCrit(p, w)
+				if isCrit {
+					dmg = ScaleDamage(dmg, 2.0)
+				}
+				r.damageDestructibleWithCrit(p.EntityID, d, dmg, d.Pos, isCrit)
+			}
+		}
+	}
+
+	if flameBannerHit != nil && r.phase != phaseClosed {
+		r.addFlameBannerCharge(flameBannerHit, 1)
+	}
+
+	if r.phase != phaseClosed {
+		r.broadcastReliable(&knight.Envelope{
+			MsgId: knight.MsgId_MSG_BEAM_EVENT,
+			Payload: &knight.Envelope_BeamEvent{
+				BeamEvent: &knight.BeamEvent{
+					AttackerId:   p.EntityID,
+					WeaponId:     w.ID,
+					StartX:       startPos.X,
+					StartY:       startPos.Y,
+					EndX:         endPos.X,
+					EndY:         endPos.Y,
+					EnhanceFlags: enhanceFlags,
+					HitCount:     hitCount,
+				},
+			},
+		})
+	}
+}
+
+func (r *Room) enforcePlayerMineCap(ownerUID uint64, maxKeep int) {
+	if maxKeep < 0 {
+		maxKeep = 0
+	}
+	var mineIndices []int
+	for i, proj := range r.projectiles {
+		if proj.IsMine && proj.OwnerUID == ownerUID {
+			mineIndices = append(mineIndices, i)
+		}
+	}
+	excess := len(mineIndices) - maxKeep
+	if excess <= 0 {
+		return
+	}
+	toRemove := make(map[int]struct{}, excess)
+	despawnIDs := make([]uint32, 0, excess)
+	for i := 0; i < excess; i++ {
+		idx := mineIndices[i]
+		toRemove[idx] = struct{}{}
+		despawnIDs = append(despawnIDs, r.projectiles[idx].EntityID)
+	}
+	kept := r.projectiles[:0]
+	for i, proj := range r.projectiles {
+		if _, drop := toRemove[i]; drop {
+			continue
+		}
+		kept = append(kept, proj)
+	}
+	clear(r.projectiles[len(kept):])
+	r.projectiles = kept
+	if len(despawnIDs) > 0 {
+		r.broadcastEntityDespawn(despawnIDs, knight.DespawnReason_DESPAWN_LIFETIME_END)
+	}
+}
+
+// tryFireWeapon 玩家按住 BTN_ATTACK 时校验冷却与能量，并按武器模式执行近战挥砍/突刺/砸地、瞬时光束或发射远程弹道。
+func (r *Room) tryFireWeapon(p *PlayerEntity) {
+	if !p.Alive || p.Downed || p.WeaponCD > 0 {
+		return
+	}
+	w := r.weaponConfig(p.WeaponID)
+	if w.Mode == FireCharge {
+		return
+	}
+	if w.EnergyCost > 0 {
+		if p.Energy < w.EnergyCost {
+			return
+		}
+		p.Energy -= w.EnergyCost
+	}
+	p.WeaponCD = w.CooldownSec
+	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
+
+	if w.Category == WeaponCategoryMelee || w.Mode == FireMeleeSlash || w.Mode == FireMeleeThrust || w.Mode == FireMeleeSlam {
 		r.performMeleeAttack(p, w)
+		return
+	}
+	if w.Mode == FireBeam {
+		r.performBeamAttack(p, w)
 		return
 	}
 
@@ -361,6 +690,104 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+
+	case FireSpray:
+		count := w.PelletCount
+		if count < 1 {
+			count = 1
+		}
+		var spawned []*knight.EntityState
+		for i := 0; i < count; i++ {
+			angle := p.Facing
+			if count > 1 {
+				angle += -w.SpreadDeg/2 + w.SpreadDeg*float32(i)/float32(count-1)
+			} else if w.SpreadDeg > 0 && r.rng != nil {
+				angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
+			}
+			angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+			dmg, isCrit := r.calcShotDamage(p, w)
+			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+			proj.ElementType = w.ElementType
+			proj.ElementDuration = w.SpecialValue
+			spawned = append(spawned, proj.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
+
+	case FireBoomerang:
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		proj.IsBoomerang = true
+		proj.MaxRange = w.Range
+		if proj.HitEntities == nil {
+			proj.HitEntities = make(map[uint32]struct{}, 8)
+		}
+		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+
+	case FireMine:
+		r.enforcePlayerMineCap(p.UID, maxMinesPerPlayer-1)
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, 1)
+		proj.IsMine = true
+		proj.MineSlideTimer = mineSlideDurationSec
+		proj.MineLifetime = mineLifetimeSec
+		triggerR := w.SpecialValue
+		if triggerR <= 0 {
+			triggerR = mineDefaultTriggerRad
+		}
+		proj.MineTriggerRadius = triggerR
+		if proj.AOERadius <= 0 {
+			proj.AOERadius = mineDefaultAOERad
+		}
+		proj.ElementType = w.ElementType
+		if proj.ElementType == 0 {
+			proj.ElementType = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_POISON)
+		}
+		proj.ElementDuration = poisonDefaultDurationSec
+		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+
+	case FireHealBolt:
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		proj.IsHealBolt = true
+		healHP := int32(math.Round(float64(w.SpecialValue)))
+		if healHP <= 0 {
+			healHP = healBoltDefaultHP
+		}
+		proj.HealHPAmount = healHP
+		proj.HealShieldAmount = healBoltShieldAmount
+		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+
+	case FireGravityPull:
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		proj.IsGravityPull = true
+		pullR := w.SpecialValue
+		if pullR <= 0 {
+			pullR = w.SplashRadius
+		}
+		if pullR <= 0 {
+			pullR = gravityPullDefaultRad
+		}
+		proj.GravityPullRadius = pullR
+		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+
+	case FireFlareMark:
+		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		dmg, isCrit := r.calcShotDamage(p, w)
+		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		proj.IsFlareMark = true
+		markDur := w.SpecialValue
+		if markDur <= 0 {
+			markDur = flareMarkDefaultDuration
+		}
+		proj.FlareMarkDuration = markDur
+		proj.ElementType = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN)
+		proj.ElementDuration = flareBurnDurationSec
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 
 	default: // FireSingle / FireBounce（支持狙击穿透、SMG 微散射、等离子反弹+溅射、手枪等）
@@ -480,14 +907,21 @@ func (r *Room) applyKnockback(e *EnemyEntity, dir Vec2, force float32) {
 	}
 }
 
-// performMeleeAttack 权威结算近战挥砍（扇形）与前戳（有向矩形穿透、前冲微位移、雷电连锁）。
+// performMeleeAttack 权威结算近战挥砍（扇形）、前戳（有向矩形穿透、前冲微位移、雷电连锁）与 360° 震地重锤砸地（径向击退+眩晕+全向消弹）。
 func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 	isThrust := w.Mode == FireMeleeThrust
+	isSlam := w.Mode == FireMeleeSlam
 	style := knight.MeleeAttackStyle_MELEE_STYLE_SLASH
 	arcOrWidth := w.MeleeArcDeg
 	if isThrust {
 		style = knight.MeleeAttackStyle_MELEE_STYLE_THRUST
 		arcOrWidth = w.MeleeHalfWidth * 2
+	} else if isSlam {
+		style = knight.MeleeAttackStyle_MELEE_STYLE_SLAM
+		arcOrWidth = w.MeleeArcDeg
+		if arcOrWidth <= 0 {
+			arcOrWidth = 360
+		}
 	}
 
 	dir := degToDir(p.Facing)
@@ -521,6 +955,9 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 			// 从突进前起点扫掠至突进后枪尖最远位置，避免大步突进漏掉贴脸目标/子弹。
 			return isCircleInOBB(preLungePos, p.Facing, actualLunge+effectiveRange, w.MeleeHalfWidth, targetPos, targetRadius)
 		}
+		if isSlam {
+			return circlesOverlap(origin, effectiveRange, targetPos, targetRadius)
+		}
 		return isCircleInSector(origin, p.Facing, effectiveRange, w.MeleeArcDeg, targetPos, targetRadius)
 	}
 
@@ -531,7 +968,7 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 	}
 	var chains []chainTrigger
 
-	// 1. 命中存活敌怪（伤害 + 暴击 + 安全击退 + 收集暴击连锁电击）
+	// 1. 命中存活敌怪（伤害 + 暴击 + 安全击退 + 眩晕/感电 + 收集暴击连锁电击）
 	for _, e := range r.enemies {
 		if !e.Alive {
 			continue
@@ -539,17 +976,32 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		if !hitTest(e.Pos, e.Radius) {
 			continue
 		}
-		var critBonus float32
-		if e.BeaconTimer > 0 {
-			critBonus = beaconCritBonus
-		}
+		critBonus := enemyBonusCritRate(e)
 		dmg, isCrit := r.calcShotDamageWithBonus(p, w, critBonus)
 		primaryPos := e.Pos
 		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, primaryPos, isCrit)
 		if w.KnockbackForce > 0 && e.Alive {
-			r.applyKnockback(e, dir, w.KnockbackForce)
+			kbDir := dir
+			if isSlam {
+				dx := e.Pos.X - origin.X
+				dy := e.Pos.Y - origin.Y
+				if d := float32(hypot(dx, dy)); d > 1e-4 {
+					kbDir = Vec2{X: dx / d, Y: dy / d}
+				}
+			}
+			r.applyKnockback(e, kbDir, w.KnockbackForce)
+		}
+		if isSlam && e.Alive {
+			stunDur := w.SpecialValue
+			if stunDur <= 0 {
+				stunDur = stunDefaultDurationSec
+			}
+			r.applyEnemyStun(e, stunDur)
 		}
 		if isThrust && w.ChainRadius > 0 && isCrit {
+			if e.Alive {
+				r.applyEnemyShock(e, p.EntityID, p.UID, shockDefaultDurationSec)
+			}
 			chains = append(chains, chainTrigger{
 				primaryID: e.EntityID,
 				pos:       primaryPos,
@@ -558,7 +1010,7 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		}
 	}
 
-	// 1b. 雷电长矛暴击连锁电击（单层触发，严禁递归链式死循环）
+	// 1b. 雷电长矛暴击连锁电击（单层触发，严禁递归链式死循环；同时附加感电）
 	for _, ch := range chains {
 		for _, other := range r.enemies {
 			if !other.Alive || other.EntityID == ch.primaryID {
@@ -566,6 +1018,9 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 			}
 			if circlesOverlap(ch.pos, w.ChainRadius, other.Pos, other.Radius) {
 				r.damageEnemyWithCrit(p.EntityID, p.UID, other, ch.damage, other.Pos, false)
+				if other.Alive {
+					r.applyEnemyShock(other, p.EntityID, p.UID, shockDefaultDurationSec)
+				}
 			}
 		}
 	}
@@ -755,6 +1210,215 @@ func (r *Room) steerHomingProjectile(proj *ProjectileEntity, dtSec float32) {
 	proj.Vel = Vec2{X: dir.X * speed, Y: dir.Y * speed}
 }
 
+func (r *Room) turnBoomerangAround(proj *ProjectileEntity, turnPos, wallNormal Vec2) {
+	const pushEps float32 = 0.04
+	if wallNormal.X != 0 || wallNormal.Y != 0 {
+		wallR := projectileWallRadius(proj.Radius)
+		proj.Pos = clampToRoomBounds(Vec2{
+			X: turnPos.X + wallNormal.X*pushEps,
+			Y: turnPos.Y + wallNormal.Y*pushEps,
+		}, wallR, r.geom)
+	} else {
+		proj.Pos = turnPos
+	}
+	proj.BoomerangReturning = true
+	proj.BoomerangReturnTimer = boomerangReturnTimeout
+	proj.BoomerangReturnPassFlags = 0
+	// 折返瞬间清空 HitEntities、SplashHitEntities 与 PassedFields，支持回程二次穿透敌怪与双穿战旗/棱镜。
+	if proj.HitEntities != nil {
+		clear(proj.HitEntities)
+	} else {
+		proj.HitEntities = make(map[uint32]struct{}, 8)
+	}
+	if proj.SplashHitEntities != nil {
+		clear(proj.SplashHitEntities)
+	}
+	if proj.PassedFields != nil {
+		clear(proj.PassedFields)
+	}
+	proj.PierceLeft = 99
+	if proj.MaxRange > 0 {
+		proj.RemainingDist = proj.MaxRange * 2.5
+	} else {
+		proj.RemainingDist = 24.0
+	}
+}
+
+func (r *Room) applyProjectileHitEffects(proj *ProjectileEntity, e *EnemyEntity) {
+	if r.phase == phaseClosed || proj == nil || !proj.FromPlayer || e == nil || !e.Alive {
+		return
+	}
+	flameFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+	shockFlags := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER | knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+
+	if proj.EnhanceFlags&flameFlag != 0 {
+		burnTick := r.calcFieldDamage(proj.OwnerUID, burnDefaultTickDamage)
+		r.applyEnemyBurn(e, proj.OwnerID, proj.OwnerUID, burnDefaultDurationSec, burnTick)
+	} else if proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN) {
+		dur := proj.ElementDuration
+		if dur <= 0 {
+			dur = burnDefaultDurationSec
+		}
+		burnTick := r.calcFieldDamage(proj.OwnerUID, burnDefaultTickDamage)
+		r.applyEnemyBurn(e, proj.OwnerID, proj.OwnerUID, dur, burnTick)
+	}
+
+	if proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE) {
+		dur := proj.ElementDuration
+		if dur <= 0 {
+			dur = freezeDefaultDurationSec
+		}
+		r.applyEnemyFreeze(e, dur)
+	}
+
+	if proj.EnhanceFlags&shockFlags != 0 || proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK) {
+		dur := shockDefaultDurationSec
+		if proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK) && proj.ElementDuration > 0 {
+			dur = proj.ElementDuration
+		}
+		r.applyEnemyShock(e, proj.OwnerID, proj.OwnerUID, dur)
+	}
+
+	if proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_POISON) {
+		dur := proj.ElementDuration
+		if dur <= 0 {
+			dur = poisonDefaultDurationSec
+		}
+		poisonTick := r.calcFieldDamage(proj.OwnerUID, poisonDefaultTickDamage)
+		r.applyEnemyPoison(e, proj.OwnerID, proj.OwnerUID, dur, poisonTick)
+	}
+
+	if proj.IsFlareMark {
+		dur := proj.FlareMarkDuration
+		if dur <= 0 {
+			dur = flareMarkDefaultDuration
+		}
+		r.applyEnemyFlareMark(e, dur)
+	}
+}
+
+func (r *Room) triggerProjectileAOE(proj *ProjectileEntity, center Vec2, damage int32, isCrit bool) {
+	if proj.FromPlayer {
+		dedupSplash := proj.PierceLeft > 1 || proj.IsBoomerang || proj.SplashHitEntities != nil
+		if dedupSplash && proj.SplashHitEntities == nil {
+			proj.SplashHitEntities = make(map[uint32]struct{}, 8)
+		}
+		for _, e := range r.enemies {
+			if !e.Alive {
+				continue
+			}
+			if dedupSplash {
+				if _, already := proj.SplashHitEntities[e.EntityID]; already {
+					continue
+				}
+			}
+			if circlesOverlap(center, proj.AOERadius, e.Pos, e.Radius) {
+				if dedupSplash {
+					proj.SplashHitEntities[e.EntityID] = struct{}{}
+				}
+				r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, damage, e.Pos, isCrit)
+				r.applyProjectileHitEffects(proj, e)
+				if r.phase == phaseClosed {
+					return
+				}
+			}
+		}
+		for _, d := range r.destructibles {
+			if !d.Alive {
+				continue
+			}
+			if dedupSplash {
+				if _, already := proj.SplashHitEntities[d.EntityID]; already {
+					continue
+				}
+			}
+			if circlesOverlap(center, proj.AOERadius, d.Pos, d.Radius) {
+				if dedupSplash {
+					proj.SplashHitEntities[d.EntityID] = struct{}{}
+				}
+				r.damageDestructibleWithCrit(proj.OwnerID, d, damage, d.Pos, isCrit)
+			}
+		}
+		return
+	}
+	r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, false, center, proj.AOERadius, damage, isCrit)
+}
+
+func (r *Room) triggerGravityPull(actorID uint32, center Vec2, radius float32) {
+	if r.phase == phaseClosed || radius <= 0 {
+		return
+	}
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		if !circlesOverlap(center, radius, e.Pos, e.Radius) {
+			continue
+		}
+		dx := center.X - e.Pos.X
+		dy := center.Y - e.Pos.Y
+		dist := float32(hypot(dx, dy))
+		if dist <= 0.05 {
+			continue
+		}
+		maxPull := gravityPullMaxNormal
+		if e.IsBoss {
+			maxPull = gravityPullMaxBoss
+		}
+		pullDist := dist
+		if pullDist > maxPull {
+			pullDist = maxPull
+		}
+		dir := Vec2{X: dx / dist, Y: dy / dist}
+		steps := int(math.Ceil(float64(pullDist / gravityPullStepSize)))
+		if steps < 1 {
+			steps = 1
+		}
+		stepDist := pullDist / float32(steps)
+		for i := 0; i < steps; i++ {
+			nextPos := Vec2{
+				X: e.Pos.X + dir.X*stepDist,
+				Y: e.Pos.Y + dir.Y*stepDist,
+			}
+			e.Pos = resolveCollisions(nextPos, e.Radius, r.geom)
+		}
+	}
+	r.broadcastComboEvent(knight.ComboEventKind_COMBO_GRAVITY_PULL, center, radius, actorID, 0)
+}
+
+func (r *Room) tryHealBoltHitAlly(proj *ProjectileEntity, prevPos, nextPos Vec2) bool {
+	if !proj.FromPlayer || !proj.IsHealBolt {
+		return false
+	}
+	hitR := float64(proj.Radius + r.playerRadius)
+	hitRSq := hitR * hitR
+	var bestAlly *PlayerEntity
+	bestD2 := float32(math.MaxFloat32)
+	for _, ally := range r.players {
+		if ally.EntityID == proj.OwnerID || ally.UID == proj.OwnerUID || !ally.Alive || ally.Downed {
+			continue
+		}
+		// 仅命中缺血或缺盾队友；满血满盾自动穿透。
+		if ally.HP >= ally.MaxHP && ally.Shield >= ally.MaxShield {
+			continue
+		}
+		if distPointToSegmentSq(ally.Pos, prevPos, nextPos) <= hitRSq {
+			d2 := distSq(prevPos, ally.Pos)
+			if bestAlly == nil || d2 < bestD2 {
+				bestD2 = d2
+				bestAlly = ally
+			}
+		}
+	}
+	if bestAlly == nil {
+		return false
+	}
+	bestAlly.RestoreHP(proj.HealHPAmount)
+	bestAlly.RestoreShield(proj.HealShieldAmount)
+	r.broadcastComboEvent(knight.ComboEventKind_COMBO_ALLY_HEAL, bestAlly.Pos, healBoltComboRadius, proj.OwnerID, bestAlly.EntityID)
+	return true
+}
+
 func (r *Room) tickProjectiles(dtSec float32) {
 	if len(r.projectiles) == 0 {
 		return
@@ -771,6 +1435,184 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		if r.phase == phaseClosed {
 			break
 		}
+
+		// 0a. 感应毒雷（FireMine）：先滑行 0.35s 后原地武装，存活敌怪进入 2.2u 触发 2.6u 毒雾 AOE + 中毒
+		if proj.IsMine {
+			if !proj.MineArmed {
+				prevPos := proj.Pos
+				stepX := proj.Vel.X * dtSec
+				stepY := proj.Vel.Y * dtSec
+				nextPos := Vec2{X: prevPos.X + stepX, Y: prevPos.Y + stepY}
+				proj.RemainingDist -= float32(hypot(stepX, stepY))
+				proj.MineSlideTimer -= dtSec
+				wallR := projectileWallRadius(proj.Radius)
+				if wallHitPos, _, hitWall := sweepCircleAgainstWallsWithNormal(prevPos, nextPos, wallR, r.geom); hitWall {
+					proj.Pos = wallHitPos
+					proj.Vel = Vec2{}
+					proj.MineArmed = true
+				} else {
+					proj.Pos = nextPos
+					fieldConsumed, splitProjs := r.onProjectilePassFields(proj, prevPos, nextPos, len(extraProjectiles))
+					if len(splitProjs) > 0 {
+						extraProjectiles = append(extraProjectiles, splitProjs...)
+						for _, sp := range splitProjs {
+							extraSpawns = append(extraSpawns, sp.toProto())
+						}
+					}
+					if fieldConsumed {
+						despawnKilled = append(despawnKilled, proj.EntityID)
+						continue
+					}
+					if proj.MineSlideTimer <= 0 || proj.RemainingDist <= 0 {
+						proj.Vel = Vec2{}
+						proj.MineArmed = true
+					}
+				}
+			}
+			if proj.MineArmed {
+				proj.MineLifetime -= dtSec
+				triggerR := proj.MineTriggerRadius
+				if triggerR <= 0 {
+					triggerR = mineDefaultTriggerRad
+				}
+				triggerR2 := triggerR * triggerR
+				triggered := false
+				for _, e := range r.enemies {
+					if e.Alive && distSq(proj.Pos, e.Pos) <= triggerR2 {
+						triggered = true
+						break
+					}
+				}
+				if triggered {
+					if proj.AOERadius <= 0 {
+						proj.AOERadius = mineDefaultAOERad
+					}
+					r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
+					if r.phase == phaseClosed {
+						break
+					}
+					despawnKilled = append(despawnKilled, proj.EntityID)
+					continue
+				}
+				if proj.MineLifetime <= 0 {
+					despawnLifetime = append(despawnLifetime, proj.EntityID)
+					continue
+				}
+			}
+			kept = append(kept, proj)
+			continue
+		}
+
+		// 0b. 回旋飞刃折返态（BoomerangReturning）：追踪施法者，二次穿透敌怪与交互物，回手 <= 0.9u 或超时销毁
+		if proj.IsBoomerang && proj.BoomerangReturning {
+			proj.BoomerangReturnTimer -= dtSec
+			owner, ok := r.byUID[proj.OwnerUID]
+			if !ok || owner == nil || !owner.Alive || owner.Downed || proj.BoomerangReturnTimer <= 0 {
+				despawnLifetime = append(despawnLifetime, proj.EntityID)
+				continue
+			}
+			d := float32(hypot(owner.Pos.X-proj.Pos.X, owner.Pos.Y-proj.Pos.Y))
+			if d <= boomerangCatchRadius {
+				despawnLifetime = append(despawnLifetime, proj.EntityID)
+				continue
+			}
+			dir := Vec2{X: (owner.Pos.X - proj.Pos.X) / d, Y: (owner.Pos.Y - proj.Pos.Y) / d}
+			speed := proj.Speed
+			if speed <= 0 {
+				speed = 17.0
+			}
+			proj.Vel = Vec2{X: dir.X * speed, Y: dir.Y * speed}
+			proj.Facing = angleDeg(proj.Pos, owner.Pos)
+
+			prevPos := proj.Pos
+			stepDist := speed * dtSec
+			caughtThisStep := false
+			var nextPos Vec2
+			if stepDist >= d-boomerangCatchRadius {
+				nextPos = owner.Pos
+				caughtThisStep = true
+			} else {
+				nextPos = Vec2{X: prevPos.X + dir.X*stepDist, Y: prevPos.Y + dir.Y*stepDist}
+			}
+			proj.Pos = nextPos
+
+			fieldConsumed, splitProjs := r.onProjectilePassFields(proj, prevPos, nextPos, len(extraProjectiles))
+			if len(splitProjs) > 0 {
+				extraProjectiles = append(extraProjectiles, splitProjs...)
+				for _, sp := range splitProjs {
+					extraSpawns = append(extraSpawns, sp.toProto())
+				}
+			}
+			if fieldConsumed {
+				despawnKilled = append(despawnKilled, proj.EntityID)
+				continue
+			}
+
+			for _, e := range r.enemies {
+				if !e.Alive {
+					continue
+				}
+				if proj.HitEntities != nil {
+					if _, already := proj.HitEntities[e.EntityID]; already {
+						continue
+					}
+				}
+				hitR := float64(proj.Radius + e.Radius)
+				if distPointToSegmentSq(e.Pos, prevPos, nextPos) <= hitR*hitR {
+					if proj.HitEntities != nil {
+						proj.HitEntities[e.EntityID] = struct{}{}
+					}
+					hitDmg := proj.Damage
+					hitCrit := proj.IsCrit
+					if !hitCrit {
+						if bonus := enemyBonusCritRate(e); bonus > 0 && r.rng != nil && r.rng.Float32() < bonus {
+							hitDmg = ScaleDamage(hitDmg, 2.0)
+							hitCrit = true
+						}
+					}
+					if proj.AOERadius > 0 {
+						r.triggerProjectileAOE(proj, proj.Pos, hitDmg, hitCrit)
+					} else {
+						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, hitDmg, e.Pos, hitCrit)
+						r.applyProjectileHitEffects(proj, e)
+					}
+					if r.phase == phaseClosed {
+						break
+					}
+				}
+			}
+			if r.phase == phaseClosed {
+				break
+			}
+			for _, dest := range r.destructibles {
+				if !dest.Alive {
+					continue
+				}
+				if proj.HitEntities != nil {
+					if _, already := proj.HitEntities[dest.EntityID]; already {
+						continue
+					}
+				}
+				hitR := float64(proj.Radius + dest.Radius)
+				if distPointToSegmentSq(dest.Pos, prevPos, nextPos) <= hitR*hitR {
+					if proj.HitEntities != nil {
+						proj.HitEntities[dest.EntityID] = struct{}{}
+					}
+					if proj.AOERadius > 0 {
+						r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
+					} else {
+						r.damageDestructibleWithCrit(proj.OwnerID, dest, proj.Damage, dest.Pos, proj.IsCrit)
+					}
+				}
+			}
+			if caughtThisStep || distSq(proj.Pos, owner.Pos) <= boomerangCatchRadius*boomerangCatchRadius {
+				despawnLifetime = append(despawnLifetime, proj.EntityID)
+				continue
+			}
+			kept = append(kept, proj)
+			continue
+		}
+
 		// 0. 追踪弹转向（如元素法杖：有上限角速度转向最近存活敌怪/矿石）
 		if proj.HomingTurnRateDeg > 0 {
 			r.steerHomingProjectile(proj, dtSec)
@@ -782,9 +1624,14 @@ func (r *Room) tickProjectiles(dtSec float32) {
 		nextPos := Vec2{X: prevPos.X + stepX, Y: prevPos.Y + stepY}
 		proj.RemainingDist -= float32(hypot(stepX, stepY))
 
-		// 1. 扫掠碰墙检测（紧凑半径 + 线段求交，支持法线反弹防黏墙与防穿墙）
+		// 1. 扫掠碰墙检测（紧凑半径 + 线段求交，支持法线反弹与回旋飞刃撞墙折返）
 		wallR := projectileWallRadius(proj.Radius)
 		if wallHitPos, normal, hitWall := sweepCircleAgainstWallsWithNormal(prevPos, nextPos, wallR, r.geom); hitWall {
+			if proj.IsBoomerang {
+				r.turnBoomerangAround(proj, wallHitPos, normal)
+				kept = append(kept, proj)
+				continue
+			}
 			if proj.BounceLeft > 0 {
 				dot := proj.Vel.X*normal.X + proj.Vel.Y*normal.Y
 				if dot < 0 {
@@ -798,12 +1645,16 @@ func (r *Room) tickProjectiles(dtSec float32) {
 				}, wallR, r.geom)
 				proj.BounceLeft--
 				clear(proj.HitEntities)
+				clear(proj.SplashHitEntities)
 				if proj.RemainingDist <= 0 {
 					if proj.AOERadius > 0 {
-						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+						r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
 						if r.phase == phaseClosed {
 							break
 						}
+					}
+					if proj.IsGravityPull {
+						r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
 					}
 					despawnLifetime = append(despawnLifetime, proj.EntityID)
 					continue
@@ -813,10 +1664,13 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			}
 			proj.Pos = wallHitPos
 			if proj.AOERadius > 0 {
-				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+				r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
 				if r.phase == phaseClosed {
 					break
 				}
+			}
+			if proj.IsGravityPull {
+				r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -832,6 +1686,12 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			}
 		}
 		if fieldConsumed {
+			despawnKilled = append(despawnKilled, proj.EntityID)
+			continue
+		}
+
+		// 1c. 圣光医疗枪友方优先检测：命中缺血或缺盾队友即治疗并销毁，满状态穿透
+		if proj.IsHealBolt && r.tryHealBoltHitAlly(proj, prevPos, nextPos) {
 			despawnKilled = append(despawnKilled, proj.EntityID)
 			continue
 		}
@@ -854,24 +1714,33 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					}
 					hitDmg := proj.Damage
 					hitCrit := proj.IsCrit
-					if !hitCrit && e.BeaconTimer > 0 && r.rng != nil && r.rng.Float32() < beaconCritBonus {
-						hitDmg = ScaleDamage(hitDmg, 2.0)
-						hitCrit = true
-						// 弱点信标触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透。
-						if proj.OwnerUID != 0 {
-							if owner, ok := r.byUID[proj.OwnerUID]; ok && owner.PassiveUnlocked && owner.PassiveID == PassiveRangerCritPierce {
-								proj.PierceLeft += passiveStatInt(owner.PassiveID, PassiveStatCritPierceBonus, 1)
-								if proj.HitEntities == nil {
-									proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
+					if !hitCrit {
+						if bonus := enemyBonusCritRate(e); bonus > 0 && r.rng != nil && r.rng.Float32() < bonus {
+							hitDmg = ScaleDamage(hitDmg, 2.0)
+							hitCrit = true
+							// 弱点信标/信号枪触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透。
+							if proj.OwnerUID != 0 {
+								if owner, ok := r.byUID[proj.OwnerUID]; ok && owner.PassiveUnlocked && owner.PassiveID == PassiveRangerCritPierce {
+									proj.PierceLeft += passiveStatInt(owner.PassiveID, PassiveStatCritPierceBonus, 1)
+									if proj.HitEntities == nil {
+										proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
+									}
+									proj.HitEntities[e.EntityID] = struct{}{}
 								}
-								proj.HitEntities[e.EntityID] = struct{}{}
 							}
 						}
 					}
 					if proj.AOERadius > 0 {
-						r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, hitDmg, hitCrit)
+						r.triggerProjectileAOE(proj, proj.Pos, hitDmg, hitCrit)
 					} else {
 						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, hitDmg, proj.Pos, hitCrit)
+						r.applyProjectileHitEffects(proj, e)
+					}
+					if r.phase == phaseClosed {
+						break
+					}
+					if proj.IsGravityPull {
+						r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
 					}
 					proj.PierceLeft--
 					if proj.PierceLeft <= 0 {
@@ -879,6 +1748,9 @@ func (r *Room) tickProjectiles(dtSec float32) {
 						break
 					}
 				}
+			}
+			if r.phase == phaseClosed {
+				break
 			}
 			if !consumed {
 				for _, d := range r.destructibles {
@@ -895,9 +1767,12 @@ func (r *Room) tickProjectiles(dtSec float32) {
 							proj.HitEntities[d.EntityID] = struct{}{}
 						}
 						if proj.AOERadius > 0 {
-							r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, true, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+							r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
 						} else {
 							r.damageDestructibleWithCrit(proj.OwnerID, d, proj.Damage, proj.Pos, proj.IsCrit)
+						}
+						if proj.IsGravityPull {
+							r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
 						}
 						proj.PierceLeft--
 						if proj.PierceLeft <= 0 {
@@ -928,13 +1803,21 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			continue
 		}
 
-		// 3. 射程到期
+		// 3. 射程到期（回旋飞刃不销毁而转入折返态）
 		if proj.RemainingDist <= 0 {
+			if proj.IsBoomerang {
+				r.turnBoomerangAround(proj, proj.Pos, Vec2{})
+				kept = append(kept, proj)
+				continue
+			}
 			if proj.AOERadius > 0 {
-				r.triggerAOEWithCrit(proj.OwnerID, proj.OwnerUID, proj.FromPlayer, proj.Pos, proj.AOERadius, proj.Damage, proj.IsCrit)
+				r.triggerProjectileAOE(proj, proj.Pos, proj.Damage, proj.IsCrit)
 				if r.phase == phaseClosed {
 					break
 				}
+			}
+			if proj.IsGravityPull {
+				r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
 			}
 			despawnLifetime = append(despawnLifetime, proj.EntityID)
 			continue
@@ -1031,13 +1914,23 @@ func (r *Room) damageEnemyWithCrit(attackerID uint32, attackerUID uint64, e *Ene
 }
 
 func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2, opts damageEnemyOptions) {
-	if !e.Alive || rawDamage <= 0 {
+	if r.phase == phaseClosed || !e.Alive || rawDamage <= 0 {
 		return
 	}
+	shouldShockChain := opts.TriggerHitMarks && e.ShockTimer > 0 && e.ShockChainCD <= 0
+	shockOrigin := e.Pos
+	shockTargetID := e.EntityID
+	if shouldShockChain {
+		e.ShockChainCD = shockChainThrottleSec
+	}
+
 	isCrit := opts.IsCrit
 	dmg := rawDamage
 	if e.ShadowMarkTimer > 0 {
 		dmg = ScaleDamage(dmg, shadowMarkDamageMult)
+	}
+	if e.PoisonTimer > 0 {
+		dmg = ScaleDamage(dmg, poisonVulnerabilityMult)
 	}
 	if e.ShieldTimer > 0 {
 		dmg = applyShieldReduction(dmg)
@@ -1124,6 +2017,9 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 		// 游侠弱点信标命中累计与满 8 层引爆（DoT 不计入命中层数）。
 		r.onEnemyHitMarks(attackerUID, e)
 	}
+	if shouldShockChain && r.phase != phaseClosed {
+		r.triggerShockChain(attackerID, attackerUID, shockTargetID, shockOrigin, rawDamage)
+	}
 }
 
 func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32, hitPos Vec2) {
@@ -1190,6 +2086,7 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 		p.Shield = 0
 		p.BurstRemaining = 0
 		p.BurstTimer = 0
+		p.clearCharge()
 		if r.hasOtherStandingPlayer(p) {
 			p.Downed = true
 			p.DownedTimer = downedDurationSec
@@ -1537,7 +2434,7 @@ func (r *Room) stepPickups(dtSec float32) {
 	}
 }
 
-// trySwapWeapon 处理 BTN_SWAP_WEAPON 上升沿：副槽非空时互换主/副武器并清空连发状态。
+// trySwapWeapon 处理 BTN_SWAP_WEAPON 上升沿：副槽非空时互换主/副武器并清空连发与蓄力状态。
 func (r *Room) trySwapWeapon(p *PlayerEntity) {
 	if !p.Alive || p.Downed || p.SecondaryWeaponID == 0 {
 		return
@@ -1545,6 +2442,7 @@ func (r *Room) trySwapWeapon(p *PlayerEntity) {
 	p.WeaponID, p.SecondaryWeaponID = p.SecondaryWeaponID, p.WeaponID
 	p.BurstRemaining = 0
 	p.BurstTimer = 0
+	p.clearCharge()
 }
 
 // canPlayerConsumePickup 判断玩家当前是否可以手动消费指定地面道具：

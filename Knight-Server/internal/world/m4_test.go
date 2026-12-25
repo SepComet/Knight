@@ -17,8 +17,8 @@ func TestM4CatalogCharactersAndLevelScaling(t *testing.T) {
 		t.Fatalf("expected 6 characters, got %d", len(chars))
 	}
 	weapons := AllWeapons()
-	if len(weapons) != 14 {
-		t.Fatalf("expected 14 weapons, got %d", len(weapons))
+	if len(weapons) != 23 {
+		t.Fatalf("expected 23 weapons, got %d", len(weapons))
 	}
 
 	// 验证角色配置与 C5 Lv1~Lv7 阶梯养成公式

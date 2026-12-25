@@ -110,5 +110,61 @@
     "colliderRadius": 0.3,
     "speed": 9,
     "range": 22
+  },
+  {
+    "id": 17,
+    "codeName": "CompositeArrow",
+    "colliderRadius": 0.22,
+    "speed": 24,
+    "range": 20
+  },
+  {
+    "id": 18,
+    "codeName": "PulseLaserBeam",
+    "colliderRadius": 0.25,
+    "speed": 36,
+    "range": 18
+  },
+  {
+    "id": 19,
+    "codeName": "FrostSpray",
+    "colliderRadius": 0.28,
+    "speed": 13,
+    "range": 7.5
+  },
+  {
+    "id": 20,
+    "codeName": "BoomerangBlade",
+    "colliderRadius": 0.3,
+    "speed": 17,
+    "range": 9.5
+  },
+  {
+    "id": 21,
+    "codeName": "VenomMine",
+    "colliderRadius": 0.35,
+    "speed": 8,
+    "range": 5.5
+  },
+  {
+    "id": 22,
+    "codeName": "HolyMedicBolt",
+    "colliderRadius": 0.26,
+    "speed": 20,
+    "range": 15
+  },
+  {
+    "id": 23,
+    "codeName": "GravityOrb",
+    "colliderRadius": 0.32,
+    "speed": 15,
+    "range": 15
+  },
+  {
+    "id": 24,
+    "codeName": "FlareShot",
+    "colliderRadius": 0.24,
+    "speed": 24,
+    "range": 18
   }
 ]

@@ -26,7 +26,7 @@ const (
 	PassivePaladinFastRegen    uint32 = 5 // 坚壁再生
 	PassiveAssassinDeflect     uint32 = 6 // 弹反大师
 
-	// 武器 config_id（1..14）。
+	// 武器 config_id（1..23）。
 	WeaponConfigRifle          uint32 = 1  // 突击步枪
 	WeaponConfigShotgun        uint32 = 2  // 战术霰弹枪
 	WeaponConfigBurst          uint32 = 3  // 脉冲连发枪
@@ -41,6 +41,15 @@ const (
 	WeaponConfigLightsaberBlue uint32 = 12 // 光剑·蓝
 	WeaponConfigKnightLance    uint32 = 13 // 骑士长枪
 	WeaponConfigThunderSpear   uint32 = 14 // 雷电长矛
+	WeaponConfigCompositeBow   uint32 = 15 // 复合长弓（蓄力）
+	WeaponConfigPulseLaser     uint32 = 16 // 脉冲激光枪（瞬时光束+感电）
+	WeaponConfigFrostFlamer    uint32 = 17 // 凛冬喷射器（寒霜喷射+冰冻）
+	WeaponConfigBoomerangBlade uint32 = 18 // 回旋飞刃（往返穿透）
+	WeaponConfigVenomMine      uint32 = 19 // 感应毒雷（延迟武装+中毒易伤）
+	WeaponConfigQuakeHammer    uint32 = 20 // 震地重锤（360°砸地+眩晕）
+	WeaponConfigHolyMedicGun   uint32 = 21 // 圣光医疗枪（友方优先治疗）
+	WeaponConfigGravityGun     uint32 = 22 // 引力牵引枪（向心聚怪脉冲）
+	WeaponConfigFlareGun       uint32 = 23 // 标记信号枪（0耗蓝暴击标记+灼烧）
 )
 
 // CharacterConfig 权威角色基础配置（由 Luban 数据表 tbcharacterstatsconfig.json 驱动，兼作 /api/v1/catalog JSON 契约）。

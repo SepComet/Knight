@@ -211,9 +211,11 @@ public partial class WaitingRoomView : UIForm
         nameLabel.Modulate = selected ? UiPalette.TextWarmAccent : UiPalette.TextPrimary;
         col.AddChild(nameLabel);
 
+        var costText = weapon.EnergyCost > 0 ? $"耗蓝 {weapon.EnergyCost}" : "0 耗蓝";
+        var modeTag = weapon.ModeShortTag;
         var costLabel = new Label
         {
-            Text = weapon.EnergyCost > 0 ? $"耗蓝 {weapon.EnergyCost}" : "0 耗蓝",
+            Text = string.IsNullOrEmpty(modeTag) ? costText : $"{costText} · {modeTag}",
             ClipText = true,
             MouseFilter = MouseFilterEnum.Ignore,
         };

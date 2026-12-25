@@ -63,6 +63,7 @@ enum MsgId {
   MSG_PICKUP_REJECTED = 76;  // S→C 道具拾取/商店购买被拒绝的轻提示（仅单播给请求者）
   MSG_WAVE_WARNING = 77;     // S→C 多波次战斗房下一波刷怪落雷预警
   MSG_COMBO_EVENT = 78;      // S→C 跨角色技能化学反应 / 团队救援高光事件
+  MSG_BEAM_EVENT = 79;       // S→C 瞬时直线穿透光束事件（脉冲激光枪等）
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -73,7 +74,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 16（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 17（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -134,7 +135,7 @@ message SetReady {
 // 局前配置角色与初始武器（WAITING 状态可发）
 message SetLoadout {
   uint32 character_id = 1;  // 1..6（须已持有）
-  uint32 weapon_id = 2;     // 1..14
+  uint32 weapon_id = 2;     // 1..23（须存在于 TbWeaponConfig）
 }
 
 // 房间内发送聊天消息（trim 后 1..200 字符）
@@ -303,7 +304,7 @@ message ItemPicked {
   uint32 item_entity_id = 1;
   uint64 uid = 2;             // 拾取者
   int32 healed_hp = 3;        // 实际恢复量（可被最大生命值截断）
-  uint32 item_config_id = 4;  // 道具 config_id（1=小生命药水, 2=大生命药水, 3=小能量药水, 4=大能量药水, 5=复原药水, 11=小金币, 12=大金币, 13=能量球, 31=奖励宝箱, 32=武器宝箱, 101..114=武器箱 100+weapon_id）
+  uint32 item_config_id = 4;  // 道具 config_id（1=小生命药水, 2=大生命药水, 3=小能量药水, 4=大能量药水, 5=复原药水, 11=小金币, 12=大金币, 13=能量球, 31=奖励宝箱, 32=武器宝箱, 101..123=武器箱 100+weapon_id）
   uint32 new_weapon_id = 5;   // 拾取武器箱时的新武器 ID（非武器拾取为 0）
   int32 restored_energy = 6;  // 实际恢复的能量值（可被最大能量值截断）
   uint32 gold_gained = 7;     // 本次拾取获得的局内金币数
@@ -340,6 +341,7 @@ enum MeleeAttackStyle {
   MELEE_STYLE_NONE = 0;
   MELEE_STYLE_SLASH = 1;
   MELEE_STYLE_THRUST = 2;
+  MELEE_STYLE_SLAM = 3;  // 360° 震地重锤全向砸地（击退+眩晕+全向消弹）
 }
 
 // 近战攻击触发事件（S→C，驱动客户端挥砍/突刺特效、音效与消弹反馈）
@@ -378,6 +380,31 @@ enum ComboEventKind {
   COMBO_SANCTUARY_BASTION = 2;  // 转换光盾 × 共鸣圣光阵：圣域堡垒护盾共鸣
   COMBO_EXECUTION_CHAIN = 3;    // 弱点信标 × 暗影裂隙：处决连锁提前引爆
   COMBO_TEAM_REVIVE = 4;        // 濒死倒地救援成功
+  COMBO_SHOCK_CHAIN = 5;        // 感电连锁电弧跳转
+  COMBO_GRAVITY_PULL = 6;       // 引力牵引枪向心聚怪脉冲
+  COMBO_ALLY_HEAL = 7;          // 圣光医疗枪命中队友治疗反馈
+}
+
+// S→C 瞬时直线穿透光束事件（脉冲激光枪等，驱动客户端激光特效与增幅染色）
+message BeamEvent {
+  uint32 attacker_id = 1;
+  uint32 weapon_id = 2;
+  float start_x = 3;
+  float start_y = 4;
+  float end_x = 5;
+  float end_y = 6;
+  uint32 enhance_flags = 7;  // 交互物增幅位掩码（ProjectileEnhanceFlag）
+  uint32 hit_count = 8;      // 本次光束命中敌方目标数
+}
+
+// 敌方元素异常与控制状态位掩码（EntityState.element_status_mask）
+enum ElementStatusFlag {
+  ELEMENT_STATUS_NONE = 0;
+  ELEMENT_STATUS_BURN = 1;    // bit0：灼烧（持续火焰伤害）
+  ELEMENT_STATUS_FREEZE = 2;  // bit1：冰冻/减速（降移速与攻速）
+  ELEMENT_STATUS_SHOCK = 4;   // bit2：感电（受直击触发连锁电伤）
+  ELEMENT_STATUS_POISON = 8;  // bit3：中毒（持续毒伤 + 15% 易伤）
+  ELEMENT_STATUS_STUN = 16;   // bit4：眩晕（震地重锤等短暂硬控）
 }
 
 // S→C 跨角色技能化学反应 / 团队救援高光表现事件（非伤害数字）
@@ -501,7 +528,7 @@ message EntityState {
   float skill_cd_remaining = 11;  // 仅 ENTITY_PLAYER：主动技能剩余冷却（秒）
   float skill_cd_total = 12;      // 仅 ENTITY_PLAYER：主动技能总冷却（秒）
   uint32 status_flags = 13;       // 位掩码：1=无敌/冲刺, 2=护盾减伤, 4=圣光阵攻速增伤(HasteBuff), 8=Boss二阶段, 16=精英词条, 32=暗影残像移速暴击(ShadowBoost)
-  uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..14）
+  uint32 weapon_id = 14;          // 仅 ENTITY_PLAYER：当前持有武器 ID（1..23）
   int32 shield = 15;              // 仅 ENTITY_PLAYER：当前护盾值
   int32 max_shield = 16;          // 仅 ENTITY_PLAYER：最大护盾值
   int32 energy = 17;              // 仅 ENTITY_PLAYER：当前能量值
@@ -515,12 +542,14 @@ message EntityState {
   float field_radius = 25;                      // 仅 ENTITY_FIELD：作用半径或半宽（世界单位）
   float field_charge_ratio = 26;                // 仅 ENTITY_FIELD：蓄能进度（0~1）
   uint32 field_tier = 27;                       // 仅 ENTITY_FIELD：档位（如圣光阵人数档位 1/2/3）
-  uint32 mark_mask = 28;                        // 仅敌怪：共享标记位掩码（1=弱点信标, 2=暗影裂痕）
+  uint32 mark_mask = 28;                        // 仅敌怪：共享标记位掩码（1=弱点信标, 2=暗影裂痕, 4=信号枪暴击标记）
   uint32 mark_stacks = 29;                      // 仅敌怪：弱点信标命中累计层数
   ProjectileEnhanceKind projectile_enhance = 30; // 仅 ENTITY_PROJECTILE：子弹强化/元素视觉主类型
   uint32 enhance_flags = 31;                     // 仅 ENTITY_PROJECTILE：子弹多交互物增幅位掩码（ProjectileEnhanceFlag）
   float downed_ratio = 32;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：剩余流血倒计时比例（0~1）
   float revive_ratio = 33;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：当前被救援进度比例（0~1）
+  uint32 element_status_mask = 34;               // 仅敌怪/Boss：当前元素异常与控制位掩码（ElementStatusFlag）
+  float charge_ratio = 35;                       // 仅 ENTITY_PLAYER：蓄力武器当前蓄力进度（0~1）
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）
@@ -600,6 +629,7 @@ message Envelope {
     MeleeEvent melee_event = 46;
     WaveWarning wave_warning = 47;
     ComboEvent combo_event = 48;
+    BeamEvent beam_event = 49;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

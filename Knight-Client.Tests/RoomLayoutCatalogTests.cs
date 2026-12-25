@@ -325,7 +325,7 @@ public sealed class RoomLayoutCatalogTests
 
         var envelope = Assert.Single(transport.Sent);
         var req = Assert.IsType<HandshakeReq>(EnvelopeCodec.Extract(envelope));
-        Assert.Equal(16u, req.ProtoVersion);
+        Assert.Equal(17u, req.ProtoVersion);
         Assert.Equal(NetworkClient.ProtoVersion, req.ProtoVersion);
         Assert.Equal("token-xyz", req.Token);
         Assert.Equal(RoomLayoutCatalog.Current.LayoutHash, req.RoomLayoutHash);

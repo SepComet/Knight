@@ -1405,6 +1405,9 @@ func snapshotToAdminCatalog(snap *world.GameConfigSnapshot) admin.ConfigCatalogD
 			KnockbackForce:    w.KnockbackForce,
 			ChainRadius:       w.ChainRadius,
 			HomingTurnRateDeg: w.HomingTurnRateDeg,
+			ChargeMaxSec:      w.ChargeMaxSec,
+			ElementType:       w.ElementType,
+			SpecialValue:      w.SpecialValue,
 		})
 	}
 

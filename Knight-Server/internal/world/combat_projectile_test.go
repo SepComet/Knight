@@ -287,8 +287,8 @@ func TestConfigRegistry_All14WeaponsAndC3HotReloadFields(t *testing.T) {
 	ResetConfigRegistryForTest()
 
 	all := AllWeapons()
-	if len(all) != 14 {
-		t.Fatalf("expected 14 weapons, got %d", len(all))
+	if len(all) != 23 {
+		t.Fatalf("expected 23 weapons, got %d", len(all))
 	}
 
 	reg := DefaultConfigRegistry()

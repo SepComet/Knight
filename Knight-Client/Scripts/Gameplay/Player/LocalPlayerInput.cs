@@ -282,7 +282,12 @@ public partial class LocalPlayerInput : Node
 
     private void OnAttack(bool held)
     {
-        if (_enabled && _focused && Motor.Alive && !_actionsBlocked) _primary.SetHeld(held, InteractionKind);
+        if (!held)
+        {
+            _primary.SetHeld(false, InteractionKind);
+            return;
+        }
+        if (_enabled && _focused && Motor.Alive && !_actionsBlocked) _primary.SetHeld(true, InteractionKind);
     }
 
     private void OnInteract()

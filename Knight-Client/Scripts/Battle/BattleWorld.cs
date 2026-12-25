@@ -126,11 +126,15 @@ public partial class BattleWorld : Node2D
     private bool _localDowned;
     private float _localDownedRatio;
     private float _localReviveRatio;
+    private float _localChargeRatio;
+    private int _beamEventCount;
+    private uint _lastBeamHitCount;
     private int _waveWarningCount;
     private uint _lastWaveIndex;
     private uint _lastWaveTotalWaves;
     private readonly Dictionary<string, int> _comboEventCounts = new();
     private readonly List<ComboEventRecord> _recentComboEvents = new();
+    private readonly Dictionary<uint, (Vector2 Pos, double Clock)> _recentEnemyDespawnPositions = new();
     private readonly Dictionary<uint, BattleVec2> _lastRemoteDownedPos = new();
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private readonly List<AutoAimCandidate> _autoAimCandidates = new();
@@ -145,6 +149,7 @@ public partial class BattleWorld : Node2D
     private const float SoftHintDurationSeconds = 1.5f;
     private const float TopBannerDurationSeconds = 2.2f;
     private const int MaxRecentComboEvents = 32;
+    private const double RecentEnemyDespawnTtlSeconds = 1.0;
 
     private BattleRoomKind EffectiveRoomRole => _session != null && (_session.CurrentFloorLayout != null || _session.CurrentNodeId > 0)
         ? (BattleRoomKind)_session.CurrentRoomRole
@@ -160,6 +165,9 @@ public partial class BattleWorld : Node2D
     public bool LocalPlayerDowned => _localDowned;
     public float LocalDownedRatio => _localDownedRatio;
     public float LocalReviveRatio => _localReviveRatio;
+    public float LocalChargeRatio => _localChargeRatio;
+    public int BeamEventCount => _beamEventCount;
+    public uint LastBeamHitCount => _lastBeamHitCount;
     public int WaveWarningCount => _waveWarningCount;
     public uint LastWaveIndex => _lastWaveIndex;
     public uint LastWaveTotalWaves => _lastWaveTotalWaves;
@@ -415,6 +423,7 @@ public partial class BattleWorld : Node2D
         _session.MeleeEventReceived += OnMeleeEvent;
         _session.WaveWarningReceived += OnWaveWarning;
         _session.ComboEventReceived += OnComboEvent;
+        _session.BeamEventReceived += OnBeamEvent;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
         if (_hud != null)
@@ -459,6 +468,7 @@ public partial class BattleWorld : Node2D
             _session.MeleeEventReceived -= OnMeleeEvent;
             _session.WaveWarningReceived -= OnWaveWarning;
             _session.ComboEventReceived -= OnComboEvent;
+            _session.BeamEventReceived -= OnBeamEvent;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
         }
@@ -485,6 +495,9 @@ public partial class BattleWorld : Node2D
         _lastSkillModel = SkillHudModel.Default;
         _softHintTimer = 0f;
         _topBannerTimer = 0f;
+        _localChargeRatio = 0f;
+        _beamEventCount = 0;
+        _lastBeamHitCount = 0;
         _waveWarningCount = 0;
         _lastWaveIndex = 0;
         _lastWaveTotalWaves = 0;
@@ -1019,6 +1032,7 @@ public partial class BattleWorld : Node2D
         motor.IsLocalPlayer = isLocal;
         motor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
         motor.ApplyDownedState(downed, entity.DownedRatio, entity.ReviveRatio);
+        motor.ApplyChargeRatio(entity.ChargeRatio);
         motor.HighlightRescueZone = !isLocal && downed && _localPredictor.Alive && !_localDowned;
 
         var localInput = motor.GetNode<LocalPlayerInput>("%LocalInput");
@@ -1030,6 +1044,7 @@ public partial class BattleWorld : Node2D
             _localDowned = downed;
             _localDownedRatio = downed ? Math.Clamp(entity.DownedRatio, 0f, 1f) : 0f;
             _localReviveRatio = downed ? Math.Clamp(entity.ReviveRatio, 0f, 1f) : 0f;
+            _localChargeRatio = inPlay && !downed && float.IsFinite(entity.ChargeRatio) ? Math.Clamp(entity.ChargeRatio, 0f, 1f) : 0f;
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
             _localPredictor.Reset(new BattleVec2(entity.PosX, entity.PosY), entity.Facing, alive: inPlay, downed: downed);
             localInput.AutoAimMaxRange = AutoAimSelector.DefaultMaxRangeWorldTiles * CurrentMap.TileSizePixels;
@@ -1073,6 +1088,7 @@ public partial class BattleWorld : Node2D
         view.Configure(isBoss, entity.ConfigId, entity.Hp, entity.MaxHp);
         view.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
         view.UpdateMarks(entity.MarkMask, entity.MarkStacks);
+        view.UpdateElementStatus(entity.ElementStatusMask);
         return view;
     }
 
@@ -1199,6 +1215,7 @@ public partial class BattleWorld : Node2D
         {
             enemyView.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
             enemyView.UpdateMarks(entity.MarkMask, entity.MarkStacks);
+            enemyView.UpdateElementStatus(entity.ElementStatusMask);
         }
         else if (view is BattleDestructibleView oreView)
             oreView.UpdateHp(entity.Hp, entity.MaxHp);
@@ -1273,6 +1290,7 @@ public partial class BattleWorld : Node2D
             _localDowned = inPlay && downed;
             _localDownedRatio = _localDowned && float.IsFinite(entity.DownedRatio) ? Math.Clamp(entity.DownedRatio, 0f, 1f) : 0f;
             _localReviveRatio = _localDowned && float.IsFinite(entity.ReviveRatio) ? Math.Clamp(entity.ReviveRatio, 0f, 1f) : 0f;
+            _localChargeRatio = inPlay && !_localDowned && float.IsFinite(entity.ChargeRatio) ? Math.Clamp(entity.ChargeRatio, 0f, 1f) : 0f;
 
             if (!inPlay || downed)
                 ClearLocalInteractionHint();
@@ -1298,6 +1316,7 @@ public partial class BattleWorld : Node2D
                 localMotor.MoveSpeed = _localPredictor.EffectiveMoveSpeedTiles * CurrentMap.TileSizePixels;
                 localMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
                 localMotor.ApplyDownedState(_localDowned, _localDownedRatio, _localReviveRatio);
+                localMotor.ApplyChargeRatio(_localChargeRatio);
                 localMotor.HighlightRescueZone = false;
                 localMotor.Modulate = _localDowned
                     ? Colors.White
@@ -1325,6 +1344,7 @@ public partial class BattleWorld : Node2D
             var remoteDowned = entity.State == EntityAnimState.AnimDowned;
             remoteMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
             remoteMotor.ApplyDownedState(remoteDowned, entity.DownedRatio, entity.ReviveRatio);
+            remoteMotor.ApplyChargeRatio(entity.ChargeRatio);
             remoteMotor.HighlightRescueZone = remoteDowned && _localPredictor.Alive && !_localDowned;
             remoteMotor.Modulate = remoteDowned ? Colors.White : new Color("b8e3ff");
         }
@@ -1419,6 +1439,13 @@ public partial class BattleWorld : Node2D
         if (!_entityViews.Remove(entityId, out var view))
             return;
 
+        if (!_clearingEntities && view is BattleEnemyView despawnedEnemy && IsInstanceValid(despawnedEnemy))
+        {
+            if (_recentEnemyDespawnPositions.Count >= 16)
+                PruneExpiredEnemyDespawnPositions();
+            _recentEnemyDespawnPositions[entityId] = (despawnedEnemy.GlobalPosition, _syncClockSeconds);
+        }
+
         if (ShouldSpawnProjectileImpactVfx(_clearingEntities, reason)
             && view is BattleProjectileView projView && IsInstanceValid(projView))
         {
@@ -1465,6 +1492,7 @@ public partial class BattleWorld : Node2D
             _localDowned = false;
             _localDownedRatio = 0f;
             _localReviveRatio = 0f;
+            _localChargeRatio = 0f;
             _hud?.ClearDownedModel();
             _localPredictor.Clear();
             RefreshTeammateRescueHighlights();
@@ -1636,12 +1664,16 @@ public partial class BattleWorld : Node2D
             _localPredictor.ApplyAuthoritativeImpulse(new BattleVec2(melee.PosX, melee.PosY));
 
         PlayerPresentation? pres = null;
-        var vfxPos = authGodotPos + PlayerPresentation.WeaponPivotOffset;
+        var vfxPos = melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlam
+            ? authGodotPos
+            : authGodotPos + PlayerPresentation.WeaponPivotOffset;
         if (_entityViews.TryGetValue(melee.AttackerId, out var attackerView) && attackerView is PlayerMotor attackerMotor)
         {
             pres = attackerMotor.GetNodeOrNull<PlayerPresentation>("Presentation");
             if (melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlash && pres != null)
                 vfxPos = pres.GlobalPosition + PlayerPresentation.WeaponPivotOffset;
+            else if (melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlam)
+                vfxPos = attackerMotor.GlobalPosition;
         }
 
         var swingSign = pres?.TriggerMeleeAttackVisual(
@@ -1659,8 +1691,27 @@ public partial class BattleWorld : Node2D
             (int)melee.DestroyedBullets,
             swingSign,
             melee.EnhanceFlags);
+        if (melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlam)
+            _camera.AddTrauma(0.32f);
         if (melee.DestroyedBullets > 0)
             _camera.AddTrauma(0.14f);
+    }
+
+    private void OnBeamEvent(BeamEvent beam)
+    {
+        _beamEventCount++;
+        _lastBeamHitCount = beam.HitCount;
+
+        var startGodot = CurrentMap.WorldToGodot(beam.StartX, beam.StartY);
+        var endGodot = CurrentMap.WorldToGodot(beam.EndX, beam.EndY);
+        _vfx.SpawnBeamEffect(startGodot, endGodot, beam.EnhanceFlags);
+
+        if (_entityViews.TryGetValue(beam.AttackerId, out var attackerView) && attackerView is PlayerMotor attackerMotor)
+        {
+            attackerMotor.GetNodeOrNull<PlayerPresentation>("Presentation")?.TriggerAttackVisual();
+        }
+
+        _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : 0.14f);
     }
 
     private void OnWaveWarning(WaveWarning warning)
@@ -1697,11 +1748,61 @@ public partial class BattleWorld : Node2D
 
         var godotPos = CurrentMap.WorldToGodot(combo.PosX, combo.PosY);
         var radiusPx = MathF.Max(28f, (combo.Radius > 0.1f ? combo.Radius : 2.2f) * CurrentMap.TileSizePixels);
-        _vfx.SpawnComboEffect(godotPos, radiusPx, combo.Kind);
-        _camera.AddTrauma(combo.Kind == ComboEventKind.ComboFlamePrismStorm ? 0.36f : 0.22f);
+        Vector2? secondaryPos = null;
+        if (combo.Kind == ComboEventKind.ComboShockChain)
+        {
+            var arc = ComboEventVfxResolver.ResolveShockChainArc(
+                combo,
+                new BattleVec2(godotPos.X, godotPos.Y),
+                ResolveShockChainTargetGodotPos);
+            if (arc.HasDistinctTarget && arc.TargetGodotPos.HasValue)
+                secondaryPos = new Vector2(arc.TargetGodotPos.Value.X, arc.TargetGodotPos.Value.Y);
+        }
 
-        if (ComboEventVfxResolver.TryResolve(combo.Kind, out var info))
+        _vfx.SpawnComboEffect(godotPos, radiusPx, combo.Kind, secondaryPos);
+        if (combo.Kind == ComboEventKind.ComboFlamePrismStorm)
+            _camera.AddTrauma(0.36f);
+        else if (combo.Kind is ComboEventKind.ComboSanctuaryBastion or ComboEventKind.ComboExecutionChain or ComboEventKind.ComboTeamRevive)
+            _camera.AddTrauma(0.22f);
+        else if (combo.Kind == ComboEventKind.ComboGravityPull)
+            _camera.AddTrauma(0.14f);
+
+        if (ComboEventVfxResolver.TryResolve(combo.Kind, out var info) && info.ShowTopBanner)
             ShowTopBanner(info.BannerText, info.PrimaryColorHex, TopBannerDurationSeconds);
+    }
+
+    private BattleVec2? ResolveShockChainTargetGodotPos(uint targetEntityId)
+    {
+        if (_entityViews.TryGetValue(targetEntityId, out var chainTargetView)
+            && IsInstanceValid(chainTargetView.Node))
+        {
+            var pos = chainTargetView.Node.GlobalPosition;
+            return new BattleVec2(pos.X, pos.Y);
+        }
+
+        if (_recentEnemyDespawnPositions.TryGetValue(targetEntityId, out var recent))
+        {
+            if (_syncClockSeconds - recent.Clock <= RecentEnemyDespawnTtlSeconds)
+                return new BattleVec2(recent.Pos.X, recent.Pos.Y);
+            _recentEnemyDespawnPositions.Remove(targetEntityId);
+        }
+
+        return null;
+    }
+
+    private void PruneExpiredEnemyDespawnPositions()
+    {
+        List<uint>? expired = null;
+        foreach (var (id, entry) in _recentEnemyDespawnPositions)
+        {
+            if (_syncClockSeconds - entry.Clock > RecentEnemyDespawnTtlSeconds)
+                (expired ??= new List<uint>()).Add(id);
+        }
+
+        if (expired == null)
+            return;
+        for (var i = 0; i < expired.Count; i++)
+            _recentEnemyDespawnPositions.Remove(expired[i]);
     }
 
     private void ShowTopBanner(string message, string colorHex, float durationSec)
@@ -2147,6 +2248,7 @@ public partial class BattleWorld : Node2D
             _localDowned = false;
             _localDownedRatio = 0f;
             _localReviveRatio = 0f;
+            _localChargeRatio = 0f;
             _hud?.ClearDownedModel();
             _insufficientEnergyHint = false;
             _insufficientEnergyHintTimer = 0f;
@@ -2154,6 +2256,7 @@ public partial class BattleWorld : Node2D
             _localPredictor.Clear();
             _remoteInterpolators.Clear();
             _lastRemoteDownedPos.Clear();
+            _recentEnemyDespawnPositions.Clear();
             _projectileTrackers.Clear();
 
             if (IsInstanceValid(_camera))

@@ -99,16 +99,117 @@ public enum MeleeEnhanceVisualKind
     FlameThunder = 3,
 }
 
-/// <summary>跨角色化学反应 / 团队救援高光提示配置（纯 C#，不含任何伤害数字）。</summary>
+/// <summary>跨角色化学反应 / 团队救援 / 武器特效高光提示配置（纯 C#，不含任何伤害数字）。</summary>
 public readonly record struct ComboEventVfxInfo(
     ComboEventKind Kind,
     string BannerText,
     string PrimaryColorHex,
-    string SecondaryColorHex);
+    string SecondaryColorHex,
+    bool ShowTopBanner = true);
 
-/// <summary>D1 协作高光事件与多波次预警纯逻辑格式化器（可脱离 Godot 单元测试）。</summary>
+/// <summary>瞬时穿透光束配色方案（纯 C#，可直接单元测试）。</summary>
+public enum BeamColorScheme
+{
+    DefaultPulse = 0,
+    Flame = 1,
+    Thunder = 2,
+    FlameThunder = 3,
+    Arcane = 4,
+    FlameArcane = 5,
+}
+
+/// <summary>瞬时穿透光束调色板（纯 C#）。</summary>
+public readonly record struct BeamVisualPalette(
+    BeamColorScheme Scheme,
+    string OuterColorHex,
+    string MidColorHex,
+    string CoreColorHex,
+    string SparkColorHex,
+    bool DualTone = false);
+
+/// <summary>瞬时穿透光束交互物增幅配色解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class BeamVfxResolver
+{
+    public const float DefaultBeamDurationSec = 0.22f;
+
+    public static BeamVisualPalette Resolve(uint enhanceFlags)
+    {
+        var hasFlame = (enhanceFlags & ((uint)ProjectileEnhanceFlag.EnhanceFlagFlame
+            | (uint)ProjectileEnhanceFlag.EnhanceFlagFlameArcane)) != 0u;
+        var hasThunder = (enhanceFlags & (uint)ProjectileEnhanceFlag.EnhanceFlagThunder) != 0u;
+        var hasArcane = (enhanceFlags & ((uint)ProjectileEnhanceFlag.EnhanceFlagArcane
+            | (uint)ProjectileEnhanceFlag.EnhanceFlagFlameArcane)) != 0u;
+
+        if (hasFlame && hasThunder)
+            return new BeamVisualPalette(BeamColorScheme.FlameThunder, "f97316", "38bdf8", "ffffff", "fef08a", DualTone: true);
+        if (hasFlame && hasArcane)
+            return new BeamVisualPalette(BeamColorScheme.FlameArcane, "fb923c", "c084fc", "ffffff", "fef08a", DualTone: true);
+        if (hasFlame)
+            return new BeamVisualPalette(BeamColorScheme.Flame, "ef4444", "fb923c", "fef9c3", "fde047", DualTone: false);
+        if (hasThunder)
+            return new BeamVisualPalette(BeamColorScheme.Thunder, "0284c7", "38bdf8", "f0f9ff", "fde047", DualTone: false);
+        if (hasArcane)
+            return new BeamVisualPalette(BeamColorScheme.Arcane, "9333ea", "e879f9", "ffffff", "f5d0fe", DualTone: false);
+
+        return new BeamVisualPalette(BeamColorScheme.DefaultPulse, "06b6d4", "67e8f9", "ffffff", "cffafe", DualTone: false);
+    }
+}
+
+/// <summary>感电连锁电弧端点解析结果（纯 C#，可脱离 Godot 单元测试）。</summary>
+public readonly record struct ShockChainArcResolution(
+    bool HasDistinctTarget,
+    BattleVec2 OriginGodotPos,
+    BattleVec2? TargetGodotPos);
+
+/// <summary>D1/D2 协作高光事件与多波次预警纯逻辑格式化器（可脱离 Godot 单元测试）。</summary>
 public static class ComboEventVfxResolver
 {
+    /// <summary>感电连锁点对点闪电弧最小像素距离平方（4px）。</summary>
+    public const float ShockChainMinArcDistanceSqPx = 16f;
+
+    public static bool HasValidShockChainArc(BattleVec2 origin, BattleVec2? target)
+    {
+        if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y) || !target.HasValue)
+            return false;
+
+        var dst = target.Value;
+        if (!float.IsFinite(dst.X) || !float.IsFinite(dst.Y))
+            return false;
+
+        var dx = dst.X - origin.X;
+        var dy = dst.Y - origin.Y;
+        return dx * dx + dy * dy > ShockChainMinArcDistanceSqPx;
+    }
+
+    /// <summary>
+    /// 按 P1-2 协议契约（<c>ActorId = sourceEnemyID</c>、<c>TargetId = victimEnemyID</c>）
+    /// 解析感电连锁 <see cref="ComboEvent"/> 的起点与受害目标坐标：
+    /// - 仅在 <c>Kind == ComboShockChain</c>、<c>TargetId != 0</c> 且非自指（<c>TargetId != ActorId</c>）时查询目标坐标；
+    /// - 目标坐标有限且与起点间距超过 4px 时启用点对点锯齿闪电弧；
+    /// - 无目标、已销毁、自指或重合时安全降级为 <c>HasDistinctTarget = false</c>（放射兜底电弧）。
+    /// </summary>
+    public static ShockChainArcResolution ResolveShockChainArc(
+        ComboEvent combo,
+        BattleVec2 originGodotPos,
+        Func<uint, BattleVec2?>? resolveTargetGodotPos)
+    {
+        if (!float.IsFinite(originGodotPos.X) || !float.IsFinite(originGodotPos.Y))
+            return new ShockChainArcResolution(false, default, null);
+
+        if (combo.Kind != ComboEventKind.ComboShockChain
+            || combo.TargetId == 0u
+            || (combo.ActorId != 0u && combo.TargetId == combo.ActorId)
+            || resolveTargetGodotPos == null)
+        {
+            return new ShockChainArcResolution(false, originGodotPos, null);
+        }
+
+        var targetPos = resolveTargetGodotPos(combo.TargetId);
+        if (!HasValidShockChainArc(originGodotPos, targetPos))
+            return new ShockChainArcResolution(false, originGodotPos, null);
+
+        return new ShockChainArcResolution(true, originGodotPos, targetPos);
+    }
     public static MeleeEnhanceVisualKind ResolveMeleeEnhanceVisual(uint enhanceFlags)
     {
         var hasFlame = (enhanceFlags & ((uint)ProjectileEnhanceFlag.EnhanceFlagFlame
@@ -128,16 +229,25 @@ public static class ComboEventVfxResolver
         switch (kind)
         {
             case ComboEventKind.ComboFlamePrismStorm:
-                info = new ComboEventVfxInfo(kind, "烈焰折射风暴！", "fb923c", "c084fc");
+                info = new ComboEventVfxInfo(kind, "烈焰折射风暴！", "fb923c", "c084fc", ShowTopBanner: true);
                 return true;
             case ComboEventKind.ComboSanctuaryBastion:
-                info = new ComboEventVfxInfo(kind, "圣域堡垒共鸣！", "facc15", "38bdf8");
+                info = new ComboEventVfxInfo(kind, "圣域堡垒共鸣！", "facc15", "38bdf8", ShowTopBanner: true);
                 return true;
             case ComboEventKind.ComboExecutionChain:
-                info = new ComboEventVfxInfo(kind, "处决连锁！", "c084fc", "fbbf24");
+                info = new ComboEventVfxInfo(kind, "处决连锁！", "c084fc", "fbbf24", ShowTopBanner: true);
                 return true;
             case ComboEventKind.ComboTeamRevive:
-                info = new ComboEventVfxInfo(kind, "救援成功！", "4ade80", "fde047");
+                info = new ComboEventVfxInfo(kind, "救援成功！", "4ade80", "fde047", ShowTopBanner: true);
+                return true;
+            case ComboEventKind.ComboShockChain:
+                info = new ComboEventVfxInfo(kind, "", "38bdf8", "f0f9ff", ShowTopBanner: false);
+                return true;
+            case ComboEventKind.ComboGravityPull:
+                info = new ComboEventVfxInfo(kind, "", "7c3aed", "c084fc", ShowTopBanner: false);
+                return true;
+            case ComboEventKind.ComboAllyHeal:
+                info = new ComboEventVfxInfo(kind, "", "4ade80", "fef08a", ShowTopBanner: false);
                 return true;
             default:
                 info = default;
@@ -223,7 +333,43 @@ public partial class BattleVfxAndAudio : Node2D
         SoundComponent.Instance?.PlaySound(SoundId.Bounce);
     }
 
-    /// <summary>近战挥砍/前戳像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、交互物增幅染色、消弹火花与差异化音效。</summary>
+    /// <summary>瞬时直线穿透光束特效（脉冲激光枪等）：外发光 + 亮白核心 + 终点火花 + 0.22s 淡出，支持交互物增幅染色与激光音效。</summary>
+    public void SpawnBeamEffect(Vector2 startGodot, Vector2 endGodot, uint enhanceFlags = 0u)
+    {
+        if (!startGodot.IsFinite() || !endGodot.IsFinite())
+            return;
+
+        var palette = BeamVfxResolver.Resolve(enhanceFlags);
+        var outer = new Color(palette.OuterColorHex);
+        var mid = new Color(palette.MidColorHex);
+        var core = new Color(palette.CoreColorHex);
+        var spark = new Color(palette.SparkColorHex);
+
+        var beamNode = new BeamEffectNode(
+            startGodot,
+            endGodot,
+            outer,
+            mid,
+            core,
+            palette.DualTone,
+            BeamVfxResolver.DefaultBeamDurationSec)
+        {
+            ZIndex = 49,
+        };
+        AddChild(beamNode);
+
+        SpawnSparkBurst(endGodot, spark, 8, 28f);
+        SpawnRingEffect(endGodot, 20f, mid, 0.18f);
+        SpawnSparkBurst(startGodot, mid, 4, 16f);
+
+        SoundComponent.Instance?.PlaySound(SoundId.MeleeLightsaber);
+        if (palette.Scheme is BeamColorScheme.Thunder or BeamColorScheme.FlameThunder)
+            SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+        else if (palette.Scheme is BeamColorScheme.Flame or BeamColorScheme.FlameArcane)
+            SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+    }
+
+    /// <summary>近战挥砍/前戳/360°震地重锤像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、交互物增幅染色、消弹火花与差异化音效。</summary>
     public void SpawnMeleeEffect(
         Vector2 godotPos,
         float facingRadians,
@@ -239,7 +385,36 @@ public partial class BattleVfxAndAudio : Node2D
         var safeSign = swingSign >= 0 ? 1 : -1;
         var enhanceVisual = ComboEventVfxResolver.ResolveMeleeEnhanceVisual(enhanceFlags);
 
-        if (attackStyle == SepCore.Definition.MeleeAttackStyle.MeleeStyleThrust)
+        if (attackStyle == SepCore.Definition.MeleeAttackStyle.MeleeStyleSlam)
+        {
+            var slamNode = new QuakeSlamNode(safeRange, enhanceVisual, 0.34f)
+            {
+                Position = godotPos,
+                ZIndex = 46,
+            };
+            AddChild(slamNode);
+
+            var (slamPrimary, slamAccent) = enhanceVisual switch
+            {
+                MeleeEnhanceVisualKind.Flame => (new Color("f97316"), new Color("fef08a")),
+                MeleeEnhanceVisualKind.Thunder => (new Color("38bdf8"), new Color("fde047")),
+                MeleeEnhanceVisualKind.FlameThunder => (new Color("fb923c"), new Color("38bdf8")),
+                _ => (new Color("f59e0b"), new Color("d6d3d1")),
+            };
+            SpawnRingEffect(godotPos, safeRange, slamPrimary, 0.28f);
+            SpawnRingEffect(godotPos, safeRange * 0.68f, slamAccent, 0.22f);
+            SpawnSparkBurst(godotPos, slamPrimary, 14, MathF.Min(56f, safeRange * 0.72f));
+            SpawnSparkBurst(godotPos, slamAccent, 10, MathF.Min(44f, safeRange * 0.56f));
+            SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, 0f, new Color(slamPrimary.R, slamPrimary.G, slamPrimary.B, 0.65f), 1.45f);
+
+            if (enhanceVisual is MeleeEnhanceVisualKind.Thunder or MeleeEnhanceVisualKind.FlameThunder)
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+            if (enhanceVisual is MeleeEnhanceVisualKind.Flame or MeleeEnhanceVisualKind.FlameThunder)
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+            else
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeSlash);
+        }
+        else if (attackStyle == SepCore.Definition.MeleeAttackStyle.MeleeStyleThrust)
         {
             var isThunder = weaponId == 14u;
             var halfWidth = float.IsFinite(arcDegOrHalfWidthPx) && arcDegOrHalfWidthPx > 4f
@@ -346,8 +521,8 @@ public partial class BattleVfxAndAudio : Node2D
             SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
     }
 
-    /// <summary>跨角色技能化学反应 / 团队救援高光表现（纯非数字视觉特效、音效与简短战术轻提示）。</summary>
-    public void SpawnComboEffect(Vector2 godotPos, float radiusPx, ComboEventKind kind)
+    /// <summary>跨角色技能化学反应 / 团队救援 / 武器联动表现（纯非数字视觉特效与音效）。</summary>
+    public void SpawnComboEffect(Vector2 godotPos, float radiusPx, ComboEventKind kind, Vector2? secondaryGodotPos = null)
     {
         if (!ComboEventVfxResolver.TryResolve(kind, out var info))
             return;
@@ -403,6 +578,38 @@ public partial class BattleVfxAndAudio : Node2D
                 SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 14f, 0f, primary, 2.2f);
                 SpawnSparkBurst(godotPos, secondary, 12, 34f);
                 SpawnFloatingText(godotPos + new Vector2(0f, -32f), info.BannerText, primary, 1.18f, lifetime: 1.05f, driftRange: 0f);
+                SoundComponent.Instance?.PlaySound(SoundId.Heal);
+                break;
+
+            case ComboEventKind.ComboShockChain:
+                // 青白锯齿连锁闪电弧 + 电击音效（不弹大横幅、无伤害数字）
+                if (!float.IsFinite(godotPos.X) || !float.IsFinite(godotPos.Y))
+                    break;
+                var validSecondary = secondaryGodotPos.HasValue
+                    && ComboEventVfxResolver.HasValidShockChainArc(
+                        new BattleVec2(godotPos.X, godotPos.Y),
+                        new BattleVec2(secondaryGodotPos.Value.X, secondaryGodotPos.Value.Y))
+                    ? secondaryGodotPos
+                    : null;
+                AddChild(new ShockChainArcNode(godotPos, validSecondary, safeRadius, primary, secondary, 0.24f) { ZIndex = 51 });
+                SpawnSparkBurst(godotPos, secondary, 6, 22f);
+                if (validSecondary.HasValue)
+                    SpawnSparkBurst(validSecondary.Value, primary, 6, 22f);
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+                break;
+
+            case ComboEventKind.ComboGravityPull:
+                // 深紫向心坍缩引力环 + 空间音效（无伤害数字）
+                AddChild(new GravityImplosionNode(safeRadius, primary, secondary, 0.36f) { Position = godotPos, ZIndex = 47 });
+                SpawnSparkBurst(godotPos, secondary, 10, 26f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic5);
+                break;
+
+            case ComboEventKind.ComboAllyHeal:
+                // 翠绿圣光十字/波纹 + 治疗音效（绝无伤害数字）
+                AddChild(new AllyHealCrossNode(MathF.Min(safeRadius, 46f), primary, secondary, 0.42f) { Position = godotPos, ZIndex = 51 });
+                SpawnRingEffect(godotPos, 28f, primary, 0.32f);
+                SpawnSparkBurst(godotPos, secondary, 8, 22f);
                 SoundComponent.Instance?.PlaySound(SoundId.Heal);
                 break;
         }
@@ -1639,6 +1846,354 @@ public partial class BattleVfxAndAudio : Node2D
                 DrawCircle(Vector2.Zero, _radius, _coreColor);
                 DrawCircle(Vector2.Zero, _radius * 0.48f, Colors.White);
             }
+        }
+    }
+
+    /// <summary>瞬时直线穿透激光束节点（外发光 + 亮白核心 + 终点闪光 + 0.22s 淡出）。</summary>
+    private sealed partial class BeamEffectNode : Node2D
+    {
+        private readonly Vector2 _start;
+        private readonly Vector2 _end;
+        private readonly Color _outer;
+        private readonly Color _mid;
+        private readonly Color _core;
+        private readonly bool _dualTone;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public BeamEffectNode(
+            Vector2 start,
+            Vector2 end,
+            Color outer,
+            Color mid,
+            Color core,
+            bool dualTone,
+            float duration)
+        {
+            _start = start;
+            _end = end;
+            _outer = outer;
+            _mid = mid;
+            _core = core;
+            _dualTone = dualTone;
+            _duration = Math.Max(0.08f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = 1f - t * t;
+            var widthScale = 1f - t * 0.65f;
+
+            // 外发光层 -> 中段饱和层 -> 亮白核心
+            DrawLine(_start, _end, _outer with { A = 0.45f * alpha }, 14f * widthScale);
+            DrawLine(_start, _end, _mid with { A = 0.88f * alpha }, 7.5f * widthScale);
+            DrawLine(_start, _end, _core with { A = alpha }, 3.2f * widthScale);
+
+            // 双色增幅融合时叠加沿光束缠绕的锯齿副色电火线
+            if (_dualTone)
+            {
+                var diff = _end - _start;
+                var len = diff.Length();
+                if (len > 16f)
+                {
+                    var dir = diff / len;
+                    var perp = new Vector2(-dir.Y, dir.X);
+                    var segs = Math.Clamp((int)(len / 28f), 4, 16);
+                    var prev = _start;
+                    for (var i = 1; i <= segs; i++)
+                    {
+                        var frac = (float)i / segs;
+                        var amp = i == segs ? 0f : ((i & 1) == 0 ? 5.5f : -5.5f) * widthScale;
+                        var next = _start.Lerp(_end, frac) + perp * amp;
+                        DrawLine(prev, next, _outer with { A = 0.85f * alpha }, 2.2f * widthScale);
+                        prev = next;
+                    }
+                }
+            }
+
+            // 起点枪口爆闪 + 终点命中光晕
+            DrawCircle(_start, 9f * widthScale, _mid with { A = 0.65f * alpha });
+            DrawCircle(_start, 4.5f * widthScale, _core with { A = alpha });
+            DrawCircle(_end, 12f * widthScale, _outer with { A = 0.50f * alpha });
+            DrawCircle(_end, 6f * widthScale, _core with { A = alpha });
+        }
+    }
+
+    /// <summary>360° 震地重锤全向震地波纹 + 放射裂纹 + 碎石飞溅节点。</summary>
+    private sealed partial class QuakeSlamNode : Node2D
+    {
+        private readonly float _maxRadius;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly Color _crackColor;
+        private readonly float _duration;
+        private readonly (Vector2 Dir, float Speed, float Size)[] _debris;
+        private float _elapsed;
+
+        public QuakeSlamNode(float maxRadius, MeleeEnhanceVisualKind enhance, float duration)
+        {
+            _maxRadius = Math.Max(28f, maxRadius);
+            _duration = Math.Max(0.14f, duration);
+            (_primary, _secondary, _crackColor) = enhance switch
+            {
+                MeleeEnhanceVisualKind.Flame => (new Color("f97316"), new Color("fef08a"), new Color("ef4444")),
+                MeleeEnhanceVisualKind.Thunder => (new Color("38bdf8"), new Color("fde047"), new Color("0284c7")),
+                MeleeEnhanceVisualKind.FlameThunder => (new Color("fb923c"), new Color("38bdf8"), new Color("fef08a")),
+                _ => (new Color("f59e0b"), new Color("fef3c7"), new Color("92400e")),
+            };
+
+            _debris = new (Vector2, float, float)[12];
+            for (var i = 0; i < _debris.Length; i++)
+            {
+                var ang = i * (Mathf.Tau / _debris.Length) + (i % 2 == 0 ? 0.14f : -0.14f);
+                var spd = _maxRadius * (0.72f + (i % 3) * 0.16f);
+                var size = 3.0f + (i % 3) * 1.2f;
+                _debris[i] = (Vector2.FromAngle(ang), spd, size);
+            }
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var eased = 1f - (1f - t) * (1f - t);
+            var alpha = 1f - t;
+            var curR = MathF.Max(8f, _maxRadius * eased);
+
+            // 地面震荡波填充 + 双层扩散环
+            DrawCircle(Vector2.Zero, curR, _primary with { A = 0.18f * alpha });
+            DrawArc(Vector2.Zero, curR, 0f, Mathf.Tau, 32, _primary with { A = 0.92f * alpha }, 4.2f * (1f - t * 0.5f));
+            DrawArc(Vector2.Zero, curR * 0.72f, 0f, Mathf.Tau, 28, _secondary with { A = 0.80f * alpha }, 2.4f * (1f - t * 0.4f));
+
+            // 8 道全向地裂锯齿纹
+            for (var i = 0; i < 8; i++)
+            {
+                var ang = i * (Mathf.Tau / 8f);
+                var dir = Vector2.FromAngle(ang);
+                var perp = new Vector2(-dir.Y, dir.X);
+                var len = _maxRadius * Math.Min(1f, eased * 1.1f);
+                var p0 = dir * 6f;
+                var p1 = dir * (len * 0.52f) + perp * ((i & 1) == 0 ? 4.5f : -4.5f);
+                var p2 = dir * len;
+                DrawLine(p0, p1, _crackColor with { A = 0.88f * alpha }, 2.4f);
+                DrawLine(p1, p2, _secondary with { A = 0.78f * alpha }, 1.6f);
+            }
+
+            // 飞溅像素碎石块
+            for (var i = 0; i < _debris.Length; i++)
+            {
+                var (dir, spd, size) = _debris[i];
+                var dist = spd * eased;
+                var jumpY = -MathF.Sin(t * MathF.PI) * 10f;
+                var pos = dir * dist + new Vector2(0f, jumpY);
+                var col = (i & 1) == 0 ? _secondary : new Color("a8a29e");
+                DrawRect(new Rect2(pos - new Vector2(size * 0.5f, size * 0.5f), new Vector2(size, size)), col with { A = alpha });
+            }
+        }
+    }
+
+    /// <summary>感电连锁电弧节点（青白锯齿闪电弧，无伤害数字、不弹大横幅）。</summary>
+    private sealed partial class ShockChainArcNode : Node2D
+    {
+        private readonly Vector2 _origin;
+        private readonly Vector2? _target;
+        private readonly float _radius;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public ShockChainArcNode(Vector2 origin, Vector2? target, float radius, Color primary, Color secondary, float duration)
+        {
+            _origin = origin;
+            _target = target;
+            _radius = Math.Max(28f, radius);
+            _primary = primary;
+            _secondary = secondary;
+            _duration = Math.Max(0.10f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = 1f - t;
+            var flicker = (int)(_elapsed * 32f);
+
+            if (_target.HasValue && _origin.DistanceSquaredTo(_target.Value) > ComboEventVfxResolver.ShockChainMinArcDistanceSqPx)
+            {
+                DrawJaggedBolt(_origin, _target.Value, flicker, alpha);
+                DrawCircle(_target.Value, 7f * alpha, _secondary with { A = alpha * 0.9f });
+            }
+            else
+            {
+                // 若目标已销毁或未提供，则围绕触发点绘制 3 道放射状连锁电弧
+                for (var i = 0; i < 3; i++)
+                {
+                    var ang = i * (Mathf.Tau / 3f) + 0.35f;
+                    var end = _origin + Vector2.FromAngle(ang) * MathF.Min(_radius * 0.72f, 56f);
+                    DrawJaggedBolt(_origin, end, flicker + i * 3, alpha);
+                }
+            }
+            DrawCircle(_origin, 6f * alpha, _primary with { A = alpha * 0.85f });
+        }
+
+        private void DrawJaggedBolt(Vector2 a, Vector2 b, int seed, float alpha)
+        {
+            var diff = b - a;
+            var len = diff.Length();
+            if (len < 2f)
+                return;
+            var perp = new Vector2(-diff.Y / len, diff.X / len);
+            const int segs = 5;
+            var prev = a;
+            for (var i = 1; i <= segs; i++)
+            {
+                var frac = (float)i / segs;
+                var jag = i == segs ? 0f : (((i + seed) & 1) == 0 ? 1f : -1f) * (5.5f + ((i * 3 + seed) % 4));
+                var next = a.Lerp(b, frac) + perp * jag;
+                DrawLine(prev, next, _primary with { A = 0.90f * alpha }, 3.4f * alpha);
+                DrawLine(prev, next, _secondary with { A = alpha }, 1.5f * alpha);
+                prev = next;
+            }
+        }
+    }
+
+    /// <summary>引力牵引枪：深紫向心坍缩引力环节点（无伤害数字）。</summary>
+    private sealed partial class GravityImplosionNode : Node2D
+    {
+        private readonly float _maxRadius;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public GravityImplosionNode(float maxRadius, Color primary, Color secondary, float duration)
+        {
+            _maxRadius = Math.Max(32f, maxRadius);
+            _primary = primary;
+            _secondary = secondary;
+            _duration = Math.Max(0.16f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = t < 0.75f ? 1f : (1f - t) / 0.25f;
+
+            // 外环与内环向中心快速坍缩
+            var outerR = MathF.Max(4f, _maxRadius * (1f - t * 0.85f));
+            var innerR = MathF.Max(2f, _maxRadius * 0.62f * (1f - t * 0.90f));
+            DrawCircle(Vector2.Zero, outerR, _primary with { A = 0.16f * alpha });
+            DrawArc(Vector2.Zero, outerR, 0f, Mathf.Tau, 30, _secondary with { A = 0.92f * alpha }, 2.8f);
+            DrawArc(Vector2.Zero, innerR, t * 4f, t * 4f + Mathf.Tau, 24, _primary with { A = 0.95f * alpha }, 2.4f);
+
+            // 8 道向心引力流线
+            for (var i = 0; i < 8; i++)
+            {
+                var ang = i * (Mathf.Tau / 8f) + t * 1.4f;
+                var dir = Vector2.FromAngle(ang);
+                var pOuter = dir * outerR;
+                var pInner = dir * MathF.Max(4f, outerR * 0.45f);
+                DrawLine(pOuter, pInner, _secondary with { A = 0.82f * alpha }, 1.8f);
+            }
+
+            // 中心坍缩奇点核
+            DrawCircle(Vector2.Zero, 8f * (1f - t * 0.4f), new Color("1e1b4b", 0.92f * alpha));
+            DrawArc(Vector2.Zero, 8.5f * (1f - t * 0.35f), 0f, Mathf.Tau, 16, new Color("f5d0fe", alpha), 1.8f);
+        }
+    }
+
+    /// <summary>圣光医疗枪命中队友：翠绿圣光十字与波纹节点（绝无伤害数字）。</summary>
+    private sealed partial class AllyHealCrossNode : Node2D
+    {
+        private readonly float _maxRadius;
+        private readonly Color _emerald;
+        private readonly Color _gold;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public AllyHealCrossNode(float maxRadius, Color emerald, Color gold, float duration)
+        {
+            _maxRadius = Math.Max(20f, maxRadius);
+            _emerald = emerald;
+            _gold = gold;
+            _duration = Math.Max(0.18f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = 1f - t;
+            var riseY = -12f - 22f * t;
+
+            // 脚下翠绿圣光波纹
+            DrawArc(Vector2.Zero, 8f + _maxRadius * t, 0f, Mathf.Tau, 24, _emerald with { A = 0.88f * alpha }, 2.4f);
+            DrawArc(Vector2.Zero, 5f + _maxRadius * 0.65f * t, 0f, Mathf.Tau, 20, _gold with { A = 0.72f * alpha }, 1.6f);
+
+            // 缓缓升起的圣光像素十字（纯图形，零数字）
+            var crossCenter = new Vector2(0f, riseY);
+            var arm = 8.5f * (1f + 0.15f * MathF.Sin(t * MathF.PI));
+            var thick = 3.6f;
+            DrawRect(new Rect2(crossCenter.X - thick * 0.5f - 1f, crossCenter.Y - arm - 1f, thick + 2f, arm * 2f + 2f), _gold with { A = 0.55f * alpha });
+            DrawRect(new Rect2(crossCenter.X - arm - 1f, crossCenter.Y - thick * 0.5f - 1f, arm * 2f + 2f, thick + 2f), _gold with { A = 0.55f * alpha });
+            DrawRect(new Rect2(crossCenter.X - thick * 0.5f, crossCenter.Y - arm, thick, arm * 2f), _emerald with { A = alpha });
+            DrawRect(new Rect2(crossCenter.X - arm, crossCenter.Y - thick * 0.5f, arm * 2f, thick), _emerald with { A = alpha });
+            DrawRect(new Rect2(crossCenter.X - 1.5f, crossCenter.Y - 1.5f, 3f, 3f), Colors.White with { A = alpha });
         }
     }
 }

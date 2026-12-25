@@ -87,10 +87,29 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
     }
 
     private Line2D? _trail;
-    private readonly Queue<Vector2> _trailPoints = new();
     private const int MaxTrailPoints = 8;
+    private readonly Vector2[] _trailRing = new Vector2[MaxTrailPoints];
+    private readonly Vector2[][] _trailScratchByLen = CreateTrailScratchBuffers();
+    private int _trailHead;
+    private int _trailCount;
     private bool _hasPosition;
     private float _pulseTime;
+    private float _spinAngle;
+
+    private static Vector2[][] CreateTrailScratchBuffers()
+    {
+        var buffers = new Vector2[MaxTrailPoints + 1][];
+        buffers[0] = Array.Empty<Vector2>();
+        for (var i = 1; i <= MaxTrailPoints; i++)
+            buffers[i] = new Vector2[i];
+        return buffers;
+    }
+
+    private void ClearTrailPoints()
+    {
+        _trailHead = 0;
+        _trailCount = 0;
+    }
 
     public override void _Ready()
     {
@@ -102,7 +121,8 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         Visible = true;
         _hasPosition = false;
         _pulseTime = 0f;
-        _trailPoints.Clear();
+        _spinAngle = 0f;
+        ClearTrailPoints();
         Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
         EnhanceFlags = 0u;
         VisualStyle = ProjectileVisualStyle.None;
@@ -117,8 +137,9 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
 
     public void OnDespawn()
     {
-        _trailPoints.Clear();
+        ClearTrailPoints();
         _hasPosition = false;
+        _spinAngle = 0f;
         Visible = false;
         if (_trail != null)
         {
@@ -144,8 +165,9 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         _elongated = proj.Elongated;
         _lengthScale = proj.LengthScale;
 
-        _trailPoints.Clear();
+        ClearTrailPoints();
         _hasPosition = false;
+        _spinAngle = 0f;
         if (_trail != null)
             _trail.Points = Array.Empty<Vector2>();
         ConfigureTrailAppearance();
@@ -218,24 +240,28 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         if (godotPosition.IsFinite())
         {
             if (!_hasPosition || GlobalPosition.DistanceSquaredTo(godotPosition) > 120f * 120f)
-                _trailPoints.Clear();
+                ClearTrailPoints();
             GlobalPosition = godotPosition;
             _hasPosition = true;
-            RecordTrailPoint(godotPosition);
+            if (ConfigId != 21u)
+                RecordTrailPoint(godotPosition);
         }
         if (float.IsFinite(facingRadians))
-            Rotation = facingRadians;
+            Rotation = ConfigId is 20u or 21u ? 0f : facingRadians;
         Visible = alive;
         if (_trail != null)
-            _trail.Visible = alive;
+            _trail.Visible = alive && ConfigId != 21u;
     }
 
     public override void _Process(double delta)
     {
-        _pulseTime += (float)Math.Clamp(delta, 0.0, 0.1) * 14f;
+        var dt = (float)Math.Clamp(delta, 0.0, 0.1);
+        _pulseTime += dt * 14f;
+        if (ConfigId == 20u)
+            _spinAngle = (_spinAngle + dt * 24f) % Mathf.Tau;
         if (!Visible)
             return;
-        if (_hasPosition)
+        if (_hasPosition && ConfigId != 21u)
             RecordTrailPoint(GlobalPosition);
         QueueRedraw();
     }
@@ -289,11 +315,22 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         if (_trail == null)
             return;
 
-        _trailPoints.Enqueue(worldPos);
-        while (_trailPoints.Count > MaxTrailPoints)
-            _trailPoints.Dequeue();
+        if (_trailCount < MaxTrailPoints)
+        {
+            _trailRing[(_trailHead + _trailCount) % MaxTrailPoints] = worldPos;
+            _trailCount++;
+        }
+        else
+        {
+            _trailRing[_trailHead] = worldPos;
+            _trailHead = (_trailHead + 1) % MaxTrailPoints;
+        }
 
-        _trail.Points = new List<Vector2>(_trailPoints).ToArray();
+        var buffer = _trailScratchByLen[_trailCount];
+        for (var i = 0; i < _trailCount; i++)
+            buffer[i] = _trailRing[(_trailHead + i) % MaxTrailPoints];
+
+        _trail.Points = buffer;
     }
 
     public override void _Draw()
@@ -339,6 +376,102 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
                 DrawRect(new Rect2(-halfLen * 1.1f, -halfW * 1.4f, halfLen * 2.2f, halfW * 2.8f), _glowColor);
                 DrawRect(new Rect2(-halfLen, -halfW, halfLen * 2f, halfW * 2f), _coreColor);
                 DrawRect(new Rect2(-halfLen * 0.5f, -halfW * 0.45f, halfLen * 1.2f, halfW * 0.9f), Colors.White);
+                break;
+            }
+            case 17u: // 复合长弓箭矢：细长金白羽箭
+            {
+                var halfLen = MathF.Max(8.5f, _radius * 3.2f);
+                DrawLine(new Vector2(-halfLen, 0f), new Vector2(halfLen, 0f), _glowColor, 3.2f);
+                DrawLine(new Vector2(-halfLen + 1f, 0f), new Vector2(halfLen, 0f), _coreColor, 1.8f);
+                DrawColoredPolygon(new[]
+                {
+                    new Vector2(halfLen + 3f, 0f),
+                    new Vector2(halfLen - 3f, -3.2f),
+                    new Vector2(halfLen - 3f, 3.2f),
+                }, Colors.White);
+                DrawLine(new Vector2(-halfLen, 0f), new Vector2(-halfLen - 3f, -2.8f), _coreColor, 1.4f);
+                DrawLine(new Vector2(-halfLen, 0f), new Vector2(-halfLen - 3f, 2.8f), _coreColor, 1.4f);
+                break;
+            }
+            case 19u: // 凛冬喷射器寒霜粒子：冰蓝菱形雪晶
+            {
+                var r = MathF.Max(5.2f, _radius * 1.3f) * pulse;
+                DrawCircle(Vector2.Zero, r * 1.55f, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.35f));
+                DrawColoredPolygon(new[]
+                {
+                    new Vector2(0f, -r),
+                    new Vector2(r * 0.85f, 0f),
+                    new Vector2(0f, r),
+                    new Vector2(-r * 0.85f, 0f),
+                }, _coreColor);
+                DrawCircle(Vector2.Zero, r * 0.38f, Colors.White);
+                break;
+            }
+            case 20u: // 回旋飞刃：高速旋转双刃月牙飞轮
+            {
+                var r = MathF.Max(8.2f, _radius * 1.65f);
+                DrawArc(Vector2.Zero, r * 1.25f, 0f, Mathf.Tau, 18, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.42f), 2.2f);
+                for (var blade = 0; blade < 2; blade++)
+                {
+                    var baseAng = _spinAngle + blade * MathF.PI;
+                    DrawArc(Vector2.Zero, r, baseAng - 0.85f, baseAng + 0.85f, 10, _coreColor, 3.6f);
+                    DrawArc(Vector2.Zero, r * 0.92f, baseAng - 0.65f, baseAng + 0.65f, 8, Colors.White, 1.5f);
+                    var tip = Vector2.FromAngle(baseAng + 0.85f) * r;
+                    DrawCircle(tip, 2.0f, Colors.White);
+                }
+                DrawCircle(Vector2.Zero, 3.0f, new Color("1e293b"));
+                DrawCircle(Vector2.Zero, 1.8f, _coreColor);
+                break;
+            }
+            case 21u: // 感应毒雷：深铁圆壳 + 绿光闪烁中心灯 + 脉动感应圈
+            {
+                var blink = 0.5f + 0.5f * MathF.Sin(_pulseTime * 1.35f);
+                var sensorR = 17.5f + 3.0f * blink;
+                var green = new Color("4ade80");
+                var acid = new Color("a3e635");
+
+                // 绿色感应圈（虚线圆弧 + 柔和底填充）
+                DrawCircle(Vector2.Zero, sensorR, new Color(green.R, green.G, green.B, 0.10f + 0.10f * blink));
+                const int dashes = 10;
+                for (var i = 0; i < dashes; i++)
+                {
+                    var a0 = _pulseTime * 0.08f + i * (Mathf.Tau / dashes);
+                    var a1 = a0 + (Mathf.Tau / dashes) * 0.55f;
+                    DrawArc(Vector2.Zero, sensorR, a0, a1, 3, new Color(acid.R, acid.G, acid.B, 0.55f + 0.40f * blink), 1.8f);
+                }
+
+                // 地雷壳体与闪烁绿灯
+                var bodyR = MathF.Max(6.2f, _radius * 1.15f);
+                DrawCircle(Vector2.Zero, bodyR + 1.2f, new Color("14161f"));
+                DrawCircle(Vector2.Zero, bodyR, new Color("334155"));
+                DrawArc(Vector2.Zero, bodyR * 0.72f, 0f, Mathf.Tau, 12, new Color("65a30d"), 1.4f);
+                DrawCircle(Vector2.Zero, 2.6f + 0.8f * blink, blink > 0.55f ? new Color("dcfce7") : green);
+                break;
+            }
+            case 22u: // 圣光医疗弹：翠绿圣光十字弹
+            {
+                var r = MathF.Max(5.8f, _radius * 1.25f) * pulse;
+                DrawCircle(Vector2.Zero, r * 1.65f, new Color("4ade80", 0.38f));
+                DrawRect(new Rect2(-r * 0.35f, -r, r * 0.70f, r * 2f), new Color("a7f3d0"));
+                DrawRect(new Rect2(-r, -r * 0.35f, r * 2f, r * 0.70f), new Color("a7f3d0"));
+                DrawCircle(Vector2.Zero, r * 0.38f, Colors.White);
+                break;
+            }
+            case 23u: // 引力牵引球：深紫坍缩黑洞球
+            {
+                var r = MathF.Max(6.4f, _radius * 1.3f) * pulse;
+                DrawCircle(Vector2.Zero, r * 2.0f, new Color("7c3aed", 0.35f));
+                DrawArc(Vector2.Zero, r * 1.45f, _pulseTime * 0.5f, _pulseTime * 0.5f + Mathf.Tau, 16, new Color("c084fc", 0.90f), 1.9f);
+                DrawCircle(Vector2.Zero, r * 0.85f, new Color("1e1b4b"));
+                DrawArc(Vector2.Zero, r * 0.85f, 0f, Mathf.Tau, 14, new Color("e879f9"), 1.6f);
+                break;
+            }
+            case 24u: // 信号枪信号弹：炽亮橙金拖尾弹
+            {
+                var r = MathF.Max(5.4f, _radius * 1.2f) * pulse;
+                DrawCircle(Vector2.Zero, r * 2.0f, new Color("fb923c", 0.48f));
+                DrawCircle(Vector2.Zero, r, new Color("fbbf24"));
+                DrawCircle(Vector2.Zero, r * 0.52f, Colors.White);
                 break;
             }
             default:

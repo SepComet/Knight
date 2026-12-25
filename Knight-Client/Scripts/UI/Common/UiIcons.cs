@@ -59,6 +59,15 @@ public static class UiIcons
         {
             <= 1u => "res://Textures/UI/Weapons/weapon_1.png",
             >= 2u and <= 14u => $"res://Textures/UI/Weapons/weapon_{weaponId}.png",
+            15u => "res://Textures/UI/Weapons/weapon_5.png",   // 复合长弓
+            16u => "res://Textures/UI/Weapons/weapon_7.png",   // 脉冲激光枪
+            17u => "res://Textures/UI/Weapons/weapon_2.png",   // 凛冬喷射器
+            18u => "res://Textures/UI/Weapons/weapon_12.png",  // 回旋飞刃
+            19u => "res://Textures/UI/Weapons/weapon_4.png",   // 感应毒雷
+            20u => "res://Textures/UI/Weapons/weapon_14.png",  // 震地重锤
+            21u => "res://Textures/UI/Weapons/weapon_9.png",   // 圣光医疗枪
+            22u => "res://Textures/UI/Weapons/weapon_7.png",   // 引力牵引枪
+            23u => "res://Textures/UI/Weapons/weapon_8.png",   // 标记信号枪
             _ => "res://Textures/UI/Weapons/weapon_8.png",
         };
     }

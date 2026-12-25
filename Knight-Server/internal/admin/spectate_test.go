@@ -335,7 +335,8 @@ func TestRoomGM_AllCommandsValidationAndAudit(t *testing.T) {
 		map[string]any{"command": "clear_enemies", "reason": "   "},
 		map[string]any{"command": "airdrop", "config_id": 0, "reason": "drop"},
 		map[string]any{"command": "airdrop", "config_id": 99, "reason": "drop"},
-		map[string]any{"command": "airdrop", "config_id": 108, "reason": "drop"},
+		map[string]any{"command": "airdrop", "config_id": 100, "reason": "drop"},
+		map[string]any{"command": "airdrop", "config_id": 124, "reason": "drop"},
 		map[string]any{"command": "airdrop", "config_id": 2, "uid": "not-a-uid", "reason": "drop"},
 		map[string]any{"command": "kick", "reason": "kick without uid"},
 		map[string]any{"command": "kick", "uid": "", "reason": "kick empty uid"},
@@ -442,5 +443,49 @@ func TestRoomGM_AllCommandsValidationAndAudit(t *testing.T) {
 	}
 	if len(players.kickedUIDs) != 1 || st.auditCount() != auditsBefore {
 		t.Fatalf("failed GM commands must not kick or write audit logs")
+	}
+}
+
+func TestRoomGM_AirdropD2WeaponBoxes115To123(t *testing.T) {
+	st := newFakeStore()
+	spec := &fakeSpectator{
+		frames: map[uint32]RadarFrame{20: sampleRadarFrame(20)},
+	}
+	cfg := DefaultConfig()
+	srv := NewServer(cfg, Deps{
+		Store:     st,
+		Spectator: spec,
+	})
+	defer srv.Close()
+	h := srv.Handler()
+	tok := loginAdmin(t, h, cfg.Username, cfg.Password)
+
+	// All D2 weapon boxes (115..123, corresponding to weapons 15..23) must be accepted.
+	for cfgID := uint32(115); cfgID <= 123; cfgID++ {
+		rec := doReq(t, h, http.MethodPost, "/api/admin/rooms/20/gm", tok, map[string]any{
+			"command":   "airdrop",
+			"uid":       fmt.Sprintf("%d", testUID1),
+			"config_id": cfgID,
+			"reason":    fmt.Sprintf("空投 D2 武器箱 %d", cfgID),
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("airdrop D2 weapon box %d: expected 200, got %d (%s)", cfgID, rec.Code, rec.Body.String())
+		}
+		lastCall := spec.gmCalls[len(spec.gmCalls)-1]
+		if lastCall.cmd.ConfigID != cfgID {
+			t.Fatalf("expected gm call ConfigID=%d, got %d", cfgID, lastCall.cmd.ConfigID)
+		}
+	}
+
+	// Out-of-range weapon box IDs (100, 124, 999) must still be rejected with 400.
+	for _, badID := range []uint32{100, 124, 999} {
+		rec := doReq(t, h, http.MethodPost, "/api/admin/rooms/20/gm", tok, map[string]any{
+			"command":   "airdrop",
+			"config_id": badID,
+			"reason":    "invalid weapon box",
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("airdrop invalid weapon box %d: expected 400, got %d (%s)", badID, rec.Code, rec.Body.String())
+		}
 	}
 }

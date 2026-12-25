@@ -617,6 +617,9 @@ func (s *Server) defaultWorldCatalogData(rt RuntimeParams) ConfigCatalogData {
 			KnockbackForce:    w.KnockbackForce,
 			ChainRadius:       w.ChainRadius,
 			HomingTurnRateDeg: w.HomingTurnRateDeg,
+			ChargeMaxSec:      w.ChargeMaxSec,
+			ElementType:       w.ElementType,
+			SpecialValue:      w.SpecialValue,
 		})
 	}
 
@@ -900,16 +903,35 @@ func isMeleeWeaponKey(base ConfigCatalogData, key string) bool {
 	return false
 }
 
+func isZeroSpeedWeaponKey(base ConfigCatalogData, key string) bool {
+	id64, err := strconv.ParseUint(key, 10, 32)
+	if err != nil {
+		return false
+	}
+	id := uint32(id64)
+	for _, w := range base.Weapons {
+		if w.ID == id {
+			return w.Category == int32(world.WeaponCategoryMelee) || w.FireMode == int32(world.FireBeam)
+		}
+	}
+	if world.IsValidWeaponID(id) {
+		w := world.GetWeaponConfig(id)
+		return w.Category == world.WeaponCategoryMelee || w.Mode == world.FireBeam
+	}
+	return false
+}
+
 func parseAndValidateScopePatch(scope string, raw json.RawMessage) (map[string]any, error) {
-	return parseAndValidateScopePatchWithMelee(scope, raw, false)
+	return parseAndValidateScopePatchWithFlags(scope, raw, false, false)
 }
 
 func parseAndValidateScopePatchForItem(scope, key string, base ConfigCatalogData, raw json.RawMessage) (map[string]any, error) {
 	isMelee := scope == configScopeWeapon && isMeleeWeaponKey(base, key)
-	return parseAndValidateScopePatchWithMelee(scope, raw, isMelee)
+	allowZeroSpeed := scope == configScopeWeapon && isZeroSpeedWeaponKey(base, key)
+	return parseAndValidateScopePatchWithFlags(scope, raw, isMelee, allowZeroSpeed)
 }
 
-func parseAndValidateScopePatchWithMelee(scope string, raw json.RawMessage, isMelee bool) (map[string]any, error) {
+func parseAndValidateScopePatchWithFlags(scope string, raw json.RawMessage, isMelee, allowZeroSpeed bool) (map[string]any, error) {
 	if scope == configScopeRuntime {
 		ov, err := parseAndValidateRuntimePatch(raw)
 		if err != nil {
@@ -1020,7 +1042,7 @@ func parseAndValidateScopePatchWithMelee(scope string, raw json.RawMessage, isMe
 			case "projectile_speed":
 				minSpeed := 0.01
 				allowZero := false
-				if isMelee {
+				if isMelee || allowZeroSpeed {
 					minSpeed = 0
 					allowZero = true
 				}
@@ -1087,6 +1109,24 @@ func parseAndValidateScopePatchWithMelee(scope string, raw json.RawMessage, isMe
 				fv, err := parseJSONFloat(v, world.WeaponHomingTurnRateDegMin, world.WeaponHomingTurnRateDegMax, true)
 				if err != nil {
 					return nil, fmt.Errorf("weapon.homing_turn_rate_deg: %w", err)
+				}
+				out[k] = fv
+			case "charge_max_sec":
+				fv, err := parseJSONFloat(v, world.WeaponChargeMaxSecMin, world.WeaponChargeMaxSecMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.charge_max_sec: %w", err)
+				}
+				out[k] = fv
+			case "element_type":
+				iv, err := parseJSONInt(v, 0, world.WeaponElementMaskMax)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.element_type: %w", err)
+				}
+				out[k] = iv
+			case "special_value":
+				fv, err := parseJSONFloat(v, world.WeaponSpecialValueMin, world.WeaponSpecialValueMax, true)
+				if err != nil {
+					return nil, fmt.Errorf("weapon.special_value: %w", err)
 				}
 				out[k] = fv
 			case "can_destroy_bullets":

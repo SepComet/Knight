@@ -119,45 +119,85 @@ public sealed record WeaponCatalogEntry(
     float LungeDistance = 0f,
     float KnockbackForce = 0f,
     float ChainRadius = 0f,
-    float HomingTurnRateDeg = 0f)
+    float HomingTurnRateDeg = 0f,
+    float ChargeMaxSec = 0f,
+    int ElementType = 0,
+    float SpecialValue = 0f)
 {
     public bool IsMelee => Category == GameCatalog.WeaponCategoryMelee;
+    public bool IsChargeWeapon => FireMode == GameCatalog.FireModeCharge && ChargeMaxSec > 0f;
 
     public MeleeAttackStyle AttackStyle => FireMode switch
     {
         GameCatalog.FireModeMeleeSlash => MeleeAttackStyle.MeleeStyleSlash,
         GameCatalog.FireModeMeleeThrust => MeleeAttackStyle.MeleeStyleThrust,
+        GameCatalog.FireModeMeleeSlam => MeleeAttackStyle.MeleeStyleSlam,
         _ => MeleeAttackStyle.MeleeStyleNone,
     };
 
     public string CompactName => !string.IsNullOrWhiteSpace(ShortName) ? ShortName : DisplayName;
 
+    public string ElementTag => GameCatalog.FormatElementTag(ElementType);
+
+    public string ModeShortTag => FireMode switch
+    {
+        GameCatalog.FireModeCharge => "蓄力",
+        GameCatalog.FireModeBeam => "光束",
+        GameCatalog.FireModeSpray => "喷射",
+        GameCatalog.FireModeBoomerang => "回旋",
+        GameCatalog.FireModeMine => "毒雷",
+        GameCatalog.FireModeMeleeSlam => "震地",
+        GameCatalog.FireModeMedic => "医疗",
+        GameCatalog.FireModeGravity => "牵引",
+        GameCatalog.FireModeFlare => "标记",
+        _ => ElementTag,
+    };
+
     public string StatsSummary
     {
         get
         {
+            var elemSuffix = string.IsNullOrEmpty(ElementTag) ? "" : $" · {ElementTag}";
             if (IsMelee)
             {
-                var style = AttackStyle == MeleeAttackStyle.MeleeStyleThrust ? "突刺" : "挥砍";
+                var style = AttackStyle switch
+                {
+                    MeleeAttackStyle.MeleeStyleThrust => "突刺",
+                    MeleeAttackStyle.MeleeStyleSlam => "震地",
+                    _ => "挥砍",
+                };
                 var extra = CanDestroyBullets ? " · 消弹" : "";
+                if (AttackStyle == MeleeAttackStyle.MeleeStyleSlam && SpecialValue > 0f)
+                    extra += " · 眩晕";
                 if (ChainRadius > 0f)
                     extra += " · 连锁";
-                return $"近战{style} · 伤害 {Damage}{extra} · 耗蓝 {EnergyCost}";
+                return $"近战{style} · 伤害 {Damage}{extra}{elemSuffix} · 耗蓝 {EnergyCost}";
             }
 
             var dmg = PelletCount > 1 ? $"伤害 {Damage}×{PelletCount}" : $"伤害 {Damage}";
-            var rangedExtra = BounceCount > 0
-                ? $" · 反弹{BounceCount}"
-                : HomingTurnRateDeg > 0f
-                    ? " · 追踪"
-                    : SplashRadius > 0f && PierceCount > 1
-                        ? $" · 穿透{PierceCount}"
-                        : SplashRadius > 0f
-                            ? " · 范围爆炸"
-                            : PierceCount > 1
-                                ? $" · 穿透{PierceCount}"
-                                : "";
-            return $"{dmg}{rangedExtra} · 耗蓝 {EnergyCost}";
+            var rangedExtra = FireMode switch
+            {
+                GameCatalog.FireModeCharge => " · 蓄力",
+                GameCatalog.FireModeBeam => " · 穿透光束",
+                GameCatalog.FireModeSpray => " · 扇形喷射",
+                GameCatalog.FireModeBoomerang => " · 回旋穿透",
+                GameCatalog.FireModeMine => " · 感应地雷",
+                GameCatalog.FireModeMedic => " · 治疗队友",
+                GameCatalog.FireModeGravity => " · 引力聚怪",
+                GameCatalog.FireModeFlare => " · 暴击标记",
+                _ => BounceCount > 0
+                    ? $" · 反弹{BounceCount}"
+                    : HomingTurnRateDeg > 0f
+                        ? " · 追踪"
+                        : SplashRadius > 0f && PierceCount > 1
+                            ? $" · 穿透{PierceCount}"
+                            : SplashRadius > 0f
+                                ? " · 范围爆炸"
+                                : PierceCount > 1
+                                    ? $" · 穿透{PierceCount}"
+                                    : "",
+            };
+            return $"{dmg}{rangedExtra}{elemSuffix} · 耗蓝 {EnergyCost}";
         }
     }
 }
@@ -330,7 +370,10 @@ public sealed record WeaponCatalogOverride(
     float? LungeDistance = null,
     float? KnockbackForce = null,
     float? ChainRadius = null,
-    float? HomingTurnRateDeg = null);
+    float? HomingTurnRateDeg = null,
+    float? ChargeMaxSec = null,
+    int? ElementType = null,
+    float? SpecialValue = null);
 
 /// <summary>服务端 /api/v1/catalog 热更覆盖补丁。</summary>
 public sealed record RemoteCatalogPatch(
@@ -383,6 +426,15 @@ public static class GameCatalog
     public const int FireModeBounce = 4;
     public const int FireModeMeleeSlash = 5;
     public const int FireModeMeleeThrust = 6;
+    public const int FireModeCharge = 7;
+    public const int FireModeBeam = 8;
+    public const int FireModeSpray = 9;
+    public const int FireModeBoomerang = 10;
+    public const int FireModeMine = 11;
+    public const int FireModeMeleeSlam = 12;
+    public const int FireModeMedic = 13;
+    public const int FireModeGravity = 14;
+    public const int FireModeFlare = 15;
 
     public const uint StatusFlagInvulnerable = 1u;
     public const uint StatusFlagShield = 2u;
@@ -396,6 +448,20 @@ public static class GameCatalog
 
     public const uint MarkFlagWeaknessBeacon = 1u;
     public const uint MarkFlagShadowRift = 2u;
+    /// <summary>信号枪暴击标记位（MarkMask bit2 = 4）。</summary>
+    public const uint MarkFlagFlareCrit = 4u;
+
+    public static string FormatElementTag(int elementType)
+    {
+        if (elementType <= 0)
+            return "";
+        var mask = (uint)elementType;
+        if ((mask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u) return "灼烧";
+        if ((mask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u) return "冰冻";
+        if ((mask & (uint)ElementStatusFlag.ElementStatusShock) != 0u) return "感电";
+        if ((mask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u) return "中毒";
+        return "";
+    }
 
     /// <summary>刺客暗影残像移速加成倍率（与服务端 ShadowBoost 1.2x 对齐）。</summary>
     public const float ShadowBoostMoveMultiplier = 1.2f;
@@ -795,7 +861,10 @@ public static class GameCatalog
                 LungeDistance: Math.Max(0f, row.LungeDistance),
                 KnockbackForce: Math.Max(0f, row.KnockbackForce),
                 ChainRadius: Math.Max(0f, row.ChainRadius),
-                HomingTurnRateDeg: Math.Max(0f, row.HomingTurnRateDeg));
+                HomingTurnRateDeg: Math.Max(0f, row.HomingTurnRateDeg),
+                ChargeMaxSec: float.IsFinite(row.ChargeMaxSec) ? Math.Max(0f, row.ChargeMaxSec) : 0f,
+                ElementType: Math.Max(0, row.ElementType),
+                SpecialValue: float.IsFinite(row.SpecialValue) ? Math.Max(0f, row.SpecialValue) : 0f);
         }
 
         if (byId.Count == 0)
@@ -1094,7 +1163,7 @@ public static class GameCatalog
                         ShopPrice = ov.ShopPrice is >= 0 ? ov.ShopPrice.Value : cur.ShopPrice,
                         CooldownSec = ov.CooldownSec is float cd && float.IsFinite(cd) && cd > 0f ? cd : cur.CooldownSec,
                         Damage = ov.Damage is > 0 ? ov.Damage.Value : cur.Damage,
-                        ProjectileSpeed = ov.ProjectileSpeed is float ps && float.IsFinite(ps) && (nextIsMelee ? ps >= 0f : ps > 0f) ? ps : cur.ProjectileSpeed,
+                        ProjectileSpeed = ov.ProjectileSpeed is float ps && float.IsFinite(ps) && (nextIsMelee || cur.FireMode == FireModeBeam ? ps >= 0f : ps > 0f) ? ps : cur.ProjectileSpeed,
                         Range = ov.Range is float rng && float.IsFinite(rng) && rng > 0f ? rng : cur.Range,
                         PelletCount = ov.PelletCount is int pc && (nextIsMelee ? pc >= 0 : pc > 0) ? pc : cur.PelletCount,
                         SpreadDeg = ov.SpreadDeg is float spr && float.IsFinite(spr) && spr >= 0f ? spr : cur.SpreadDeg,
@@ -1112,6 +1181,9 @@ public static class GameCatalog
                         KnockbackForce = ov.KnockbackForce is float kb && float.IsFinite(kb) && kb >= 0f ? kb : cur.KnockbackForce,
                         ChainRadius = ov.ChainRadius is float ch && float.IsFinite(ch) && ch >= 0f ? ch : cur.ChainRadius,
                         HomingTurnRateDeg = ov.HomingTurnRateDeg is float ht && float.IsFinite(ht) && ht >= 0f ? ht : cur.HomingTurnRateDeg,
+                        ChargeMaxSec = ov.ChargeMaxSec is float chgMax && float.IsFinite(chgMax) && chgMax >= 0f ? chgMax : cur.ChargeMaxSec,
+                        ElementType = ov.ElementType is >= 0 ? ov.ElementType.Value : cur.ElementType,
+                        SpecialValue = ov.SpecialValue is float sv && float.IsFinite(sv) && sv >= 0f ? sv : cur.SpecialValue,
                     };
                 }
             }

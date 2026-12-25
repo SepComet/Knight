@@ -33,6 +33,8 @@ import type {
   WeaponConfigItem,
 } from '@/types/admin'
 import {
+  WEAPON_LIST,
+  formatElementMask,
   getCharacterMeta,
   getEnemyMeta,
   getItemSprite,
@@ -60,7 +62,7 @@ const searchKeyword = ref('')
 interface FieldSpec {
   key: string
   label: string
-  kind?: 'number' | 'boolean' | 'percent'
+  kind?: 'number' | 'boolean' | 'percent' | 'element'
   integer?: boolean
   unit?: string
   visibility?: 'all' | 'ranged' | 'melee'
@@ -85,6 +87,9 @@ const WEAPON_FIELDS: FieldSpec[] = [
   { key: 'energy_cost', label: '能量消耗', integer: true, visibility: 'all' },
   { key: 'shop_price', label: '商店售价', integer: true, visibility: 'all' },
   { key: 'crit_rate', label: '暴击率', kind: 'percent', visibility: 'all' },
+  { key: 'charge_max_sec', label: '最大蓄力', unit: 's', visibility: 'all' },
+  { key: 'element_type', label: '元素异常', kind: 'element', integer: true, visibility: 'all' },
+  { key: 'special_value', label: '特性参数', visibility: 'all' },
   // Ranged stats
   { key: 'projectile_speed', label: '弹道速度', visibility: 'ranged' },
   { key: 'pellet_count', label: '弹丸数', integer: true, visibility: 'ranged' },
@@ -125,6 +130,15 @@ const FIRE_MODE_LABELS: Record<number, string> = {
   4: '反弹',
   5: '挥砍',
   6: '突刺',
+  7: '蓄力',
+  8: '光束',
+  9: '喷射',
+  10: '回旋',
+  11: '地雷',
+  12: '震地重锤',
+  13: '医疗',
+  14: '引力牵引',
+  15: '信号标记',
 }
 
 function isMeleeWeapon(wpn?: WeaponConfigItem | Record<string, unknown>): boolean {
@@ -184,6 +198,7 @@ function approxEqual(a: number, b: number): boolean {
 function formatVal(v: ConfigPatchValue, spec?: FieldSpec): string {
   if (spec?.kind === 'boolean' || typeof v === 'boolean') return v ? '支持' : '不支持'
   if (!Number.isFinite(v)) return '—'
+  if (spec?.kind === 'element') return formatElementMask(v)
   if (spec?.kind === 'percent') return `${Math.round(v * 100)}%`
   const formatted = spec?.integer || Number.isInteger(v) ? String(v) : Number(v.toFixed(3)).toString()
   return spec?.unit ? `${formatted} ${spec.unit}` : formatted
@@ -198,8 +213,40 @@ function matchesSearch(keyword: string, ...fields: Array<string | number | undef
 // ===== Read-Only Luban Baseline Arrays =====
 const characters = computed(() => normalizeList<CharacterConfigItem>(data.value?.base?.characters))
 const weapons = computed(() => normalizeList<WeaponConfigItem>(data.value?.base?.weapons))
+const effectiveWeaponMap = computed(() => {
+  const map = new Map<number, WeaponConfigItem>()
+  for (const w of normalizeList<WeaponConfigItem>(data.value?.effective?.weapons)) {
+    map.set(w.id, w)
+  }
+  return map
+})
 const enemies = computed(() => normalizeList<EnemyConfigItem>(data.value?.base?.enemies))
 const items = computed(() => normalizeList<ItemConfigItem>(data.value?.base?.items))
+
+function getWeaponEffective(wpn: WeaponConfigItem): WeaponConfigItem {
+  return effectiveWeaponMap.value.get(wpn.id) ?? wpn
+}
+
+function getWeaponOverride(wpnId: number): Record<string, ConfigPatchValue | undefined> | undefined {
+  return data.value?.overrides?.weapon?.[String(wpnId)] ?? undefined
+}
+
+function isWeaponOverridden(wpnId: number): boolean {
+  const ov = getWeaponOverride(wpnId)
+  return Boolean(ov && Object.keys(ov).length > 0)
+}
+
+function isWeaponFieldOverridden(wpn: WeaponConfigItem, spec: FieldSpec): boolean {
+  const ov = getWeaponOverride(wpn.id)
+  if (ov && Object.prototype.hasOwnProperty.call(ov, spec.key)) return true
+  const eff = getWeaponEffective(wpn)
+  const baseVal = readFieldValue(wpn as unknown as Record<string, unknown>, spec)
+  const effVal = readFieldValue(eff as unknown as Record<string, unknown>, spec)
+  if (typeof baseVal === 'boolean' || typeof effVal === 'boolean') {
+    return baseVal !== effVal
+  }
+  return !approxEqual(baseVal, effVal)
+}
 
 const rangedWeaponCount = computed(() => weapons.value.filter((w) => !isMeleeWeapon(w)).length)
 const meleeWeaponCount = computed(() => weapons.value.filter((w) => isMeleeWeapon(w)).length)
@@ -220,7 +267,17 @@ const filteredWeapons = computed(() => {
         : weapons.value
   return byCat.filter((w) => {
     const meta = getWeaponMeta(w.id)
-    return matchesSearch(searchKeyword.value, w.id, w.name, w.display_name, meta.displayName, w.description)
+    const eff = getWeaponEffective(w)
+    return matchesSearch(
+      searchKeyword.value,
+      w.id,
+      w.name,
+      w.display_name,
+      meta.displayName,
+      w.description,
+      getFireModeLabel(w.fire_mode),
+      formatElementMask(eff.element_type),
+    )
   })
 })
 
@@ -475,7 +532,7 @@ onMounted(loadConfig)
           @click="activeTab = 'weapon'"
         >
           <Crosshair class="w-3.5 h-3.5" />
-          <span>武器库 ({{ weapons.length || 14 }})</span>
+          <span>武器库 ({{ weapons.length || WEAPON_LIST.length }})</span>
           <Lock class="w-3 h-3 opacity-60" />
         </button>
 
@@ -863,6 +920,7 @@ onMounted(loadConfig)
         v-for="wpn in filteredWeapons"
         :key="wpn.id"
         class="ops-card p-4 space-y-3.5"
+        :class="isWeaponOverridden(wpn.id) ? 'border-gold/55' : ''"
       >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -898,31 +956,43 @@ onMounted(loadConfig)
                   {{ getFireModeLabel(wpn.fire_mode) }}
                 </span>
                 <span
-                  v-if="wpn.crit_rate !== undefined"
+                  v-if="(getWeaponEffective(wpn).element_type ?? 0) > 0"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-hp/15 text-hp border border-hp/40"
+                >
+                  元素：{{ formatElementMask(getWeaponEffective(wpn).element_type) }}
+                </span>
+                <span
+                  v-if="(getWeaponEffective(wpn).charge_max_sec ?? 0) > 0"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums bg-energy/15 text-energy border border-energy/40"
+                >
+                  蓄力 {{ getWeaponEffective(wpn).charge_max_sec }}s
+                </span>
+                <span
+                  v-if="getWeaponEffective(wpn).crit_rate !== undefined"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums bg-gold/10 text-gold/90 border border-gold/30"
                 >
-                  暴击 {{ formatPct(wpn.crit_rate) }}
+                  暴击 {{ formatPct(getWeaponEffective(wpn).crit_rate) }}
                 </span>
                 <span
-                  v-if="!isMeleeWeapon(wpn) && (wpn.bounce_count ?? 0) > 0"
+                  v-if="!isMeleeWeapon(wpn) && (getWeaponEffective(wpn).bounce_count ?? 0) > 0"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-energy/15 text-energy border border-energy/40"
                 >
-                  反弹×{{ wpn.bounce_count }}
+                  反弹×{{ getWeaponEffective(wpn).bounce_count }}
                 </span>
                 <span
-                  v-if="!isMeleeWeapon(wpn) && (wpn.homing_turn_rate_deg ?? 0) > 0"
+                  v-if="!isMeleeWeapon(wpn) && (getWeaponEffective(wpn).homing_turn_rate_deg ?? 0) > 0"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-healthy/15 text-healthy border border-healthy/40"
                 >
                   追踪
                 </span>
                 <span
-                  v-if="isMeleeWeapon(wpn) && wpn.can_destroy_bullets"
+                  v-if="isMeleeWeapon(wpn) && getWeaponEffective(wpn).can_destroy_bullets"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-healthy/15 text-healthy border border-healthy/40"
                 >
                   可消弹
                 </span>
                 <span
-                  v-if="isMeleeWeapon(wpn) && (wpn.chain_radius ?? 0) > 0"
+                  v-if="isMeleeWeapon(wpn) && (getWeaponEffective(wpn).chain_radius ?? 0) > 0"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-energy/15 text-energy border border-energy/40"
                 >
                   闪电链
@@ -934,7 +1004,16 @@ onMounted(loadConfig)
             </div>
           </div>
 
-          <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border">
+          <span
+            v-if="isWeaponOverridden(wpn.id)"
+            class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-gold/20 text-gold border border-gold/50"
+          >
+            已热更覆盖
+          </span>
+          <span
+            v-else
+            class="px-2 py-0.5 rounded text-[10px] font-mono bg-obsidian text-slate-400 border border-border"
+          >
             Luban 只读
           </span>
         </div>
@@ -943,18 +1022,43 @@ onMounted(loadConfig)
           <div
             v-for="f in visibleWeaponFields(wpn)"
             :key="f.key"
-            class="p-2.5 rounded-lg bg-obsidian border border-border space-y-1"
+            class="p-2.5 rounded-lg bg-obsidian border space-y-1"
+            :class="isWeaponFieldOverridden(wpn, f) ? 'border-gold/50' : 'border-border'"
           >
-            <div class="text-[11px] text-slate-400">{{ f.label }}</div>
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] text-slate-400">{{ f.label }}</span>
+              <span
+                v-if="isWeaponFieldOverridden(wpn, f)"
+                class="text-[9px] font-mono px-1 rounded bg-gold/20 text-gold"
+              >
+                覆盖
+              </span>
+            </div>
             <div
               v-if="f.kind === 'boolean'"
               class="text-xs font-mono font-semibold"
-              :class="readBooleanField(wpn as unknown as Record<string, unknown>, f.key) ? 'text-healthy' : 'text-slate-500'"
+              :class="
+                isWeaponFieldOverridden(wpn, f)
+                  ? 'text-gold'
+                  : readBooleanField(getWeaponEffective(wpn) as unknown as Record<string, unknown>, f.key)
+                    ? 'text-healthy'
+                    : 'text-slate-500'
+              "
             >
-              {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
+              {{ formatVal(readFieldValue(getWeaponEffective(wpn) as unknown as Record<string, unknown>, f), f) }}
             </div>
-            <div v-else class="text-sm font-bold font-mono tabular-nums text-slate-100">
-              {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
+            <div
+              v-else
+              class="text-sm font-bold font-mono tabular-nums"
+              :class="isWeaponFieldOverridden(wpn, f) ? 'text-gold' : 'text-slate-100'"
+            >
+              {{ formatVal(readFieldValue(getWeaponEffective(wpn) as unknown as Record<string, unknown>, f), f) }}
+            </div>
+            <div
+              v-if="isWeaponFieldOverridden(wpn, f)"
+              class="text-[10px] font-mono text-slate-500 tabular-nums"
+            >
+              默认: {{ formatVal(readFieldValue(wpn as unknown as Record<string, unknown>, f), f) }}
             </div>
           </div>
         </div>

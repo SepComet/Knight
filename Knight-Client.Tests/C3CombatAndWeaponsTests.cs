@@ -71,7 +71,7 @@ public sealed class C3CombatAndWeaponsTests
     {
         LubanTestBootstrap.ReloadFromExportedTres();
 
-        Assert.Equal(14, GameCatalog.Weapons.Count);
+        Assert.Equal(23, GameCatalog.Weapons.Count);
         Assert.Equal(8u, GameCatalog.DefaultWeaponId);
 
         Assert.Equal(0.05f, GameCatalog.GetCharacter(1).BaseCrit, precision: 3);

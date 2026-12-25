@@ -55,6 +55,7 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
     public bool IsDowned { get; private set; }
     public float DownedRatio { get; private set; }
     public float ReviveRatio { get; private set; }
+    public float ChargeRatio { get; private set; }
     public bool IsLocalPlayer { get; set; }
     /// <summary>存活队友观察倒地队友时高亮 2.0u 救援圈。</summary>
     public bool HighlightRescueZone { get; set; }
@@ -75,6 +76,7 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
                 IsDowned = false;
                 DownedRatio = 0f;
                 ReviveRatio = 0f;
+                ChargeRatio = 0f;
                 HighlightRescueZone = false;
                 _accumulator = 0;
             }
@@ -87,6 +89,16 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
         IsDowned = _alive && downed;
         DownedRatio = IsDowned && float.IsFinite(downedRatio) ? Math.Clamp(downedRatio, 0f, 1f) : 0f;
         ReviveRatio = IsDowned && float.IsFinite(reviveRatio) ? Math.Clamp(reviveRatio, 0f, 1f) : 0f;
+        if (IsDowned)
+            ChargeRatio = 0f;
+    }
+
+    /// <summary>同步服务端权威蓄力武器当前蓄力进度（0~1）。</summary>
+    public void ApplyChargeRatio(float chargeRatio)
+    {
+        ChargeRatio = _alive && !IsDowned && float.IsFinite(chargeRatio)
+            ? Math.Clamp(chargeRatio, 0f, 1f)
+            : 0f;
     }
 
     public override void _Ready() => MotionMode = MotionModeEnum.Floating;

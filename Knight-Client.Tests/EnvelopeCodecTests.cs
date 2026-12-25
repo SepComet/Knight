@@ -129,6 +129,7 @@ public class EnvelopeCodecTests
         Assert.Equal(MsgId.MsgPickupRejected, EnvelopeCodec.MsgIdFor<PickupRejected>());
         Assert.Equal(MsgId.MsgWaveWarning, EnvelopeCodec.MsgIdFor<WaveWarning>());
         Assert.Equal(MsgId.MsgComboEvent, EnvelopeCodec.MsgIdFor<ComboEvent>());
+        Assert.Equal(MsgId.MsgBeamEvent, EnvelopeCodec.MsgIdFor<BeamEvent>());
         Assert.Equal(MsgId.MsgSnapshot, EnvelopeCodec.MsgIdFor<Snapshot>());
         Assert.Equal(MsgId.MsgInputBatch, EnvelopeCodec.MsgIdFor<InputBatch>());
     }
@@ -197,6 +198,7 @@ public class EnvelopeCodecTests
             case Envelope.PayloadOneofCase.PickupRejected: envelope.PickupRejected = new PickupRejected(); break;
             case Envelope.PayloadOneofCase.WaveWarning: envelope.WaveWarning = new WaveWarning(); break;
             case Envelope.PayloadOneofCase.ComboEvent: envelope.ComboEvent = new ComboEvent(); break;
+            case Envelope.PayloadOneofCase.BeamEvent: envelope.BeamEvent = new BeamEvent(); break;
             case Envelope.PayloadOneofCase.Snapshot: envelope.Snapshot = new Snapshot(); break;
             case Envelope.PayloadOneofCase.InputBatch: envelope.InputBatch = new InputBatch(); break;
         }

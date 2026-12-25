@@ -67,7 +67,7 @@ func TestCatalogEndpoint(t *testing.T) {
 	if body.ConfigVersion != 1 || body.RuntimeParams.MinPlayers != 2 || body.RuntimeParams.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected default runtime catalog fields: version=%d runtime=%+v", body.ConfigVersion, body.RuntimeParams)
 	}
-	if body.MaxCharacterLevel != 7 || len(body.Characters) != 6 || len(body.Weapons) != 14 {
+	if body.MaxCharacterLevel != 7 || len(body.Characters) != 6 || len(body.Weapons) != 23 {
 		t.Fatalf("unexpected catalog: %+v", body)
 	}
 	wantCosts := []uint64{50, 100, 150, 250, 400, 600}

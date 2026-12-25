@@ -170,7 +170,7 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 	}
 	c0 := decodeMap(t, rec)
 	base := c0["base"].(map[string]any)
-	if len(base["characters"].([]any)) != 6 || len(base["weapons"].([]any)) != 14 ||
+	if len(base["characters"].([]any)) != 6 || len(base["weapons"].([]any)) != 23 ||
 		len(base["enemies"].([]any)) != 9 || len(base["items"].([]any)) != 10 {
 		t.Fatalf("unexpected base catalog counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base["characters"].([]any)), len(base["weapons"].([]any)),
@@ -383,5 +383,54 @@ func TestP1DegradedNilDependencies(t *testing.T) {
 	rec := doReq(t, h, http.MethodGet, "/api/admin/config/export-patch", tok, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET export-patch nil deps: expected 200, got %d", rec.Code)
+	}
+}
+
+func TestConfigP1_D2WeaponFieldsWhitelistValidation(t *testing.T) {
+	cat := newFakeConfigCatalog()
+	base := cat.BaseCatalog()
+
+	// 1. Valid D2 weapon patch values (including boundary values) must pass whitelist validation.
+	validCases := []struct {
+		key   string
+		patch string
+	}{
+		{"15", `{"charge_max_sec": 0.9, "element_type": 0, "special_value": 2.2}`},
+		{"15", `{"charge_max_sec": 10.0, "element_type": 31, "special_value": 100.0}`},
+		{"16", `{"charge_max_sec": 0, "element_type": 4, "special_value": 0, "projectile_speed": 0}`},
+	}
+	for _, tc := range validCases {
+		got, err := parseAndValidateScopePatchForItem(configScopeWeapon, tc.key, base, json.RawMessage(tc.patch))
+		if err != nil {
+			t.Fatalf("expected valid D2 weapon patch key=%s patch=%s to pass, got err=%v", tc.key, tc.patch, err)
+		}
+		if _, ok := got["charge_max_sec"]; !ok {
+			t.Fatalf("missing charge_max_sec in parsed patch: %v", got)
+		}
+		if _, ok := got["element_type"]; !ok {
+			t.Fatalf("missing element_type in parsed patch: %v", got)
+		}
+		if _, ok := got["special_value"]; !ok {
+			t.Fatalf("missing special_value in parsed patch: %v", got)
+		}
+	}
+
+	// 2. Out-of-range / wrong-type D2 weapon patch values must be rejected.
+	invalidCases := []struct {
+		name  string
+		patch string
+	}{
+		{"charge_max_sec negative", `{"charge_max_sec": -0.1}`},
+		{"charge_max_sec > 10", `{"charge_max_sec": 10.1}`},
+		{"element_type negative", `{"element_type": -1}`},
+		{"element_type > 31", `{"element_type": 32}`},
+		{"element_type float", `{"element_type": 1.5}`},
+		{"special_value negative", `{"special_value": -0.01}`},
+		{"special_value > 100", `{"special_value": 100.1}`},
+	}
+	for _, tc := range invalidCases {
+		if _, err := parseAndValidateScopePatchForItem(configScopeWeapon, "15", base, json.RawMessage(tc.patch)); err == nil {
+			t.Fatalf("expected invalid D2 weapon patch (%s: %s) to be rejected", tc.name, tc.patch)
+		}
 	}
 }

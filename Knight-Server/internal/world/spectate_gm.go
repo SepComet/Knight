@@ -196,7 +196,7 @@ func (m *Manager) ExecuteGM(roomID uint32, cmd GMCommand) (string, error) {
 	switch cmd.Command {
 	case "airdrop":
 		if !isValidAirdropConfigID(DefaultConfigRegistry().Current(), cmd.ConfigID) {
-			return "", fmt.Errorf("%w: unsupported airdrop config_id=%d (allowed: potions 1..5 or weapon boxes 101..107)", ErrInvalidGMCommand, cmd.ConfigID)
+			return "", fmt.Errorf("%w: unsupported airdrop config_id=%d (allowed: potions 1..5 or valid weapon boxes 100+weapon_id)", ErrInvalidGMCommand, cmd.ConfigID)
 		}
 	case "clear_enemies", "boss_phase2":
 		// no extra pre-check required

@@ -156,12 +156,8 @@ type EnemyEntity struct {
 	ShadowMarkOwnerID  uint32
 	ShadowMarkOwnerUID uint64
 
-	// 轻量灼烧 DoT（供火奥超新星持续灼烧使用，伤害走标准扣血流程）
-	BurnTimer      float32
-	BurnTickTimer  float32
-	BurnDamageTick int32
-	BurnOwnerID    uint32
-	BurnOwnerUID   uint64
+	// 结构化元素异常与战术标记容器（Burn / Freeze / Shock / Poison / Stun / FlareMark）
+	EnemyStatusState
 }
 
 func (e *EnemyEntity) entityType() knight.EntityType {
@@ -200,19 +196,23 @@ func (e *EnemyEntity) toProto() *knight.EntityState {
 	if e.ShadowMarkTimer > 0 {
 		markMask |= MarkMaskShadowMark
 	}
+	if e.FlareMarkTimer > 0 {
+		markMask |= MarkMaskFlareTarget
+	}
 	return &knight.EntityState{
-		EntityId:    e.EntityID,
-		Type:        e.entityType(),
-		PosX:        e.Pos.X,
-		PosY:        e.Pos.Y,
-		Facing:      e.Facing,
-		State:       state,
-		Hp:          e.HP,
-		MaxHp:       e.MaxHP,
-		ConfigId:    e.ConfigID,
-		StatusFlags: e.statusFlags(),
-		MarkMask:    markMask,
-		MarkStacks:  markStacks,
+		EntityId:          e.EntityID,
+		Type:              e.entityType(),
+		PosX:              e.Pos.X,
+		PosY:              e.Pos.Y,
+		Facing:            e.Facing,
+		State:             state,
+		Hp:                e.HP,
+		MaxHp:             e.MaxHP,
+		ConfigId:          e.ConfigID,
+		StatusFlags:       e.statusFlags(),
+		MarkMask:          markMask,
+		MarkStacks:        markStacks,
+		ElementStatusMask: e.ElementStatusMask(),
 	}
 }
 
@@ -277,9 +277,6 @@ func (r *Room) tickEnemies(dtSec float32) {
 		if e.DamagedTimer > 0 {
 			e.DamagedTimer -= dtSec
 		}
-		if e.AttackTimer > 0 {
-			e.AttackTimer -= dtSec
-		}
 		if e.ShieldTimer > 0 {
 			e.ShieldTimer -= dtSec
 			if e.ShieldTimer < 0 {
@@ -287,9 +284,21 @@ func (r *Room) tickEnemies(dtSec float32) {
 			}
 		}
 		r.tickEnemyMarks(e, dtSec)
-		r.tickEnemyBurn(e, dtSec)
+		r.tickEnemyStatusEffects(e, dtSec)
+		if r.phase == phaseClosed {
+			break
+		}
 		if !e.Alive {
 			continue
+		}
+		// 眩晕硬控（普通/精英）：完全停止移动与攻击
+		if e.IsHardStunned() {
+			e.AIState = AIStateIdle
+			e.AnimState = knight.EntityAnimState_ANIM_IDLE
+			continue
+		}
+		if e.AttackTimer > 0 {
+			e.AttackTimer -= dtSec * e.AttackCooldownRate()
 		}
 
 		target := r.nearestAlivePlayer(e.Pos)
@@ -351,9 +360,10 @@ func (r *Room) nearestAlivePlayer(from Vec2) *PlayerEntity {
 }
 
 func (r *Room) moveEnemyToward(e *EnemyEntity, dir Vec2, speed, dtSec float32) {
+	effectiveSpeed := speed * e.MoveSpeedScale()
 	next := Vec2{
-		X: e.Pos.X + dir.X*speed*dtSec,
-		Y: e.Pos.Y + dir.Y*speed*dtSec,
+		X: e.Pos.X + dir.X*effectiveSpeed*dtSec,
+		Y: e.Pos.Y + dir.Y*effectiveSpeed*dtSec,
 	}
 	e.Pos = resolveCollisions(next, e.Radius, r.geom)
 	e.AnimState = knight.EntityAnimState_ANIM_MOVING

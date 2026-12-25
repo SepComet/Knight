@@ -158,10 +158,12 @@ type PlayerEntity struct {
 	PendingInputs []*knight.InputCmd
 	PrevButtons   uint32
 
-	// 武器与连发冷却
+	// 武器与连发/蓄力冷却
 	WeaponCD       float32
 	BurstRemaining int
 	BurstTimer     float32
+	ChargeTime     float32
+	ChargeMaxSec   float32
 
 	// 主动技能冷却
 	SkillCD      float32
@@ -273,6 +275,18 @@ func (p *PlayerEntity) SpendGold(amount uint32) bool {
 	return true
 }
 
+func (p *PlayerEntity) clearCharge() {
+	p.ChargeTime = 0
+	p.ChargeMaxSec = 0
+}
+
+func (p *PlayerEntity) chargeRatio() float32 {
+	if !p.Alive || p.Downed || p.ChargeTime <= 0 || p.ChargeMaxSec <= 0 {
+		return 0
+	}
+	return clampF32(p.ChargeTime/p.ChargeMaxSec, 0, 1)
+}
+
 func (p *PlayerEntity) toProto() *knight.EntityState {
 	state := p.AnimState
 	var downedRatio, reviveRatio float32
@@ -316,6 +330,7 @@ func (p *PlayerEntity) toProto() *knight.EntityState {
 		Gold:              p.Gold,
 		DownedRatio:       downedRatio,
 		ReviveRatio:       reviveRatio,
+		ChargeRatio:       p.chargeRatio(),
 	}
 }
 
@@ -912,6 +927,7 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 	}
 
 	if p.Downed {
+		p.clearCharge()
 		if mx != 0 || my != 0 {
 			spd := p.MoveSpeed
 			if spd <= 0 {
@@ -948,7 +964,7 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 		p.AnimState = knight.EntityAnimState_ANIM_IDLE
 	}
 
-	// 按钮解析：BTN_ATTACK(bit0) 持续；BTN_INTERACT(bit1) 边沿；BTN_SKILL(bit2) 冷却就绪触发；BTN_SWAP_WEAPON(bit3) 边沿切枪
+	// 按钮解析：BTN_ATTACK(bit0) 持续（蓄力武器按住累加、松手边沿发射）；BTN_INTERACT(bit1) 边沿；BTN_SKILL(bit2) 冷却就绪触发；BTN_SWAP_WEAPON(bit3) 边沿切枪
 	btns := cmd.Buttons
 	if (btns&uint32(knight.InputButtons_BTN_SWAP_WEAPON) != 0) && (p.PrevButtons&uint32(knight.InputButtons_BTN_SWAP_WEAPON) == 0) {
 		r.trySwapWeapon(p)
@@ -956,8 +972,32 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 	if btns&uint32(knight.InputButtons_BTN_SKILL) != 0 {
 		r.triggerPlayerSkill(p, cmd)
 	}
-	if btns&uint32(knight.InputButtons_BTN_ATTACK) != 0 {
-		r.tryFireWeapon(p)
+	w := r.weaponConfig(p.WeaponID)
+	attackHeld := btns&uint32(knight.InputButtons_BTN_ATTACK) != 0
+	if w.Mode == FireCharge {
+		hasEnergy := w.EnergyCost <= 0 || p.Energy >= w.EnergyCost
+		if attackHeld {
+			if !hasEnergy {
+				p.clearCharge()
+			} else if p.ChargeTime > 0 || p.WeaponCD <= 0 {
+				maxSec := w.ChargeMaxSec
+				if maxSec <= 0 {
+					maxSec = 0.9
+				}
+				p.ChargeMaxSec = maxSec
+				p.ChargeTime += stepSec
+				if p.ChargeTime > maxSec {
+					p.ChargeTime = maxSec
+				}
+			}
+		} else if p.ChargeTime > 0 {
+			r.releaseChargeWeapon(p, w)
+		}
+	} else {
+		p.clearCharge()
+		if attackHeld {
+			r.tryFireWeapon(p)
+		}
 	}
 	if (btns&uint32(knight.InputButtons_BTN_INTERACT) != 0) && (p.PrevButtons&uint32(knight.InputButtons_BTN_INTERACT) == 0) {
 		r.tryPickupInteract(p)
@@ -1406,6 +1446,7 @@ func (r *Room) resetPlayersForTransition(spawnPoints []Vec2) []*knight.SpawnAssi
 		p.PrevButtons = 0
 		p.BurstRemaining = 0
 		p.BurstTimer = 0
+		p.clearCharge()
 		if p.Alive && p.InvulnTimer < globalCfg.RoomTransitionInvulnSec {
 			p.InvulnTimer = globalCfg.RoomTransitionInvulnSec
 		}
@@ -1665,6 +1706,7 @@ func (r *Room) tickDownedPlayers(dtSec float32) {
 			p.Alive = false
 			p.AnimState = knight.EntityAnimState_ANIM_DEAD
 			p.BurstRemaining = 0
+			p.clearCharge()
 			r.broadcastEntityDespawn([]uint32{p.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
 		}
 	}

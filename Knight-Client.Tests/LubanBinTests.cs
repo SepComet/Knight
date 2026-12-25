@@ -134,7 +134,7 @@ public class LubanBinTests
         using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbprojectileconfig.json"))))
         {
             var serverMap = IndexById(doc.RootElement);
-            Assert.Equal(16, tables.TbProjectileConfig.DataList.Count);
+            Assert.Equal(24, tables.TbProjectileConfig.DataList.Count);
             Assert.Equal(serverMap.Count, tables.TbProjectileConfig.DataList.Count);
             foreach (var c in tables.TbProjectileConfig.DataList)
             {

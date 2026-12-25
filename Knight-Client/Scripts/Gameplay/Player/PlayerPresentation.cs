@@ -6,6 +6,40 @@ using SepCore.Definition;
 
 namespace SepCore.Gameplay.Player;
 
+/// <summary>蓄力武器视觉阶段分类（纯 C#，可直接单元测试）。</summary>
+public enum ChargeVisualStage
+{
+    None = 0,
+    Charging = 1,
+    Full = 2,
+}
+
+/// <summary>蓄力武器视觉渲染参数（纯 C#）。</summary>
+public readonly record struct ChargeVisualInfo(
+    ChargeVisualStage Stage,
+    float Ratio,
+    string PrimaryColorHex,
+    string AccentColorHex);
+
+/// <summary>蓄力武器视觉解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class ChargeVisualResolver
+{
+    public const float MinVisibleChargeRatio = 0.01f;
+    public const float FullChargeThreshold = 0.95f;
+
+    public static ChargeVisualInfo Resolve(float chargeRatio)
+    {
+        if (!float.IsFinite(chargeRatio) || chargeRatio <= MinVisibleChargeRatio)
+            return new ChargeVisualInfo(ChargeVisualStage.None, 0f, "facc15", "fef08a");
+
+        var clamped = Math.Clamp(chargeRatio, 0f, 1f);
+        if (clamped >= FullChargeThreshold)
+            return new ChargeVisualInfo(ChargeVisualStage.Full, clamped, "fef9c3", "ffffff");
+
+        return new ChargeVisualInfo(ChargeVisualStage.Charging, clamped, "facc15", "fde047");
+    }
+}
+
 /// <summary>
 /// Renders Ninja Adventure direction columns and walk animation rows,
 /// plus foot shadow, breathing/walk bob, squash &amp; stretch, hit-flash shader,
@@ -147,6 +181,10 @@ public partial class PlayerPresentation : Node2D
         {
             TriggerDashTrail(0.14f);
             TriggerSquash(new Vector2(1.22f, 0.82f));
+        }
+        else if (style == MeleeAttackStyle.MeleeStyleSlam)
+        {
+            TriggerSquash(new Vector2(1.30f, 0.72f));
         }
         else
         {
@@ -306,6 +344,53 @@ public partial class PlayerPresentation : Node2D
 
         if (Motor.Alive && Motor.IsDowned)
             DrawDownedOverlay();
+        else if (Motor.Alive && Motor.ChargeRatio > ChargeVisualResolver.MinVisibleChargeRatio)
+            DrawChargeOverlay(Motor.ChargeRatio);
+    }
+
+    private void DrawChargeOverlay(float chargeRatio)
+    {
+        var info = ChargeVisualResolver.Resolve(chargeRatio);
+        if (info.Stage == ChargeVisualStage.None)
+            return;
+
+        var t = (float)_animTime;
+        var isFull = info.Stage == ChargeVisualStage.Full;
+        var pulse = 0.5f + 0.5f * MathF.Sin(t * (isFull ? 16f : 7f));
+        var center = new Vector2(0f, 2f * SpriteScale);
+        var ringRadius = 18.5f;
+        var startAngle = -MathF.PI * 0.5f;
+        var sweep = Mathf.Tau * info.Ratio;
+
+        // 脚下深色底环
+        DrawArc(center, ringRadius, 0f, Mathf.Tau, 28, new Color(0.05f, 0.07f, 0.12f, 0.70f), 3.6f);
+
+        // 平滑填充的蓄力弧（暖黄 -> 满蓄金白高光）
+        var primary = new Color(info.PrimaryColorHex);
+        var accent = new Color(info.AccentColorHex);
+        var fillColor = isFull ? primary.Lerp(accent, pulse) : primary.Lerp(accent, info.Ratio);
+        DrawArc(center, ringRadius, startAngle, startAngle + sweep, Math.Max(8, (int)(28 * info.Ratio)), fillColor, isFull ? 4.2f : 3.4f);
+
+        // 满蓄金白高光外闪环与四向星芒
+        if (isFull)
+        {
+            var outerR = ringRadius + 4.0f + 1.8f * pulse;
+            DrawArc(center, outerR, 0f, Mathf.Tau, 28, new Color(accent.R, accent.G, accent.B, 0.65f + 0.30f * pulse), 2.0f);
+            for (var i = 0; i < 4; i++)
+            {
+                var ang = t * 2.4f + i * (MathF.PI * 0.5f);
+                var pt = center + Vector2.FromAngle(ang) * outerR;
+                DrawRect(new Rect2(pt - new Vector2(1.6f, 1.6f), new Vector2(3.2f, 3.2f)), Colors.White);
+            }
+        }
+
+        // 脚下紧凑蓄力条（便于移动端窄视野快速读数）
+        const float barW = 28f;
+        const float barH = 3.5f;
+        var barPos = new Vector2(-barW * 0.5f, 15.5f);
+        DrawRect(new Rect2(barPos - Vector2.One, new Vector2(barW + 2f, barH + 2f)), new Color(0.05f, 0.06f, 0.10f, 0.90f));
+        DrawRect(new Rect2(barPos, new Vector2(barW, barH)), new Color(0.16f, 0.19f, 0.26f, 0.85f));
+        DrawRect(new Rect2(barPos, new Vector2(barW * info.Ratio, barH)), fillColor);
     }
 
     private void DrawDownedOverlay()
@@ -455,7 +540,9 @@ public partial class PlayerPresentation : Node2D
             QueueRedraw();
         }
 
-        private bool IsMeleeWeapon => _weaponId is >= 11u and <= 14u;
+        private bool IsMeleeWeapon => GameCatalog.IsLoaded && GameCatalog.TryGetWeapon(_weaponId, out var w)
+            ? w.IsMelee
+            : (_weaponId is (>= 11u and <= 14u) or 20u);
 
         private float GetBarrelTipOffsetX() => _weaponId switch
         {
@@ -467,11 +554,20 @@ public partial class PlayerPresentation : Node2D
             8 => 10.5f,                  // Pistol
             9 => 15.0f,                  // ElementStaff
             10 => 16.5f,                 // Gatling
-            11 => 30.5f,                 // IronSword: rx(7.5)+30.5 = 38px (slash +6 -> 44px ≈ 1.45u)
-            12 => 36.5f,                 // LightsaberBlue: rx(7.5)+36.5 = 44px (slash +6 -> 50px ≈ 1.65u)
-            13 => 38.5f,                 // KnightLance: rx(7.5)+38.5 = 46px (thrust +18 -> 64px = 2.00u)
-            14 => 42.5f,                 // ThunderSpear: rx(7.5)+42.5 = 50px (thrust +20 -> 70px ≈ 2.20u)
-            _ => _barrelLength + 4.2f,   // Rifle / Burst: rx + 6.2 + (_barrelLength - 2.5) + 0.5
+            11 => 30.5f,                 // IronSword
+            12 => 36.5f,                 // LightsaberBlue
+            13 => 38.5f,                 // KnightLance
+            14 => 42.5f,                 // ThunderSpear
+            15 => 12.0f,                 // CompositeBow
+            16 => 17.0f,                 // PulseLaser
+            17 => 15.5f,                 // FrostFlamer
+            18 => 11.0f,                 // BoomerangBlade
+            19 => 14.5f,                 // VenomMine
+            20 => 32.0f,                 // QuakeHammer
+            21 => 15.0f,                 // HolyMedicGun
+            22 => 16.5f,                 // GravityGun
+            23 => 12.5f,                 // FlareGun
+            _ => _barrelLength + 4.2f,   // Rifle / Burst
         };
 
         public Vector2 GetMuzzleGlobalPosition(float aimRadians)
@@ -497,7 +593,9 @@ public partial class PlayerPresentation : Node2D
             _weaponId = weaponId > 0 ? weaponId : _weaponId;
             _activeMeleeStyle = style;
             _meleeArcRad = Mathf.DegToRad(Math.Clamp(float.IsFinite(arcDeg) ? arcDeg : 135f, 30f, 360f));
-            _meleeSwingDuration = style == MeleeAttackStyle.MeleeStyleThrust ? 0.16f : 0.17f;
+            _meleeSwingDuration = style == MeleeAttackStyle.MeleeStyleSlam
+                ? 0.24f
+                : (style == MeleeAttackStyle.MeleeStyleThrust ? 0.16f : 0.17f);
             _meleeSwingTimer = _meleeSwingDuration;
             if (style == MeleeAttackStyle.MeleeStyleSlash)
                 _meleeSwingSign = -_meleeSwingSign;
@@ -519,6 +617,11 @@ public partial class PlayerPresentation : Node2D
                     var eased = 1f - MathF.Pow(1f - p, 2.2f);
                     var halfArc = _meleeArcRad * 0.5f;
                     swingOffsetRad = Mathf.Lerp(-halfArc, halfArc, eased) * _meleeSwingSign;
+                }
+                else if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleSlam)
+                {
+                    var eased = 1f - MathF.Pow(1f - p, 2.6f);
+                    swingOffsetRad = eased * Mathf.Tau;
                 }
             }
 
@@ -709,6 +812,53 @@ public partial class PlayerPresentation : Node2D
                         new Vector2(rx + 22.0f, 2.2f),
                     }, new Color("7dd3fc"));
                     DrawLine(new Vector2(rx + 22.5f, 0f), new Vector2(rx + 40.5f, 0f), new Color("f0f9ff"), 1.6f);
+                    break;
+                case 15: // CompositeBow: curved bow limbs + bowstring + notched arrow
+                    DrawArc(new Vector2(rx + 2.5f, 0f), 9.5f, -1.25f, 1.25f, 12, new Color("b45309"), 2.4f);
+                    DrawLine(new Vector2(rx + 5.5f, -8.8f), new Vector2(rx + 5.5f, 8.8f), new Color("e2e8f0"), 1.1f);
+                    DrawLine(new Vector2(rx + 4.5f, 0f), new Vector2(rx + 13.5f, 0f), new Color("fef08a"), 1.6f);
+                    break;
+                case 16: // PulseLaser: sleek cyan rail emitter
+                    DrawOutlinedRect(new Rect2(rx - 2.5f, -2.8f, 9.5f, 5.2f), darkMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.4f, 10.0f, 4.4f), lightMetal);
+                    DrawRect(new Rect2(rx + 1.5f, -1.1f, 13.5f, 1.8f), new Color("22d3ee"));
+                    DrawRect(new Rect2(rx + 4.0f, -0.5f, 10.5f, 0.8f), Colors.White);
+                    break;
+                case 17: // FrostFlamer: cryo tank + wide nozzle
+                    DrawOutlinedRect(new Rect2(rx - 3.0f, -3.2f, 9.5f, 5.8f), new Color("1e3a8a"));
+                    DrawOutlinedRect(new Rect2(rx + 6.2f, -2.4f, 9.0f, 4.4f), new Color("7dd3fc"));
+                    DrawRect(new Rect2(rx + 0.5f, -2.0f, 5.5f, 2.2f), new Color("bae6fd"));
+                    break;
+                case 18: // BoomerangBlade: curved emerald-silver twin crescent
+                    DrawArc(new Vector2(rx + 6.0f, 0f), 7.5f, -1.6f, 1.6f, 12, new Color("34d399"), 3.2f);
+                    DrawArc(new Vector2(rx + 6.0f, 0f), 7.5f, -1.3f, 1.3f, 10, Colors.White, 1.3f);
+                    break;
+                case 19: // VenomMine: toxic canister launcher
+                    DrawOutlinedRect(new Rect2(rx - 2.0f, -3.0f, 8.5f, 5.8f), darkMetal);
+                    DrawOutlinedRect(new Rect2(rx + 6.0f, -2.6f, 8.2f, 4.8f), new Color("365314"));
+                    DrawCircle(new Vector2(rx + 3.0f, 0f), 2.4f, new Color("4ade80"));
+                    break;
+                case 20: // QuakeHammer: heavy warhammer shaft + massive golden-rimmed stone head
+                    DrawOutlinedRect(new Rect2(rx - 4.0f, -1.6f, 24.0f, 3.2f), new Color("78350f"));
+                    DrawOutlinedRect(new Rect2(rx + 18.0f, -8.5f, 12.5f, 17.0f), new Color("475569"));
+                    DrawRect(new Rect2(rx + 19.5f, -7.2f, 9.5f, 2.4f), new Color("f59e0b"));
+                    DrawRect(new Rect2(rx + 19.5f, 4.8f, 9.5f, 2.4f), new Color("f59e0b"));
+                    DrawRect(new Rect2(rx + 21.5f, -2.5f, 5.5f, 5.0f), new Color("fef08a"));
+                    break;
+                case 21: // HolyMedicGun: ivory-gold support carbine + emerald cross core
+                    DrawOutlinedRect(new Rect2(rx - 2.0f, -2.6f, 9.5f, 4.8f), new Color("e2e8f0"));
+                    DrawOutlinedRect(new Rect2(rx + 7.0f, -1.8f, 7.8f, 3.2f), new Color("facc15"));
+                    DrawRect(new Rect2(rx + 1.5f, -1.4f, 4.2f, 1.6f), new Color("4ade80"));
+                    break;
+                case 22: // GravityGun: violet singularity prongs
+                    DrawOutlinedRect(new Rect2(rx - 2.5f, -3.0f, 9.0f, 5.6f), new Color("3b0764"));
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, -3.2f, 9.5f, 1.8f), new Color("a855f7"));
+                    DrawOutlinedRect(new Rect2(rx + 6.5f, 1.0f, 9.5f, 1.8f), new Color("a855f7"));
+                    DrawCircle(new Vector2(rx + 10.5f, 0f), 2.5f, new Color("e879f9"));
+                    break;
+                case 23: // FlareGun: bright orange-gold signal pistol
+                    DrawOutlinedRect(new Rect2(rx - 1.0f, -2.4f, 12.5f, 4.0f), new Color("ea580c"));
+                    DrawRect(new Rect2(rx + 1.5f, -1.6f, 8.0f, 1.6f), new Color("fde047"));
                     break;
                 default: // Rifle / Burst
                     DrawOutlinedRect(new Rect2(rx - 3.0f, -2.4f, 9.5f, 4.0f), midMetal);

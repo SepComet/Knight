@@ -26,7 +26,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if base.Version != 1 || base.MinPlayers != 2 || base.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected base runtime defaults: ver=%d min=%d mult=%v", base.Version, base.MinPlayers, base.CoinMultiplier)
 	}
-	if len(base.Characters) != 6 || len(base.Weapons) != 14 || len(base.Enemies) != 9 || len(base.Items) != 10 {
+	if len(base.Characters) != 6 || len(base.Weapons) != 23 || len(base.Enemies) != 9 || len(base.Items) != 10 {
 		t.Fatalf("unexpected base counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base.Characters), len(base.Weapons), len(base.Enemies), len(base.Items))
 	}
@@ -129,7 +129,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if w4.Damage != 55 || w4.CooldownSec != 0.65 || w4.ProjSpeed != 15 || w4.Range != 18 || w4.EnergyCost != 2 || w4.ShopPrice != 95 || w4.PelletCount != 2 || w4.SpreadDeg != 10 || w4.PierceCount != 2 || w4.SplashRadius != 3.5 {
 		t.Fatalf("GetWeaponConfig(4) = %+v", w4)
 	}
-	if len(AllWeaponConfigs()) != 14 || AllWeaponConfigs()[3].Damage != 55 {
+	if len(AllWeaponConfigs()) != 23 || AllWeaponConfigs()[3].Damage != 55 {
 		t.Fatalf("AllWeaponConfigs did not reflect override: %+v", AllWeaponConfigs()[3])
 	}
 	if ShopPriceForItem(PickupConfigWeaponBase+4) != 95 {

@@ -463,7 +463,10 @@ public partial class DevAgentComponent : GlobalComponent
                     entity.DownedRatio,
                     entity.ReviveRatio,
                     entity.Type == EntityType.EntityField ? entity.FieldKind.ToString() : "",
-                    entity.Type == EntityType.EntityField ? entity.FieldTier : 0u));
+                    entity.Type == EntityType.EntityField ? entity.FieldTier : 0u,
+                    entity.ElementStatusMask,
+                    entity.MarkMask,
+                    entity.ChargeRatio));
             }
 
             var netSyncSnapshot = world.GetNetSyncSnapshot();
@@ -590,7 +593,10 @@ public partial class DevAgentComponent : GlobalComponent
                 world.LastWaveIndex,
                 world.LastWaveTotalWaves,
                 comboCounts,
-                recentCombos);
+                recentCombos,
+                world.LocalChargeRatio,
+                world.BeamEventCount,
+                world.LastBeamHitCount);
         }
 
         MatchHistoryStateDto? matchHistoryState = null;
@@ -1276,7 +1282,10 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("downed_ratio")] float DownedRatio = 0f,
         [property: JsonPropertyName("revive_ratio")] float ReviveRatio = 0f,
         [property: JsonPropertyName("field_kind")] string FieldKind = "",
-        [property: JsonPropertyName("field_tier")] uint FieldTier = 0);
+        [property: JsonPropertyName("field_tier")] uint FieldTier = 0,
+        [property: JsonPropertyName("element_status_mask")] uint ElementStatusMask = 0,
+        [property: JsonPropertyName("mark_mask")] uint MarkMask = 0,
+        [property: JsonPropertyName("charge_ratio")] float ChargeRatio = 0f);
 
     private sealed record ComboEventDto(
         [property: JsonPropertyName("kind")] string Kind,
@@ -1406,7 +1415,10 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("last_wave_index")] uint LastWaveIndex = 0,
         [property: JsonPropertyName("last_wave_total_waves")] uint LastWaveTotalWaves = 0,
         [property: JsonPropertyName("combo_event_counts")] Dictionary<string, int>? ComboEventCounts = null,
-        [property: JsonPropertyName("recent_combo_events")] List<ComboEventDto>? RecentComboEvents = null);
+        [property: JsonPropertyName("recent_combo_events")] List<ComboEventDto>? RecentComboEvents = null,
+        [property: JsonPropertyName("charge_ratio")] float ChargeRatio = 0f,
+        [property: JsonPropertyName("beam_event_count")] int BeamEventCount = 0,
+        [property: JsonPropertyName("last_beam_hit_count")] uint LastBeamHitCount = 0);
 
     private sealed record MatchHistoryEntryDto(
         [property: JsonPropertyName("match_id")] string MatchId,

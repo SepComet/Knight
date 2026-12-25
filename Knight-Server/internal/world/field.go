@@ -10,6 +10,7 @@ import (
 const (
 	MarkMaskWeaknessBeacon uint32 = 1 << 0 // 1：游侠弱点信标
 	MarkMaskShadowMark     uint32 = 1 << 1 // 2：刺客暗影裂痕
+	MarkMaskFlareTarget    uint32 = 1 << 2 // 4：信号枪团队暴击标记
 
 	maxRoomProjectiles = 120
 
@@ -374,45 +375,6 @@ func (r *Room) deflectEnemyProjectile(proj *ProjectileEntity, owner *PlayerEntit
 	}
 }
 
-func (r *Room) applyEnemyBurn(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32, tickDmg int32) {
-	if e == nil || !e.Alive || durationSec <= 0 || tickDmg <= 0 {
-		return
-	}
-	if e.BurnTimer < durationSec {
-		e.BurnTimer = durationSec
-	}
-	if e.BurnTickTimer <= 0 {
-		e.BurnTickTimer = supernovaBurnIntervalSec
-	}
-	if tickDmg > e.BurnDamageTick {
-		e.BurnDamageTick = tickDmg
-	}
-	e.BurnOwnerID = ownerID
-	e.BurnOwnerUID = ownerUID
-}
-
-func (r *Room) tickEnemyBurn(e *EnemyEntity, dtSec float32) {
-	if e == nil || !e.Alive || e.BurnTimer <= 0 {
-		return
-	}
-	e.BurnTimer -= dtSec
-	e.BurnTickTimer -= dtSec
-	for e.BurnTickTimer <= 0 && e.Alive {
-		e.BurnTickTimer += supernovaBurnIntervalSec
-		r.damageEnemyWithOptions(e.BurnOwnerID, e.BurnOwnerUID, e, e.BurnDamageTick, e.Pos, damageEnemyOptions{TriggerHitMarks: false})
-		if e.BurnTimer <= 0 {
-			break
-		}
-	}
-	if e.BurnTimer <= 0 || !e.Alive {
-		e.BurnTimer = 0
-		e.BurnTickTimer = 0
-		e.BurnDamageTick = 0
-		e.BurnOwnerID = 0
-		e.BurnOwnerUID = 0
-	}
-}
-
 func (r *Room) findEnclosingResonanceAuras(pos Vec2) []*FieldEntity {
 	var out []*FieldEntity
 	for _, f := range r.fields {
@@ -728,8 +690,14 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
-			// 同职业防膨胀：已含 ENHANCE_FLAG_FLAME 的子弹绝不重复乘算战旗倍率。
-			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME) != 0 {
+			// 同职业防膨胀：普通子弹与去程飞刃按 EnhanceFlags 防叠；折返飞刃按 ReturnPassFlags 允许回程二穿但防同程双旗叠乘。
+			flameFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+			if proj.BoomerangReturning {
+				if proj.BoomerangReturnPassFlags&flameFlag != 0 {
+					continue
+				}
+				proj.BoomerangReturnPassFlags |= flameFlag
+			} else if proj.EnhanceFlags&flameFlag != 0 {
 				continue
 			}
 			proj.Damage = ScaleDamage(proj.Damage, flameBannerDamageMult)
@@ -737,7 +705,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				proj.AOERadius = flameBannerMinAOERadius
 			}
 			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_FLAME
-			proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
+			proj.EnhanceFlags |= flameFlag
 			r.addFlameBannerCharge(f, 1)
 
 		case knight.FieldKind_FIELD_ARCANE_PRISM:
@@ -749,27 +717,33 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
-			// 同职业防膨胀：已含 ENHANCE_FLAG_ARCANE 的子弹绝不二次折射或递归分裂。
-			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE) != 0 {
+			// 同职业防膨胀：普通子弹与去程飞刃防二次折射；折返飞刃按 ReturnPassFlags 允许回程再次折射分裂并防同程递归。
+			arcaneFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+			if proj.BoomerangReturning {
+				if proj.BoomerangReturnPassFlags&arcaneFlag != 0 {
+					continue
+				}
+				proj.BoomerangReturnPassFlags |= arcaneFlag
+			} else if proj.EnhanceFlags&arcaneFlag != 0 {
 				continue
 			}
 			isFlameShot := proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME) != 0
 			origDmg := proj.Damage
 			proj.Damage = ScaleDamage(proj.Damage, arcanePrismDamageMult)
 			proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE
-			proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+			proj.EnhanceFlags |= arcaneFlag
 			if isFlameShot {
 				proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME_ARCANE)
 			}
 
-			// 折射并轻微索敌最近敌怪，保持速率恒定。
+			// 折射并轻微索敌最近敌怪，保持速率恒定（回旋飞刃折返态继续追踪施法者，不改回程朝向）。
 			speed := proj.Speed
 			if speed <= 0 {
 				speed = float32(hypot(proj.Vel.X, proj.Vel.Y))
 				proj.Speed = speed
 			}
 			nearest := r.nearestAliveEnemy(f.Pos)
-			if nearest != nil {
+			if nearest != nil && !proj.BoomerangReturning {
 				desired := angleDeg(proj.Pos, nearest.Pos)
 				delta := normalizeAngleDeg(desired - proj.Facing)
 				if delta > arcanePrismRefractTurnDeg {
@@ -840,6 +814,8 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 					EnhanceKind:       knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE,
 					EnhanceFlags:      splitFlags,
 					PassedFields:      map[uint32]struct{}{f.EntityID: {}},
+					ElementType:       proj.ElementType,
+					ElementDuration:   proj.ElementDuration,
 				}
 				spawned = append(spawned, split)
 			}
@@ -908,8 +884,21 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
-			// 同职业防膨胀：已含 ENHANCE_FLAG_THUNDER 的子弹绝不重复叠伤或叠加穿透。
-			if proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER) != 0 {
+			// 同职业防膨胀：已含 ENHANCE_FLAG_THUNDER 的子弹绝不重复叠伤或叠加穿透（折返飞刃按回程位单独放行一次）。
+			thunderFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
+			if proj.BoomerangReturning {
+				if proj.BoomerangReturnPassFlags&thunderFlag != 0 {
+					continue
+				}
+				if r.isConversionShieldEnhanced(f) {
+					proj.BoomerangReturnPassFlags |= thunderFlag
+					proj.Damage = ScaleDamage(proj.Damage, conversionShieldDamageMult)
+					proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
+					proj.EnhanceFlags |= thunderFlag
+				}
+				continue
+			}
+			if proj.EnhanceFlags&thunderFlag != 0 {
 				continue
 			}
 			if r.isConversionShieldEnhanced(f) {
@@ -919,7 +908,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 					proj.HitEntities = make(map[uint32]struct{}, proj.PierceLeft)
 				}
 				proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
-				proj.EnhanceFlags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
+				proj.EnhanceFlags |= thunderFlag
 			}
 		}
 	}

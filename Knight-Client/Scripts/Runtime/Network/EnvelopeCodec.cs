@@ -61,6 +61,7 @@ public static class EnvelopeCodec
             case MsgId.MsgPickupRejected: envelope.PickupRejected = As<PickupRejected>(message); break;
             case MsgId.MsgWaveWarning: envelope.WaveWarning = As<WaveWarning>(message); break;
             case MsgId.MsgComboEvent: envelope.ComboEvent = As<ComboEvent>(message); break;
+            case MsgId.MsgBeamEvent: envelope.BeamEvent = As<BeamEvent>(message); break;
             // 96~127 高频通道
             case MsgId.MsgSnapshot: envelope.Snapshot = As<Snapshot>(message); break;
             case MsgId.MsgInputBatch: envelope.InputBatch = As<InputBatch>(message); break;
@@ -139,6 +140,7 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.PickupRejected => envelope.PickupRejected,
             Envelope.PayloadOneofCase.WaveWarning => envelope.WaveWarning,
             Envelope.PayloadOneofCase.ComboEvent => envelope.ComboEvent,
+            Envelope.PayloadOneofCase.BeamEvent => envelope.BeamEvent,
             Envelope.PayloadOneofCase.Snapshot => envelope.Snapshot,
             Envelope.PayloadOneofCase.InputBatch => envelope.InputBatch,
             _ => null,
@@ -181,6 +183,7 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.PickupRejected => MsgId.MsgPickupRejected,
             Envelope.PayloadOneofCase.WaveWarning => MsgId.MsgWaveWarning,
             Envelope.PayloadOneofCase.ComboEvent => MsgId.MsgComboEvent,
+            Envelope.PayloadOneofCase.BeamEvent => MsgId.MsgBeamEvent,
             Envelope.PayloadOneofCase.Snapshot => MsgId.MsgSnapshot,
             Envelope.PayloadOneofCase.InputBatch => MsgId.MsgInputBatch,
             _ => MsgId.MsgNone,
@@ -231,6 +234,7 @@ public static class EnvelopeCodec
             var t when t == typeof(PickupRejected) => MsgId.MsgPickupRejected,
             var t when t == typeof(WaveWarning) => MsgId.MsgWaveWarning,
             var t when t == typeof(ComboEvent) => MsgId.MsgComboEvent,
+            var t when t == typeof(BeamEvent) => MsgId.MsgBeamEvent,
             // 96~127 高频通道
             var t when t == typeof(Snapshot) => MsgId.MsgSnapshot,
             var t when t == typeof(InputBatch) => MsgId.MsgInputBatch,

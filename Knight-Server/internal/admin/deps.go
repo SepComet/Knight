@@ -660,6 +660,9 @@ type WeaponConfigItem struct {
 	KnockbackForce    float32 `json:"knockback_force"`
 	ChainRadius       float32 `json:"chain_radius"`
 	HomingTurnRateDeg float32 `json:"homing_turn_rate_deg"`
+	ChargeMaxSec      float32 `json:"charge_max_sec"`
+	ElementType       uint32  `json:"element_type"`
+	SpecialValue      float32 `json:"special_value"`
 }
 
 // EnemyConfigItem is the admin DTO for one enemy/boss in the 5-scope config catalog.

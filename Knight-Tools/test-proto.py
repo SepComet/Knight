@@ -15,7 +15,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTO_VERSION = 16
+PROTO_VERSION = 17
 
 # MsgId numbers and Envelope tags are independent wire namespaces; preserve both.
 MESSAGES = {
@@ -34,7 +34,7 @@ MESSAGES = {
     "game_result": (72, 38), "skill_event": (73, 39),
     "melee_event": (74, 46), "floor_layout": (75, 44),
     "pickup_rejected": (76, 45), "wave_warning": (77, 47),
-    "combo_event": (78, 48),
+    "combo_event": (78, 48), "beam_event": (79, 49),
     "snapshot": (96, 40), "input_batch": (97, 41),
 }
 
@@ -111,6 +111,8 @@ class ProtocolTests(unittest.TestCase):
             "enhance_flags": (31, field_type.TYPE_UINT32),
             "downed_ratio": (32, field_type.TYPE_FLOAT),
             "revive_ratio": (33, field_type.TYPE_FLOAT),
+            "element_status_mask": (34, field_type.TYPE_UINT32),
+            "charge_ratio": (35, field_type.TYPE_FLOAT),
         }
         actual = {f.name: (f.number, f.type) for f in self.message("EntityState").DESCRIPTOR.fields}
         for name, spec in required.items():
@@ -153,6 +155,20 @@ class ProtocolTests(unittest.TestCase):
         decoded_combo = self.round_trip(combo_env)
         self.assertEqual(decoded_combo.combo_event.kind, 1)
         self.assertAlmostEqual(decoded_combo.combo_event.radius, 3.5)
+
+        beam_env = self.message("Envelope", msg_id=79, beam_event={
+            "attacker_id": 1,
+            "weapon_id": 16,
+            "start_x": 2.0,
+            "start_y": 3.0,
+            "end_x": 18.0,
+            "end_y": 3.0,
+            "enhance_flags": 5,
+            "hit_count": 2,
+        })
+        decoded_beam = self.round_trip(beam_env)
+        self.assertEqual(decoded_beam.beam_event.weapon_id, 16)
+        self.assertEqual(decoded_beam.beam_event.hit_count, 2)
 
     def test_protocol_version_is_synchronized(self):
         proto = (ROOT / "Knight-Proto/knight.proto").read_text(encoding="utf-8")
