@@ -64,6 +64,7 @@ enum MsgId {
   MSG_WAVE_WARNING = 77;     // S→C 多波次战斗房下一波刷怪落雷预警
   MSG_COMBO_EVENT = 78;      // S→C 跨角色技能化学反应 / 团队救援高光事件
   MSG_BEAM_EVENT = 79;       // S→C 瞬时直线穿透光束事件（脉冲激光枪等）
+  MSG_TELEGRAPH_EVENT = 80;  // S→C 敌怪/Boss 攻击前摇预警（狙击红线/自爆圈/投掷圈/冲锋线/巨像激光）
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -74,7 +75,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 17（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 18（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -383,6 +384,41 @@ enum ComboEventKind {
   COMBO_SHOCK_CHAIN = 5;        // 感电连锁电弧跳转
   COMBO_GRAVITY_PULL = 6;       // 引力牵引枪向心聚怪脉冲
   COMBO_ALLY_HEAL = 7;          // 圣光医疗枪命中队友治疗反馈
+  COMBO_CHARGER_WALL_STUN = 8;  // 冲锋红线怪撞墙 2s 眩晕易伤破防
+  COMBO_HIVE_CRYSTALS_BROKEN = 9; // 虚空母巢 3 枚水晶全破进入 4s 瘫痪易伤
+  COMBO_TWIN_SHIELD_BREAK = 10; // 冰火双子共鸣护盾/狂暴机制提示
+}
+
+// 敌怪/Boss 攻击前摇预警类型
+enum TelegraphKind {
+  TELEGRAPH_NONE = 0;
+  TELEGRAPH_SNIPER_LINE = 1;     // 远程狙击手 0.8s 红色激光瞄准线
+  TELEGRAPH_KAMIKAZE_CIRCLE = 2; // 自爆冲锋怪 0.6s 膨胀爆炸预警圈
+  TELEGRAPH_HAZARD_DROP = 3;     // 熔岩/毒液投掷手 0.7s 落点危险区预警圈
+  TELEGRAPH_CHARGER_LINE = 4;    // 冲锋红线怪 0.8s 冲锋轨迹红线
+  TELEGRAPH_COLOSSUS_LASER = 5;  // 重甲巨像二阶段 1.2s 全屏扫射激光预警线
+}
+
+// S→C 敌怪/Boss 攻击前摇预警事件（驱动客户端瞄准线/爆炸圈/激光前摇表现）
+message TelegraphEvent {
+  uint32 source_entity_id = 1;
+  TelegraphKind kind = 2;
+  float start_x = 3;
+  float start_y = 4;
+  float end_x = 5;
+  float end_y = 6;
+  float radius_or_width = 7;
+  float duration_sec = 8;
+}
+
+// 敌怪/Boss 协作机制状态位掩码（EntityState.boss_mech_flags）
+enum BossMechFlag {
+  BOSS_MECH_NONE = 0;
+  BOSS_MECH_FRONT_SHIELD = 1;     // bit0：正面高额减伤重盾（重盾卫兵/重甲巨像）
+  BOSS_MECH_BACK_WEAKPOINT = 2;   // bit1：背部发光弱点 1.5x（重甲巨像）
+  BOSS_MECH_TOTEM_LINKED = 4;     // bit2：受图腾师/冰火双子共鸣护盾减伤
+  BOSS_MECH_VULNERABLE = 8;       // bit3：撞墙/拆水晶破防易伤态
+  BOSS_MECH_ENRAGED = 16;         // bit4：冰火双子单亡后狂暴态
 }
 
 // S→C 瞬时直线穿透光束事件（脉冲激光枪等，驱动客户端激光特效与增幅染色）
@@ -479,6 +515,7 @@ enum FieldKind {
   FIELD_RESONANCE_AURA = 3;     // 牧师：共鸣圣光阵
   FIELD_CONVERSION_SHIELD = 4;  // 圣骑士：单向转换光盾
   FIELD_SHADOW_CLONE = 5;       // 刺客：暗影残像
+  FIELD_HAZARD_POOL = 6;        // 敌方：熔岩/毒液持续地面危险区（4s）
 }
 
 // 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用；主视觉枚举，组合态详见 enhance_flags）
@@ -550,6 +587,8 @@ message EntityState {
   float revive_ratio = 33;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：当前被救援进度比例（0~1）
   uint32 element_status_mask = 34;               // 仅敌怪/Boss：当前元素异常与控制位掩码（ElementStatusFlag）
   float charge_ratio = 35;                       // 仅 ENTITY_PLAYER：蓄力武器当前蓄力进度（0~1）
+  uint32 linked_target_id = 36;                  // 仅敌怪/Boss：连线目标实体 ID（护盾图腾师→受保护友军 / 冰火双子互连）
+  uint32 boss_mech_flags = 37;                   // 仅敌怪/Boss：机制状态位掩码（BossMechFlag）
 }
 
 // 服务端 → 单个客户端的单播快照（各客户端 last_input_seq 不同）
@@ -630,6 +669,7 @@ message Envelope {
     WaveWarning wave_warning = 47;
     ComboEvent combo_event = 48;
     BeamEvent beam_event = 49;
+    TelegraphEvent telegraph_event = 50;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

@@ -1460,8 +1460,8 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 			t.Fatalf("map %d missing", mapID)
 		}
 		seeds := []uint64{100}
-		if mapID == BossMapID {
-			seeds = []uint64{100, 101} // 覆盖 BossConfigLord(r=1.0) 与 BossConfigVoidArchmage(r=0.95)
+		if mapDef.Role == RoleBoss {
+			seeds = []uint64{100, 101, 102, 103, 104} // 覆盖全部 5 组 Boss 原型（含冰火双子 103+104）
 		}
 		for _, seed := range seeds {
 			for _, dir := range entryDirs {
@@ -1489,8 +1489,12 @@ func TestFourDirEnemySpawnSafeDistanceAndTransitionInvuln(t *testing.T) {
 					Visited:   true,
 				}
 				room.spawnGridNodeContents(node)
-				if len(room.enemies) != len(mapDef.EnemySpawns) {
-					t.Fatalf("map=%d dir=%d spawned %d enemies, want %d", mapID, dir, len(room.enemies), len(mapDef.EnemySpawns))
+				wantCount := len(mapDef.EnemySpawns)
+				if mapDef.Role == RoleBoss && SelectBossConfigID(seed) == EnemyConfigBossTwinFlame {
+					wantCount = 2
+				}
+				if len(room.enemies) != wantCount {
+					t.Fatalf("map=%d seed=%d dir=%d spawned %d enemies, want %d", mapID, seed, dir, len(room.enemies), wantCount)
 				}
 				spawns := mapDef.EntrySpawnsFor(dir)
 				for _, e := range room.enemies {

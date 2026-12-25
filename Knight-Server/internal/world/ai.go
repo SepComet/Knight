@@ -8,16 +8,31 @@ import (
 
 // 怪物与 Boss 逻辑识别 config_id 常量（数值全部源自 Luban tbenemyconfig.json）。
 const (
-	EnemyConfigMelee    uint32 = 1 // 近战追击
-	EnemyConfigRanged   uint32 = 2 // 远程射手
-	EnemyConfigElite    uint32 = 3 // 精英近战卫士
-	EnemyConfigSniper   uint32 = 4 // 远程狙击手（高速长射程单发）
-	EnemyConfigTurret   uint32 = 5 // 散射炮台（低速固定多发扇形）
-	EnemyConfigKamikaze uint32 = 6 // 自爆冲锋怪（高速接近触发 AOE 自爆）
-	EnemyConfigPriest   uint32 = 7 // 召唤/治疗祭司（友军回血或限时限量召唤小怪）
+	EnemyConfigMelee        uint32 = 1  // 近战追击
+	EnemyConfigRanged       uint32 = 2  // 远程射手
+	EnemyConfigElite        uint32 = 3  // 精英近战卫士
+	EnemyConfigSniper       uint32 = 4  // 远程狙击手（高速长射程单发）
+	EnemyConfigTurret       uint32 = 5  // 散射炮台（低速固定多发扇形）
+	EnemyConfigKamikaze     uint32 = 6  // 自爆冲锋怪（高速接近触发 AOE 自爆）
+	EnemyConfigPriest       uint32 = 7  // 召唤/治疗祭司（友军回血或限时限量召唤小怪）
+	EnemyConfigShieldbearer uint32 = 8  // 重盾卫兵（正面 130° 重盾减伤挡普通直射弹）
+	EnemyConfigLinkTotem    uint32 = 9  // 护盾图腾师（连线保护最近友军 50% 减伤）
+	EnemyConfigSplitter     uint32 = 10 // 分裂史莱姆（死亡分裂 2 只小史莱姆）
+	EnemyConfigAreaDenial   uint32 = 11 // 熔岩/毒液投掷手（0.7s 预警后落 4s 危险区）
+	EnemyConfigCharger      uint32 = 12 // 冲锋红线怪（0.8s 红线后高速直冲，撞墙 2s 眩晕易伤）
 
-	BossConfigLord         uint32 = 101 // 地牢领主 Boss
-	BossConfigVoidArchmage uint32 = 102 // 虚空大法师 Boss
+	BossConfigLord           uint32 = 101 // 地牢领主 Boss
+	BossConfigVoidArchmage   uint32 = 102 // 虚空大法师 Boss
+	EnemyConfigBossTwinFlame uint32 = 103 // 烈焰双子 Boss
+	EnemyConfigBossTwinFrost uint32 = 104 // 寒霜双子 Boss
+	EnemyConfigBossColossus  uint32 = 105 // 重甲巨像 Boss
+	EnemyConfigBossVoidHive  uint32 = 106 // 虚空母巢 Boss
+
+	// Boss 配置兼容别名
+	BossConfigTwinFlame uint32 = EnemyConfigBossTwinFlame
+	BossConfigTwinFrost uint32 = EnemyConfigBossTwinFrost
+	BossConfigColossus  uint32 = EnemyConfigBossColossus
+	BossConfigVoidHive  uint32 = EnemyConfigBossVoidHive
 )
 
 // EnemyAIState 有限状态机状态。
@@ -110,12 +125,21 @@ func projectileRadiusFor(projCfgID uint32) float32 {
 	return projectileConfigs[ProjConfigEnemy].ColliderRadius
 }
 
-// SelectBossConfigID 根据房间种子确定性选择 Boss（seed % 2: 0=地牢领主 101, 1=虚空大法师 102）。
+// SelectBossConfigID 根据房间种子确定性选择 5 种 Boss 原型（seed % 5）：
+//   0=地牢领主(101)、1=虚空大法师(102)、2=冰火双子(103+104)、3=重甲巨像(105)、4=虚空母巢(106)。
 func SelectBossConfigID(seed uint64) uint32 {
-	if seed%2 == 1 {
+	switch seed % 5 {
+	case 1:
 		return BossConfigVoidArchmage
+	case 2:
+		return EnemyConfigBossTwinFlame
+	case 3:
+		return EnemyConfigBossColossus
+	case 4:
+		return EnemyConfigBossVoidHive
+	default:
+		return BossConfigLord
 	}
-	return BossConfigLord
 }
 
 // EnemyEntity 房间内运行时的怪物或 Boss 实体。
@@ -158,6 +182,31 @@ type EnemyEntity struct {
 
 	// 结构化元素异常与战术标记容器（Burn / Freeze / Shock / Poison / Stun / FlareMark）
 	EnemyStatusState
+
+	// D3 分工小怪、前摇预警与协作 Boss 运行时状态
+	LinkedTargetID          uint32
+	BossMechFlags           uint32
+	InvulnActive            bool
+	IsSplitChild            bool
+	VulnerableTimer         float32
+	VulnerableMult          float64
+	HardStunOverride        bool
+	Enraged                 bool
+	TwinComboThrottle       float32
+	WasTwinLinked           bool
+	TelegraphKind           knight.TelegraphKind
+	TelegraphTimer          float32
+	TelegraphDir            float32
+	TelegraphTargetPos      Vec2
+	ChargerDashTimer        float32
+	ChargerDashDir          Vec2
+	ChargerHitUIDs          map[uint64]struct{}
+	ColossusBouldersSpawned bool
+	ColossusLaserCD         float32
+	HiveCrystalPhaseActive  bool
+	HiveCrystalTimer        float32
+	HiveCrystalCooldown     float32
+	HiveCrystalIDs          []uint32
 }
 
 func (e *EnemyEntity) entityType() knight.EntityType {
@@ -169,6 +218,9 @@ func (e *EnemyEntity) entityType() knight.EntityType {
 
 func (e *EnemyEntity) statusFlags() uint32 {
 	var flags uint32
+	if e.InvulnActive {
+		flags |= StatusFlagInvuln
+	}
 	if e.ShieldTimer > 0 {
 		flags |= StatusFlagShield
 	}
@@ -213,6 +265,8 @@ func (e *EnemyEntity) toProto() *knight.EntityState {
 		MarkMask:          markMask,
 		MarkStacks:        markStacks,
 		ElementStatusMask: e.ElementStatusMask(),
+		LinkedTargetId:    e.LinkedTargetID,
+		BossMechFlags:     e.BossMechFlags,
 	}
 }
 
@@ -256,6 +310,7 @@ func (r *Room) spawnEnemy(spec EnemySpawnSpec) *EnemyEntity {
 		Alive:       true,
 		AIState:     AIStateChase,
 	}
+	initEnemyD3Defaults(e)
 	r.enemies = append(r.enemies, e)
 	return e
 }
@@ -264,6 +319,7 @@ func (r *Room) tickEnemies(dtSec float32) {
 	if len(r.enemies) == 0 {
 		return
 	}
+	r.refreshD3LinksAndMechFlags()
 	// 快照当前切片长度，避免遍历中召唤新怪导致并发修改/重复 tick
 	n := len(r.enemies)
 	for i := 0; i < n; i++ {
@@ -291,8 +347,12 @@ func (r *Room) tickEnemies(dtSec float32) {
 		if !e.Alive {
 			continue
 		}
-		// 眩晕硬控（普通/精英）：完全停止移动与攻击
+		r.tickEnemyD3Timers(e, dtSec)
+		// 眩晕硬控（普通/精英，以及虚空母巢拆水晶 4s 机制瘫痪）：完全停止移动与攻击并打断前摇/冲锋
 		if e.IsHardStunned() {
+			e.clearTelegraph()
+			e.ChargerDashTimer = 0
+			e.ChargerHitUIDs = nil
 			e.AIState = AIStateIdle
 			e.AnimState = knight.EntityAnimState_ANIM_IDLE
 			continue
@@ -314,7 +374,7 @@ func (r *Room) tickEnemies(dtSec float32) {
 		}
 
 		switch e.ConfigID {
-		case EnemyConfigRanged:
+		case EnemyConfigRanged, EnemyConfigLinkTotem:
 			r.tickRangedAI(e, target, dtSec)
 		case EnemyConfigSniper:
 			r.tickSniperAI(e, target, dtSec)
@@ -324,6 +384,10 @@ func (r *Room) tickEnemies(dtSec float32) {
 			r.tickKamikazeAI(e, target, dtSec)
 		case EnemyConfigPriest:
 			r.tickPriestAI(e, target, dtSec)
+		case EnemyConfigAreaDenial:
+			r.tickAreaDenialAI(e, target, dtSec)
+		case EnemyConfigCharger:
+			r.tickChargerAI(e, target, dtSec)
 		default:
 			r.tickMeleeAI(e, target, dtSec)
 		}
@@ -341,6 +405,7 @@ func (r *Room) tickEnemies(dtSec float32) {
 	}
 	clear(r.enemies[len(kept):])
 	r.enemies = kept
+	r.refreshD3LinksAndMechFlags()
 }
 
 func (r *Room) nearestAlivePlayer(from Vec2) *PlayerEntity {
@@ -438,34 +503,9 @@ func (r *Room) tickRangedAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	}
 }
 
-// tickSniperAI 远程狙击手（4）：远距保持站位，高速长射程高伤单发狙击。
+// tickSniperAI 远程狙击手（4）：委托至 D3 0.8s 红色激光瞄准线前摇实现。
 func (r *Room) tickSniperAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := r.enemyConfig(e.ConfigID, false)
-	e.Facing = angleDeg(e.Pos, target.Pos)
-	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
-	minDist := cfg.StatFixed(EnemyStatPreferredMinDist, 0)
-	maxDist := cfg.StatFixed(EnemyStatPreferredMaxDist, 0)
-
-	if d > maxDist {
-		e.AIState = AIStateChase
-		dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
-		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
-	} else if d < minDist && d > 0.01 {
-		e.AIState = AIStateKeepDistance
-		dir := Vec2{X: (e.Pos.X - target.Pos.X) / d, Y: (e.Pos.Y - target.Pos.Y) / d}
-		r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
-	} else {
-		e.AnimState = knight.EntityAnimState_ANIM_IDLE
-	}
-
-	if d <= cfg.AttackRange && e.AttackTimer <= 0 {
-		e.AIState = AIStateAttack
-		e.AttackTimer = e.AttackCD
-		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		projSpec := projectileSpecFor(cfg.ProjConfigID)
-		proj := r.createProjectile(e.EntityID, 0, false, cfg.ProjConfigID, e.Pos, e.Facing, projSpec.Speed, projSpec.Range, projSpec.ColliderRadius, e.Damage, 0)
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
-	}
+	r.tickSniperWithTelegraphAI(e, target, dtSec)
 }
 
 // tickTurretAI 散射炮台（5）：极低速/固定阵地，周期性发射扇形弹幕。
@@ -504,27 +544,9 @@ func (r *Room) tickTurretAI(e *EnemyEntity, target *PlayerEntity, _ float32) {
 	e.AnimState = knight.EntityAnimState_ANIM_IDLE
 }
 
-// tickKamikazeAI 自爆冲锋怪（6）：高速直冲玩家，进入攻击距离触发 AOE 自爆并销毁自身。
+// tickKamikazeAI 自爆冲锋怪（6）：委托至 D3 0.6s 膨胀爆炸预警实现。
 func (r *Room) tickKamikazeAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	cfg := r.enemyConfig(e.ConfigID, false)
-	e.Facing = angleDeg(e.Pos, target.Pos)
-	d := float32(math.Sqrt(float64(distSq(e.Pos, target.Pos))))
-
-	if d <= cfg.AttackRange {
-		e.AIState = AIStateAttack
-		e.AnimState = knight.EntityAnimState_ANIM_ATTACKING
-		r.triggerAOE(e.EntityID, 0, false, e.Pos, cfg.StatFixed(EnemyStatSelfDestructRadius, 0), e.Damage)
-		e.HP = 0
-		e.Alive = false
-		if r.phase != phaseClosed {
-			r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
-		}
-		return
-	}
-
-	e.AIState = AIStateChase
-	dir := Vec2{X: (target.Pos.X - e.Pos.X) / d, Y: (target.Pos.Y - e.Pos.Y) / d}
-	r.moveEnemyToward(e, dir, e.MoveSpeed, dtSec)
+	r.tickKamikazeWithTelegraphAI(e, target, dtSec)
 }
 
 // tickPriestAI 召唤/治疗祭司（7）：保持安全距离，优先治疗受伤友军，否则限量召唤近战小怪。
@@ -595,13 +617,22 @@ func (r *Room) tickPriestAI(e *EnemyEntity, target *PlayerEntity, dtSec float32)
 	}
 }
 
-// tickBossAI 按 Boss ConfigID 分发至地牢领主（101）或虚空大法师（102）状态机。
+// tickBossAI 按 Boss ConfigID 分发至 5 组 Boss 状态机（101/102/103/104/105/106）。
 func (r *Room) tickBossAI(e *EnemyEntity, target *PlayerEntity, dtSec float32) {
-	if e.ConfigID == BossConfigVoidArchmage {
+	switch e.ConfigID {
+	case BossConfigVoidArchmage:
 		r.tickVoidArchmageAI(e, target, dtSec)
-		return
+	case EnemyConfigBossTwinFlame:
+		r.tickBossTwinFlameAI(e, target, dtSec)
+	case EnemyConfigBossTwinFrost:
+		r.tickBossTwinFrostAI(e, target, dtSec)
+	case EnemyConfigBossColossus:
+		r.tickBossColossusAI(e, target, dtSec)
+	case EnemyConfigBossVoidHive:
+		r.tickBossVoidHiveAI(e, target, dtSec)
+	default:
+		r.tickBossLordAI(e, target, dtSec)
 	}
-	r.tickBossLordAI(e, target, dtSec)
 }
 
 // tickBossLordAI 地牢领主（101）：扇形弹幕 + 冲锋扑击 + 二阶段环形弹幕（参数源自 Luban 表）。

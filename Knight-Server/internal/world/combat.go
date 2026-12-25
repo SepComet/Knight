@@ -538,7 +538,13 @@ func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
 		if isCrit {
 			dmg = ScaleDamage(dmg, 2.0)
 		}
-		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, e.Pos, isCrit)
+		r.damageEnemyWithOptions(p.EntityID, p.UID, e, dmg, e.Pos, damageEnemyOptions{
+			IsCrit:            isCrit,
+			TriggerHitMarks:   true,
+			SourcePos:         startPos,
+			HasSourcePos:      true,
+			BypassFrontShield: true,
+		})
 		if e.Alive {
 			if w.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK) || enhanceFlags&thunderFlag != 0 {
 				r.applyEnemyShock(e, p.EntityID, p.UID, shockDur)
@@ -551,7 +557,7 @@ func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
 
 	if r.phase != phaseClosed {
 		for _, d := range r.destructibles {
-			if !d.Alive {
+			if !isPlayerDamageableDestructible(d) {
 				continue
 			}
 			hitR := float64(beamR + d.Radius)
@@ -979,7 +985,13 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		critBonus := enemyBonusCritRate(e)
 		dmg, isCrit := r.calcShotDamageWithBonus(p, w, critBonus)
 		primaryPos := e.Pos
-		r.damageEnemyWithCrit(p.EntityID, p.UID, e, dmg, primaryPos, isCrit)
+		r.damageEnemyWithOptions(p.EntityID, p.UID, e, dmg, primaryPos, damageEnemyOptions{
+			IsCrit:            isCrit,
+			TriggerHitMarks:   true,
+			SourcePos:         origin,
+			HasSourcePos:      true,
+			BypassFrontShield: isSlam,
+		})
 		if w.KnockbackForce > 0 && e.Alive {
 			kbDir := dir
 			if isSlam {
@@ -1025,9 +1037,9 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		}
 	}
 
-	// 2. 命中可破坏矿石
+	// 2. 命中可破坏矿石（跳过重甲巨像巨石掩体 204）
 	for _, d := range r.destructibles {
-		if !d.Alive {
+		if !isPlayerDamageableDestructible(d) {
 			continue
 		}
 		if !hitTest(d.Pos, d.Radius) {
@@ -1179,7 +1191,7 @@ func (r *Room) steerHomingProjectile(proj *ProjectileEntity, dtSec float32) {
 	}
 	if !hasTarget {
 		for _, d := range r.destructibles {
-			if !d.Alive {
+			if !isPlayerDamageableDestructible(d) {
 				continue
 			}
 			d2 := distSq(proj.Pos, d.Pos)
@@ -1316,7 +1328,11 @@ func (r *Room) triggerProjectileAOE(proj *ProjectileEntity, center Vec2, damage 
 				if dedupSplash {
 					proj.SplashHitEntities[e.EntityID] = struct{}{}
 				}
-				r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, damage, e.Pos, isCrit)
+				r.damageEnemyWithOptions(proj.OwnerID, proj.OwnerUID, e, damage, e.Pos, damageEnemyOptions{
+					IsCrit:            isCrit,
+					TriggerHitMarks:   true,
+					BypassFrontShield: true,
+				})
 				r.applyProjectileHitEffects(proj, e)
 				if r.phase == phaseClosed {
 					return
@@ -1324,7 +1340,7 @@ func (r *Room) triggerProjectileAOE(proj *ProjectileEntity, center Vec2, damage 
 			}
 		}
 		for _, d := range r.destructibles {
-			if !d.Alive {
+			if !isPlayerDamageableDestructible(d) {
 				continue
 			}
 			if dedupSplash {
@@ -1573,7 +1589,18 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					if proj.AOERadius > 0 {
 						r.triggerProjectileAOE(proj, proj.Pos, hitDmg, hitCrit)
 					} else {
-						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, hitDmg, e.Pos, hitCrit)
+						sourcePos := prevPos
+						if distSq(e.Pos, sourcePos) < 1e-4 {
+							dDir := degToDir(proj.Facing)
+							sourcePos = Vec2{X: e.Pos.X - dDir.X, Y: e.Pos.Y - dDir.Y}
+						}
+						r.damageEnemyWithOptions(proj.OwnerID, proj.OwnerUID, e, hitDmg, e.Pos, damageEnemyOptions{
+							IsCrit:            hitCrit,
+							TriggerHitMarks:   true,
+							SourcePos:         sourcePos,
+							HasSourcePos:      true,
+							BypassFrontShield: true,
+						})
 						r.applyProjectileHitEffects(proj, e)
 					}
 					if r.phase == phaseClosed {
@@ -1585,7 +1612,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 				break
 			}
 			for _, dest := range r.destructibles {
-				if !dest.Alive {
+				if !isPlayerDamageableDestructible(dest) {
 					continue
 				}
 				if proj.HitEntities != nil {
@@ -1712,14 +1739,22 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					if proj.HitEntities != nil {
 						proj.HitEntities[e.EntityID] = struct{}{}
 					}
+					sourcePos := prevPos
+					if distSq(e.Pos, sourcePos) < 1e-4 {
+						dDir := degToDir(proj.Facing)
+						sourcePos = Vec2{X: e.Pos.X - dDir.X, Y: e.Pos.Y - dDir.Y}
+					}
+					isPierceOrThunder := proj.PierceLeft > 1 || proj.IsBoomerang || (proj.EnhanceFlags&uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER) != 0)
+					shieldBlocked := e.ConfigID == EnemyConfigShieldbearer && proj.AOERadius <= 0 && !isPierceOrThunder && isFromEnemyFront(e, sourcePos, shieldbearerFrontHalfArcDeg)
+
 					hitDmg := proj.Damage
 					hitCrit := proj.IsCrit
 					if !hitCrit {
 						if bonus := enemyBonusCritRate(e); bonus > 0 && r.rng != nil && r.rng.Float32() < bonus {
 							hitDmg = ScaleDamage(hitDmg, 2.0)
 							hitCrit = true
-							// 弱点信标/信号枪触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透。
-							if proj.OwnerUID != 0 {
+							// 弱点信标/信号枪触发暴击时，同步联动游侠 Lv6 被动「致命穿透」补 +1 穿透（被重盾正面格挡时不穿透）。
+							if !shieldBlocked && proj.OwnerUID != 0 {
 								if owner, ok := r.byUID[proj.OwnerUID]; ok && owner.PassiveUnlocked && owner.PassiveID == PassiveRangerCritPierce {
 									proj.PierceLeft += passiveStatInt(owner.PassiveID, PassiveStatCritPierceBonus, 1)
 									if proj.HitEntities == nil {
@@ -1733,7 +1768,13 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					if proj.AOERadius > 0 {
 						r.triggerProjectileAOE(proj, proj.Pos, hitDmg, hitCrit)
 					} else {
-						r.damageEnemyWithCrit(proj.OwnerID, proj.OwnerUID, e, hitDmg, proj.Pos, hitCrit)
+						r.damageEnemyWithOptions(proj.OwnerID, proj.OwnerUID, e, hitDmg, proj.Pos, damageEnemyOptions{
+							IsCrit:            hitCrit,
+							TriggerHitMarks:   true,
+							SourcePos:         sourcePos,
+							HasSourcePos:      true,
+							BypassFrontShield: isPierceOrThunder,
+						})
 						r.applyProjectileHitEffects(proj, e)
 					}
 					if r.phase == phaseClosed {
@@ -1741,6 +1782,11 @@ func (r *Room) tickProjectiles(dtSec float32) {
 					}
 					if proj.IsGravityPull {
 						r.triggerGravityPull(proj.OwnerID, proj.Pos, proj.GravityPullRadius)
+					}
+					if shieldBlocked {
+						proj.PierceLeft = 0
+						consumed = true
+						break
 					}
 					proj.PierceLeft--
 					if proj.PierceLeft <= 0 {
@@ -1754,7 +1800,7 @@ func (r *Room) tickProjectiles(dtSec float32) {
 			}
 			if !consumed {
 				for _, d := range r.destructibles {
-					if !d.Alive {
+					if !isPlayerDamageableDestructible(d) {
 						continue
 					}
 					if proj.HitEntities != nil {
@@ -1783,14 +1829,34 @@ func (r *Room) tickProjectiles(dtSec float32) {
 				}
 			}
 		} else {
-			for _, p := range r.players {
-				if !p.Alive || p.Downed || p.InvulnTimer > 0 {
+			// 先检测敌方弹道与存活重甲巨像巨石掩体（204）的线段碰撞，防穿隧并拦截掩体后玩家受击。
+			for _, d := range r.destructibles {
+				if !d.Alive || d.ConfigID != DestructibleConfigColossusBoulder {
 					continue
 				}
-				if circlesOverlap(proj.Pos, proj.Radius, p.Pos, r.playerRadius) {
+				hitR := float64(proj.Radius + d.Radius)
+				if distPointToSegmentSq(d.Pos, prevPos, proj.Pos) <= hitR*hitR {
 					consumed = true
-					r.damagePlayer(proj.OwnerID, p, proj.Damage, proj.Pos)
+					r.damageDestructibleWithCrit(proj.OwnerID, d, proj.Damage, proj.Pos, false)
 					break
+				}
+			}
+			if r.phase == phaseClosed {
+				break
+			}
+			if !consumed {
+				for _, p := range r.players {
+					if !p.Alive || p.Downed || p.InvulnTimer > 0 {
+						continue
+					}
+					if circlesOverlap(proj.Pos, proj.Radius, p.Pos, r.playerRadius) {
+						consumed = true
+						r.damagePlayer(proj.OwnerID, p, proj.Damage, proj.Pos)
+						if r.phase != phaseClosed && p.Alive && !p.Downed {
+							r.applyEnemyProjectileStatusToPlayer(proj, p)
+						}
+						break
+					}
 				}
 			}
 			if r.phase == phaseClosed {
@@ -1862,11 +1928,15 @@ func (r *Room) triggerAOEWithCrit(attackerID uint32, attackerUID uint64, fromPla
 				continue
 			}
 			if circlesOverlap(center, radius, e.Pos, e.Radius) {
-				r.damageEnemyWithCrit(attackerID, attackerUID, e, damage, e.Pos, isCrit)
+				r.damageEnemyWithOptions(attackerID, attackerUID, e, damage, e.Pos, damageEnemyOptions{
+					IsCrit:            isCrit,
+					TriggerHitMarks:   true,
+					BypassFrontShield: true,
+				})
 			}
 		}
 		for _, d := range r.destructibles {
-			if !d.Alive {
+			if !isPlayerDamageableDestructible(d) {
 				continue
 			}
 			if circlesOverlap(center, radius, d.Pos, d.Radius) {
@@ -1901,8 +1971,12 @@ func applyShieldReduction(rawDamage int32) int32 {
 }
 
 type damageEnemyOptions struct {
-	IsCrit          bool
-	TriggerHitMarks bool
+	IsCrit            bool
+	TriggerHitMarks   bool
+	SourcePos         Vec2
+	HasSourcePos      bool
+	BypassFrontShield bool
+	BypassReductions  bool
 }
 
 func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2) {
@@ -1917,11 +1991,24 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 	if r.phase == phaseClosed || !e.Alive || rawDamage <= 0 {
 		return
 	}
+	// 虚空母巢水晶无敌护盾期间免疫一切伤害（GM 清怪等 BypassReductions 除外）
+	if e.InvulnActive && !opts.BypassReductions {
+		return
+	}
 	shouldShockChain := opts.TriggerHitMarks && e.ShockTimer > 0 && e.ShockChainCD <= 0
 	shockOrigin := e.Pos
 	shockTargetID := e.EntityID
 	if shouldShockChain {
 		e.ShockChainCD = shockChainThrottleSec
+	}
+
+	sourcePos := opts.SourcePos
+	hasSourcePos := opts.HasSourcePos
+	if !hasSourcePos && opts.TriggerHitMarks && attackerUID != 0 {
+		if p, ok := r.byUID[attackerUID]; ok {
+			sourcePos = p.Pos
+			hasSourcePos = true
+		}
 	}
 
 	isCrit := opts.IsCrit
@@ -1932,8 +2019,30 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 	if e.PoisonTimer > 0 {
 		dmg = ScaleDamage(dmg, poisonVulnerabilityMult)
 	}
-	if e.ShieldTimer > 0 {
-		dmg = applyShieldReduction(dmg)
+	if e.VulnerableTimer > 0 && e.VulnerableMult > 1.0 {
+		dmg = ScaleDamage(dmg, e.VulnerableMult)
+	}
+	if !opts.BypassReductions {
+		if e.ConfigID == EnemyConfigShieldbearer && !opts.BypassFrontShield && hasSourcePos && isFromEnemyFront(e, sourcePos, shieldbearerFrontHalfArcDeg) {
+			dmg = ScaleDamage(dmg, 1.0-shieldbearerFrontReduction)
+		}
+		if e.ConfigID == EnemyConfigBossColossus && hasSourcePos {
+			if isFromEnemyFront(e, sourcePos, colossusFrontHalfArcDeg) {
+				dmg = ScaleDamage(dmg, 1.0-colossusFrontReduction)
+			} else if isFromEnemyBack(e, sourcePos, colossusBackHalfArcDeg) {
+				dmg = ScaleDamage(dmg, colossusBackWeakpoint)
+			}
+		}
+		if e.BossMechFlags&uint32(knight.BossMechFlag_BOSS_MECH_TOTEM_LINKED) != 0 {
+			if e.ConfigID == EnemyConfigBossTwinFlame || e.ConfigID == EnemyConfigBossTwinFrost {
+				dmg = ScaleDamage(dmg, 1.0-twinLinkDamageReduction)
+			} else {
+				dmg = ScaleDamage(dmg, 1.0-totemLinkDamageReduction)
+			}
+		}
+		if e.ShieldTimer > 0 {
+			dmg = applyShieldReduction(dmg)
+		}
 	}
 	actual := dmg
 	if actual > e.HP {
@@ -1968,21 +2077,25 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 			if shieldDur := cfg.StatFixed(EnemyStatPhase2ShieldDurationMs, 0); shieldDur > 0 {
 				e.ShieldTimer = shieldDur
 			}
+			r.onBossEnterPhase2(e)
 		}
 	}
 
 	if e.HP <= 0 {
 		e.HP = 0
 		e.Alive = false
+		allBossesDefeated := e.IsBoss && !r.hasAliveBoss()
 		if e.IsBoss {
 			if attackerUID != 0 {
 				if p, ok := r.byUID[attackerUID]; ok {
 					p.Kills++
 				}
 			}
-			for _, pl := range r.players {
-				if pl.Alive {
-					pl.BossKills++
+			if allBossesDefeated {
+				for _, pl := range r.players {
+					if pl.Alive {
+						pl.BossKills++
+					}
 				}
 			}
 		} else if attackerUID != 0 {
@@ -2009,10 +2122,15 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 		// 刺客暗影裂痕死亡爆发：360° 飞镖 + 减冷却。
 		r.onEnemyDeathMarks(e)
 		if e.IsBoss {
-			r.dropLootForBoss(e)
+			if allBossesDefeated {
+				r.dropLootForBoss(e)
+			} else {
+				r.dropResourcesForEnemy(e)
+			}
 		} else {
 			r.dropResourcesForEnemy(e)
 		}
+		r.onD3EnemyKilled(e)
 	} else if opts.TriggerHitMarks {
 		// 游侠弱点信标命中累计与满 8 层引爆（DoT 不计入命中层数）。
 		r.onEnemyHitMarks(attackerUID, e)

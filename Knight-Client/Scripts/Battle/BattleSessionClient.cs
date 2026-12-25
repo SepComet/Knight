@@ -13,7 +13,8 @@ namespace SepCore.Battle;
 /// - 30Hz 采样打包并发送 InputBatch (97)；
 /// - 接收 Snapshot (96) / EntitySpawn (64) / EntityDespawn (65) / DamageEvent (66) /
 ///   DoorState (67) / ItemPicked (70) / PlayerLeft (71) / GameResult (72) / SkillEvent (73) /
-///   MeleeEvent (74) / PickupRejected (76) / WaveWarning (77) / ComboEvent (78) / BeamEvent (79)；
+///   MeleeEvent (74) / PickupRejected (76) / WaveWarning (77) / ComboEvent (78) / BeamEvent (79) /
+///   TelegraphEvent (80)；
 /// - 维护权威实体表、地牢房间进度、出口门状态与结算状态。
 /// </summary>
 public sealed class BattleSessionClient : IDisposable
@@ -74,6 +75,7 @@ public sealed class BattleSessionClient : IDisposable
     public event Action<WaveWarning>? WaveWarningReceived;
     public event Action<ComboEvent>? ComboEventReceived;
     public event Action<BeamEvent>? BeamEventReceived;
+    public event Action<TelegraphEvent>? TelegraphEventReceived;
     public event Action<ulong, LeftReason>? PlayerLeftReceived;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<GameResult>? GameResultReceived;
@@ -96,6 +98,7 @@ public sealed class BattleSessionClient : IDisposable
         _subscriptions.Add(_network.Subscribe<WaveWarning>(OnWaveWarning));
         _subscriptions.Add(_network.Subscribe<ComboEvent>(OnComboEvent));
         _subscriptions.Add(_network.Subscribe<BeamEvent>(OnBeamEvent));
+        _subscriptions.Add(_network.Subscribe<TelegraphEvent>(OnTelegraphEvent));
         _subscriptions.Add(_network.Subscribe<PlayerLeft>(OnPlayerLeft));
         _subscriptions.Add(_network.Subscribe<GameResult>(OnGameResult));
         _subscriptions.Add(_network.Subscribe<RoomStatePush>(OnRoomStatePush));
@@ -419,6 +422,12 @@ public sealed class BattleSessionClient : IDisposable
     {
         if (_disposed) return;
         BeamEventReceived?.Invoke(beam.Clone());
+    }
+
+    private void OnTelegraphEvent(TelegraphEvent telegraph)
+    {
+        if (_disposed) return;
+        TelegraphEventReceived?.Invoke(telegraph.Clone());
     }
 
     private void OnPlayerLeft(PlayerLeft left)

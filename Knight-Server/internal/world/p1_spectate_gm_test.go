@@ -423,3 +423,136 @@ func TestGMKickLastPlayerClosesRoom(t *testing.T) {
 		t.Fatalf("expected GameEnded empty for room 70, got %+v", ended)
 	}
 }
+
+func TestGMClearEnemiesD3SplitterTotemHazardAndDoorUnlock(t *testing.T) {
+	room, _ := newD3TestRoom(t, 100, 2, []uint64{1})
+	room.enemies = nil
+	room.pendingWaves = nil
+	room.setDoorOpen(false)
+	if cur := room.floor.CurrentNode(); cur != nil {
+		cur.Cleared = false
+	}
+
+	splitter := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 10, Y: 10}, ConfigID: EnemyConfigSplitter})
+	totem := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 13, Y: 10}, ConfigID: EnemyConfigLinkTotem})
+	shieldbearer := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 15, Y: 10}, ConfigID: EnemyConfigShieldbearer})
+	shieldbearer.ShieldTimer = 5.0
+	room.refreshD3LinksAndMechFlags()
+	if totem.LinkedTargetID != shieldbearer.EntityID ||
+		shieldbearer.BossMechFlags&uint32(knight.BossMechFlag_BOSS_MECH_TOTEM_LINKED) == 0 {
+		t.Fatalf("expected totem link active before GM clear: link=%d flags=%d", totem.LinkedTargetID, shieldbearer.BossMechFlags)
+	}
+
+	// 同时放残余虚空水晶(203)、巨像巨石(204)与熔岩危险池(FIELD_HAZARD_POOL)
+	crystalCfg := mustDestructible(DestructibleConfigVoidCrystal)
+	boulderCfg := mustDestructible(DestructibleConfigColossusBoulder)
+	crystal := &DestructibleEntity{EntityID: room.allocEntityID(), ConfigID: crystalCfg.ID, Pos: Vec2{X: 8, Y: 8}, Radius: crystalCfg.ColliderRadius, HP: crystalCfg.MaxHP, MaxHP: crystalCfg.MaxHP, Alive: true}
+	boulder := &DestructibleEntity{EntityID: room.allocEntityID(), ConfigID: boulderCfg.ID, Pos: Vec2{X: 18, Y: 8}, Radius: boulderCfg.ColliderRadius, HP: boulderCfg.MaxHP, MaxHP: boulderCfg.MaxHP, Alive: true}
+	room.destructibles = append(room.destructibles, crystal, boulder)
+	room.spawnField(&FieldEntity{
+		Kind:        knight.FieldKind_FIELD_HAZARD_POOL,
+		OwnerID:     splitter.EntityID,
+		Pos:         Vec2{X: 12, Y: 12},
+		Radius:      2.0,
+		Duration:    4.0,
+		MaxDuration: 4.0,
+		Tier:        1,
+	})
+
+	if _, err := room.gmClearEnemies(); err != nil {
+		t.Fatalf("gmClearEnemies failed: %v", err)
+	}
+	if alive := room.aliveEnemyCount(); alive != 0 {
+		t.Fatalf("gmClearEnemies must clear splitter/totem/shieldbearer with 0 split children left, got alive=%d", alive)
+	}
+	if crystal.Alive || boulder.Alive {
+		t.Fatalf("gmClearEnemies must destroy residual crystal(203) & boulder(204): crystal=%v boulder=%v", crystal.Alive, boulder.Alive)
+	}
+	for _, f := range room.fields {
+		if f.Kind == knight.FieldKind_FIELD_HAZARD_POOL {
+			t.Fatalf("gmClearEnemies must remove FIELD_HAZARD_POOL, remaining=%+v", room.fields)
+		}
+	}
+	if !room.doorOpen {
+		t.Fatal("gmClearEnemies in non-boss room must immediately unlock door")
+	}
+}
+
+func TestGMBossPhase2AndClearEnemiesOnD3Bosses(t *testing.T) {
+	// 1. 冰火双子（103 + 104）：gmBossPhase2 强制两只同时二阶段；gmClearEnemies 绕过双子 60% 共鸣减伤一次清光
+	twinRoom, _ := newD3TestRoom(t, 102, BossTwinArenaMapID, []uint64{1})
+	if len(twinRoom.enemies) != 2 {
+		t.Fatalf("expected 2 twin bosses, got %d", len(twinRoom.enemies))
+	}
+	// 拉近双子激活 60% 共鸣减伤
+	twinRoom.enemies[0].Pos = Vec2{X: 15, Y: 11}
+	twinRoom.enemies[1].Pos = Vec2{X: 17, Y: 11}
+	twinRoom.refreshD3LinksAndMechFlags()
+
+	if _, err := twinRoom.gmBossPhase2(); err != nil {
+		t.Fatalf("gmBossPhase2 on twins failed: %v", err)
+	}
+	for _, b := range twinRoom.enemies {
+		if !b.Phase2 {
+			t.Fatalf("twin boss %d not in Phase2 after gmBossPhase2", b.ConfigID)
+		}
+	}
+	if _, err := twinRoom.gmClearEnemies(); err != nil {
+		t.Fatalf("gmClearEnemies on twins failed: %v", err)
+	}
+	if twinRoom.hasAliveBoss() || twinRoom.aliveEnemyCount() != 0 {
+		t.Fatalf("gmClearEnemies must clear both resonant twins in one shot: alive=%d", twinRoom.aliveEnemyCount())
+	}
+
+	// 2. 虚空母巢（106）：gmBossPhase2 触发二阶段水晶无敌阶段；gmClearEnemies 解除无敌一次击杀并销毁 3 枚水晶
+	hiveRoom, _ := newD3TestRoom(t, 104, BossVoidSanctumMapID, []uint64{1})
+	hive := hiveRoom.enemies[0]
+	if hive.ConfigID != EnemyConfigBossVoidHive {
+		t.Fatalf("expected BossVoidHive(106), got %d", hive.ConfigID)
+	}
+	if _, err := hiveRoom.gmBossPhase2(); err != nil {
+		t.Fatalf("gmBossPhase2 on VoidHive failed: %v", err)
+	}
+	if !hive.Phase2 || !hive.InvulnActive || !hive.HiveCrystalPhaseActive || hiveRoom.countAliveHiveCrystals(hive) != 3 {
+		t.Fatalf("gmBossPhase2 on VoidHive must trigger onBossEnterPhase2 crystal invuln phase: p2=%v invuln=%v active=%v crystals=%d",
+			hive.Phase2, hive.InvulnActive, hive.HiveCrystalPhaseActive, hiveRoom.countAliveHiveCrystals(hive))
+	}
+	if _, err := hiveRoom.gmClearEnemies(); err != nil {
+		t.Fatalf("gmClearEnemies on invulnerable VoidHive failed: %v", err)
+	}
+	if hive.Alive || hiveRoom.hasAliveBoss() {
+		t.Fatal("gmClearEnemies must kill invulnerable VoidHive")
+	}
+	for _, d := range hiveRoom.destructibles {
+		if d.Alive && d.ConfigID == DestructibleConfigVoidCrystal {
+			t.Fatal("gmClearEnemies must destroy all VoidCrystal(203)")
+		}
+	}
+
+	// 3. 重甲巨像（105）：gmBossPhase2 触发二阶段生成 2 块巨石掩体；gmClearEnemies 清空 Boss 与巨石
+	colossusRoom, _ := newD3TestRoom(t, 103, BossVoidSanctumMapID, []uint64{1})
+	colossus := colossusRoom.enemies[0]
+	if _, err := colossusRoom.gmBossPhase2(); err != nil {
+		t.Fatalf("gmBossPhase2 on Colossus failed: %v", err)
+	}
+	boulderCount := 0
+	for _, d := range colossusRoom.destructibles {
+		if d.Alive && d.ConfigID == DestructibleConfigColossusBoulder {
+			boulderCount++
+		}
+	}
+	if !colossus.Phase2 || boulderCount != 2 {
+		t.Fatalf("gmBossPhase2 on Colossus must trigger Phase2 + 2 boulders: p2=%v boulders=%d", colossus.Phase2, boulderCount)
+	}
+	if _, err := colossusRoom.gmClearEnemies(); err != nil {
+		t.Fatalf("gmClearEnemies on Colossus failed: %v", err)
+	}
+	if colossus.Alive || colossusRoom.hasAliveBoss() {
+		t.Fatal("gmClearEnemies must kill Colossus")
+	}
+	for _, d := range colossusRoom.destructibles {
+		if d.Alive && d.ConfigID == DestructibleConfigColossusBoulder {
+			t.Fatal("gmClearEnemies must destroy all ColossusBoulder(204)")
+		}
+	}
+}

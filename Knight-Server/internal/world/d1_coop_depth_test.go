@@ -218,10 +218,8 @@ func TestD1MultiWaveCombatRoomWarningAndBacktrack(t *testing.T) {
 			t.Fatalf("map %d: expected EntitySpawn for wave 2", mapID)
 		}
 
-		// 清完第 2 波：标 cleared、开门并掉落清房奖励宝箱
-		for _, e := range append([]*EnemyEntity(nil), room.enemies...) {
-			room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
-		}
+		// 清完第 2 波（含 D3 分裂史莱姆/重盾卫兵/图腾师）：标 cleared、开门并掉落清房奖励宝箱
+		killCurrentWaveEnemies(room, p)
 		room.Tick(time.Second / 30)
 		if !room.doorOpen || !room.currentRoomCleared {
 			t.Fatalf("map %d: expected room cleared and door open after wave 2", mapID)
@@ -1026,9 +1024,11 @@ func TestD1P1_1_EarlyExitOnPhaseClosedSameTick(t *testing.T) {
 	pB.HP = 5
 	pB.InvulnTimer = 0
 
-	// 敌怪 1：自爆怪紧贴玩家立即自爆致死；敌怪 2：炮台处于攻击就绪态，若未早退会发射扇形弹幕
+	// 敌怪 1：自爆怪已完成 0.6s 膨胀前摇、本 tick 立即自爆致死；敌怪 2：炮台处于攻击就绪态，若未早退会发射扇形弹幕
 	kami := roomB.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: pB.Pos.X + 0.3, Y: pB.Pos.Y}, ConfigID: EnemyConfigKamikaze})
 	kami.AttackTimer = 0
+	kami.TelegraphKind = knight.TelegraphKind_TELEGRAPH_KAMIKAZE_CIRCLE
+	kami.TelegraphTimer = 0.01
 	turret := roomB.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: pB.Pos.X + 4.0, Y: pB.Pos.Y}, ConfigID: EnemyConfigTurret})
 	turret.AttackTimer = 0
 	senderB.drain(1)

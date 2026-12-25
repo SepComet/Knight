@@ -171,7 +171,7 @@ func TestConfigP1_FiveScopesPutDeleteClearExportAndSync(t *testing.T) {
 	c0 := decodeMap(t, rec)
 	base := c0["base"].(map[string]any)
 	if len(base["characters"].([]any)) != 6 || len(base["weapons"].([]any)) != 23 ||
-		len(base["enemies"].([]any)) != 9 || len(base["items"].([]any)) != 10 {
+		len(base["enemies"].([]any)) != 18 || len(base["items"].([]any)) != 10 {
 		t.Fatalf("unexpected base catalog counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base["characters"].([]any)), len(base["weapons"].([]any)),
 			len(base["enemies"].([]any)), len(base["items"].([]any)))

@@ -161,7 +161,7 @@ public sealed class BattleMapDefinition : IBattleCollisionWorld
 }
 
 /// <summary>
-/// 战斗地图目录：12 张预制房间几何全部来自 <see cref="RoomLayoutCatalog"/>（room_layouts.json），
+/// 战斗地图目录：20 张预制房间几何全部来自 <see cref="RoomLayoutCatalog"/>（room_layouts.json），
 /// 客户端不再硬编码任何墙体 / 门区 / 传送门坐标。
 /// </summary>
 public static class BattleMapCatalog

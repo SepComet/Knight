@@ -294,7 +294,7 @@ func TestBossPhase2VictoryAndMatchPersistence(t *testing.T) {
 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: rec}, runner, sender, nil, bus)
 
-	const testSeed uint64 = 777888998 // 偶数种子 -> Boss 101 地牢领主
+	const testSeed uint64 = 777888995 // seed%5==0 -> Boss 101 地牢领主
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     99,
 		Seed:       testSeed,
@@ -498,7 +498,7 @@ func TestMatchRecorderErrorFallsBackToSequenceAndBroadcastsResult(t *testing.T) 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: failingMatchRecorder{}}, runner, sender, nil, bus)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     202,
-		Seed:       4242,
+		Seed:       4240, // seed%5==0 -> Boss 101
 		PlayerUIDs: []uint64{101},
 	})
 	forceManagerRoomMap(t, mgr, 101, BossMapID)
@@ -556,7 +556,7 @@ func TestDisconnectedPlayerIncludedAsDeadInResultAndNotSentResult(t *testing.T) 
 	mgr := NewManager(Config{TickRate: 30, SnapshotRate: 15, Recorder: rec}, runner, sender, nil, bus)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     203,
-		Seed:       8888,
+		Seed:       8885, // seed%5==0 -> Boss 101
 		PlayerUIDs: []uint64{101, 102},
 	})
 	forceManagerRoomMap(t, mgr, 101, BossMapID)

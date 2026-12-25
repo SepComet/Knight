@@ -15,7 +15,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTO_VERSION = 17
+PROTO_VERSION = 18
 
 # MsgId numbers and Envelope tags are independent wire namespaces; preserve both.
 MESSAGES = {
@@ -35,6 +35,7 @@ MESSAGES = {
     "melee_event": (74, 46), "floor_layout": (75, 44),
     "pickup_rejected": (76, 45), "wave_warning": (77, 47),
     "combo_event": (78, 48), "beam_event": (79, 49),
+    "telegraph_event": (80, 50),
     "snapshot": (96, 40), "input_batch": (97, 41),
 }
 
@@ -113,6 +114,8 @@ class ProtocolTests(unittest.TestCase):
             "revive_ratio": (33, field_type.TYPE_FLOAT),
             "element_status_mask": (34, field_type.TYPE_UINT32),
             "charge_ratio": (35, field_type.TYPE_FLOAT),
+            "linked_target_id": (36, field_type.TYPE_UINT32),
+            "boss_mech_flags": (37, field_type.TYPE_UINT32),
         }
         actual = {f.name: (f.number, f.type) for f in self.message("EntityState").DESCRIPTOR.fields}
         for name, spec in required.items():
@@ -169,6 +172,21 @@ class ProtocolTests(unittest.TestCase):
         decoded_beam = self.round_trip(beam_env)
         self.assertEqual(decoded_beam.beam_event.weapon_id, 16)
         self.assertEqual(decoded_beam.beam_event.hit_count, 2)
+
+        telegraph_env = self.message("Envelope", msg_id=80, telegraph_event={
+            "source_entity_id": 42,
+            "kind": 3,
+            "start_x": 6.0,
+            "start_y": 5.0,
+            "end_x": 12.0,
+            "end_y": 8.0,
+            "radius_or_width": 2.0,
+            "duration_sec": 0.7,
+        })
+        decoded_tg = self.round_trip(telegraph_env)
+        self.assertEqual(decoded_tg.telegraph_event.source_entity_id, 42)
+        self.assertEqual(decoded_tg.telegraph_event.kind, 3)
+        self.assertAlmostEqual(decoded_tg.telegraph_event.end_x, 12.0)
 
     def test_protocol_version_is_synchronized(self):
         proto = (ROOT / "Knight-Proto/knight.proto").read_text(encoding="utf-8")

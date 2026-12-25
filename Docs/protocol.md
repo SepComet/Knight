@@ -1,6 +1,6 @@
 # Knight 网络协议规范
 
-**文档版本：** V0.14（D2 元素异常与新武器形态：新增 `MSG_BEAM_EVENT (79)` / `BeamEvent`、`MeleeAttackStyle.MELEE_STYLE_SLAM (3)`、`ElementStatusFlag (1..16)`、`ComboEventKind 5..7`（感电连锁/引力牵引/队友治疗）、`EntityState` 字段 `34..35`（`element_status_mask` / `charge_ratio`）、`mark_mask` bit2（信号枪暴击标记），武器库扩充至 23 把 `1..23`；`proto_version = 17`）
+**文档版本：** V0.15（D3 分工小怪、攻击前摇预警与协作 Boss：新增 `MSG_TELEGRAPH_EVENT (80)` / `TelegraphEvent` / `TelegraphKind (1..5)`、`FieldKind.FIELD_HAZARD_POOL (6)`、`BossMechFlag (1..16)`、`ComboEventKind 8..10`、`EntityState` 字段 `36..37`（`linked_target_id` / `boss_mech_flags`），扩展 `element_status_mask` 同时覆盖玩家受冰火异常，扩充至 18 敌怪/Boss、4 可破坏物与 20 套房间模板含 3 套 Boss 房 `9/19/20`；`proto_version = 18`）
 **上游需求：** [SRS-需求规格说明书.md](./SRS-需求规格说明书.md) §3 / §4 / §6 / §7
 **契约源：** [Knight-Proto/knight.proto](../Knight-Proto/knight.proto) —— 唯一消息定义处，本文档不复制定义，只描述流程与语义
 **代码生成：** [Knight-Tools/gen-proto.ps1](../Knight-Tools/gen-proto.ps1)
@@ -157,7 +157,7 @@ sequenceDiagram
 | 1~31 连接/会话 | `HandshakeReq` / `HandshakeAck` / `Heartbeat` / `Error` | 见表 | 握手、保活、错误 |
 | 32~63 大厅/房间 | `CreateRoomReq` `JoinRoomReq` `LeaveRoom` `SetReady` `StartGame` `GetRoomListReq` `SetLoadout` `RoomChatReq` | C→S | 房间操作、选角/选枪（`MSG_SET_LOADOUT = 41`）、房间聊天（`MSG_ROOM_CHAT_REQ = 42`） |
 | | `RoomStatePush` `GameStart` `GetRoomListResp` `RoomChatPush` | S→C | 房间状态广播（含成员 `character_id/weapon_id/character_level`）、开局、房间列表、房间聊天广播（`MSG_ROOM_CHAT_PUSH = 43`） |
-| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` `MeleeEvent` `FloorLayout` `PickupRejected` `WaveWarning` `ComboEvent` `BeamEvent` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`，`MSG_MELEE_EVENT = 74` / `Envelope.melee_event = 46`，`MSG_FLOOR_LAYOUT = 75`，`MSG_PICKUP_REJECTED = 76` 单播轻提示，`MSG_WAVE_WARNING = 77` / `Envelope.wave_warning = 47` 多波次落雷预警，`MSG_COMBO_EVENT = 78` / `Envelope.combo_event = 48` 跨角色化学反应与救援/感电/牵引/治疗高光事件，`MSG_BEAM_EVENT = 79` / `Envelope.beam_event = 49` 瞬时直线穿透光束事件） |
+| 64~95 游戏事件 | `EntitySpawn` `EntityDespawn` `DamageEvent` `DoorState` `RoomTransition` `ItemPicked` `PlayerLeft` `GameResult` `SkillEvent` `MeleeEvent` `FloorLayout` `PickupRejected` `WaveWarning` `ComboEvent` `BeamEvent` `TelegraphEvent` | S→C | 可靠事件（`MSG_SKILL_EVENT = 73`，`MSG_MELEE_EVENT = 74` / `Envelope.melee_event = 46`，`MSG_FLOOR_LAYOUT = 75`，`MSG_PICKUP_REJECTED = 76` 单播轻提示，`MSG_WAVE_WARNING = 77` / `Envelope.wave_warning = 47` 多波次落雷预警，`MSG_COMBO_EVENT = 78` / `Envelope.combo_event = 48` 跨角色化学反应与救援/感电/牵引/治疗/破局高光事件，`MSG_BEAM_EVENT = 79` / `Envelope.beam_event = 49` 瞬时直线穿透光束事件，`MSG_TELEGRAPH_EVENT = 80` / `Envelope.telegraph_event = 50` 敌怪/Boss 攻击前摇预警） |
 | | `RoomLoaded` | C→S | 加载确认（携带 `map_id` 与 `transition_seq` 防回溯错配） |
 | 96~127 高频 | `Snapshot` | S→C 单播 | 全量快照 |
 | | `InputBatch` | C→S | 批量输入 |
@@ -224,8 +224,9 @@ sequenceDiagram
 | `SkillEvent` | `BTN_SKILL` 冷却校验通过后 | 携带 `caster_id`、`skill_id`、施法位置/朝向与冷却时长，驱动客户端技能特效与音效 |
 | `MeleeEvent` | 近战武器攻击触发且冷却/能量校验通过后（`MSG_MELEE_EVENT = 74`，`Envelope.melee_event = 46`） | 携带 `attacker_id`、`weapon_id`、`attack_style`（`MeleeAttackStyle`：`0=MELEE_STYLE_NONE`、`1=MELEE_STYLE_SLASH` 挥砍扇形、`2=MELEE_STYLE_THRUST` 前戳窄矩形、`3=MELEE_STYLE_SLAM` 360° 震地重锤全向砸地）、`pos_x`/`pos_y`、`dir_angle`、`range`、`arc_or_width`（挥砍为扇形张角，前戳为全宽，砸地为 360°）、`destroyed_bullets`（本次消弹数）与 `enhance_flags`（近战交互物增幅位掩码，同 `ProjectileEnhanceFlag`），驱动客户端挥砍/突刺/砸地特效、增幅弧光染色、音效与消弹反馈 |
 | `WaveWarning` | 多波次战斗房（`Normal` / `Elite`）清完前一波、即将刷出下一波前 `1.2s`（`MSG_WAVE_WARNING = 77`，`Envelope.wave_warning = 47`） | 携带 `wave_index`（1-based）、`total_waves`、`delay_sec`（默认 `1.2`）与 `points[]`（`WaveSpawnPoint{pos_x, pos_y, is_elite}`），驱动客户端地面落雷预警圈与波次轻提示；预警期门保持锁定 |
-| `ComboEvent` | 跨角色技能化学反应触发、队友救援成功或 D2 感电连锁/引力聚怪/队友治疗触发时（`MSG_COMBO_EVENT = 78`，`Envelope.combo_event = 48`） | 携带 `kind`（`ComboEventKind`：`1=COMBO_FLAME_PRISM_STORM` 烈焰折射风暴/火奥超新星、`2=COMBO_SANCTUARY_BASTION` 圣域堡垒护盾共鸣、`3=COMBO_EXECUTION_CHAIN` 处决连锁、`4=COMBO_TEAM_REVIVE` 救援成功、`5=COMBO_SHOCK_CHAIN` 感电连锁电弧、`6=COMBO_GRAVITY_PULL` 引力聚怪脉冲、`7=COMBO_ALLY_HEAL` 圣光医疗枪治疗队友）、`pos_x`/`pos_y`、`radius`、`actor_id`、`target_id`；客户端仅播放纯视觉爆发特效、音效与非数字轻反馈 |
-| `BeamEvent` | 瞬时穿透光束武器（如脉冲激光枪 `ID=16`）开火时（`MSG_BEAM_EVENT = 79`，`Envelope.beam_event = 49`） | 携带 `attacker_id`、`weapon_id`、`start_x`/`start_y`、`end_x`/`end_y`（遇墙体截断）、`enhance_flags`（战旗/光盾交互物增幅位掩码）与 `hit_count`（命中敌方目标数），驱动客户端激光光束与增幅染色特效 |
+| `ComboEvent` | 跨角色技能化学反应触发、队友救援成功、D2 感电/引力/治疗或 D3 机制破局触发时（`MSG_COMBO_EVENT = 78`，`Envelope.combo_event = 48`） | 携带 `kind`（`ComboEventKind`：`1=COMBO_FLAME_PRISM_STORM`、`2=COMBO_SANCTUARY_BASTION`、`3=COMBO_EXECUTION_CHAIN`、`4=COMBO_TEAM_REVIVE`、`5=COMBO_SHOCK_CHAIN`、`6=COMBO_GRAVITY_PULL`、`7=COMBO_ALLY_HEAL`、`8=COMBO_CHARGER_WALL_STUN` 冲锋撞墙破防、`9=COMBO_HIVE_CRYSTALS_BROKEN` 母巢水晶全破瘫痪、`10=COMBO_TWIN_SHIELD_BREAK` 双子共鸣变动）、`pos_x`/`pos_y`、`radius`、`actor_id`、`target_id`；客户端仅播放纯视觉爆发特效、音效与非数字轻反馈 |
+| `BeamEvent` | 瞬时穿透光束武器（如脉冲激光枪 `ID=16`）或重甲巨像二阶段扫射激光（`weapon_id=0`）开火时（`MSG_BEAM_EVENT = 79`，`Envelope.beam_event = 49`） | 携带 `attacker_id`、`weapon_id`、`start_x`/`start_y`、`end_x`/`end_y`（遇墙体/巨石掩体/光盾截断）、`enhance_flags` 与 `hit_count`，驱动客户端激光光束与增幅/敌方巨像配色特效 |
+| `TelegraphEvent` | 敌怪/Boss 攻击前摇启动时（`MSG_TELEGRAPH_EVENT = 80`，`Envelope.telegraph_event = 50`） | 携带 `source_entity_id`、`kind`（`TelegraphKind`：`1=TELEGRAPH_SNIPER_LINE` 0.8s 狙击红线、`2=TELEGRAPH_KAMIKAZE_CIRCLE` 0.6s 自爆爆炸圈、`3=TELEGRAPH_HAZARD_DROP` 0.7s 熔岩投掷落点圈、`4=TELEGRAPH_CHARGER_LINE` 0.8s 冲锋红线、`5=TELEGRAPH_COLOSSUS_LASER` 1.2s 巨像激光前摇）、`start_x`/`start_y`、`end_x`/`end_y`、`radius_or_width`、`duration_sec`；**坐标语义**：射线类（`1/4/5`）为 `start→end`；自爆圈（`2`）为 `start=end=圆心`；投掷圈（`3`）为 `start=投掷手位置, end=实际落点圆心`；源实体被击杀或硬晕打断时客户端按 `source_entity_id` 即时撤销 |
 | `PlayerLeft` | 对局中玩家心跳超时 | 该玩家规则判定视同被击败 |
 | `GameResult` | Boss 被击败（Victory）或全员被击败（Defeat） | 携带 `match_id` 与每人 `coins_earned` 蓝币总计及 4 项明细（`coins_progress`、`coins_kills`、`coins_gold_convert`、`coins_bonus`、`gold_remaining`），服务端已在同一事务持久化战绩与蓝币 |
 
@@ -236,7 +237,7 @@ sequenceDiagram
 - **拾取、开箱、商店购买、防误拾单播轻提示与自动吸附**：输入带 `BTN_INTERACT`（单帧边沿）→ 在 `pickup_radius (2.2u)` 内综合查找最近的合法地面手动道具/未开宝箱（跳过 `11/12/13` 自动吸附资源及本 Tick 刚由开箱生成的战利品，防多人同 Tick 盲拾）或最近未售商店展台（`ENTITY_SHOP_STAND`）。宝箱（`31=奖励宝箱` / `32=武器宝箱`）满血满蓝均可开启：战斗房（`RoleNormal`/`RoleElite`）首次清怪开门时在安全空地生成 1 个 `31`（回溯不重刷），开箱按 `70:20:10` 权重散布资源（3~5 能量球 + 2~4 小金币，精英房额外 +1 大金币）/ 药水 / 随机未持有武器；独立宝箱房（`RoleSupply`，Map 6/7）中央生成 1 个 `32`，开箱 100% 必出 1 把优先全队未持有的随机武器箱；普通怪仅低概率（30%）掉 1~2 能量球 + 20% 掉小金币，精英怪 60% 掉 1~2 能量球 + 50% 掉大金币（不再直掉药水/武器）。对于商店展台，先锁定半径内最近展台（与客户端地面气泡目标一致）：若该展台比任何合法地面道具更近却被校验拒绝（金币不足、满血购生命药水 `1/2`、满蓝购能量药水 `3/4`、双满购复原药水 `5`、或已持有同武器），直接对该展台单播 `PickupRejected` 返回，绝不跨过它误扣金币购买更远展台；地面免费道具优先消费合法目标，无合法目标时对最近被拒手动道具单播 `PickupRejected`（不扣金币、不销毁实体）。满双槽购入/拾取新武器时置换主槽并在脚下 `EntitySpawn` 旧主武器箱（随节点持久化）。自动吸附资源（`11=小金币 +5 Gold`、`12=大金币 +15 Gold`、`13=能量球 +12 Energy`）在距离存活玩家 `<= 3.5u` 时以 `4.0u/s` 起步、`32.0u/s²` 加速至 `12.0u/s` 朝目标飞行（飞行态 `EntityState.state = ANIM_MOVING`，静止或回溯复位为 `ANIM_IDLE`），进入 `<= 0.6u` 自动入账并广播 `ItemPicked`（`SharedResourceDrop=true` 时金币全队存活玩家共享，能量球仅归非满蓝拾取者）。
 - **切枪**：输入带 `BTN_SWAP_WEAPON`（bit3，单帧边沿）且玩家存活、副武器槽非空（`secondary_weapon_id > 0`）→ 互换主/副武器并清空连发状态。
 - **移动输入**：`move_x/move_y` 模长 > 1 时钳制到 1（防作弊加速）。
-- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，圣骑士 Lv6 被动「坚壁再生」缩短至 2.5s；受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..23`，默认 `8` 制式手枪）、`status_flags` 位掩码（`1=无敌/冲刺`、`2=护盾减伤`、`4=圣光阵攻速增伤(HasteBuff)`、`8=Boss二阶段`、`16=精英词条`、`32=暗影残像移速暴击(ShadowBoost)`），以及 C5/D1/D2 字段 `23..35`：`field_kind`（`FieldKind 1..5`）、`field_owner_id`、`field_radius`、`field_charge_ratio`、`field_tier`（仅 `ENTITY_FIELD`，`>=2` 亦标识火奥棱镜/圣域光盾协同态）、`mark_mask`（`1=弱点信标, 2=暗影裂痕, 4=信号枪全队+20%暴击标记`）/ `mark_stacks`（仅敌怪）、`projectile_enhance`（`ProjectileEnhanceKind 1..4`，主视觉类型）、`enhance_flags`（`ProjectileEnhanceFlag` 位掩码：`1=FLAME, 2=ARCANE, 4=THUNDER, 8=DEFLECTED, 16=FLAME_ARCANE`）、`downed_ratio` / `revive_ratio`（仅 `ENTITY_PLAYER` 且 `state = ANIM_DOWNED` 时的剩余流血比例与当前被救援进度 `0~1`）、`element_status_mask`（仅敌怪/Boss：`ElementStatusFlag` 位掩码 `1=灼烧, 2=冰冻减速, 4=感电, 8=中毒易伤, 16=眩晕`）与 `charge_ratio`（仅 `ENTITY_PLAYER`：蓄力武器当前蓄力比例 `0~1`）；真正阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
+- **实体扩展状态**：`EntityState` 携带 `max_hp`、`shield`、`max_shield`（脱离受击 4.0s 后每 1.0s 自动回复 10 点，圣骑士 Lv6 被动「坚壁再生」缩短至 2.5s；受击重置计时器）、`energy`、`max_energy`、`gold`（仅局内内存，不落库）、`secondary_weapon_id`（副武器 ID，0 表示空槽）、`shop_price` / `shop_item_config_id`（仅 `ENTITY_SHOP_STAND`）、`skill_cd_remaining`、`skill_cd_total`、`weapon_id`（当前装备武器 `1..23`，默认 `8` 制式手枪）、`status_flags` 位掩码（`1=无敌/冲刺/虚空母巢无敌盾`、`2=护盾减伤`、`4=圣光阵攻速增伤(HasteBuff)`、`8=Boss二阶段`、`16=精英词条`、`32=暗影残像移速暴击(ShadowBoost)`），以及 C5/D1/D2/D3 字段 `23..37`：`field_kind`（`FieldKind 1..6`，新增 `6=FIELD_HAZARD_POOL` 敌方 4s 熔岩危险池）、`field_owner_id`、`field_radius`、`field_charge_ratio`、`field_tier`、`mark_mask`（`1=弱点信标, 2=暗影裂痕, 4=信号枪全队+20%暴击标记`）/ `mark_stacks`（仅敌怪）、`projectile_enhance`、`enhance_flags`、`downed_ratio` / `revive_ratio`、`element_status_mask`（敌怪/Boss 及玩家元素异常位掩码：`1=灼烧, 2=冰冻减速(玩家0.75×/敌怪0.5×), 4=感电, 8=中毒易伤, 16=眩晕`）、`charge_ratio`（仅 `ENTITY_PLAYER`：蓄力进度 `0~1`）、`linked_target_id`（仅敌怪/Boss：护盾图腾师→友军或冰火双子互连目标 `entity_id`）与 `boss_mech_flags`（仅敌怪/Boss：`BossMechFlag` 位掩码 `1=正面重盾, 2=背部弱点, 4=图腾/双子共鸣减伤, 8=破防易伤, 16=双子狂暴`）；真正阵亡玩家在 `EntityDespawn` 后不再写入 `Snapshot.entities`（仍接收快照观战队友）。
 - **濒死倒地与团队救援（`ANIM_DOWNED = 6`）**：玩家 HP 归 0 时，若房内仍有其他站立存活队友则不发送 `EntityDespawn`，而是进入 `18s` 倒地爬行态（`state = ANIM_DOWNED`、`hp = 0`、移速缩放 `0.35×`、屏蔽攻击/技能/交互/切枪、免疫敌伤、怪物 AI 跳过）；任意站立队友靠近 `<= 2.0u` 停留 `2.5s` 自动拉起（任一方位于共鸣圣光阵内时救援速率翻倍至 `2.0×`，救援期间暂停流血，无人靠近按 `0.5/s` 衰减），拉起恢复 `ceil(30% MaxHP) + 满盾 + 2s 无敌` 并广播 `ComboEvent(COMBO_TEAM_REVIVE)`；清房/Boss 击杀与切房过渡时自动兜底拉起未流血致死的倒地队友；流血耗尽才真正阵亡并发送 `EntityDespawn(DESPAWN_KILLED)`；当全队不再有站立存活玩家（含单人局 HP 归 0 或最后站立队友倒地/断线）时立即判定 `OUTCOME_DEFEAT`。
 - **战场交互物实体（`ENTITY_FIELD = 8`）**：支持 `1=烈焰战旗`（垂直 `facing` 半宽 `1.6u` 增幅门）、`2=奥术棱镜`（悬浮水晶折射分裂与新星）、`3=共鸣圣光阵`（按圈内人数分 `1/2/3` 档）、`4=单向转换光盾`（垂直 `facing` 半宽 `1.9u` 弧形单向挡弹并蓄能产能量球）、`5=暗影残像`（`0.8s` 后复刻斩击并提供队友加速圈）；同一施法者同类场域至多存在 1 个，切房时统一 `DESPAWN_ROOM_CLEANUP`。
 - **事件房新增实体类型**：
@@ -358,24 +359,22 @@ Boss 被击败 / 全员被击败
 | 网格与四向门 | 5×5 逻辑网格，坐标 `+X` 为东、`+Y` 为北（客户端小地图 Y 轴向下绘制时按 `maxY - grid_y` 翻转）；4-bit 门掩码 `N=1, S=2, E=4, W=8`；房间角色枚举 `room_role / FloorNodeMeta.role`：`0=Start, 1=Normal, 2=Supply, 3=Elite, 4=Boss, 5=Shop, 6=Ore, 7=Portal` |
 | 按钮 | `BTN_ATTACK`（bit0）按住持续；`BTN_INTERACT`（bit1）单帧边沿；`BTN_SKILL`（bit2）主动技能触发；`BTN_SWAP_WEAPON`（bit3）单帧边沿切换主/副武器 |
 
-#### 8.1 内置 12 张预制房间模板总表（30×20 世界单位）
+#### 8.1 内置 20 套可变尺寸预制房间模板总表（含 3 套 Boss 房 `9 / 19 / 20`）
 
-几何（墙 / 门洞 / 触发区）与点位（出生点 / 怪物 / 道具 / 展台 / 矿石 / 传送门 / 清房宝箱）全部来自烘焙产物 `room_layouts.json`（契约见 [room-layout-bake.md](./room-layout-bake.md)）；下表仅为角色与玩法说明，坐标以产物为准。门洞固定：N/S 占 `x∈[14,16)`，E/W 占 `y∈[9,11)`。
+几何（墙 / 门洞 / 触发区）与点位（出生点 / 怪物 / 道具 / 展台 / 矿石 / 传送门 / 清房宝箱）全部来自烘焙产物 `room_layouts.json`（契约见 [room-layout-bake.md](./room-layout-bake.md)）；下表仅为角色与玩法说明，尺寸与坐标以产物为准。
 
 | `map_id` | 名称 | 角色 (`room_role`) | 说明 |
 |---|---|---|---|
 | `1` | Entry Hall（出生前厅） | `0` (`RoleStart`) | 起点固定 `(2, 2)`，0 怪安全房，进房门即开 |
-| `2` | Four Pillars Temple（四柱神殿） | `1` (`RoleNormal`) | 普通战斗房（对称四柱掩体） |
-| `3` | Cross Corridor（十字回廊） | `1` (`RoleNormal`) | 普通战斗房（十字通道 + 炮台/狙击） |
-| `4` | Twin Wings（双翼掩体） | `1` (`RoleNormal`) | 普通战斗房（错落横墙 + 祭司） |
-| `5` | U-Fortress（U型堡垒） | `1` (`RoleNormal`) | 普通战斗房（中央 U 形堡垒） |
-| `6` | Fountain Shrine（泉水神龛） | `2` (`RoleSupply`) | 独立宝箱房（0 怪，中央 1 个武器宝箱 `32`，开启必出随机武器） |
-| `7` | Armory Vault（军械宝库） | `2` (`RoleSupply`) | 独立宝箱房（0 怪，中央 1 个武器宝箱 `32`，开启必出随机武器） |
-| `8` | Gladiator Altar（角斗祭坛） | `3` (`RoleElite`) | 精英战斗房（含 `StatusFlagElite` 强化怪） |
-| `9` | Lava Throne（熔岩王座） | `4` (`RoleBoss`) | Boss 房（1-3 最远叶节点；按 `seed % 2` 确定性刷出领主 101 或大法师 102） |
-| `10` | Dungeon Shop（地牢商店） | `5` (`RoleShop`) | 0 怪事件房；3 个 `ENTITY_SHOP_STAND` 展台（间距 4u），1-3 必含 |
+| `2..5`, `13..17` | 普通战斗房模板池（9 套） | `1` (`RoleNormal`) | 四柱神殿 / 十字回廊 / 双翼掩体 / U型堡垒 / 紧凑深坑 / 双桥长廊 / 回廊大厅 / 错落堡垒 / 下沉凹室（支持 2 波次与 D3 分工小怪） |
+| `6`, `7` | Fountain Shrine / Armory Vault | `2` (`RoleSupply`) | 独立宝箱房（0 怪，中央 1 个武器宝箱 `32`，开启必出随机武器） |
+| `8`, `18` | Gladiator Altar / Blood Trial Arena | `3` (`RoleElite`) | 精英战斗房（含 `StatusFlagElite` 强化怪，支持 2 波次与 D3 分工小怪） |
+| `9` | Lava Throne（熔岩王座） | `4` (`RoleBoss`) | Boss 房 #1（32×22；适配 `101` 地牢领主 / `102` 虚空大法师） |
+| `19` | Twin Arena（双子竞技场） | `4` (`RoleBoss`) | Boss 房 #2（32×22；适配 `103+104` 冰火双子） |
+| `20` | Void Sanctum（虚空巨像神殿） | `4` (`RoleBoss`) | Boss 房 #3（32×22；适配 `105` 重甲巨像 / `106` 虚空母巢） |
+| `10` | Dungeon Shop（地牢商店） | `5` (`RoleShop`) | 0 怪事件房；3 个 `ENTITY_SHOP_STAND` 展台，1-3 必含 |
 | `11` | Crystal Mine（晶簇矿洞） | `6` (`RoleOre`) | 0 怪事件房；金币矿(`201`) + 能量矿(`202`) 各 1 颗（80 HP） |
-| `12` | Dimensional Portal（次元传送门） | `7` (`RolePortal`) | 0 怪终点房（1-1 / 1-2 最远叶节点）；布局 `portal_zone` 传送门推进下一小关 |
+| `12` | Dimensional Portal（次元传送门） | `7` (`RolePortal`) | 0 怪终点房（1-1 / 1-2 最远叶节点）；`portal_zone` 传送门推进下一小关 |
 
 ---
 
@@ -408,7 +407,7 @@ Boss 被击败 / 全员被击败
 | `revive_radius` | 2.0 unit | 双端 | D1 团队救援触发半径 |
 | `revive_duration_sec` | 2.5 s | 服务端 | D1 团队救援时长（共鸣圣光阵内翻倍速率 `2.0×`） |
 | `wave_warning_delay_sec` | 1.2 s | 服务端 | D1 多波次战斗房落雷预警时长 |
-| `proto_version` | 17 | 双端 | 随 proto 改动递增 |
+| `proto_version` | 18 | 双端 | 随 proto 改动递增 |
 
 ---
 

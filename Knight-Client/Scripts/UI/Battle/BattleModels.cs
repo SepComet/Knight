@@ -176,6 +176,96 @@ public readonly record struct BossHudModel(
     public string DisplayTitle => IsPhase2 ? $"【狂暴二阶段】{BossName}" : BossName;
 }
 
+/// <summary>
+/// 顶部 Boss 血条聚合器（纯 C#，可脱离 Godot 单元测试）：
+/// - 单 Boss 存活时显示单个 Boss 名称、血量与二阶段/狂暴态；
+/// - 多 Boss 同场（如 103 烈焰双子 + 104 寒霜双子）时聚合总血量并显示联合标题（“冰火双子 · 烈焰 &amp; 寒霜”）；
+/// - 任一只倒下后平滑切至剩余存活 Boss 血条，直至全部 Boss 击败才隐藏。
+/// </summary>
+public static class BossHudAggregator
+{
+    public const string TwinBossCombinedName = "冰火双子 · 烈焰 & 寒霜";
+
+    public static BossHudModel Build(IEnumerable<EntityState> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        List<EntityState>? aliveBosses = null;
+        foreach (var entity in entities)
+        {
+            if (entity.Type != EntityType.EntityBoss)
+                continue;
+            if (entity.State == EntityAnimState.AnimDead || entity.Hp <= 0)
+                continue;
+
+            aliveBosses ??= new List<EntityState>(2);
+            aliveBosses.Add(entity);
+        }
+
+        if (aliveBosses == null || aliveBosses.Count == 0)
+            return BossHudModel.Hidden;
+
+        if (aliveBosses.Count == 1)
+        {
+            var boss = aliveBosses[0];
+            var maxHp = boss.MaxHp > 0 ? boss.MaxHp : Math.Max(1, boss.Hp);
+            var isPhase2 = IsPhase2OrEnraged(boss);
+            return new BossHudModel(
+                Visible: true,
+                BossName: GameCatalog.GetBossName(boss.ConfigId),
+                CurrentHp: Math.Clamp(boss.Hp, 0, maxHp),
+                MaxHp: maxHp,
+                IsPhase2: isPhase2);
+        }
+
+        aliveBosses.Sort((a, b) =>
+        {
+            var cmp = a.ConfigId.CompareTo(b.ConfigId);
+            return cmp != 0 ? cmp : a.EntityId.CompareTo(b.EntityId);
+        });
+
+        var totalHp = 0;
+        var totalMaxHp = 0;
+        var anyPhase2 = false;
+        var hasTwinFlame = false;
+        var hasTwinFrost = false;
+        var uniqueNames = new List<string>(aliveBosses.Count);
+
+        for (var i = 0; i < aliveBosses.Count; i++)
+        {
+            var boss = aliveBosses[i];
+            var maxHp = boss.MaxHp > 0 ? boss.MaxHp : Math.Max(1, boss.Hp);
+            totalHp += Math.Clamp(boss.Hp, 0, maxHp);
+            totalMaxHp += maxHp;
+            if (IsPhase2OrEnraged(boss))
+                anyPhase2 = true;
+            if (boss.ConfigId == GameCatalog.BossConfigTwinFlame)
+                hasTwinFlame = true;
+            else if (boss.ConfigId == GameCatalog.BossConfigTwinFrost)
+                hasTwinFrost = true;
+
+            var name = GameCatalog.GetBossName(boss.ConfigId);
+            if (!uniqueNames.Contains(name))
+                uniqueNames.Add(name);
+        }
+
+        var combinedName = (hasTwinFlame && hasTwinFrost && aliveBosses.Count == 2)
+            ? TwinBossCombinedName
+            : string.Join(" & ", uniqueNames);
+
+        return new BossHudModel(
+            Visible: totalHp > 0,
+            BossName: combinedName,
+            CurrentHp: Math.Clamp(totalHp, 0, Math.Max(1, totalMaxHp)),
+            MaxHp: Math.Max(1, totalMaxHp),
+            IsPhase2: anyPhase2);
+    }
+
+    public static bool IsPhase2OrEnraged(EntityState boss)
+        => (boss.StatusFlags & GameCatalog.StatusFlagBossPhase2) != 0u
+           || (boss.BossMechFlags & (uint)BossMechFlag.BossMechEnraged) != 0u;
+}
+
 /// <summary>地牢房间进度、出口门状态与 2D 网格小地图模型。</summary>
 public sealed record DungeonProgressModel(
     int RoomIndex,
@@ -227,7 +317,7 @@ public sealed record DungeonProgressModel(
             {
                 if (i > 0) sb.Append("─");
                 var mapId = i < MapSequence.Count ? MapSequence[i] : 0u;
-                var label = mapId == 9 ? "B" : (i + 1).ToString();
+                var label = mapId is 9 or 19 or 20 ? "B" : (i + 1).ToString();
                 if (i < RoomIndex)
                     sb.Append($"[{label}✓]");
                 else if (i == RoomIndex)

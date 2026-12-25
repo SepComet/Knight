@@ -466,7 +466,9 @@ public partial class DevAgentComponent : GlobalComponent
                     entity.Type == EntityType.EntityField ? entity.FieldTier : 0u,
                     entity.ElementStatusMask,
                     entity.MarkMask,
-                    entity.ChargeRatio));
+                    entity.ChargeRatio,
+                    entity.LinkedTargetId,
+                    entity.BossMechFlags));
             }
 
             var netSyncSnapshot = world.GetNetSyncSnapshot();
@@ -596,7 +598,9 @@ public partial class DevAgentComponent : GlobalComponent
                 recentCombos,
                 world.LocalChargeRatio,
                 world.BeamEventCount,
-                world.LastBeamHitCount);
+                world.LastBeamHitCount,
+                world.TelegraphEventCount,
+                world.LastTelegraphKind);
         }
 
         MatchHistoryStateDto? matchHistoryState = null;
@@ -1285,7 +1289,9 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("field_tier")] uint FieldTier = 0,
         [property: JsonPropertyName("element_status_mask")] uint ElementStatusMask = 0,
         [property: JsonPropertyName("mark_mask")] uint MarkMask = 0,
-        [property: JsonPropertyName("charge_ratio")] float ChargeRatio = 0f);
+        [property: JsonPropertyName("charge_ratio")] float ChargeRatio = 0f,
+        [property: JsonPropertyName("linked_target_id")] uint LinkedTargetId = 0,
+        [property: JsonPropertyName("boss_mech_flags")] uint BossMechFlags = 0);
 
     private sealed record ComboEventDto(
         [property: JsonPropertyName("kind")] string Kind,
@@ -1418,7 +1424,9 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("recent_combo_events")] List<ComboEventDto>? RecentComboEvents = null,
         [property: JsonPropertyName("charge_ratio")] float ChargeRatio = 0f,
         [property: JsonPropertyName("beam_event_count")] int BeamEventCount = 0,
-        [property: JsonPropertyName("last_beam_hit_count")] uint LastBeamHitCount = 0);
+        [property: JsonPropertyName("last_beam_hit_count")] uint LastBeamHitCount = 0,
+        [property: JsonPropertyName("telegraph_event_count")] int TelegraphEventCount = 0,
+        [property: JsonPropertyName("last_telegraph_kind")] string LastTelegraphKind = "");
 
     private sealed record MatchHistoryEntryDto(
         [property: JsonPropertyName("match_id")] string MatchId,

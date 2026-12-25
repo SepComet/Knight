@@ -173,8 +173,17 @@ public class LubanBinTests
             [5] = 85,
             [6] = 42,
             [7] = 70,
+            [8] = 95,
+            [9] = 75,
+            [10] = 65,
+            [11] = 62,
+            [12] = 88,
             [101] = 1100,
             [102] = 1250,
+            [103] = 780,
+            [104] = 780,
+            [105] = 1350,
+            [106] = 1280,
         };
         using (var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(serverDir, "tbenemyconfig.json"))))
         {

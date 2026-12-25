@@ -37,9 +37,7 @@ func TestCombatRoomClearSpawnsRewardChestAtSafePosAndNoDuplicateOnBacktrack(t *t
 		for i := 0; i < 40 && room.waveWarningActive; i++ {
 			room.Tick(time.Second / 30)
 		}
-		for _, e := range room.enemies {
-			room.damageEnemy(p.EntityID, p.UID, e, e.HP, e.Pos)
-		}
+		killCurrentWaveEnemies(room, p)
 		sender.drain(101)
 
 		// 推进 1 tick 触发清怪开门 + 刷奖励宝箱

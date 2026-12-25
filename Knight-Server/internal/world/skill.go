@@ -320,9 +320,9 @@ func (skillShadowRift) Execute(r *Room, p *PlayerEntity, cmd *knight.InputCmd) (
 			}
 		}
 	}
-	// 沿途及终点同样斩击可破坏矿石。
+	// 沿途及终点同样斩击可破坏矿石（跳过重甲巨像巨石掩体 204）。
 	for _, d := range r.destructibles {
-		if !d.Alive {
+		if !isPlayerDamageableDestructible(d) {
 			continue
 		}
 		hitR := float64(shadowRiftHitRadius + d.Radius)

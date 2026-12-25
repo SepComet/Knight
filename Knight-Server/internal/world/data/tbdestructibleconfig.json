@@ -34,5 +34,41 @@
     "totalDropMax": 10,
     "hitScatterRadius": 0.85,
     "shatterScatterRadius": 1.15
+  },
+  {
+    "id": 203,
+    "codeName": "VoidCrystal",
+    "displayName": "虚空能量水晶",
+    "maxHp": 100,
+    "colliderRadius": 0.62,
+    "dropItemId": 13,
+    "shatterDropItemId": 13,
+    "hitDropThresholds": 1,
+    "hitDropMin": 0,
+    "hitDropMax": 0,
+    "shatterDropMin": 1,
+    "shatterDropMax": 2,
+    "totalDropMin": 1,
+    "totalDropMax": 2,
+    "hitScatterRadius": 0.7,
+    "shatterScatterRadius": 0.9
+  },
+  {
+    "id": 204,
+    "codeName": "ColossusBoulder",
+    "displayName": "巨像掩体巨石",
+    "maxHp": 220,
+    "colliderRadius": 0.85,
+    "dropItemId": 13,
+    "shatterDropItemId": 13,
+    "hitDropThresholds": 1,
+    "hitDropMin": 0,
+    "hitDropMax": 0,
+    "shatterDropMin": 0,
+    "shatterDropMax": 0,
+    "totalDropMin": 0,
+    "totalDropMax": 0,
+    "hitScatterRadius": 0.5,
+    "shatterScatterRadius": 0.5
   }
 ]

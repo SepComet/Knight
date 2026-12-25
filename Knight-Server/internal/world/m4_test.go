@@ -232,9 +232,16 @@ func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 	kamikaze := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: p.Pos.X + 1.0, Y: p.Pos.Y}, ConfigID: EnemyConfigKamikaze})
 	p.Shield = 0
 	hpBefore := p.HP
+	// 首帧进入 0.6s 膨胀预警态，不瞬爆；推进 0.6s 后触发 AOE 自爆
 	room.tickKamikazeAI(kamikaze, p, 1.0/30.0)
+	if !kamikaze.Alive || p.HP != hpBefore || kamikaze.TelegraphKind != knight.TelegraphKind_TELEGRAPH_KAMIKAZE_CIRCLE {
+		t.Fatalf("expected kamikaze 0.6s telegraph before exploding, alive=%v hp=%d->%d kind=%v", kamikaze.Alive, hpBefore, p.HP, kamikaze.TelegraphKind)
+	}
+	for i := 0; i < 20 && kamikaze.Alive; i++ {
+		room.tickKamikazeAI(kamikaze, p, 1.0/30.0)
+	}
 	if kamikaze.Alive || p.HP >= hpBefore {
-		t.Fatalf("expected kamikaze self-destruct AOE, alive=%v hp=%d->%d", kamikaze.Alive, hpBefore, p.HP)
+		t.Fatalf("expected kamikaze self-destruct AOE after 0.6s telegraph, alive=%v hp=%d->%d", kamikaze.Alive, hpBefore, p.HP)
 	}
 
 	wounded := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 20, Y: 12}, ConfigID: EnemyConfigMelee})
@@ -246,11 +253,17 @@ func TestM4NewEnemiesEliteAndVoidArchmageBoss(t *testing.T) {
 		t.Fatalf("expected priest to heal wounded ally to 45, got %d", wounded.HP)
 	}
 
-	// 验证狙击怪（4）发射子弹 config_id == ProjConfigEnemySniper (13)
+	// 验证狙击怪（4）先进入 0.8s 瞄准前摇，到期后发射子弹 config_id == ProjConfigEnemySniper (13)
 	sniper := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 22, Y: 10}, ConfigID: EnemyConfigSniper})
 	room.projectiles = nil
 	sniper.AttackTimer = 0
 	room.tickSniperAI(sniper, p, 1.0/30.0)
+	if len(room.projectiles) != 0 || sniper.TelegraphKind != knight.TelegraphKind_TELEGRAPH_SNIPER_LINE {
+		t.Fatalf("expected sniper 0.8s telegraph before firing, projs=%d kind=%v", len(room.projectiles), sniper.TelegraphKind)
+	}
+	for i := 0; i < 26 && len(room.projectiles) == 0; i++ {
+		room.tickSniperAI(sniper, p, 1.0/30.0)
+	}
 	if len(room.projectiles) != 1 || room.projectiles[0].ConfigID != ProjConfigEnemySniper {
 		t.Fatalf("expected sniper projectile config_id=%d (ProjConfigEnemySniper), got %+v", ProjConfigEnemySniper, room.projectiles)
 	}
@@ -274,7 +287,7 @@ func TestM4MatchCoinsEarnedInGameResult(t *testing.T) {
 
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     99,
-		Seed:       2, // 偶数种子 -> Boss 101
+		Seed:       10, // seed%5==0 -> Boss 101
 		PlayerUIDs: []uint64{401},
 		PlayerLoadouts: []event.PlayerLoadout{
 			{UID: 401, CharacterID: CharacterConfigKnight, WeaponID: WeaponConfigRifle, CharacterLevel: 1},

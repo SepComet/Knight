@@ -18,6 +18,8 @@ import type {
 } from '@/types/admin'
 import {
   BOSSES,
+  getBossColor,
+  getBossName,
   getBossSprite,
   getCharacterMeta,
   getWeaponMeta,
@@ -675,7 +677,7 @@ const stageFunnelOption = computed<EChartsOption>(() => {
           <EChartBox v-if="balance?.stage_funnel?.length" :option="stageFunnelOption" height="190px" />
 
           <div v-if="balance?.bosses?.length" class="mt-3 pt-3 border-t border-border space-y-2">
-            <div class="text-[11px] font-medium text-slate-400">双 Boss 通关率对比</div>
+            <div class="text-[11px] font-medium text-slate-400">各 Boss 通关率对比</div>
             <div
               v-for="b in balance.bosses"
               :key="b.boss_id"
@@ -684,23 +686,22 @@ const stageFunnelOption = computed<EChartsOption>(() => {
               <div class="flex items-center gap-2.5 min-w-0">
                 <div
                   class="w-9 h-9 rounded-md border flex items-center justify-center shrink-0"
-                  :class="
-                    b.boss_id === 101
-                      ? 'bg-hp/15 border-hp/40'
-                      : 'bg-gems/15 border-gems/40'
-                  "
+                  :style="{
+                    backgroundColor: `${getBossColor(b.boss_id)}24`,
+                    borderColor: `${getBossColor(b.boss_id)}66`,
+                  }"
                 >
                   <PixelSprite
                     v-if="getBossSprite(b.boss_id)"
                     :src="getBossSprite(b.boss_id)!"
-                    :alt="b.name || BOSSES[b.boss_id]?.displayName || `Boss #${b.boss_id}`"
+                    :alt="b.name || getBossName(b.boss_id)"
                     :size="28"
                   />
                   <Skull v-else class="w-4 h-4 text-hp" />
                 </div>
                 <div class="min-w-0">
                   <div class="text-xs font-semibold text-slate-200 truncate">
-                    {{ b.name || BOSSES[b.boss_id]?.displayName || `Boss #${b.boss_id}` }}
+                    {{ b.name || BOSSES[b.boss_id]?.displayName || getBossName(b.boss_id) }}
                   </div>
                   <div class="text-[11px] font-mono tabular-nums text-slate-500">
                     遭遇 {{ b.matches }} 局 · 击败 {{ b.victories }} 次

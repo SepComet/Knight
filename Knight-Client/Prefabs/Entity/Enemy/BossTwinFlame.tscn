@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/BattleEnemy.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Boss/GiantRedSamurai/Idle.png" id="tex"]
+
+[node name="BossTwinFlame" instance=ExtResource("base")]
+RadiusPixels = 28.0
+FallbackColor = Color(0.94, 0.27, 0.20, 1)
+TintColor = Color(1, 0.94, 0.90, 1)
+Phase2AuraColor = Color(1, 0.35, 0.15, 1)
+
+[node name="Sprite" parent="." index="0"]
+texture = ExtResource("tex")
+hframes = 12
+vframes = 1

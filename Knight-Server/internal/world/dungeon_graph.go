@@ -321,8 +321,8 @@ func tryBuildFloorGraph(rng *rand.Rand, seed uint64, majorStage, minorStage, tot
 	// 步骤 3：强约束角色分配
 	assignFloorRoles(rng, startNode, endNode, spineInterior, branchLeaves, branchInterior, isFinalMinor)
 
-	// 步骤 4：模板映射（同小关内同类型战斗房优先不重复）
-	assignFloorTemplates(rng, nodes)
+	// 步骤 4：模板映射（同小关内同类型战斗房优先不重复；Boss 房与 Boss 原型精准匹配）
+	assignFloorTemplatesForSeed(rng, seed, nodes)
 
 	return &FloorInstance{
 		Seed:             seed,
@@ -483,6 +483,10 @@ func assignFloorRoles(
 }
 
 func assignFloorTemplates(rng *rand.Rand, nodes []*FloorNodeState) {
+	assignFloorTemplatesForSeed(rng, 0, nodes)
+}
+
+func assignFloorTemplatesForSeed(rng *rand.Rand, seed uint64, nodes []*FloorNodeState) {
 	pools := make(map[RoomRole][]uint32, int(RolePortal)+1)
 	cursors := make(map[RoomRole]int, int(RolePortal)+1)
 	for role := RoleStart; role <= RolePortal; role++ {
@@ -494,6 +498,13 @@ func assignFloorTemplates(rng *rand.Rand, nodes []*FloorNodeState) {
 	}
 
 	for _, n := range nodes {
+		if n.Role == RoleBoss {
+			bossMapID := BossMapIDForBoss(SelectBossConfigID(seed))
+			if m, ok := builtinMaps[bossMapID]; ok && m.Role == RoleBoss {
+				n.MapID = bossMapID
+				continue
+			}
+		}
 		pool := pools[n.Role]
 		if len(pool) == 0 {
 			if starts := pools[RoleStart]; len(starts) > 0 {
@@ -566,7 +577,7 @@ func buildFallbackFloorGraph(rng *rand.Rand, seed uint64, majorStage, minorStage
 	nodes[5].DistFromStart = 1
 
 	assignFloorRoles(rng, nodes[0], nodes[3], []*FloorNodeState{nodes[1], nodes[2]}, []*FloorNodeState{nodes[4], nodes[5]}, nil, isFinalMinor)
-	assignFloorTemplates(rng, nodes)
+	assignFloorTemplatesForSeed(rng, seed, nodes)
 	return &FloorInstance{
 		Seed:             seed,
 		MajorStage:       majorStage,

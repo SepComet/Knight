@@ -20,7 +20,7 @@ public sealed class D1CoopDepthTests
     [Fact]
     public void ProtoV16_WaveWarningComboEventMeleeAndDownedEntity_RoundTrip()
     {
-        Assert.Equal(17u, NetworkClient.ProtoVersion);
+        Assert.Equal(18u, NetworkClient.ProtoVersion);
         Assert.Equal(77, (int)MsgId.MsgWaveWarning);
         Assert.Equal(78, (int)MsgId.MsgComboEvent);
         Assert.Equal(MsgId.MsgWaveWarning, EnvelopeCodec.MsgIdFor<WaveWarning>());

@@ -269,8 +269,17 @@ public class EntityComponentTests
             EntityAssetNames.EnemyTurret,
             EntityAssetNames.EnemyKamikaze,
             EntityAssetNames.EnemyPriest,
+            EntityAssetNames.EnemyShieldbearer,
+            EntityAssetNames.EnemyLinkTotem,
+            EntityAssetNames.EnemySplitter,
+            EntityAssetNames.EnemyAreaDenial,
+            EntityAssetNames.EnemyCharger,
             EntityAssetNames.BossLord,
             EntityAssetNames.BossVoidArchmage,
+            EntityAssetNames.BossTwinFlame,
+            EntityAssetNames.BossTwinFrost,
+            EntityAssetNames.BossColossus,
+            EntityAssetNames.BossVoidHive,
             EntityAssetNames.BattleProjectile,
             EntityAssetNames.BattlePickup,
             EntityAssetNames.BattleDestructible,
@@ -288,7 +297,7 @@ public class EntityComponentTests
             EntityAssetNames.ItemWeaponDrop,
         };
 
-        Assert.Equal(30, tables.TbEntityConfig.DataList.Count);
+        Assert.Equal(39, tables.TbEntityConfig.DataList.Count);
 
         foreach (var assetName in expectedNames)
         {

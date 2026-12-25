@@ -200,11 +200,13 @@ func (m MapDef) ClosedGeom() CollisionGeom { return m.Geom(DoorNone, false) }
 
 // 内置关键预制房模板 ID。
 const (
-	Map1ID      uint32 = 1
-	BossMapID   uint32 = 9
-	ShopMapID   uint32 = 10
-	OreMapID    uint32 = 11
-	PortalMapID uint32 = 12
+	Map1ID               uint32 = 1
+	BossMapID            uint32 = 9
+	ShopMapID            uint32 = 10
+	OreMapID             uint32 = 11
+	PortalMapID          uint32 = 12
+	BossTwinArenaMapID   uint32 = 19
+	BossVoidSanctumMapID uint32 = 20
 )
 
 var builtinMaps map[uint32]MapDef

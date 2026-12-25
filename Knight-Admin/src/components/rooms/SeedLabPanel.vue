@@ -22,7 +22,13 @@ import type {
   SeedFloorNode,
   SeedInspectResult,
 } from '@/types/admin'
-import { getBossName, getEnemyMeta, getRoomRoleMeta } from '@/constants/gameMeta'
+import {
+  getBossColor,
+  getBossName,
+  getEnemyMeta,
+  getRoomDisplayName,
+  getRoomRoleMeta,
+} from '@/constants/gameMeta'
 import { formatNumber, formatPercent } from '@/utils/format'
 import EChartBox from '@/components/common/EChartBox.vue'
 import PixelSprite from '@/components/common/PixelSprite.vue'
@@ -168,6 +174,18 @@ const totalInspectRooms = computed(() => {
 
 const totalMainPathSteps = computed(() => {
   return (inspectData.value?.floors ?? []).reduce((sum, f) => sum + (f.main_path_len ?? 0), 0)
+})
+
+const bossRoomSummary = computed(() => {
+  const floors = inspectData.value?.floors ?? []
+  const bossNode = floors
+    .flatMap((f) => f.nodes)
+    .find((n) => getRoomRoleMeta(n.role, n.role_name).key === 'boss')
+  if (!bossNode) return null
+  return {
+    mapId: bossNode.map_id,
+    label: getRoomDisplayName(bossNode.map_id),
+  }
 })
 
 // ===== Part B: Batch Seed Benchmark =====
@@ -383,7 +401,7 @@ const bossSplitOption = computed<EChartsOption>(() => {
           name: b.name || getBossName(b.boss_id),
           value: b.count,
           itemStyle: {
-            color: b.boss_id === 101 ? '#E5534B' : '#8B5CF6',
+            color: getBossColor(b.boss_id),
           },
         })),
       },
@@ -603,11 +621,10 @@ onMounted(() => {
           <div class="p-3 rounded-lg bg-obsidian border border-border flex items-center gap-3 md:col-span-2">
             <div
               class="w-11 h-11 rounded-lg border flex items-center justify-center shrink-0"
-              :class="
-                inspectData.boss_id === 101
-                  ? 'bg-hp/15 border-hp/40'
-                  : 'bg-gems/15 border-gems/40'
-              "
+              :style="{
+                backgroundColor: `${getBossColor(inspectData.boss_id)}24`,
+                borderColor: `${getBossColor(inspectData.boss_id)}66`,
+              }"
             >
               <PixelSprite
                 :src="getEnemyMeta(inspectData.boss_id).sprite"
@@ -617,10 +634,16 @@ onMounted(() => {
             </div>
             <div class="min-w-0">
               <div class="text-[11px] text-slate-500">1-3 终局 Boss 分配</div>
-              <div class="text-sm font-bold text-slate-100 flex items-center gap-2">
+              <div class="text-sm font-bold text-slate-100 flex flex-wrap items-center gap-2">
                 <span>{{ inspectData.boss_name || getBossName(inspectData.boss_id) }}</span>
                 <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-[10px] font-mono text-gold">
                   Boss #{{ inspectData.boss_id }}
+                </span>
+                <span
+                  v-if="bossRoomSummary"
+                  class="px-1.5 py-0.5 rounded bg-hp/15 border border-hp/35 text-[10px] font-mono text-hp"
+                >
+                  {{ bossRoomSummary.label }}
                 </span>
               </div>
             </div>
@@ -810,7 +833,7 @@ onMounted(() => {
             [{{ hoveredNode.stage }}] Node #{{ hoveredNode.node.node_id }}
             ({{ hoveredNode.node.grid_x }},{{ hoveredNode.node.grid_y }}) ·
             {{ getRoomRoleMeta(hoveredNode.node.role, hoveredNode.node.role_name).label }} ·
-            Map #{{ hoveredNode.node.map_id }} ·
+            Map #{{ hoveredNode.node.map_id }} {{ getRoomDisplayName(hoveredNode.node.map_id) }} ·
             距起点 {{ hoveredNode.node.dist_from_start }} 步
           </div>
           <div v-else class="text-slate-500">悬停网格房间查看节点详情 · 金边高亮为主干最短路径</div>

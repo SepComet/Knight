@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Prefabs/Entity/BattleEnemy.tscn" id="base"]
+[ext_resource type="Texture2D" path="res://Textures/Ninja Adventure - Asset Pack/Actor/Monster/Flam2/SpriteSheet.png" id="tex"]
+
+[node name="EnemyAreaDenial" instance=ExtResource("base")]
+RadiusPixels = 15.0
+FallbackColor = Color(0.95, 0.45, 0.15, 1)
+TintColor = Color(1, 1, 1, 1)
+Phase2AuraColor = Color(1, 0.45, 0.18, 1)
+
+[node name="Sprite" parent="." index="0"]
+texture = ExtResource("tex")
+hframes = 4
+vframes = 4

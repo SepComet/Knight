@@ -14,6 +14,7 @@ namespace SepCore.Battle;
 /// - 共鸣圣光阵（FieldResonanceAura）：按 FieldTier（1/2/3）分级金色光圈 + 3 人净化外环
 /// - 单向转换光盾（FieldConversionShield）：朝向 Facing 的弧形青蓝光壁 + 蓄能高亮
 /// - 暗影残像（FieldShadowClone）：暗红半透明残影 + 队友增速圈
+/// - 敌方危险池（FieldHazardPool）：沸腾冒泡的橙红熔岩/毒液危险地面池（醒目红边与危险警示圈）
 /// </summary>
 public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
 {
@@ -44,6 +45,10 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         => tier >= 2u && kind is FieldKind.FieldArcanePrism
             or FieldKind.FieldConversionShield
             or FieldKind.FieldResonanceAura;
+
+    /// <summary>判定场域是否为敌方持续危险区（用于区分敌方红边危险池与友方协作场域）。</summary>
+    public static bool IsHostileField(FieldKind kind)
+        => kind == FieldKind.FieldHazardPool;
 
     private float _facingRadians;
     private float _animTime;
@@ -140,6 +145,9 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
                 break;
             case FieldKind.FieldShadowClone:
                 DrawShadowClone(radiusPx);
+                break;
+            case FieldKind.FieldHazardPool:
+                DrawHazardPool(radiusPx);
                 break;
             default:
                 DrawArc(Vector2.Zero, radiusPx * 0.65f, 0f, Mathf.Tau, 24, new Color("f8fafc", 0.5f), 2f);
@@ -408,5 +416,69 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         var ribbonShift = MathF.Sin(_animTime * 12f) * 4f;
         DrawLine(new Vector2(-6f, -13f + bob), new Vector2(-18f, -10f + ribbonShift + bob), rimCol, 2.5f);
         DrawLine(new Vector2(6f, -13f + bob), new Vector2(18f, -10f - ribbonShift + bob), rimCol, 2.5f);
+    }
+
+    private void DrawHazardPool(float radiusPx)
+    {
+        var pulse = 1f + 0.04f * MathF.Sin(_animTime * 7.5f);
+        var darkMagma = new Color("7f1d1d");
+        var lavaRed = new Color("ef4444");
+        var moltenOrange = new Color("f97316");
+        var hotYellow = new Color("fde047");
+        var venomGlow = new Color("fb923c");
+
+        // 1. 深红熔岩底池 + 炽橙内热核心
+        DrawCircle(Vector2.Zero, radiusPx * 0.96f, new Color(darkMagma.R, darkMagma.G, darkMagma.B, 0.42f));
+        DrawCircle(Vector2.Zero, radiusPx * 0.74f * pulse, new Color(lavaRed.R, lavaRed.G, lavaRed.B, 0.28f));
+        DrawCircle(Vector2.Zero, radiusPx * 0.46f * pulse, new Color(moltenOrange.R, moltenOrange.G, moltenOrange.B, 0.26f));
+
+        // 2. 醒目高对比敌方危险红边与旋转警示断弧（一眼区分友方技能池）
+        DrawArc(Vector2.Zero, radiusPx, 0f, Mathf.Tau, 36, new Color(lavaRed.R, lavaRed.G, lavaRed.B, 0.96f), 3.4f);
+        DrawArc(Vector2.Zero, radiusPx - 3.5f, 0f, Mathf.Tau, 32, new Color(moltenOrange.R, moltenOrange.G, moltenOrange.B, 0.85f), 1.6f);
+
+        const int hazardSegs = 10;
+        for (var i = 0; i < hazardSegs; i++)
+        {
+            var a0 = _animTime * 1.15f + i * (Mathf.Tau / hazardSegs);
+            var a1 = a0 + (Mathf.Tau / hazardSegs) * 0.45f;
+            var segColor = (i & 1) == 0 ? lavaRed : hotYellow;
+            DrawArc(Vector2.Zero, radiusPx + 4.0f, a0, a1, 5, new Color(segColor.R, segColor.G, segColor.B, 0.90f), 2.2f);
+        }
+
+        // 3. 池内熔岩裂纹脉动纹路
+        for (var i = 0; i < 4; i++)
+        {
+            var ang = i * (MathF.PI * 0.5f) + 0.35f;
+            var dir = Vector2.FromAngle(ang);
+            var perp = new Vector2(-dir.Y, dir.X);
+            var p0 = dir * (radiusPx * 0.14f);
+            var p1 = dir * (radiusPx * 0.48f) + perp * (MathF.Sin(_animTime * 5f + i) * 4.5f);
+            var p2 = dir * (radiusPx * 0.78f);
+            DrawLine(p0, p1, new Color(moltenOrange.R, moltenOrange.G, moltenOrange.B, 0.72f), 2.2f);
+            DrawLine(p1, p2, new Color(hotYellow.R, hotYellow.G, hotYellow.B, 0.55f), 1.4f);
+        }
+
+        // 4. 沸腾冒泡动画（6 个错峰膨胀并破裂的高亮熔岩气泡）
+        for (var i = 0; i < 6; i++)
+        {
+            var phase = (_animTime * 0.85f + i * 0.173f) % 1f;
+            var angle = i * 1.07f + MathF.Sin(i * 2.1f) * 0.3f;
+            var dist = radiusPx * (0.20f + ((i * 37) % 55) * 0.01f);
+            var center = Vector2.FromAngle(angle) * dist;
+            if (phase < 0.78f)
+            {
+                var grow = phase / 0.78f;
+                var br = 2.4f + grow * 4.6f;
+                DrawCircle(center, br, new Color(venomGlow.R, venomGlow.G, venomGlow.B, 0.48f + 0.25f * grow));
+                DrawArc(center, br, 0f, Mathf.Tau, 12, new Color(hotYellow.R, hotYellow.G, hotYellow.B, 0.90f), 1.3f);
+                DrawCircle(center + new Vector2(-br * 0.3f, -br * 0.3f), MathF.Max(1f, br * 0.28f), Colors.White with { A = 0.85f });
+            }
+            else
+            {
+                var pop = (phase - 0.78f) / 0.22f;
+                var popR = 7.0f + pop * 4.5f;
+                DrawArc(center, popR, 0f, Mathf.Tau, 12, new Color(hotYellow.R, hotYellow.G, hotYellow.B, (1f - pop) * 0.92f), 1.5f);
+            }
+        }
     }
 }

@@ -109,20 +109,30 @@ func linkNeighbor(room *Room, dir uint32, mapID uint32) *FloorNodeState {
 	return nb
 }
 
-// clearAllRoomWaves 清理当前房间所有剩余波次的怪物（含推进 1.2s 波次预警期）直至房间清完开门或结束。
-func clearAllRoomWaves(room *Room, killer *PlayerEntity) {
+// killCurrentWaveEnemies 彻底击杀当前波次所有存活怪（兼容 D3 重盾卫兵正面减伤、护盾图腾师连线减伤与分裂史莱姆二段分裂）。
+func killCurrentWaveEnemies(room *Room, killer *PlayerEntity) {
 	var attackerID uint32
 	var attackerUID uint64
 	if killer != nil {
 		attackerID = killer.EntityID
 		attackerUID = killer.UID
 	}
-	for round := 0; round < 6; round++ {
+	for pass := 0; pass < 8 && room.aliveEnemyCount() > 0 && room.phase != phaseClosed; pass++ {
 		for _, e := range append([]*EnemyEntity(nil), room.enemies...) {
 			if e.Alive {
-				room.damageEnemy(attackerID, attackerUID, e, e.HP, e.Pos)
+				room.damageEnemyWithOptions(attackerID, attackerUID, e, e.HP*10+100, e.Pos, damageEnemyOptions{
+					TriggerHitMarks:   true,
+					BypassFrontShield: true,
+				})
 			}
 		}
+	}
+}
+
+// clearAllRoomWaves 清理当前房间所有剩余波次的怪物（含推进 1.2s 波次预警期）直至房间清完开门或结束。
+func clearAllRoomWaves(room *Room, killer *PlayerEntity) {
+	for round := 0; round < 6; round++ {
+		killCurrentWaveEnemies(room, killer)
 		room.Tick(time.Second / 30)
 		if room.doorOpen || room.phase == phaseClosed {
 			return

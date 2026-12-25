@@ -204,6 +204,7 @@ export interface PlayerRecentMatch {
   reached_stage?: string
   rooms_cleared?: number
   boss_id?: number
+  boss_name?: string
   character_id?: number
   weapon_id?: number
   kills?: number
@@ -331,6 +332,7 @@ export interface MatchSummary {
   reached_stage?: string
   rooms_cleared?: number
   boss_id?: number
+  boss_name?: string
   player_count?: number
   created_at?: string
   finished_at?: string

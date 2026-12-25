@@ -48,6 +48,36 @@ public static class ElementStatusVisualResolver
     }
 }
 
+/// <summary>敌怪/Boss 协作机制状态（BossMechFlag）纯视觉解析结果（纯 C#，可直接单元测试）。</summary>
+public readonly record struct BossMechVisualState(
+    bool FrontShield,
+    bool BackWeakpoint,
+    bool TotemLinked,
+    bool Vulnerable,
+    bool Enraged)
+{
+    public bool HasAnyMech => FrontShield || BackWeakpoint || TotemLinked || Vulnerable || Enraged;
+    public int ActiveMechCount => (FrontShield ? 1 : 0)
+        + (BackWeakpoint ? 1 : 0)
+        + (TotemLinked ? 1 : 0)
+        + (Vulnerable ? 1 : 0)
+        + (Enraged ? 1 : 0);
+}
+
+/// <summary>敌怪/Boss 协作机制纯视觉解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class BossMechVisualResolver
+{
+    public static BossMechVisualState Resolve(uint bossMechFlags)
+    {
+        return new BossMechVisualState(
+            FrontShield: (bossMechFlags & (uint)BossMechFlag.BossMechFrontShield) != 0u,
+            BackWeakpoint: (bossMechFlags & (uint)BossMechFlag.BossMechBackWeakpoint) != 0u,
+            TotemLinked: (bossMechFlags & (uint)BossMechFlag.BossMechTotemLinked) != 0u,
+            Vulnerable: (bossMechFlags & (uint)BossMechFlag.BossMechVulnerable) != 0u,
+            Enraged: (bossMechFlags & (uint)BossMechFlag.BossMechEnraged) != 0u);
+    }
+}
+
 /// <summary>
 /// 小怪与 Boss 实体视图（实现 <see cref="IBattleEntityView"/>）。
 /// - 存活时加入 "attackable" 组供触屏自动瞄准（<see cref="SepCore.Gameplay.Player.PlayerAim"/>）；
@@ -57,6 +87,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
 {
     public const uint StatusBossPhase2 = GameCatalog.StatusFlagBossPhase2;
     public const uint StatusElite = GameCatalog.StatusFlagElite;
+    public const uint StatusInvulnerable = GameCatalog.StatusFlagInvulnerable;
 
     [Export] public float RadiusPixels { get; set; } = 14f;
     [Export] public Color FallbackColor { get; set; } = new("e05a47");
@@ -70,9 +101,12 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
     public int MaxHp { get; private set; } = 1;
     public bool IsPhase2 { get; private set; }
     public bool IsElite { get; private set; }
+    public bool IsInvulnerable { get; private set; }
     public uint MarkMask { get; private set; }
     public uint MarkStacks { get; private set; }
     public uint ElementStatusMask { get; private set; }
+    public uint LinkedTargetId { get; private set; }
+    public uint BossMechFlags { get; private set; }
     public bool Alive { get; private set; } = true;
 
     private const string HitFlashShaderPath = "res://Shaders/HitFlash.gdshader";
@@ -155,6 +189,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         IsPhase2 = IsBoss && (statusFlags & StatusBossPhase2) != 0;
         IsElite = !IsBoss && (statusFlags & StatusElite) != 0;
+        IsInvulnerable = (statusFlags & StatusInvulnerable) != 0;
         if (CurrentHp <= 0)
             Alive = false;
 
@@ -179,6 +214,16 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             return;
 
         ElementStatusMask = elementStatusMask;
+        QueueRedraw();
+    }
+
+    public void UpdateBossMech(uint linkedTargetId, uint bossMechFlags)
+    {
+        if (LinkedTargetId == linkedTargetId && BossMechFlags == bossMechFlags)
+            return;
+
+        LinkedTargetId = linkedTargetId;
+        BossMechFlags = bossMechFlags;
         QueueRedraw();
     }
 
@@ -574,9 +619,12 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         Visible = false;
         IsPhase2 = false;
         IsElite = false;
+        IsInvulnerable = false;
         MarkMask = 0;
         MarkStacks = 0;
         ElementStatusMask = 0;
+        LinkedTargetId = 0;
+        BossMechFlags = 0;
         CurrentHp = 0;
         MaxHp = 1;
         _hitFlashTimer = 0f;

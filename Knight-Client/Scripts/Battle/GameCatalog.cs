@@ -416,6 +416,14 @@ public static class GameCatalog
     public const uint PickupConfigWeaponChest = 32u;
     public const uint DestructibleConfigGoldOre = 201u;
     public const uint DestructibleConfigEnergyOre = 202u;
+    public const uint DestructibleConfigVoidCrystal = 203u;
+    public const uint DestructibleConfigColossusBoulder = 204u;
+
+    public const uint EnemyConfigLinkTotem = 9u;
+    public const uint BossConfigTwinFlame = 103u;
+    public const uint BossConfigTwinFrost = 104u;
+    public const uint BossConfigColossus = 105u;
+    public const uint BossConfigVoidHive = 106u;
 
     public const int WeaponCategoryRanged = 0;
     public const int WeaponCategoryMelee = 1;
@@ -468,6 +476,9 @@ public static class GameCatalog
 
     /// <summary>濒死倒地爬行移速倍率（与服务端 downedMoveSpeedMult = 0.35 对齐）。</summary>
     public const float DownedMoveSpeedMultiplier = 0.35f;
+
+    /// <summary>玩家受寒霜减速时的移速倍率（与服务端 twinPlayerFreezeSpeedMult = 0.75 对齐）。</summary>
+    public const float PlayerFreezeMoveSpeedMultiplier = 0.75f;
 
     /// <summary>团队救援交互半径（世界单位，与服务端 reviveRadius = 2.0 对齐）。</summary>
     public const float ReviveRadiusTiles = 2.0f;

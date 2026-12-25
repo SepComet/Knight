@@ -35,6 +35,25 @@ export interface BossMeta {
   color: string
 }
 
+export interface DestructibleMeta {
+  id: number
+  codeName: string
+  displayName: string
+  shortLabel: string
+  color: string
+  shape: 'hex' | 'crystal' | 'boulder'
+}
+
+export interface RoomLayoutMeta {
+  id: number
+  codeName: string
+  name: string
+  displayName: string
+  role: number
+  width: number
+  height: number
+}
+
 export const CHARACTERS: Record<number, CharacterMeta> = {
   1: {
     id: 1,
@@ -170,13 +189,94 @@ export const ENEMIES: Record<number, EnemyMeta> = {
   5: { id: 5, codeName: 'Turret', displayName: '散射炮台', sprite: '/sprites/enemy_5.png', isBoss: false, color: '#F97316' },
   6: { id: 6, codeName: 'Kamikaze', displayName: '自爆冲锋怪', sprite: '/sprites/enemy_6.png', isBoss: false, color: '#EF4444' },
   7: { id: 7, codeName: 'Priest', displayName: '召唤祭司', sprite: '/sprites/enemy_7.png', isBoss: false, color: '#2DD4BF' },
+  8: { id: 8, codeName: 'Shieldbearer', displayName: '重盾卫兵', sprite: '/sprites/enemy_8.png', isBoss: false, color: '#64748B' },
+  9: { id: 9, codeName: 'LinkTotem', displayName: '护盾图腾师', sprite: '/sprites/enemy_9.png', isBoss: false, color: '#34D399' },
+  10: { id: 10, codeName: 'Splitter', displayName: '分裂史莱姆', sprite: '/sprites/enemy_10.png', isBoss: false, color: '#A3E635' },
+  11: { id: 11, codeName: 'AreaDenial', displayName: '熔岩投掷手', sprite: '/sprites/enemy_11.png', isBoss: false, color: '#FB923C' },
+  12: { id: 12, codeName: 'Charger', displayName: '冲锋红线怪', sprite: '/sprites/enemy_12.png', isBoss: false, color: '#F43F5E' },
   101: { id: 101, codeName: 'BossLord', displayName: '地牢领主', sprite: '/sprites/enemy_101.png', isBoss: true, color: '#E5534B' },
   102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', sprite: '/sprites/enemy_102.png', isBoss: true, color: '#8B5CF6' },
+  103: { id: 103, codeName: 'BossTwinFlame', displayName: '烈焰双子', sprite: '/sprites/enemy_103.png', isBoss: true, color: '#F97316' },
+  104: { id: 104, codeName: 'BossTwinFrost', displayName: '寒霜双子', sprite: '/sprites/enemy_104.png', isBoss: true, color: '#38BDF8' },
+  105: { id: 105, codeName: 'BossColossus', displayName: '重甲巨像', sprite: '/sprites/enemy_105.png', isBoss: true, color: '#D97706' },
+  106: { id: 106, codeName: 'BossVoidHive', displayName: '虚空母巢', sprite: '/sprites/enemy_106.png', isBoss: true, color: '#C084FC' },
 }
+
+export const ENEMY_LIST: EnemyMeta[] = Object.values(ENEMIES).sort((a, b) => a.id - b.id)
 
 export const BOSSES: Record<number, BossMeta> = {
   101: { id: 101, codeName: 'BossLord', displayName: '地牢领主', sprite: '/sprites/enemy_101.png', color: '#E5534B' },
   102: { id: 102, codeName: 'BossVoidArchmage', displayName: '虚空大法师', sprite: '/sprites/enemy_102.png', color: '#8B5CF6' },
+  103: { id: 103, codeName: 'BossTwinFlame', displayName: '烈焰双子', sprite: '/sprites/enemy_103.png', color: '#F97316' },
+  104: { id: 104, codeName: 'BossTwinFrost', displayName: '寒霜双子', sprite: '/sprites/enemy_104.png', color: '#38BDF8' },
+  105: { id: 105, codeName: 'BossColossus', displayName: '重甲巨像', sprite: '/sprites/enemy_105.png', color: '#D97706' },
+  106: { id: 106, codeName: 'BossVoidHive', displayName: '虚空母巢', sprite: '/sprites/enemy_106.png', color: '#C084FC' },
+}
+
+export const BOSS_LIST: BossMeta[] = Object.values(BOSSES).sort((a, b) => a.id - b.id)
+
+export const DESTRUCTIBLES: Record<number, DestructibleMeta> = {
+  201: { id: 201, codeName: 'GoldOre', displayName: '金币矿簇', shortLabel: '金矿', color: '#F2B84B', shape: 'hex' },
+  202: { id: 202, codeName: 'EnergyOre', displayName: '能量矿簇', shortLabel: '能矿', color: '#39C5CF', shape: 'hex' },
+  203: { id: 203, codeName: 'VoidCrystal', displayName: '虚空能量水晶', shortLabel: '虚空水晶', color: '#A855F7', shape: 'crystal' },
+  204: { id: 204, codeName: 'ColossusBoulder', displayName: '巨像掩体巨石', shortLabel: '掩体巨石', color: '#94A3B8', shape: 'boulder' },
+}
+
+export const DESTRUCTIBLE_LIST: DestructibleMeta[] = Object.values(DESTRUCTIBLES).sort((a, b) => a.id - b.id)
+
+export function getDestructibleMeta(id?: number): DestructibleMeta {
+  if (id === 1) return DESTRUCTIBLES[201]
+  if (id === 2) return DESTRUCTIBLES[202]
+  if (id && DESTRUCTIBLES[id]) return DESTRUCTIBLES[id]
+  return {
+    id: id ?? 0,
+    codeName: `Destructible#${id ?? 0}`,
+    displayName: id ? `可破坏物 #${id}` : '未知可破坏物',
+    shortLabel: id ? `#${id}` : '物体',
+    color: '#39C5CF',
+    shape: 'hex',
+  }
+}
+
+export const ROOM_LAYOUTS: Record<number, RoomLayoutMeta> = {
+  1: { id: 1, codeName: 'Room_001', name: 'Entry Hall', displayName: '出生前厅', role: 0, width: 18, height: 14 },
+  2: { id: 2, codeName: 'Room_002', name: 'Four Pillars Temple', displayName: '四柱神殿', role: 1, width: 30, height: 20 },
+  3: { id: 3, codeName: 'Room_003', name: 'Cross Corridor', displayName: '十字走廊', role: 1, width: 26, height: 18 },
+  4: { id: 4, codeName: 'Room_004', name: 'Twin Wings', displayName: '双翼掩体', role: 1, width: 28, height: 18 },
+  5: { id: 5, codeName: 'Room_005', name: 'U-Fortress', displayName: 'U 形堡垒', role: 1, width: 30, height: 20 },
+  6: { id: 6, codeName: 'Room_006', name: 'Fountain Shrine', displayName: '泉水圣坛', role: 2, width: 20, height: 14 },
+  7: { id: 7, codeName: 'Room_007', name: 'Armory Vault', displayName: '军械库房', role: 2, width: 20, height: 14 },
+  8: { id: 8, codeName: 'Room_008', name: 'Gladiator Altar', displayName: '角斗祭坛', role: 3, width: 30, height: 20 },
+  9: { id: 9, codeName: 'Room_009', name: 'Lava Throne', displayName: '熔岩王座', role: 4, width: 32, height: 22 },
+  10: { id: 10, codeName: 'Room_010', name: 'Dungeon Shop', displayName: '地牢商店', role: 5, width: 20, height: 14 },
+  11: { id: 11, codeName: 'Room_011', name: 'Crystal Mine', displayName: '晶簇矿洞', role: 6, width: 20, height: 14 },
+  12: { id: 12, codeName: 'Room_012', name: 'Dimensional Portal', displayName: '传送门大厅', role: 7, width: 18, height: 14 },
+  13: { id: 13, codeName: 'Room_013', name: 'Compact Pit', displayName: '碎柱斗坑', role: 1, width: 22, height: 16 },
+  14: { id: 14, codeName: 'Room_014', name: 'Twin Bridge', displayName: '双道长廊', role: 1, width: 32, height: 14 },
+  15: { id: 15, codeName: 'Room_015', name: 'Cloister Hall', displayName: '回廊圣堂', role: 1, width: 22, height: 22 },
+  16: { id: 16, codeName: 'Room_016', name: 'Staggered Bastion', displayName: '错位营垒', role: 1, width: 28, height: 18 },
+  17: { id: 17, codeName: 'Room_017', name: 'Sunken Alcoves', displayName: '祭坛凹室', role: 1, width: 30, height: 20 },
+  18: { id: 18, codeName: 'Room_018', name: 'Blood Trial Arena', displayName: '血月试炼场', role: 3, width: 28, height: 20 },
+  19: { id: 19, codeName: 'Room_019', name: 'Twin Arena', displayName: '双子竞技场', role: 4, width: 32, height: 22 },
+  20: { id: 20, codeName: 'Room_020', name: 'Void Sanctum', displayName: '虚空巨像神殿', role: 4, width: 32, height: 22 },
+}
+
+export const BOSS_ROOM_IDS: readonly number[] = [9, 19, 20]
+
+export function getRoomLayoutMeta(mapId?: number): RoomLayoutMeta | null {
+  if (mapId && ROOM_LAYOUTS[mapId]) return ROOM_LAYOUTS[mapId]
+  return null
+}
+
+export function getRoomDisplayName(mapId?: number, fallbackName?: string): string {
+  const layout = getRoomLayoutMeta(mapId)
+  const cleanFallback = fallbackName?.trim()
+  if (layout) {
+    const label = cleanFallback || layout.displayName
+    return `${label} (${layout.codeName})`
+  }
+  if (cleanFallback) return cleanFallback
+  return mapId ? `Map #${mapId}` : '未知房间'
 }
 
 export const MAX_CHARACTER_LEVEL = 7
@@ -194,6 +294,7 @@ const FIELD_KIND_META: Record<number, FieldKindMeta> = {
   3: { kindId: 3, label: '共鸣圣光阵', color: '#39C5CF', fill: 'rgba(57,197,207,0.15)' },
   4: { kindId: 4, label: '转换光盾', color: '#F59E0B', fill: 'rgba(245,158,11,0.18)' },
   5: { kindId: 5, label: '暗影残像', color: '#F43F5E', fill: 'rgba(244,63,94,0.16)' },
+  6: { kindId: 6, label: '熔岩危险区', color: '#EF4444', fill: 'rgba(239,68,68,0.20)' },
 }
 
 const FIELD_KIND_NAME_TO_ID: Record<string, number> = {
@@ -207,6 +308,8 @@ const FIELD_KIND_NAME_TO_ID: Record<string, number> = {
   conversion_shield: 4,
   field_shadow_clone: 5,
   shadow_clone: 5,
+  field_hazard_pool: 6,
+  hazard_pool: 6,
 }
 
 export function getFieldKindMeta(kind?: number | string): FieldKindMeta {
@@ -258,6 +361,11 @@ export function getEnemyMeta(id?: number): EnemyMeta {
   }
 }
 
+export function getBossMeta(id?: number): BossMeta | null {
+  if (!id) return null
+  return BOSSES[id] ?? null
+}
+
 export function getBossName(id?: number): string {
   if (!id) return '未遭遇 Boss'
   return BOSSES[id]?.displayName ?? `Boss #${id}`
@@ -266,6 +374,11 @@ export function getBossName(id?: number): string {
 export function getBossSprite(id?: number): string | null {
   if (!id) return null
   return BOSSES[id]?.sprite ?? null
+}
+
+export function getBossColor(id?: number): string {
+  if (!id) return '#E5534B'
+  return BOSSES[id]?.color ?? '#E5534B'
 }
 
 export const COIN_SOURCE_LABELS: Record<string, { label: string; colorClass: string }> = {

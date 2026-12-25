@@ -166,6 +166,7 @@ func (r *Room) buildCombatWaves(baseSpawns []EnemySpawnSpec, role RoomRole) [][]
 	}
 	wave1 := make([]EnemySpawnSpec, len(baseSpawns))
 	copy(wave1, baseSpawns)
+	r.mixD3CombatWaveEnemies(wave1, role, 1)
 	r.applyWaveElitePromotions(wave1, 1)
 
 	if role != RoleNormal && role != RoleElite {
@@ -189,6 +190,7 @@ func (r *Room) buildCombatWaves(baseSpawns []EnemySpawnSpec, role RoomRole) [][]
 	for i := 0; i < wave2Count; i++ {
 		wave2 = append(wave2, baseSpawns[(i+offset)%len(baseSpawns)])
 	}
+	r.mixD3CombatWaveEnemies(wave2, role, 2)
 	r.applyWaveElitePromotions(wave2, 2)
 
 	return [][]EnemySpawnSpec{wave1, wave2}
@@ -319,16 +321,24 @@ func (r *Room) tickWaveWarning(dtSec float32) {
 	specs := r.waveWarningSpecs
 	r.waveWarningSpecs = nil
 
-	spawned := make([]*knight.EntityState, 0, len(specs))
+	newEnemies := make([]*EnemyEntity, 0, len(specs))
 	for _, spec := range specs {
-		e := r.spawnEnemy(spec)
-		if e.IsBoss {
-			r.roomHadBoss = true
-			r.bossID = e.ConfigID
+		if spec.IsBoss {
+			newEnemies = append(newEnemies, r.spawnBossSpec(spec, false)...)
+			continue
 		}
-		spawned = append(spawned, e.toProto())
+		newEnemies = append(newEnemies, r.spawnEnemy(spec))
 	}
-	if len(spawned) > 0 {
-		r.broadcastEntitySpawn(spawned)
+	r.refreshD3LinksAndMechFlags()
+	if len(newEnemies) > 0 {
+		spawned := make([]*knight.EntityState, 0, len(newEnemies))
+		for _, e := range newEnemies {
+			if e != nil && e.Alive {
+				spawned = append(spawned, e.toProto())
+			}
+		}
+		if len(spawned) > 0 {
+			r.broadcastEntitySpawn(spawned)
+		}
 	}
 }

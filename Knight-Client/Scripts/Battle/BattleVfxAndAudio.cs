@@ -116,6 +116,8 @@ public enum BeamColorScheme
     FlameThunder = 3,
     Arcane = 4,
     FlameArcane = 5,
+    EnemyCrimson = 6,
+    BossColossusGoldRed = 7,
 }
 
 /// <summary>瞬时穿透光束调色板（纯 C#）。</summary>
@@ -125,15 +127,22 @@ public readonly record struct BeamVisualPalette(
     string MidColorHex,
     string CoreColorHex,
     string SparkColorHex,
-    bool DualTone = false);
+    bool DualTone = false,
+    float WidthMultiplier = 1.0f);
 
-/// <summary>瞬时穿透光束交互物增幅配色解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+/// <summary>瞬时穿透光束交互物增幅与敌方/巨像激光配色解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
 public static class BeamVfxResolver
 {
     public const float DefaultBeamDurationSec = 0.22f;
+    public const float BossBeamDurationSec = 0.38f;
 
-    public static BeamVisualPalette Resolve(uint enhanceFlags)
+    public static BeamVisualPalette Resolve(uint enhanceFlags, bool isEnemyBeam = false, bool isBossBeam = false)
     {
+        if (isBossBeam)
+            return new BeamVisualPalette(BeamColorScheme.BossColossusGoldRed, "dc2626", "f59e0b", "fef9c3", "fb923c", DualTone: true, WidthMultiplier: 1.65f);
+        if (isEnemyBeam)
+            return new BeamVisualPalette(BeamColorScheme.EnemyCrimson, "b91c1c", "ef4444", "fecaca", "fca5a5", DualTone: false, WidthMultiplier: 1.15f);
+
         var hasFlame = (enhanceFlags & ((uint)ProjectileEnhanceFlag.EnhanceFlagFlame
             | (uint)ProjectileEnhanceFlag.EnhanceFlagFlameArcane)) != 0u;
         var hasThunder = (enhanceFlags & (uint)ProjectileEnhanceFlag.EnhanceFlagThunder) != 0u;
@@ -152,6 +161,218 @@ public static class BeamVfxResolver
             return new BeamVisualPalette(BeamColorScheme.Arcane, "9333ea", "e879f9", "ffffff", "f5d0fe", DualTone: false);
 
         return new BeamVisualPalette(BeamColorScheme.DefaultPulse, "06b6d4", "67e8f9", "ffffff", "cffafe", DualTone: false);
+    }
+}
+
+/// <summary>攻击前摇预警几何形态（纯 C#，可直接单元测试）。</summary>
+public enum TelegraphShapeKind
+{
+    Line = 1,
+    Circle = 2,
+    WideBand = 3,
+    LaserBeam = 4,
+}
+
+/// <summary>攻击前摇预警视觉配置（纯 C#，可直接单元测试）。</summary>
+public readonly record struct TelegraphVisualSpec(
+    TelegraphKind Kind,
+    TelegraphShapeKind Shape,
+    string PrimaryColorHex,
+    string SecondaryColorHex,
+    string CoreColorHex,
+    float DefaultDurationSec,
+    float DefaultRadiusOrWidthTiles,
+    bool HasDirectionArrows,
+    bool HasCountdownRing,
+    SoundId CueSound);
+
+/// <summary>攻击前摇预警世界坐标起止点解析结果（纯 C#，在世界坐标系内完成缺省回退，彻底避免 WorldToGodot(0,0)=(0,H*32) 翻转陷阱）。</summary>
+public readonly record struct TelegraphWorldEndpoints(
+    BattleVec2 Start,
+    BattleVec2 End);
+
+/// <summary>
+/// 按 source_entity_id 索引活跃前摇预警句柄的纯 C# 注册表（可脱离 Godot 单元测试）：
+/// - 支持同一源实体并存多条预警；
+/// - 节点到期销毁或源实体死亡/眩晕撤销时自动摘除；
+/// - 切房清场时整体重置。
+/// </summary>
+public sealed class ActiveTelegraphTracker<THandle> where THandle : class
+{
+    private readonly Dictionary<uint, List<THandle>> _bySource = new();
+
+    public int ActiveSourceCount => _bySource.Count;
+
+    public int ActiveTelegraphCount
+    {
+        get
+        {
+            var total = 0;
+            foreach (var list in _bySource.Values)
+                total += list.Count;
+            return total;
+        }
+    }
+
+    public int GetCountForSource(uint sourceEntityId)
+        => sourceEntityId != 0u && _bySource.TryGetValue(sourceEntityId, out var list) ? list.Count : 0;
+
+    public void Register(uint sourceEntityId, THandle handle)
+    {
+        ArgumentNullException.ThrowIfNull(handle);
+        if (sourceEntityId == 0u)
+            return;
+
+        if (!_bySource.TryGetValue(sourceEntityId, out var list))
+        {
+            list = new List<THandle>(2);
+            _bySource[sourceEntityId] = list;
+        }
+        list.Add(handle);
+    }
+
+    public bool Unregister(uint sourceEntityId, THandle handle)
+    {
+        if (sourceEntityId == 0u || handle == null)
+            return false;
+        if (!_bySource.TryGetValue(sourceEntityId, out var list))
+            return false;
+
+        var removed = list.Remove(handle);
+        if (list.Count == 0)
+            _bySource.Remove(sourceEntityId);
+        return removed;
+    }
+
+    /// <summary>撤销指定源实体的全部活跃预警并返回被撤销句柄列表（由调用方释放节点）。</summary>
+    public List<THandle> CancelBySource(uint sourceEntityId)
+    {
+        if (sourceEntityId == 0u || !_bySource.Remove(sourceEntityId, out var list))
+            return new List<THandle>(0);
+        return list;
+    }
+
+    public void Clear() => _bySource.Clear();
+}
+
+/// <summary>D3 敌怪/Boss 攻击前摇预警解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class TelegraphVfxResolver
+{
+    public static bool TryResolve(TelegraphKind kind, out TelegraphVisualSpec spec)
+    {
+        switch (kind)
+        {
+            case TelegraphKind.TelegraphSniperLine:
+                spec = new TelegraphVisualSpec(
+                    kind,
+                    TelegraphShapeKind.Line,
+                    PrimaryColorHex: "dc2626",
+                    SecondaryColorHex: "f87171",
+                    CoreColorHex: "ffffff",
+                    DefaultDurationSec: 0.8f,
+                    DefaultRadiusOrWidthTiles: 0.12f,
+                    HasDirectionArrows: false,
+                    HasCountdownRing: false,
+                    CueSound: SoundId.Skill);
+                return true;
+            case TelegraphKind.TelegraphKamikazeCircle:
+                spec = new TelegraphVisualSpec(
+                    kind,
+                    TelegraphShapeKind.Circle,
+                    PrimaryColorHex: "f97316",
+                    SecondaryColorHex: "ef4444",
+                    CoreColorHex: "fef08a",
+                    DefaultDurationSec: 0.6f,
+                    DefaultRadiusOrWidthTiles: 2.8f,
+                    HasDirectionArrows: false,
+                    HasCountdownRing: true,
+                    CueSound: SoundId.Fireball);
+                return true;
+            case TelegraphKind.TelegraphHazardDrop:
+                spec = new TelegraphVisualSpec(
+                    kind,
+                    TelegraphShapeKind.Circle,
+                    PrimaryColorHex: "a855f7",
+                    SecondaryColorHex: "f97316",
+                    CoreColorHex: "fde047",
+                    DefaultDurationSec: 0.7f,
+                    DefaultRadiusOrWidthTiles: 2.2f,
+                    HasDirectionArrows: false,
+                    HasCountdownRing: true,
+                    CueSound: SoundId.Magic1);
+                return true;
+            case TelegraphKind.TelegraphChargerLine:
+                spec = new TelegraphVisualSpec(
+                    kind,
+                    TelegraphShapeKind.WideBand,
+                    PrimaryColorHex: "ef4444",
+                    SecondaryColorHex: "fb923c",
+                    CoreColorHex: "fef08a",
+                    DefaultDurationSec: 0.8f,
+                    DefaultRadiusOrWidthTiles: 1.1f,
+                    HasDirectionArrows: true,
+                    HasCountdownRing: false,
+                    CueSound: SoundId.MeleeThrust);
+                return true;
+            case TelegraphKind.TelegraphColossusLaser:
+                spec = new TelegraphVisualSpec(
+                    kind,
+                    TelegraphShapeKind.LaserBeam,
+                    PrimaryColorHex: "f59e0b",
+                    SecondaryColorHex: "dc2626",
+                    CoreColorHex: "fef9c3",
+                    DefaultDurationSec: 1.2f,
+                    DefaultRadiusOrWidthTiles: 1.2f,
+                    HasDirectionArrows: false,
+                    HasCountdownRing: false,
+                    CueSound: SoundId.MeleeThunder);
+                return true;
+            default:
+                spec = default;
+                return false;
+        }
+    }
+
+    public static float ResolveDurationSec(TelegraphVisualSpec spec, float eventDurationSec)
+        => float.IsFinite(eventDurationSec) && eventDurationSec > 0.05f ? eventDurationSec : spec.DefaultDurationSec;
+
+    public static float ResolveRadiusOrWidthTiles(TelegraphVisualSpec spec, float eventRadiusOrWidth)
+        => float.IsFinite(eventRadiusOrWidth) && eventRadiusOrWidth > 0.05f ? eventRadiusOrWidth : spec.DefaultRadiusOrWidthTiles;
+
+    /// <summary>
+    /// 在世界坐标系内解析 5 类前摇预警的真实起止点（必须在 <c>WorldToGodot</c> 之前调用）：
+    /// - <see cref="TelegraphKind.TelegraphKamikazeCircle"/>：圆心恒为 (startX, startY)，end 同样取 (startX, startY)；
+    /// - <see cref="TelegraphKind.TelegraphHazardDrop"/>：start 为投掷手发射点、end 为落点（仅当世界坐标 endX==0 &amp;&amp; endY==0 时回退至 start）；
+    /// - 其余射线/激光类（SniperLine / ChargerLine / ColossusLaser）：保留精确 start -&gt; end 映射。
+    /// </summary>
+    public static TelegraphWorldEndpoints ResolveWorldEndpoints(
+        TelegraphKind kind,
+        float startX,
+        float startY,
+        float endX,
+        float endY)
+    {
+        var sx = float.IsFinite(startX) ? startX : 0f;
+        var sy = float.IsFinite(startY) ? startY : 0f;
+        var ex = float.IsFinite(endX) ? endX : 0f;
+        var ey = float.IsFinite(endY) ? endY : 0f;
+        var start = new BattleVec2(sx, sy);
+
+        return kind switch
+        {
+            TelegraphKind.TelegraphKamikazeCircle => new TelegraphWorldEndpoints(start, start),
+            TelegraphKind.TelegraphHazardDrop => ex == 0f && ey == 0f
+                ? new TelegraphWorldEndpoints(start, start)
+                : new TelegraphWorldEndpoints(start, new BattleVec2(ex, ey)),
+            _ => new TelegraphWorldEndpoints(start, new BattleVec2(ex, ey)),
+        };
+    }
+
+    /// <summary>判定敌怪/Boss 是否首次进入眩晕（ElementStatusStun），用于即时撤销其残留前摇预警。</summary>
+    public static bool ShouldCancelTelegraphOnStunTransition(uint previousElementStatusMask, uint currentElementStatusMask)
+    {
+        const uint stunBit = (uint)ElementStatusFlag.ElementStatusStun;
+        return (previousElementStatusMask & stunBit) == 0u && (currentElementStatusMask & stunBit) != 0u;
     }
 }
 
@@ -249,6 +470,15 @@ public static class ComboEventVfxResolver
             case ComboEventKind.ComboAllyHeal:
                 info = new ComboEventVfxInfo(kind, "", "4ade80", "fef08a", ShowTopBanner: false);
                 return true;
+            case ComboEventKind.ComboChargerWallStun:
+                info = new ComboEventVfxInfo(kind, "撞墙破防！", "f59e0b", "fde047", ShowTopBanner: true);
+                return true;
+            case ComboEventKind.ComboHiveCrystalsBroken:
+                info = new ComboEventVfxInfo(kind, "核心瘫痪！全队集火！", "c084fc", "facc15", ShowTopBanner: true);
+                return true;
+            case ComboEventKind.ComboTwinShieldBreak:
+                info = new ComboEventVfxInfo(kind, "双子共鸣变动！", "fb923c", "38bdf8", ShowTopBanner: true);
+                return true;
             default:
                 info = default;
                 return false;
@@ -282,6 +512,7 @@ public partial class BattleVfxAndAudio : Node2D
     private const string FxSlashDoubleCurved = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/SlashDoubleCurved/SpriteSheet.png";
     private const string FxCutX = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/CutX/SpriteSheet.png";
     private const string FxThunder = "res://Textures/Ninja Adventure - Asset Pack/FX/Elemental/Thunder/SpriteSheet.png";
+    private const string FxMagicCircleWhite = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Circle/SpriteSheetWhite.png";
     private const string FxMagicSparkCircle = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Circle/SpriteSheetSpark.png";
     private const string FxMagicAura = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Aura/SpriteSheet.png";
     private const string FxShieldBlue = "res://Textures/Ninja Adventure - Asset Pack/FX/Magic/Shield/SpriteSheetBlue.png";
@@ -333,17 +564,23 @@ public partial class BattleVfxAndAudio : Node2D
         SoundComponent.Instance?.PlaySound(SoundId.Bounce);
     }
 
-    /// <summary>瞬时直线穿透光束特效（脉冲激光枪等）：外发光 + 亮白核心 + 终点火花 + 0.22s 淡出，支持交互物增幅染色与激光音效。</summary>
-    public void SpawnBeamEffect(Vector2 startGodot, Vector2 endGodot, uint enhanceFlags = 0u)
+    /// <summary>瞬时直线穿透光束特效（脉冲激光枪与重甲巨像激光等）：外发光 + 亮白核心 + 终点火花，支持交互物增幅与敌方/Boss 猩红金红配色。</summary>
+    public void SpawnBeamEffect(
+        Vector2 startGodot,
+        Vector2 endGodot,
+        uint enhanceFlags = 0u,
+        bool isEnemyBeam = false,
+        bool isBossBeam = false)
     {
         if (!startGodot.IsFinite() || !endGodot.IsFinite())
             return;
 
-        var palette = BeamVfxResolver.Resolve(enhanceFlags);
+        var palette = BeamVfxResolver.Resolve(enhanceFlags, isEnemyBeam, isBossBeam);
         var outer = new Color(palette.OuterColorHex);
         var mid = new Color(palette.MidColorHex);
         var core = new Color(palette.CoreColorHex);
         var spark = new Color(palette.SparkColorHex);
+        var duration = isBossBeam ? BeamVfxResolver.BossBeamDurationSec : BeamVfxResolver.DefaultBeamDurationSec;
 
         var beamNode = new BeamEffectNode(
             startGodot,
@@ -352,21 +589,104 @@ public partial class BattleVfxAndAudio : Node2D
             mid,
             core,
             palette.DualTone,
-            BeamVfxResolver.DefaultBeamDurationSec)
+            duration,
+            palette.WidthMultiplier)
         {
             ZIndex = 49,
         };
         AddChild(beamNode);
 
-        SpawnSparkBurst(endGodot, spark, 8, 28f);
-        SpawnRingEffect(endGodot, 20f, mid, 0.18f);
-        SpawnSparkBurst(startGodot, mid, 4, 16f);
+        SpawnSparkBurst(endGodot, spark, isBossBeam ? 14 : 8, isBossBeam ? 38f : 28f);
+        if (isBossBeam)
+            SpawnSpriteSheetFx(endGodot, FxSmoke, 6, 22f, 0f, mid, BattlePixelScale.Sprite);
+        SpawnSparkBurst(startGodot, mid, isBossBeam ? 8 : 4, isBossBeam ? 24f : 16f);
 
-        SoundComponent.Instance?.PlaySound(SoundId.MeleeLightsaber);
-        if (palette.Scheme is BeamColorScheme.Thunder or BeamColorScheme.FlameThunder)
+        if (isBossBeam)
+        {
             SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
-        else if (palette.Scheme is BeamColorScheme.Flame or BeamColorScheme.FlameArcane)
             SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+        }
+        else if (isEnemyBeam)
+        {
+            SoundComponent.Instance?.PlaySound(SoundId.MeleeLightsaber);
+        }
+        else
+        {
+            SoundComponent.Instance?.PlaySound(SoundId.MeleeLightsaber);
+            if (palette.Scheme is BeamColorScheme.Thunder or BeamColorScheme.FlameThunder)
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+            else if (palette.Scheme is BeamColorScheme.Flame or BeamColorScheme.FlameArcane)
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+        }
+    }
+
+    private readonly ActiveTelegraphTracker<AttackTelegraphNode> _activeTelegraphs = new();
+
+    /// <summary>敌怪/Boss 攻击前摇预警（狙击红线 / 自爆预警圈 / 投掷落点圈 / 冲锋红带 / 巨像蓄力激光束）。按 sourceEntityId 建索引，支持死亡/眩晕即时撤销与切房统一清理。</summary>
+    public void SpawnTelegraphEffect(
+        TelegraphKind kind,
+        Vector2 startGodot,
+        Vector2 endGodot,
+        float radiusOrWidthPx,
+        float durationSec,
+        uint sourceEntityId = 0u)
+    {
+        if (!TelegraphVfxResolver.TryResolve(kind, out var spec))
+            return;
+        if (!startGodot.IsFinite() || !endGodot.IsFinite())
+            return;
+
+        var duration = TelegraphVfxResolver.ResolveDurationSec(spec, durationSec);
+        var safeSizePx = float.IsFinite(radiusOrWidthPx) && radiusOrWidthPx > 2f
+            ? radiusOrWidthPx
+            : spec.DefaultRadiusOrWidthTiles * 32f;
+
+        var primary = new Color(spec.PrimaryColorHex);
+        var secondary = new Color(spec.SecondaryColorHex);
+        var core = new Color(spec.CoreColorHex);
+
+        Action<AttackTelegraphNode>? onDispose = sourceEntityId != 0u
+            ? finishedNode => _activeTelegraphs.Unregister(sourceEntityId, finishedNode)
+            : null;
+
+        var node = new AttackTelegraphNode(
+            kind,
+            startGodot,
+            endGodot,
+            safeSizePx,
+            duration,
+            primary,
+            secondary,
+            core,
+            onDispose)
+        {
+            ZIndex = kind is TelegraphKind.TelegraphSniperLine or TelegraphKind.TelegraphColossusLaser ? 44 : 11,
+        };
+        if (sourceEntityId != 0u)
+            _activeTelegraphs.Register(sourceEntityId, node);
+        AddChild(node);
+
+        if (spec.CueSound != SoundId.None)
+            SoundComponent.Instance?.PlaySound(spec.CueSound);
+    }
+
+    /// <summary>撤销指定敌怪/Boss 发射的全部活跃前摇预警节点（源实体死亡或被眩晕打断时调用）。</summary>
+    public int CancelTelegraphsBySource(uint sourceEntityId)
+    {
+        var nodes = _activeTelegraphs.CancelBySource(sourceEntityId);
+        var cancelled = 0;
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            if (!IsInstanceValid(node))
+                continue;
+            if (node.GetParent() == this)
+                RemoveChild(node);
+            if (!node.IsQueuedForDeletion())
+                node.QueueFree();
+            cancelled++;
+        }
+        return cancelled;
     }
 
     /// <summary>近战挥砍/前戳/360°震地重锤像素风特效（2× 像素预烘焙逐帧动画，严格对齐真实攻击范围与圆心角）、交互物增幅染色、消弹火花与差异化音效。</summary>
@@ -612,6 +932,36 @@ public partial class BattleVfxAndAudio : Node2D
                 SpawnSparkBurst(godotPos, secondary, 8, 22f);
                 SoundComponent.Instance?.PlaySound(SoundId.Heal);
                 break;
+
+            case ComboEventKind.ComboChargerWallStun:
+                // 橙黄撞墙碎石爆尘 + 战术轻提示（绝无伤害数字）
+                SpawnPixelSparks(godotPos, 0f, primary, new Color("a8a29e"), 16, 80f, 360f);
+                SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, 0f, new Color(primary.R, primary.G, primary.B, 0.85f), BattlePixelScale.Sprite);
+                SpawnFloatingText(godotPos + new Vector2(0f, -28f), info.BannerText, secondary, 1.15f, lifetime: 0.95f, driftRange: 4f);
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeSlash);
+                SoundComponent.Instance?.PlaySound(SoundId.Hit);
+                break;
+
+            case ComboEventKind.ComboHiveCrystalsBroken:
+                // 紫金破盾爆发 + 核心瘫痪反馈（绝无伤害数字）
+                SpawnSpriteSheetFx(godotPos, FxMagicCircleWhite, 4, 18f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 16f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 22f, 0f, secondary, BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos, 0f, primary, secondary, 20, 92f, 360f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -34f), "核心瘫痪！", secondary, 1.24f, lifetime: 1.15f, driftRange: 4f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic5);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic1);
+                break;
+
+            case ComboEventKind.ComboTwinShieldBreak:
+                // 冰火双色共鸣爆发 + 双子共鸣变动反馈（绝无伤害数字）
+                SpawnSpriteSheetFx(godotPos, FxMagicAura, 5, 16f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxShieldBlue, 6, 16f, 0f, secondary, BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos, 0f, primary, secondary, 16, 78f, 360f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -30f), info.BannerText, new Color("fef08a"), 1.16f, lifetime: 1.0f, driftRange: 4f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic2);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+                break;
         }
     }
 
@@ -690,6 +1040,23 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnRingEffect(godotPos, 38f, primary, 0.34f);
             SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, (float)GD.RandRange(0.0, Math.Tau), new Color(primary.R, primary.G, primary.B, 0.72f));
             SoundComponent.Instance?.PlaySound(SoundId.Buff);
+        }
+    }
+
+    public void SpawnDestructibleDebrisEffect(Vector2 godotPos, uint configId, bool destroyed)
+    {
+        var (primaryHex, brightHex) = DestructibleVisualResolver.ResolveDebrisColors(configId);
+        var primary = new Color(primaryHex);
+        var bright = new Color(brightHex);
+
+        SpawnPixelSparks(godotPos, 0f, primary, bright, destroyed ? 16 : 8, destroyed ? 76f : 48f, 360f);
+
+        if (destroyed)
+        {
+            SpawnSpriteSheetFx(godotPos, FxSmoke, 6, 20f, 0f, new Color(primary.R, primary.G, primary.B, 0.78f), BattlePixelScale.Sprite);
+            if (configId == GameCatalog.DestructibleConfigVoidCrystal)
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 20f, 0f, primary, BattlePixelScale.Sprite);
+            SoundComponent.Instance?.PlaySound(configId == GameCatalog.DestructibleConfigVoidCrystal ? SoundId.Magic5 : SoundId.Buff);
         }
     }
 
@@ -867,6 +1234,7 @@ public partial class BattleVfxAndAudio : Node2D
     /// <summary>切房或清空战场时释放全部瞬态视觉特效子节点（飘字/光环/火花/序列帧等）。</summary>
     public void ClearTransientEffects()
     {
+        _activeTelegraphs.Clear();
         foreach (var child in GetChildren())
         {
             if (!IsInstanceValid(child))
@@ -1859,6 +2227,7 @@ public partial class BattleVfxAndAudio : Node2D
         private readonly Color _core;
         private readonly bool _dualTone;
         private readonly float _duration;
+        private readonly float _widthMultiplier;
         private float _elapsed;
 
         public BeamEffectNode(
@@ -1868,7 +2237,8 @@ public partial class BattleVfxAndAudio : Node2D
             Color mid,
             Color core,
             bool dualTone,
-            float duration)
+            float duration,
+            float widthMultiplier = 1.0f)
         {
             _start = start;
             _end = end;
@@ -1877,6 +2247,7 @@ public partial class BattleVfxAndAudio : Node2D
             _core = core;
             _dualTone = dualTone;
             _duration = Math.Max(0.08f, duration);
+            _widthMultiplier = Math.Max(0.5f, widthMultiplier);
         }
 
         public override void _Process(double delta)
@@ -1894,7 +2265,7 @@ public partial class BattleVfxAndAudio : Node2D
         {
             var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
             var alpha = 1f - t * t;
-            var widthScale = 1f - t * 0.65f;
+            var widthScale = (1f - t * 0.65f) * _widthMultiplier;
 
             // 外发光层 -> 中段饱和层 -> 亮白核心
             DrawLine(_start, _end, _outer with { A = 0.45f * alpha }, 14f * widthScale);
@@ -2194,6 +2565,254 @@ public partial class BattleVfxAndAudio : Node2D
             DrawRect(new Rect2(crossCenter.X - thick * 0.5f, crossCenter.Y - arm, thick, arm * 2f), _emerald with { A = alpha });
             DrawRect(new Rect2(crossCenter.X - arm, crossCenter.Y - thick * 0.5f, arm * 2f, thick), _emerald with { A = alpha });
             DrawRect(new Rect2(crossCenter.X - 1.5f, crossCenter.Y - 1.5f, 3f, 3f), Colors.White with { A = alpha });
+        }
+    }
+
+    private static float Snap2(float v) => MathF.Round(v * 0.5f) * 2f;
+    private static Vector2 Snap2(Vector2 v) => new(Snap2(v.X), Snap2(v.Y));
+
+    private sealed partial class AttackTelegraphNode : Node2D
+    {
+        private readonly TelegraphKind _kind;
+        private readonly Vector2 _start;
+        private readonly Vector2 _end;
+        private readonly float _sizePx;
+        private readonly float _duration;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly Color _core;
+        private readonly Action<AttackTelegraphNode>? _onDispose;
+        private float _elapsed;
+        private bool _disposed;
+
+        public AttackTelegraphNode(
+            TelegraphKind kind,
+            Vector2 start,
+            Vector2 end,
+            float sizePx,
+            float duration,
+            Color primary,
+            Color secondary,
+            Color core,
+            Action<AttackTelegraphNode>? onDispose = null)
+        {
+            _kind = kind;
+            _start = start;
+            _end = end;
+            _sizePx = Math.Max(4f, sizePx);
+            _duration = Math.Max(0.08f, duration);
+            _primary = primary;
+            _secondary = secondary;
+            _core = core;
+            _onDispose = onDispose;
+        }
+
+        private void NotifyDisposed()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _onDispose?.Invoke(this);
+        }
+
+        public override void _ExitTree()
+        {
+            NotifyDisposed();
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                NotifyDisposed();
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            switch (_kind)
+            {
+                case TelegraphKind.TelegraphSniperLine:
+                    DrawSniperLine(t);
+                    break;
+                case TelegraphKind.TelegraphKamikazeCircle:
+                    DrawKamikazeCircle(t);
+                    break;
+                case TelegraphKind.TelegraphHazardDrop:
+                    DrawHazardDrop(t);
+                    break;
+                case TelegraphKind.TelegraphChargerLine:
+                    DrawChargerBand(t);
+                    break;
+                case TelegraphKind.TelegraphColossusLaser:
+                    DrawColossusLaserCharge(t);
+                    break;
+            }
+        }
+
+        private void DrawSniperLine(float t)
+        {
+            // 随时间变细变亮，末段高频闪烁提示即将击发
+            var flickerFreq = t > 0.65f ? 38f : 16f;
+            var flicker = 0.68f + 0.32f * MathF.Sin(_elapsed * flickerFreq);
+            var outerWidth = Mathf.Lerp(7.5f, 2.2f, t);
+            var coreWidth = Mathf.Lerp(2.2f, 1.3f, t);
+            var intensity = Mathf.Lerp(0.55f, 1.0f, t) * flicker;
+
+            DrawLine(_start, _end, _primary with { A = 0.42f * intensity }, outerWidth);
+            DrawLine(_start, _end, _secondary with { A = 0.90f * intensity }, outerWidth * 0.45f);
+            DrawLine(_start, _end, _core with { A = intensity }, coreWidth);
+
+            // 起点狙击红点与终点 2px 像素 L 型锁定角标
+            var startSnap = Snap2(_start);
+            var endSnap = Snap2(_end);
+            DrawRect(new Rect2(startSnap.X - 2f, startSnap.Y - 2f, 4f, 4f), _secondary with { A = intensity });
+            DrawRect(new Rect2(endSnap.X - 2f, endSnap.Y - 2f, 4f, 4f), _core with { A = intensity });
+
+            var bracketOffset = Snap2(MathF.Max(4f, Mathf.Lerp(12f, 4f, t)));
+            const float arm = 4f;
+            const float thick = 2f;
+            var bracketColor = _primary with { A = intensity };
+            // 左上
+            DrawRect(new Rect2(endSnap.X - bracketOffset, endSnap.Y - bracketOffset, arm, thick), bracketColor);
+            DrawRect(new Rect2(endSnap.X - bracketOffset, endSnap.Y - bracketOffset, thick, arm), bracketColor);
+            // 右上
+            DrawRect(new Rect2(endSnap.X + bracketOffset - arm, endSnap.Y - bracketOffset, arm, thick), bracketColor);
+            DrawRect(new Rect2(endSnap.X + bracketOffset - thick, endSnap.Y - bracketOffset, thick, arm), bracketColor);
+            // 左下
+            DrawRect(new Rect2(endSnap.X - bracketOffset, endSnap.Y + bracketOffset - thick, arm, thick), bracketColor);
+            DrawRect(new Rect2(endSnap.X - bracketOffset, endSnap.Y + bracketOffset - arm, thick, arm), bracketColor);
+            // 右下
+            DrawRect(new Rect2(endSnap.X + bracketOffset - arm, endSnap.Y + bracketOffset - thick, arm, thick), bracketColor);
+            DrawRect(new Rect2(endSnap.X + bracketOffset - thick, endSnap.Y + bracketOffset - arm, thick, arm), bracketColor);
+        }
+
+        private void DrawKamikazeCircle(float t)
+        {
+            var center = _start;
+            var flashFreq = 14f + 26f * t;
+            var flash = 0.60f + 0.40f * MathF.Sin(_elapsed * flashFreq);
+            var radius = _sizePx * (0.86f + 0.14f * MathF.Sin(t * MathF.PI * 0.5f));
+
+            // 膨胀闪烁橙红爆炸填充圈
+            DrawCircle(center, radius, _secondary with { A = (0.14f + 0.28f * t) * flash });
+            DrawArc(center, radius, 0f, Mathf.Tau, 32, _secondary with { A = 0.95f * flash }, 2.8f + 1.2f * t);
+
+            // 收缩倒计时内环（从边界向圆心收敛至引爆点）
+            var countdownR = MathF.Max(3f, radius * (1f - t));
+            DrawArc(center, countdownR, 0f, Mathf.Tau, 28, _core with { A = 0.96f }, 2.4f);
+
+            // 中心爆炸警示 X 与脉动红心
+            var crossArm = 7f + 4f * t;
+            DrawLine(center + new Vector2(-crossArm, -crossArm), center + new Vector2(crossArm, crossArm), _primary with { A = flash }, 2.4f);
+            DrawLine(center + new Vector2(crossArm, -crossArm), center + new Vector2(-crossArm, crossArm), _primary with { A = flash }, 2.4f);
+            DrawCircle(center, 4.5f + 3.5f * t, _core with { A = 0.85f * flash });
+        }
+
+        private void DrawHazardDrop(float t)
+        {
+            var target = _end;
+            var radius = MathF.Max(22f, _sizePx);
+            var pulse = 0.72f + 0.28f * MathF.Sin(_elapsed * 18f);
+
+            // 紫橙落点危险区底圈（移除外层冗余 12 段旋转虚线环）
+            DrawCircle(target, radius, _primary with { A = 0.16f + 0.22f * t });
+            DrawArc(target, radius, 0f, Mathf.Tau, 32, _secondary with { A = 0.92f * pulse }, 2.6f);
+
+            // 收缩倒计时落点环 + 抛物线坠落弹体剪影提示
+            var innerR = MathF.Max(3f, radius * (1f - t));
+            DrawArc(target, innerR, 0f, Mathf.Tau, 24, _core with { A = 0.94f }, 2.0f);
+            if (_start.DistanceSquaredTo(target) > 16f)
+            {
+                var arcPos = _start.Lerp(target, t) + new Vector2(0f, -MathF.Sin(t * MathF.PI) * 46f);
+                DrawCircle(arcPos, 6.5f, _secondary with { A = 0.88f });
+                DrawCircle(arcPos, 3.2f, _core);
+            }
+        }
+
+        private void DrawChargerBand(float t)
+        {
+            var diff = _end - _start;
+            var len = diff.Length();
+            if (len < 6f)
+                return;
+
+            var dir = diff / len;
+            var perp = new Vector2(-dir.Y, dir.X);
+            var halfW = MathF.Max(14f, _sizePx * 0.5f);
+            var pulse = 0.72f + 0.28f * MathF.Sin(_elapsed * 22f);
+
+            // 宽红冲锋预警带矩形
+            var poly = new[]
+            {
+                _start + perp * halfW,
+                _end + perp * halfW,
+                _end - perp * halfW,
+                _start - perp * halfW,
+            };
+            DrawColoredPolygon(poly, _primary with { A = (0.16f + 0.20f * t) * pulse });
+
+            // 两侧高亮红边轨
+            DrawLine(poly[0], poly[1], _primary with { A = 0.94f * pulse }, 2.6f);
+            DrawLine(poly[3], poly[2], _primary with { A = 0.94f * pulse }, 2.6f);
+            DrawLine(poly[1], poly[2], _secondary with { A = 0.90f }, 2.2f);
+
+            // 沿冲锋方向滚动前进的 V 形方向箭头
+            const float arrowSpacing = 34f;
+            var scroll = (_elapsed * 96f) % arrowSpacing;
+            var arrowHalfW = halfW * 0.62f;
+            var arrowBack = 11f;
+            for (var d = scroll + 12f; d < len - 6f; d += arrowSpacing)
+            {
+                var tip = _start + dir * d;
+                var left = tip - dir * arrowBack + perp * arrowHalfW;
+                var right = tip - dir * arrowBack - perp * arrowHalfW;
+                DrawLine(left, tip, _core with { A = 0.92f * pulse }, 2.4f);
+                DrawLine(right, tip, _core with { A = 0.92f * pulse }, 2.4f);
+            }
+        }
+
+        private void DrawColossusLaserCharge(float t)
+        {
+            var diff = _end - _start;
+            var len = diff.Length();
+            if (len < 6f)
+                return;
+
+            var dir = diff / len;
+            var perp = new Vector2(-dir.Y, dir.X);
+            var halfW = MathF.Max(16f, _sizePx * 0.5f);
+            var strobe = t > 0.72f ? (0.65f + 0.35f * MathF.Sin(_elapsed * 42f)) : (0.78f + 0.22f * MathF.Sin(_elapsed * 16f));
+
+            // 粗金红巨像蓄力激光预警带
+            var poly = new[]
+            {
+                _start + perp * halfW,
+                _end + perp * halfW,
+                _end - perp * halfW,
+                _start - perp * halfW,
+            };
+            DrawColoredPolygon(poly, _secondary with { A = (0.14f + 0.22f * t) * strobe });
+
+            // 随蓄力从外缘向中心收束的双道炽金蓄力轨
+            var convergeOffset = halfW * (1f - t * 0.85f);
+            DrawLine(_start + perp * convergeOffset, _end + perp * convergeOffset, _primary with { A = 0.95f * strobe }, 2.6f + 1.2f * t);
+            DrawLine(_start - perp * convergeOffset, _end - perp * convergeOffset, _primary with { A = 0.95f * strobe }, 2.6f + 1.2f * t);
+
+            // 中心高能预热金红激光芯
+            DrawLine(_start, _end, _primary with { A = (0.45f + 0.50f * t) * strobe }, 3.0f + 5.0f * t);
+            DrawLine(_start, _end, _core with { A = (0.55f + 0.45f * t) * strobe }, 1.4f + 2.4f * t);
+
+            // 巨像发射口蓄力能量球与收束环
+            var orbR = 10f + 12f * t;
+            DrawCircle(_start, orbR, _secondary with { A = 0.35f * strobe });
+            DrawArc(_start, orbR * (1.25f - 0.5f * t), 0f, Mathf.Tau, 24, _primary with { A = 0.95f * strobe }, 2.6f);
+            DrawCircle(_start, 5f + 5f * t, _core with { A = strobe });
         }
     }
 }

@@ -109,10 +109,10 @@ watch(
             <PixelSprite
               v-if="getBossSprite(detail.match.boss_id)"
               :src="getBossSprite(detail.match.boss_id)!"
-              :alt="getBossName(detail.match.boss_id)"
+              :alt="detail.match.boss_name || getBossName(detail.match.boss_id)"
               :size="22"
             />
-            <span>{{ getBossName(detail.match.boss_id) }}</span>
+            <span>{{ detail.match.boss_name || getBossName(detail.match.boss_id) }}</span>
           </div>
         </div>
 

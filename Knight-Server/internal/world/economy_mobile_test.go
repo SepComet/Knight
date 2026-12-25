@@ -457,10 +457,10 @@ func TestMultiRoomCoinsBreakdownAndDisconnectedPlayer(t *testing.T) {
 		Recorder: recorder,
 	}, runner, sender, nil, bus)
 
-	// 3 人局：Map 2(普通战斗房，裁为 2 普通+1 精英) -> Map 6(0怪补给房) -> Map 9(Boss房)
+	// 3 人局：Map 2(普通战斗房，裁为 2 普通+1 精英) -> Map 6(0怪补给房) -> Map 9(Boss房，seed%5==0 -> Boss 101)
 	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
 		RoomID:     501,
-		Seed:       42,
+		Seed:       40,
 		PlayerUIDs: []uint64{101, 102, 103},
 	})
 	// 起始节点换为 Map 2（普通战斗房），东门依次挂 Map 6 / Map 9

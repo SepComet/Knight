@@ -56,6 +56,7 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
     public float DownedRatio { get; private set; }
     public float ReviveRatio { get; private set; }
     public float ChargeRatio { get; private set; }
+    public uint ElementStatusMask { get; private set; }
     public bool IsLocalPlayer { get; set; }
     /// <summary>存活队友观察倒地队友时高亮 2.0u 救援圈。</summary>
     public bool HighlightRescueZone { get; set; }
@@ -67,6 +68,7 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
         get => _alive;
         set
         {
+            var wasAlive = _alive;
             _alive = value;
             if (!value)
             {
@@ -77,8 +79,14 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
                 DownedRatio = 0f;
                 ReviveRatio = 0f;
                 ChargeRatio = 0f;
+                ElementStatusMask = 0u;
                 HighlightRescueZone = false;
                 _accumulator = 0;
+            }
+            else if (!wasAlive)
+            {
+                // 复活瞬间清零残留元素异常，等待服务端权威快照重新下发
+                ElementStatusMask = 0u;
             }
         }
     }
@@ -86,11 +94,20 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
     /// <summary>同步服务端权威濒死倒地状态与流血/救援进度。</summary>
     public void ApplyDownedState(bool downed, float downedRatio, float reviveRatio)
     {
+        var wasDowned = IsDowned;
         IsDowned = _alive && downed;
         DownedRatio = IsDowned && float.IsFinite(downedRatio) ? Math.Clamp(downedRatio, 0f, 1f) : 0f;
         ReviveRatio = IsDowned && float.IsFinite(reviveRatio) ? Math.Clamp(reviveRatio, 0f, 1f) : 0f;
         if (IsDowned)
+        {
             ChargeRatio = 0f;
+            ElementStatusMask = 0u;
+        }
+        else if (wasDowned)
+        {
+            // 被队友救起复活时清零残留灼烧/寒霜视觉
+            ElementStatusMask = 0u;
+        }
     }
 
     /// <summary>同步服务端权威蓄力武器当前蓄力进度（0~1）。</summary>
@@ -99,6 +116,24 @@ public partial class PlayerMotor : CharacterBody2D, IBattleEntityView
         ChargeRatio = _alive && !IsDowned && float.IsFinite(chargeRatio)
             ? Math.Clamp(chargeRatio, 0f, 1f)
             : 0f;
+    }
+
+    /// <summary>同步服务端权威元素异常位掩码（灼烧 / 寒霜减速），死亡或倒地时清零。</summary>
+    public void ApplyElementStatus(uint elementStatusMask)
+    {
+        ElementStatusMask = _alive && !IsDowned ? elementStatusMask : 0u;
+    }
+
+    /// <summary>实体退场/销毁时清零瞬态表现状态（元素异常、蓄力、倒地进度等）。</summary>
+    public void OnDespawn()
+    {
+        Alive = false;
+        ElementStatusMask = 0u;
+        ChargeRatio = 0f;
+        IsDowned = false;
+        DownedRatio = 0f;
+        ReviveRatio = 0f;
+        HighlightRescueZone = false;
     }
 
     public override void _Ready() => MotionMode = MotionModeEnum.Floating;

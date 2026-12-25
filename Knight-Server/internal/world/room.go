@@ -170,11 +170,15 @@ type PlayerEntity struct {
 	SkillCDTotal float32
 
 	// 增益/状态计时器
-	InvulnTimer      float32
-	ShieldTimer      float32
-	DamagedTimer     float32
-	HasteBuffTimer   float32
-	ShadowBoostTimer float32
+	InvulnTimer          float32
+	ShieldTimer          float32
+	DamagedTimer         float32
+	HasteBuffTimer       float32
+	ShadowBoostTimer     float32
+	PlayerBurnTimer      float32
+	PlayerBurnTickTimer  float32
+	PlayerBurnAttackerID uint32
+	PlayerFreezeTimer    float32
 
 	// 专属被动天赋（Lv >= 6 生效）
 	PassiveID       uint32
@@ -287,6 +291,20 @@ func (p *PlayerEntity) chargeRatio() float32 {
 	return clampF32(p.ChargeTime/p.ChargeMaxSec, 0, 1)
 }
 
+func (p *PlayerEntity) elementStatusMask() uint32 {
+	if !p.Alive || p.Downed {
+		return 0
+	}
+	var mask uint32
+	if p.PlayerBurnTimer > 0 {
+		mask |= uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN)
+	}
+	if p.PlayerFreezeTimer > 0 {
+		mask |= uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE)
+	}
+	return mask
+}
+
 func (p *PlayerEntity) toProto() *knight.EntityState {
 	state := p.AnimState
 	var downedRatio, reviveRatio float32
@@ -331,6 +349,7 @@ func (p *PlayerEntity) toProto() *knight.EntityState {
 		DownedRatio:       downedRatio,
 		ReviveRatio:       reviveRatio,
 		ChargeRatio:       p.chargeRatio(),
+		ElementStatusMask: p.elementStatusMask(),
 	}
 }
 
@@ -739,6 +758,10 @@ func (r *Room) tickActive(dt time.Duration) {
 		if !p.Downed {
 			r.tickPlayerShieldRegen(p, stepSec)
 			r.tickPlayerBurst(p, stepSec)
+			r.tickPlayerElementStatuses(p, stepSec)
+			if r.phase == phaseClosed {
+				return
+			}
 		}
 
 		// 令牌桶补充：每 30Hz tick 补充 1 个输入额度，上限 maxInputBudget 以吸收网络抖动，
@@ -829,20 +852,7 @@ func (r *Room) tickActive(dt time.Duration) {
 		} else if len(r.pendingWaves) > 0 {
 			r.startNextWaveWarning()
 		} else {
-			r.reviveAllDownedPlayers()
-			r.setDoorOpen(true)
-			justCleared := false
-			if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
-				cur.Cleared = true
-				r.currentRoomCleared = true
-				r.roomsCleared++
-				justCleared = true
-			}
-			r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
-			r.broadcastFloorLayout()
-			if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
-				r.spawnRoomClearRewardChest()
-			}
+			r.unlockClearedRoom()
 		}
 	}
 
@@ -953,6 +963,9 @@ func (r *Room) applyInput(p *PlayerEntity, cmd *knight.InputCmd, stepSec float32
 		}
 		if p.ShadowBoostTimer > 0 {
 			spd *= shadowBoostMoveMult
+		}
+		if p.PlayerFreezeTimer > 0 {
+			spd *= twinPlayerFreezeSpeedMult
 		}
 		next := Vec2{
 			X: p.Pos.X + mx*spd*stepSec,
@@ -1152,7 +1165,11 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 			if e.Alive {
 				if e.IsBoss {
 					r.roomHadBoss = true
-					r.bossID = e.ConfigID
+					bossID := e.ConfigID
+					if bossID == EnemyConfigBossTwinFrost {
+						bossID = EnemyConfigBossTwinFlame
+					}
+					r.bossID = bossID
 				}
 				spawned = append(spawned, e.toProto())
 			}
@@ -1222,19 +1239,25 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 				r.waveIndex = 1
 				r.waveTotal = uint32(len(waves))
 				for _, spec := range waves[0] {
-					adjusted := spec
-					cfgID := spec.ConfigID
-					if spec.IsBoss && cfgID == 0 {
-						cfgID = SelectBossConfigID(r.seed)
+					if spec.IsBoss {
+						for _, e := range r.spawnBossSpec(spec, true) {
+							spawned = append(spawned, e.toProto())
+						}
+						continue
 					}
-					cfg := r.enemyConfig(cfgID, spec.IsBoss)
+					adjusted := spec
+					cfg := r.enemyConfig(spec.ConfigID, false)
 					adjusted.Pos = safeEnemySpawnPos(spec.Pos, cfg.Radius, r.entryDir, r.mapDef, r.geom)
 					e := r.spawnEnemy(adjusted)
-					if e.IsBoss {
-						r.roomHadBoss = true
-						r.bossID = e.ConfigID
-					}
 					spawned = append(spawned, e.toProto())
+				}
+				r.refreshD3LinksAndMechFlags()
+				// 刷新已生成实体的初始快照状态（包含图腾连线/双子共鸣/正盾标志）
+				spawned = spawned[:0]
+				for _, e := range r.enemies {
+					if e.Alive {
+						spawned = append(spawned, e.toProto())
+					}
 				}
 				if len(waves) > 1 {
 					r.pendingWaves = waves[1:]
@@ -1447,6 +1470,10 @@ func (r *Room) resetPlayersForTransition(spawnPoints []Vec2) []*knight.SpawnAssi
 		p.BurstRemaining = 0
 		p.BurstTimer = 0
 		p.clearCharge()
+		p.PlayerBurnTimer = 0
+		p.PlayerBurnTickTimer = 0
+		p.PlayerBurnAttackerID = 0
+		p.PlayerFreezeTimer = 0
 		if p.Alive && p.InvulnTimer < globalCfg.RoomTransitionInvulnSec {
 			p.InvulnTimer = globalCfg.RoomTransitionInvulnSec
 		}
@@ -1587,6 +1614,26 @@ func (r *Room) hasAliveBoss() bool {
 	return false
 }
 
+// unlockClearedRoom 在非 Boss 战斗房全部敌怪清空后执行复活倒地队友、解锁房门、标记节点已通关与生成奖励宝箱。
+func (r *Room) unlockClearedRoom() {
+	r.reviveAllDownedPlayers()
+	r.setDoorOpen(true)
+	justCleared := false
+	if r.floor != nil {
+		if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
+			cur.Cleared = true
+			r.currentRoomCleared = true
+			r.roomsCleared++
+			justCleared = true
+		}
+	}
+	r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+	r.broadcastFloorLayout()
+	if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
+		r.spawnRoomClearRewardChest()
+	}
+}
+
 func (r *Room) alivePlayerCount() int {
 	n := 0
 	for _, p := range r.players {
@@ -1636,6 +1683,10 @@ func (r *Room) revivePlayer(p *PlayerEntity, rescuerEntityID uint32) {
 	p.Shield = p.MaxShield
 	p.ShieldRegenDelayTimer = 0
 	p.ShieldRegenTickTimer = 0
+	p.PlayerBurnTimer = 0
+	p.PlayerBurnTickTimer = 0
+	p.PlayerBurnAttackerID = 0
+	p.PlayerFreezeTimer = 0
 	if p.InvulnTimer < reviveInvulnSec {
 		p.InvulnTimer = reviveInvulnSec
 	}

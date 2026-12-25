@@ -562,44 +562,124 @@ func safeAirdropPos(origin Vec2, geom CollisionGeom) Vec2 {
 func (r *Room) gmClearEnemies() (string, error) {
 	// GM 一键清怪同时清空尚未刷出的后续波次与预警，保证立即解锁房间。
 	r.resetWaveState()
+
+	// 清理残余 D3 机制可破坏物（虚空水晶 203 / 巨像巨石掩体 204）。
+	var despawnDestIDs []uint32
+	for _, d := range r.destructibles {
+		if d != nil && d.Alive && (d.ConfigID == DestructibleConfigVoidCrystal || d.ConfigID == DestructibleConfigColossusBoulder) {
+			d.HP = 0
+			d.Alive = false
+			despawnDestIDs = append(despawnDestIDs, d.EntityID)
+		}
+	}
+	if len(despawnDestIDs) > 0 && r.phase != phaseClosed {
+		r.broadcastEntityDespawn(despawnDestIDs, knight.DespawnReason_DESPAWN_LIFETIME_END)
+	}
+
+	// 清理残余熔岩/毒液危险池（FIELD_HAZARD_POOL）。
+	if len(r.fields) > 0 {
+		var despawnFieldIDs []uint32
+		kept := r.fields[:0]
+		for _, f := range r.fields {
+			if f != nil && f.Kind == knight.FieldKind_FIELD_HAZARD_POOL {
+				despawnFieldIDs = append(despawnFieldIDs, f.EntityID)
+				continue
+			}
+			kept = append(kept, f)
+		}
+		clear(r.fields[len(kept):])
+		r.fields = kept
+		if len(despawnFieldIDs) > 0 && r.phase != phaseClosed {
+			r.broadcastEntityDespawn(despawnFieldIDs, knight.DespawnReason_DESPAWN_LIFETIME_END)
+		}
+	}
+
 	snapshot := append([]*EnemyEntity(nil), r.enemies...)
+	// 预清理全部待清敌怪/Boss 的无敌、护盾、机制位、连线与分裂标记，防止 GM 清怪触发二次分裂或减伤残留。
+	for _, e := range snapshot {
+		if e == nil || !e.Alive {
+			continue
+		}
+		e.InvulnActive = false
+		e.ShieldTimer = 0
+		e.BossMechFlags = 0
+		e.LinkedTargetID = 0
+		e.HiveCrystalPhaseActive = false
+		e.HiveCrystalIDs = nil
+		e.HiveCrystalTimer = 0
+		e.clearTelegraph()
+		if e.ConfigID == EnemyConfigSplitter {
+			e.IsSplitChild = true
+		}
+	}
+
 	killed := 0
 	for _, e := range snapshot {
 		if e == nil || !e.Alive {
 			continue
 		}
-		// 清除护盾减伤并走标准 damageEnemy 死亡路径，确保 DamageEvent / Despawn / 掉落 / 清房门锁 / Boss 胜利全部正常触发。
+		e.InvulnActive = false
 		e.ShieldTimer = 0
-		r.damageEnemy(0, 0, e, e.HP, e.Pos)
+		e.BossMechFlags = 0
+		e.LinkedTargetID = 0
+		dmg := e.HP
+		if dmg <= 0 {
+			dmg = 1
+		}
+		// 绕过全部减伤/无敌并走标准 damageEnemyWithOptions 死亡路径，确保 DamageEvent / Despawn / 掉落 / BossKills 全部正常触发。
+		r.damageEnemyWithOptions(0, 0, e, dmg, e.Pos, damageEnemyOptions{
+			TriggerHitMarks:  false,
+			BypassReductions: true,
+		})
 		killed++
 	}
+
+	// 非 Boss 房全部清空后立即触发房间解锁门与奖励宝箱。
+	if !r.doorOpen && !r.roomHadBoss && r.aliveEnemyCount() == 0 && r.phase == phaseActive {
+		r.unlockClearedRoom()
+	}
+
 	r.refreshSummary()
 	return fmt.Sprintf("cleared %d enemies in room %d", killed, r.id), nil
 }
 
 func (r *Room) gmBossPhase2() (string, error) {
-	var boss *EnemyEntity
+	var bosses []*EnemyEntity
 	for _, e := range r.enemies {
 		if e != nil && e.Alive && e.IsBoss {
-			boss = e
-			break
+			bosses = append(bosses, e)
 		}
 	}
-	if boss == nil {
+	if len(bosses) == 0 {
 		return "", ErrNoActiveBoss
 	}
-	cfg := r.enemyConfig(boss.ConfigID, true)
-	wasPhase2 := boss.Phase2
-	boss.Phase2 = true
-	if shieldDur := cfg.StatFixed(EnemyStatPhase2ShieldDurationMs, 0); shieldDur > 0 && boss.ShieldTimer < shieldDur {
-		boss.ShieldTimer = shieldDur
+	forcedCount := 0
+	for _, boss := range bosses {
+		cfg := r.enemyConfig(boss.ConfigID, true)
+		wasPhase2 := boss.Phase2
+		boss.Phase2 = true
+		if shieldDur := cfg.StatFixed(EnemyStatPhase2ShieldDurationMs, 0); shieldDur > 0 && boss.ShieldTimer < shieldDur {
+			boss.ShieldTimer = shieldDur
+		}
+		boss.AttackTimer = 0
+		if !wasPhase2 {
+			r.onBossEnterPhase2(boss)
+			forcedCount++
+		}
 	}
-	boss.AttackTimer = 0
 	r.broadcastSnapshots()
-	if wasPhase2 {
-		return fmt.Sprintf("boss %d (%s) already in phase 2", boss.ConfigID, cfg.DisplayName), nil
+	r.refreshSummary()
+	if len(bosses) == 1 {
+		cfg := r.enemyConfig(bosses[0].ConfigID, true)
+		if forcedCount == 0 {
+			return fmt.Sprintf("boss %d (%s) already in phase 2", bosses[0].ConfigID, cfg.DisplayName), nil
+		}
+		return fmt.Sprintf("boss %d (%s) forced into phase 2", bosses[0].ConfigID, cfg.DisplayName), nil
 	}
-	return fmt.Sprintf("boss %d (%s) forced into phase 2", boss.ConfigID, cfg.DisplayName), nil
+	if forcedCount == 0 {
+		return fmt.Sprintf("all %d bosses already in phase 2", len(bosses)), nil
+	}
+	return fmt.Sprintf("forced %d/%d bosses into phase 2", forcedCount, len(bosses)), nil
 }
 
 func (r *Room) gmKickPlayer(uid uint64, reason string, m *Manager) (string, error) {

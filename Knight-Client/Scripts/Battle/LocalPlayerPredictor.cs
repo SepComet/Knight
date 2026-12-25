@@ -121,6 +121,30 @@ public sealed class LocalPlayerPredictor
         _moveSpeedTiles = moveSpeedTiles;
     }
 
+    /// <summary>
+    /// 按服务端 <c>world/room.go</c> <c>applyInput</c> 同构规则计算本地玩家预测基础移速（世界单位/秒）：
+    /// - 倒地态忽略暗影增益与寒霜减速（由 <see cref="EffectiveMoveSpeedTiles"/> 统一乘以 0.35×）；
+    /// - 非倒地态依次叠乘暗影残像（1.2×）与寒霜减速（<see cref="GameCatalog.PlayerFreezeMoveSpeedMultiplier"/> = 0.75×）。
+    /// </summary>
+    public static float ResolveMoveSpeedTiles(
+        float baseMoveSpeedTiles,
+        bool downed,
+        uint statusFlags,
+        uint elementStatusMask)
+    {
+        var speed = float.IsFinite(baseMoveSpeedTiles) && baseMoveSpeedTiles > 0f
+            ? baseMoveSpeedTiles
+            : BattleMapCatalog.DefaultPlayerMoveSpeedTiles;
+        if (downed)
+            return speed;
+
+        if ((statusFlags & GameCatalog.StatusFlagShadowBoost) != 0u)
+            speed *= GameCatalog.ShadowBoostMoveMultiplier;
+        if ((elementStatusMask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u)
+            speed *= GameCatalog.PlayerFreezeMoveSpeedMultiplier;
+        return speed;
+    }
+
     /// <summary>同步濒死倒地态（倒地时按 0.35× 移速预测爬行，与服务端权威模拟对齐）。</summary>
     public void SetDowned(bool downed)
     {

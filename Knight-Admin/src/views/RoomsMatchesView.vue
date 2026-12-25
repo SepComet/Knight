@@ -24,7 +24,13 @@ import type {
   RunningRoomSummary,
   WaitingRoomSummary,
 } from '@/types/admin'
-import { getBossName, getBossSprite, getCharacterMeta, getWeaponMeta } from '@/constants/gameMeta'
+import {
+  BOSS_LIST,
+  getBossName,
+  getBossSprite,
+  getCharacterMeta,
+  getWeaponMeta,
+} from '@/constants/gameMeta'
 import {
   formatDateTime,
   formatDuration,
@@ -511,8 +517,9 @@ onMounted(() => {
 
         <select v-model="bossFilter" class="ops-input text-xs" @change="searchMatches">
           <option value="">全部 Boss</option>
-          <option value="101">地牢领主 (101)</option>
-          <option value="102">虚空大法师 (102)</option>
+          <option v-for="boss in BOSS_LIST" :key="boss.id" :value="String(boss.id)">
+            {{ boss.displayName }} ({{ boss.id }})
+          </option>
         </select>
 
         <div class="relative min-w-[180px] flex-1">

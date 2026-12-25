@@ -60,6 +60,132 @@ public sealed class BattleMapLoader
     }
 }
 
+/// <summary>实体能量连线视觉分类（纯 C#，可直接单元测试）。</summary>
+public enum EntityLinkVisualKind
+{
+    TotemShieldLink = 1,
+    TwinResonanceLink = 2,
+}
+
+/// <summary>解析后的单条实体能量连线条目（纯 C#）。</summary>
+public readonly record struct EntityLinkVisualEntry(
+    uint SourceEntityId,
+    uint TargetEntityId,
+    EntityLinkVisualKind Kind);
+
+/// <summary>
+/// 敌怪/Boss 实体能量连线解析器（纯 C#，可脱离 Godot 单元测试）：
+/// - 护盾图腾师→受保护友军解析为翠绿护盾连线（TotemShieldLink）；
+/// - 冰火双子互连解析为去重后的单条冰火双色共鸣线（TwinResonanceLink）；
+/// - 任一方销毁、死亡或 linked_target_id 归零后自动剔除。
+/// </summary>
+public static class EntityLinkResolver
+{
+    public static List<EntityLinkVisualEntry> Resolve(IReadOnlyDictionary<uint, EntityState> entities)
+    {
+        var result = new List<EntityLinkVisualEntry>();
+        if (entities == null || entities.Count == 0)
+            return result;
+
+        HashSet<(uint, uint)>? seenTwinPairs = null;
+        foreach (var entity in entities.Values)
+        {
+            if (entity.LinkedTargetId == 0u || entity.LinkedTargetId == entity.EntityId)
+                continue;
+            if (entity.Type is not (EntityType.EntityEnemy or EntityType.EntityBoss))
+                continue;
+            if (!BattleWorld.IsEntityAlive(entity))
+                continue;
+            if (!entities.TryGetValue(entity.LinkedTargetId, out var target) || !BattleWorld.IsEntityAlive(target))
+                continue;
+
+            var isTwinLink = (entity.Type == EntityType.EntityBoss && target.Type == EntityType.EntityBoss)
+                || IsTwinBossConfig(entity.ConfigId)
+                || IsTwinBossConfig(target.ConfigId);
+
+            if (isTwinLink)
+            {
+                var a = Math.Min(entity.EntityId, target.EntityId);
+                var b = Math.Max(entity.EntityId, target.EntityId);
+                seenTwinPairs ??= new HashSet<(uint, uint)>();
+                if (!seenTwinPairs.Add((a, b)))
+                    continue;
+                result.Add(new EntityLinkVisualEntry(a, b, EntityLinkVisualKind.TwinResonanceLink));
+            }
+            else
+            {
+                result.Add(new EntityLinkVisualEntry(entity.EntityId, target.EntityId, EntityLinkVisualKind.TotemShieldLink));
+            }
+        }
+
+        result.Sort((x, y) =>
+        {
+            var cmp = x.SourceEntityId.CompareTo(y.SourceEntityId);
+            return cmp != 0 ? cmp : x.TargetEntityId.CompareTo(y.TargetEntityId);
+        });
+        return result;
+    }
+
+    private static bool IsTwinBossConfig(uint configId)
+        => configId is GameCatalog.BossConfigTwinFlame or GameCatalog.BossConfigTwinFrost;
+}
+
+/// <summary>
+/// 移动端自动瞄准候选实体过滤器（纯 C#，可脱离 Godot 单元测试）：
+/// - 跳过已死亡/零血实体；
+/// - 跳过处于无敌状态（StatusFlagInvulnerable）的敌怪/Boss（如虚空母巢 10s 水晶阶段），使触屏自动瞄准转锁 3 枚虚空水晶（203）；
+/// - 跳过重甲巨像掩体巨石（DestructibleConfigColossusBoulder = 204），防止触屏玩家误打己方掩体。
+/// </summary>
+public static class AutoAimCandidateFilter
+{
+    public static bool TryResolveTargetKind(EntityState? entity, out AutoAimTargetKind kind)
+    {
+        kind = AutoAimTargetKind.None;
+        if (entity == null)
+            return false;
+
+        var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
+        if (!alive)
+            return false;
+
+        if (entity.Type is EntityType.EntityEnemy or EntityType.EntityBoss)
+        {
+            if ((entity.StatusFlags & GameCatalog.StatusFlagInvulnerable) != 0u)
+                return false;
+            kind = AutoAimTargetKind.Enemy;
+            return true;
+        }
+
+        if (entity.Type == EntityType.EntityDestructible)
+        {
+            if (entity.ConfigId == GameCatalog.DestructibleConfigColossusBoulder)
+                return false;
+            kind = AutoAimTargetKind.Destructible;
+            return true;
+        }
+
+        return false;
+    }
+
+    public static void Collect(
+        IEnumerable<EntityState> entities,
+        Func<EntityState, Vector2> positionResolver,
+        List<AutoAimCandidate> destination)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(positionResolver);
+        ArgumentNullException.ThrowIfNull(destination);
+
+        destination.Clear();
+        foreach (var entity in entities)
+        {
+            if (!TryResolveTargetKind(entity, out var kind))
+                continue;
+            destination.Add(new AutoAimCandidate(entity.EntityId, kind, positionResolver(entity), Alive: true));
+        }
+    }
+}
+
 /// <summary>
 /// 联机战斗房间场景根（挂载于 res://Scenes/Main.tscn）。
 /// 复用 Player.tscn / PlayerMotor / LocalPlayerInput / PlayerCamera / GameHudController，
@@ -91,6 +217,7 @@ public partial class BattleWorld : Node2D
     private BattleVfxAndAudio _vfx = null!;
     private CanvasLayer _nameTagLayer = null!;
     private AutoAimReticleOverlay? _reticleOverlay;
+    private EntityLinkOverlay? _entityLinkOverlay;
     private readonly Dictionary<uint, NameTagEntry> _nameTags = new();
 
     private BattleSessionClient? _session;
@@ -112,7 +239,6 @@ public partial class BattleWorld : Node2D
     private readonly SyncMetricsTracker _syncMetrics = new();
 
     private uint _localPlayerEntityId;
-    private uint _activeBossEntityId;
     private uint _localCharacterId = GameCatalog.DefaultCharacterId;
     private uint _localWeaponId = GameCatalog.DefaultWeaponId;
     private uint _localSecondaryWeaponId;
@@ -129,6 +255,8 @@ public partial class BattleWorld : Node2D
     private float _localChargeRatio;
     private int _beamEventCount;
     private uint _lastBeamHitCount;
+    private int _telegraphEventCount;
+    private string _lastTelegraphKind = "";
     private int _waveWarningCount;
     private uint _lastWaveIndex;
     private uint _lastWaveTotalWaves;
@@ -168,6 +296,8 @@ public partial class BattleWorld : Node2D
     public float LocalChargeRatio => _localChargeRatio;
     public int BeamEventCount => _beamEventCount;
     public uint LastBeamHitCount => _lastBeamHitCount;
+    public int TelegraphEventCount => _telegraphEventCount;
+    public string LastTelegraphKind => _lastTelegraphKind;
     public int WaveWarningCount => _waveWarningCount;
     public uint LastWaveIndex => _lastWaveIndex;
     public uint LastWaveTotalWaves => _lastWaveTotalWaves;
@@ -248,6 +378,8 @@ public partial class BattleWorld : Node2D
         AddChild(_nameTagLayer);
         _reticleOverlay = new AutoAimReticleOverlay { Name = "AutoAimReticleOverlay" };
         AddChild(_reticleOverlay);
+        _entityLinkOverlay = new EntityLinkOverlay { Name = "EntityLinkOverlay" };
+        AddChild(_entityLinkOverlay);
 
         if (EntityComponent.Instance != null)
         {
@@ -358,6 +490,7 @@ public partial class BattleWorld : Node2D
             _camera.StepFollow((float)clampedDelta);
         }
 
+        UpdateEntityLinks((float)clampedDelta);
         UpdateNameTags();
 
         if (_hud != null)
@@ -424,6 +557,7 @@ public partial class BattleWorld : Node2D
         _session.WaveWarningReceived += OnWaveWarning;
         _session.ComboEventReceived += OnComboEvent;
         _session.BeamEventReceived += OnBeamEvent;
+        _session.TelegraphEventReceived += OnTelegraphEvent;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
         if (_hud != null)
@@ -469,6 +603,7 @@ public partial class BattleWorld : Node2D
             _session.WaveWarningReceived -= OnWaveWarning;
             _session.ComboEventReceived -= OnComboEvent;
             _session.BeamEventReceived -= OnBeamEvent;
+            _session.TelegraphEventReceived -= OnTelegraphEvent;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
         }
@@ -498,6 +633,8 @@ public partial class BattleWorld : Node2D
         _localChargeRatio = 0f;
         _beamEventCount = 0;
         _lastBeamHitCount = 0;
+        _telegraphEventCount = 0;
+        _lastTelegraphKind = "";
         _waveWarningCount = 0;
         _lastWaveIndex = 0;
         _lastWaveTotalWaves = 0;
@@ -873,11 +1010,13 @@ public partial class BattleWorld : Node2D
             var wallRadius = BattleCollision.GetProjectileWallRadius(projColliderRadius);
             var collision = CurrentCollision;
 
+            uint shooterEntityId = 0u;
             PlayerPresentation? shooterPres = null;
             var initialVisualOffsetTiles = new BattleVec2(0f, 0f);
             if (isDirectPlayerShot)
             {
-                var (shooterMotor, pres) = FindProjectileShooter(entity, matchedWeapon, projColliderRadius, godotFacing);
+                var (foundShooterId, shooterMotor, pres) = FindProjectileShooter(entity, matchedWeapon, projColliderRadius, godotFacing);
+                shooterEntityId = foundShooterId;
                 shooterPres = pres;
                 if (shooterMotor != null && pres != null)
                 {
@@ -923,7 +1062,8 @@ public partial class BattleWorld : Node2D
             if (isDirectPlayerShot)
             {
                 _vfx.PlayShootSfx();
-                _camera.AddTrauma(0.10f);
+                if (shooterEntityId != 0u && shooterEntityId == _localPlayerEntityId)
+                    _camera.AddTrauma(0.08f);
                 shooterPres?.TriggerAttackVisual();
             }
             return;
@@ -962,8 +1102,7 @@ public partial class BattleWorld : Node2D
         }
         else if (entity.Type == EntityType.EntityBoss)
         {
-            _activeBossEntityId = entity.EntityId;
-            UpdateBossHud(entity);
+            RefreshBossHud();
         }
     }
 
@@ -1010,7 +1149,13 @@ public partial class BattleWorld : Node2D
         isLocal = _session != null && entity.PlayerUid != 0 && entity.PlayerUid == _session.LocalUid;
         var characterId = entity.ConfigId > 0 ? entity.ConfigId : GameCatalog.DefaultCharacterId;
         var charCfg = GameCatalog.GetCharacter(characterId);
-        var moveSpeedTiles = charCfg.Speed;
+        var downed = entity.State == EntityAnimState.AnimDowned;
+        var inPlay = IsEntityAlive(entity);
+        var moveSpeedTiles = LocalPlayerPredictor.ResolveMoveSpeedTiles(
+            charCfg.Speed,
+            downed,
+            entity.StatusFlags,
+            entity.ElementStatusMask);
         var motor = SpawnEntityView(
             charCfg.EntityName,
             () =>
@@ -1027,12 +1172,11 @@ public partial class BattleWorld : Node2D
         motor.GlobalPosition = godotPos;
         motor.GetNodeOrNull<PlayerPresentation>("Presentation")?.SetCharacterAppearance(characterId);
 
-        var downed = entity.State == EntityAnimState.AnimDowned;
-        var inPlay = IsEntityAlive(entity);
         motor.IsLocalPlayer = isLocal;
         motor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
         motor.ApplyDownedState(downed, entity.DownedRatio, entity.ReviveRatio);
         motor.ApplyChargeRatio(entity.ChargeRatio);
+        motor.ApplyElementStatus(entity.ElementStatusMask);
         motor.HighlightRescueZone = !isLocal && downed && _localPredictor.Alive && !_localDowned;
 
         var localInput = motor.GetNode<LocalPlayerInput>("%LocalInput");
@@ -1089,10 +1233,11 @@ public partial class BattleWorld : Node2D
         view.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
         view.UpdateMarks(entity.MarkMask, entity.MarkStacks);
         view.UpdateElementStatus(entity.ElementStatusMask);
+        view.UpdateBossMech(entity.LinkedTargetId, entity.BossMechFlags);
         return view;
     }
 
-    private (PlayerMotor? Motor, PlayerPresentation? Presentation) FindProjectileShooter(
+    private (uint EntityId, PlayerMotor? Motor, PlayerPresentation? Presentation) FindProjectileShooter(
         EntityState projectile,
         WeaponCatalogEntry matchedWeapon,
         float projColliderRadius,
@@ -1102,6 +1247,7 @@ public partial class BattleWorld : Node2D
         var expectedServerOffsetPx = (projColliderRadius + 0.25f) * CurrentMap.TileSizePixels;
         var expectedOrigin = projPos - Vector2.FromAngle(godotFacing) * expectedServerOffsetPx;
 
+        uint bestEntityId = 0u;
         PlayerMotor? bestMotor = null;
         var bestScore = float.MaxValue;
         const float maxSearchRadiusSq = 96f * 96f;
@@ -1128,11 +1274,12 @@ public partial class BattleWorld : Node2D
             if (score < bestScore)
             {
                 bestScore = score;
+                bestEntityId = entityId;
                 bestMotor = pm;
             }
         }
 
-        return (bestMotor, bestMotor?.GetNodeOrNull<PlayerPresentation>("Presentation"));
+        return (bestEntityId, bestMotor, bestMotor?.GetNodeOrNull<PlayerPresentation>("Presentation"));
     }
 
     private IBattleEntityView CreateProjectileEntityView(EntityState entity)
@@ -1213,9 +1360,18 @@ public partial class BattleWorld : Node2D
 
         if (view is BattleEnemyView enemyView)
         {
+            var prevAlive = enemyView.Alive;
+            var prevElementMask = enemyView.ElementStatusMask;
             enemyView.UpdateCombatState(entity.Hp, entity.MaxHp, entity.StatusFlags);
             enemyView.UpdateMarks(entity.MarkMask, entity.MarkStacks);
             enemyView.UpdateElementStatus(entity.ElementStatusMask);
+            enemyView.UpdateBossMech(entity.LinkedTargetId, entity.BossMechFlags);
+
+            if ((prevAlive && !enemyView.Alive)
+                || TelegraphVfxResolver.ShouldCancelTelegraphOnStunTransition(prevElementMask, entity.ElementStatusMask))
+            {
+                _vfx.CancelTelegraphsBySource(entity.EntityId);
+            }
         }
         else if (view is BattleDestructibleView oreView)
             oreView.UpdateHp(entity.Hp, entity.MaxHp);
@@ -1239,8 +1395,7 @@ public partial class BattleWorld : Node2D
 
         if (entity.Type == EntityType.EntityBoss)
         {
-            _activeBossEntityId = entity.EntityId;
-            UpdateBossHud(entity);
+            RefreshBossHud();
         }
 
         if (entity.Type == EntityType.EntityPlayer && entity.PlayerUid != 0 && entity.WeaponId > 0)
@@ -1266,9 +1421,11 @@ public partial class BattleWorld : Node2D
             var inPlay = IsEntityAlive(entity);
             var baseMoveSpeedTiles = GameCatalog.GetCharacter(_localCharacterId).Speed;
             var hasShadowBoost = (entity.StatusFlags & GameCatalog.StatusFlagShadowBoost) != 0;
-            var moveSpeedTiles = (!downed && hasShadowBoost)
-                ? baseMoveSpeedTiles * GameCatalog.ShadowBoostMoveMultiplier
-                : baseMoveSpeedTiles;
+            var moveSpeedTiles = LocalPlayerPredictor.ResolveMoveSpeedTiles(
+                baseMoveSpeedTiles,
+                downed,
+                entity.StatusFlags,
+                entity.ElementStatusMask);
             _localPredictor.SetMoveSpeed(moveSpeedTiles);
 
             var prevAuth = _localPredictor.LastAuthoritativePosition;
@@ -1317,6 +1474,7 @@ public partial class BattleWorld : Node2D
                 localMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
                 localMotor.ApplyDownedState(_localDowned, _localDownedRatio, _localReviveRatio);
                 localMotor.ApplyChargeRatio(_localChargeRatio);
+                localMotor.ApplyElementStatus(entity.ElementStatusMask);
                 localMotor.HighlightRescueZone = false;
                 localMotor.Modulate = _localDowned
                     ? Colors.White
@@ -1345,6 +1503,7 @@ public partial class BattleWorld : Node2D
             remoteMotor.ReviveRadiusPixels = GameCatalog.ReviveRadiusTiles * CurrentMap.TileSizePixels;
             remoteMotor.ApplyDownedState(remoteDowned, entity.DownedRatio, entity.ReviveRatio);
             remoteMotor.ApplyChargeRatio(entity.ChargeRatio);
+            remoteMotor.ApplyElementStatus(entity.ElementStatusMask);
             remoteMotor.HighlightRescueZone = remoteDowned && _localPredictor.Alive && !_localDowned;
             remoteMotor.Modulate = remoteDowned ? Colors.White : new Color("b8e3ff");
         }
@@ -1422,11 +1581,6 @@ public partial class BattleWorld : Node2D
         _lastRemoteDownedPos.Remove(entityId);
         var hadProjectileTracker = _projectileTrackers.Remove(entityId, out var projectileTracker);
         RemoveNameTag(entityId);
-        if (entityId == _activeBossEntityId)
-        {
-            _activeBossEntityId = 0;
-            _hud?.SetBossModel(BossHudModel.Hidden);
-        }
 
         if (_groundPromptTracker.NotifyEntityDespawned(entityId))
         {
@@ -1439,11 +1593,22 @@ public partial class BattleWorld : Node2D
         if (!_entityViews.Remove(entityId, out var view))
             return;
 
-        if (!_clearingEntities && view is BattleEnemyView despawnedEnemy && IsInstanceValid(despawnedEnemy))
+        if (!_clearingEntities && view is BattleEnemyView { IsBoss: true })
+            RefreshBossHud();
+
+        if (!_clearingEntities && view is BattleEnemyView despawnedEnemy)
         {
-            if (_recentEnemyDespawnPositions.Count >= 16)
-                PruneExpiredEnemyDespawnPositions();
-            _recentEnemyDespawnPositions[entityId] = (despawnedEnemy.GlobalPosition, _syncClockSeconds);
+            _vfx.CancelTelegraphsBySource(entityId);
+            if (IsInstanceValid(despawnedEnemy))
+            {
+                if (_recentEnemyDespawnPositions.Count >= 16)
+                    PruneExpiredEnemyDespawnPositions();
+                _recentEnemyDespawnPositions[entityId] = (despawnedEnemy.GlobalPosition, _syncClockSeconds);
+            }
+        }
+        else if (view is PlayerMotor despawnedPlayer && IsInstanceValid(despawnedPlayer))
+        {
+            despawnedPlayer.OnDespawn();
         }
 
         if (ShouldSpawnProjectileImpactVfx(_clearingEntities, reason)
@@ -1536,7 +1701,7 @@ public partial class BattleWorld : Node2D
             else if (targetView is BattleDestructibleView oreView)
             {
                 oreView.TriggerHitFlash();
-                _vfx.SpawnOreDebrisEffect(godotPos, oreView.IsEnergyOre, damage.NewHp <= 0);
+                _vfx.SpawnDestructibleDebrisEffect(godotPos, oreView.ConfigId, damage.NewHp <= 0);
                 _camera.AddTrauma(damage.NewHp <= 0 ? 0.24f : 0.10f);
             }
             else if (targetView is PlayerMotor playerMotor)
@@ -1704,14 +1869,63 @@ public partial class BattleWorld : Node2D
 
         var startGodot = CurrentMap.WorldToGodot(beam.StartX, beam.StartY);
         var endGodot = CurrentMap.WorldToGodot(beam.EndX, beam.EndY);
-        _vfx.SpawnBeamEffect(startGodot, endGodot, beam.EnhanceFlags);
+
+        var isBossBeam = false;
+        var isEnemyBeam = beam.WeaponId == 0u;
+        if (_session != null && _session.Entities.TryGetValue(beam.AttackerId, out var attackerEnt))
+        {
+            if (attackerEnt.Type == EntityType.EntityBoss)
+            {
+                isBossBeam = true;
+                isEnemyBeam = true;
+            }
+            else if (attackerEnt.Type == EntityType.EntityEnemy)
+            {
+                isEnemyBeam = true;
+            }
+        }
+        else if (_entityViews.TryGetValue(beam.AttackerId, out var beamAttackerView) && beamAttackerView is BattleEnemyView enemyAttacker)
+        {
+            isEnemyBeam = true;
+            isBossBeam = enemyAttacker.IsBoss;
+        }
+
+        _vfx.SpawnBeamEffect(startGodot, endGodot, beam.EnhanceFlags, isEnemyBeam, isBossBeam);
 
         if (_entityViews.TryGetValue(beam.AttackerId, out var attackerView) && attackerView is PlayerMotor attackerMotor)
         {
             attackerMotor.GetNodeOrNull<PlayerPresentation>("Presentation")?.TriggerAttackVisual();
         }
 
-        _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : 0.14f);
+        if (isBossBeam)
+            _camera.AddTrauma(0.38f);
+        else if (!isEnemyBeam && beam.AttackerId == _localPlayerEntityId)
+            _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : 0.08f);
+        else if (isEnemyBeam && beam.HitCount > 0)
+            _camera.AddTrauma(0.14f);
+    }
+
+    private void OnTelegraphEvent(TelegraphEvent telegraph)
+    {
+        _telegraphEventCount++;
+        _lastTelegraphKind = telegraph.Kind.ToString();
+
+        var endpoints = TelegraphVfxResolver.ResolveWorldEndpoints(
+            telegraph.Kind,
+            telegraph.StartX,
+            telegraph.StartY,
+            telegraph.EndX,
+            telegraph.EndY);
+        var startGodot = CurrentMap.WorldToGodot(endpoints.Start.X, endpoints.Start.Y);
+        var endGodot = CurrentMap.WorldToGodot(endpoints.End.X, endpoints.End.Y);
+        var sizePx = telegraph.RadiusOrWidth * CurrentMap.TileSizePixels;
+        _vfx.SpawnTelegraphEffect(
+            telegraph.Kind,
+            startGodot,
+            endGodot,
+            sizePx,
+            telegraph.DurationSec,
+            telegraph.SourceEntityId);
     }
 
     private void OnWaveWarning(WaveWarning warning)
@@ -1760,10 +1974,14 @@ public partial class BattleWorld : Node2D
         }
 
         _vfx.SpawnComboEffect(godotPos, radiusPx, combo.Kind, secondaryPos);
-        if (combo.Kind == ComboEventKind.ComboFlamePrismStorm)
-            _camera.AddTrauma(0.36f);
-        else if (combo.Kind is ComboEventKind.ComboSanctuaryBastion or ComboEventKind.ComboExecutionChain or ComboEventKind.ComboTeamRevive)
-            _camera.AddTrauma(0.22f);
+        if (combo.Kind is ComboEventKind.ComboFlamePrismStorm or ComboEventKind.ComboHiveCrystalsBroken)
+            _camera.AddTrauma(0.38f);
+        else if (combo.Kind is ComboEventKind.ComboSanctuaryBastion
+            or ComboEventKind.ComboExecutionChain
+            or ComboEventKind.ComboTeamRevive
+            or ComboEventKind.ComboTwinShieldBreak
+            or ComboEventKind.ComboChargerWallStun)
+            _camera.AddTrauma(0.24f);
         else if (combo.Kind == ComboEventKind.ComboGravityPull)
             _camera.AddTrauma(0.14f);
 
@@ -1933,16 +2151,7 @@ public partial class BattleWorld : Node2D
 
         foreach (var entity in _session.Entities.Values)
         {
-            AutoAimTargetKind kind;
-            if (entity.Type is EntityType.EntityEnemy or EntityType.EntityBoss)
-                kind = AutoAimTargetKind.Enemy;
-            else if (entity.Type == EntityType.EntityDestructible)
-                kind = AutoAimTargetKind.Destructible;
-            else
-                continue;
-
-            var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
-            if (!alive)
+            if (!AutoAimCandidateFilter.TryResolveTargetKind(entity, out var kind))
                 continue;
 
             Vector2 godotPos;
@@ -2198,19 +2407,58 @@ public partial class BattleWorld : Node2D
             _touch.SetSkillCooldown(skillModel);
     }
 
-    private void UpdateBossHud(EntityState boss)
+    private void RefreshBossHud()
     {
         if (_hud == null)
             return;
 
-        var maxHp = boss.MaxHp > 0 ? boss.MaxHp : Math.Max(1, boss.Hp);
-        var isPhase2 = (boss.StatusFlags & BattleEnemyView.StatusBossPhase2) != 0;
-        _hud.SetBossModel(new BossHudModel(
-            Visible: boss.Hp > 0 && boss.State != EntityAnimState.AnimDead,
-            BossName: GameCatalog.GetBossName(boss.ConfigId),
-            CurrentHp: boss.Hp,
-            MaxHp: maxHp,
-            IsPhase2: isPhase2));
+        if (_session == null)
+        {
+            _hud.SetBossModel(BossHudModel.Hidden);
+            return;
+        }
+
+        _hud.SetBossModel(BossHudAggregator.Build(_session.Entities.Values));
+    }
+
+    private void UpdateEntityLinks(float dt)
+    {
+        if (_entityLinkOverlay == null || !IsInstanceValid(_entityLinkOverlay))
+            return;
+
+        if (_session == null || _session.Entities.Count == 0)
+        {
+            _entityLinkOverlay.ClearLinks();
+            return;
+        }
+
+        var entries = EntityLinkResolver.Resolve(_session.Entities);
+        if (entries.Count == 0)
+        {
+            _entityLinkOverlay.ClearLinks();
+            return;
+        }
+
+        var segments = new List<(Vector2 Start, Vector2 End, EntityLinkVisualKind Kind)>(entries.Count);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            var startPos = ResolveEntityVisualGodotPos(entry.SourceEntityId);
+            var endPos = ResolveEntityVisualGodotPos(entry.TargetEntityId);
+            if (startPos.HasValue && endPos.HasValue)
+                segments.Add((startPos.Value, endPos.Value, entry.Kind));
+        }
+
+        _entityLinkOverlay.SetLinks(segments, dt);
+    }
+
+    private Vector2? ResolveEntityVisualGodotPos(uint entityId)
+    {
+        if (_entityViews.TryGetValue(entityId, out var view) && IsInstanceValid(view.Node))
+            return view.Node.GlobalPosition;
+        if (_session != null && _session.Entities.TryGetValue(entityId, out var ent))
+            return CurrentMap.WorldToGodot(ent.PosX, ent.PosY);
+        return null;
     }
 
     private void PushDungeonProgressToHud()
@@ -2244,7 +2492,6 @@ public partial class BattleWorld : Node2D
                 _localInput = null;
             }
             _localPlayerEntityId = 0;
-            _activeBossEntityId = 0;
             _localDowned = false;
             _localDownedRatio = 0f;
             _localReviveRatio = 0f;
@@ -2253,6 +2500,7 @@ public partial class BattleWorld : Node2D
             _insufficientEnergyHint = false;
             _insufficientEnergyHintTimer = 0f;
             _reticleOverlay?.ClearTarget();
+            _entityLinkOverlay?.ClearLinks();
             _localPredictor.Clear();
             _remoteInterpolators.Clear();
             _lastRemoteDownedPos.Clear();
@@ -2332,6 +2580,127 @@ public partial class BattleWorld : Node2D
                 var dir = Vector2.FromAngle(angle);
                 DrawLine(_targetPos + dir * (radius - 4f), _targetPos + dir * (radius + 5f), color, 2.2f);
             }
+        }
+    }
+
+    /// <summary>
+    /// 实体能量连线层（绘制于地面之上、实体层近旁 Z=14）：
+    /// - 护盾图腾师→友军：翠绿流动能量线；
+    /// - 冰火双子互连：红蓝双色交织共鸣线。
+    /// 任一方销毁或解除连线立刻消失。
+    /// </summary>
+    private sealed partial class EntityLinkOverlay : Node2D
+    {
+        private readonly List<(Vector2 Start, Vector2 End, EntityLinkVisualKind Kind)> _links = new();
+        private float _time;
+
+        public override void _Ready()
+        {
+            ZIndex = 14;
+            Visible = false;
+        }
+
+        public void SetLinks(List<(Vector2 Start, Vector2 End, EntityLinkVisualKind Kind)> segments, float dt)
+        {
+            _links.Clear();
+            _links.AddRange(segments);
+            _time += Math.Clamp(dt, 0f, 0.1f);
+            Visible = _links.Count > 0;
+            if (Visible)
+                QueueRedraw();
+        }
+
+        public void ClearLinks()
+        {
+            if (_links.Count == 0 && !Visible)
+                return;
+            _links.Clear();
+            Visible = false;
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            if (_links.Count == 0)
+                return;
+
+            for (var i = 0; i < _links.Count; i++)
+            {
+                var (start, end, kind) = _links[i];
+                if (!start.IsFinite() || !end.IsFinite() || start.DistanceSquaredTo(end) < 4f)
+                    continue;
+
+                if (kind == EntityLinkVisualKind.TwinResonanceLink)
+                    DrawTwinResonanceLink(start, end);
+                else
+                    DrawTotemShieldLink(start, end);
+            }
+        }
+
+        private void DrawTotemShieldLink(Vector2 start, Vector2 end)
+        {
+            var outer = new Color("10b981", 0.38f);
+            var mid = new Color("34d399", 0.88f);
+            var core = new Color("a7f3d0", 0.96f);
+
+            DrawLine(start, end, outer, 8.0f);
+            DrawLine(start, end, mid, 3.6f);
+            DrawLine(start, end, core, 1.5f);
+
+            // 从图腾师流向受保护友军的翠绿能量脉冲点
+            for (var p = 0; p < 3; p++)
+            {
+                var frac = (_time * 1.15f + p / 3f) % 1f;
+                var pt = start.Lerp(end, frac);
+                DrawCircle(pt, 4.2f, mid);
+                DrawCircle(pt, 2.0f, Colors.White);
+            }
+
+            DrawArc(start, 9f, 0f, Mathf.Tau, 16, mid, 1.8f);
+            DrawArc(end, 11f, 0f, Mathf.Tau, 16, core, 2.0f);
+        }
+
+        private void DrawTwinResonanceLink(Vector2 start, Vector2 end)
+        {
+            var diff = end - start;
+            var len = diff.Length();
+            if (len < 4f)
+                return;
+
+            var dir = diff / len;
+            var perp = new Vector2(-dir.Y, dir.X);
+            var flame = new Color("fb923c");
+            var frost = new Color("38bdf8");
+            var pulse = 0.78f + 0.22f * MathF.Sin(_time * 8f);
+
+            // 中央柔和双色光桥底带
+            var midPt = start.Lerp(end, 0.5f);
+            DrawLine(start, midPt, flame with { A = 0.42f * pulse }, 9.0f);
+            DrawLine(midPt, end, frost with { A = 0.42f * pulse }, 9.0f);
+
+            // 红蓝双色交织正弦共鸣波
+            const int segs = 14;
+            var prevFlame = start;
+            var prevFrost = start;
+            for (var s = 1; s <= segs; s++)
+            {
+                var frac = (float)s / segs;
+                var env = MathF.Sin(frac * MathF.PI);
+                var wave = MathF.Sin(frac * MathF.PI * 3.0f - _time * 7.5f) * 7.5f * env;
+                var basePt = start.Lerp(end, frac);
+                var ptFlame = basePt + perp * wave;
+                var ptFrost = basePt - perp * wave;
+
+                DrawLine(prevFlame, ptFlame, flame with { A = 0.94f }, 2.6f);
+                DrawLine(prevFrost, ptFrost, frost with { A = 0.94f }, 2.6f);
+                prevFlame = ptFlame;
+                prevFrost = ptFrost;
+            }
+
+            // 中心冰火交汇共鸣星芒
+            DrawCircle(midPt, 6.5f * pulse, flame with { A = 0.65f });
+            DrawArc(midPt, 9.5f * pulse, 0f, Mathf.Tau, 18, frost with { A = 0.92f }, 2.0f);
+            DrawCircle(midPt, 3.0f, Colors.White);
         }
     }
 }

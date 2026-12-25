@@ -588,7 +588,9 @@ func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
 	if insp.Seed != 10086 {
 		t.Fatalf("InspectSeed.Seed = %d, want 10086", insp.Seed)
 	}
-	if insp.BossID != world.BossConfigLord && insp.BossID != world.BossConfigVoidArchmage {
+	switch insp.BossID {
+	case world.BossConfigLord, world.BossConfigVoidArchmage, world.EnemyConfigBossTwinFlame, world.EnemyConfigBossColossus, world.EnemyConfigBossVoidHive:
+	default:
 		t.Fatalf("unexpected BossID = %d", insp.BossID)
 	}
 	if insp.BossName == "" {
@@ -615,7 +617,7 @@ func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
 	if bench.Mode != "sequential" || bench.StartSeed != 1 || bench.Count != 20 || bench.ConstraintPassCount != 20 || bench.ConstraintPassRate != 1.0 {
 		t.Fatalf("unexpected benchmark result: %+v", bench)
 	}
-	if len(bench.BossDistribution) != 2 || len(bench.RoomCountHistogram) != 3 {
+	if len(bench.BossDistribution) != 5 || len(bench.RoomCountHistogram) != 3 {
 		t.Fatalf("unexpected benchmark distributions: boss=%+v hist=%+v", bench.BossDistribution, bench.RoomCountHistogram)
 	}
 

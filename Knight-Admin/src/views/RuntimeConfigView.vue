@@ -33,6 +33,7 @@ import type {
   WeaponConfigItem,
 } from '@/types/admin'
 import {
+  ENEMY_LIST,
   WEAPON_LIST,
   formatElementMask,
   getCharacterMeta,
@@ -57,6 +58,8 @@ const submitting = ref(false)
 
 type WeaponCategoryFilter = 'all' | 'ranged' | 'melee'
 const weaponFilter = ref<WeaponCategoryFilter>('all')
+type EnemyCategoryFilter = 'all' | 'normal' | 'boss'
+const enemyFilter = ref<EnemyCategoryFilter>('all')
 const searchKeyword = ref('')
 
 interface FieldSpec {
@@ -281,9 +284,29 @@ const filteredWeapons = computed(() => {
   })
 })
 
-const filteredEnemies = computed(() =>
-  enemies.value.filter((e) => matchesSearch(searchKeyword.value, e.id, e.name, e.display_name, e.is_boss ? 'boss' : '')),
-)
+const normalEnemyCount = computed(() => enemies.value.filter((e) => !(e.is_boss || e.id >= 100)).length)
+const bossEnemyCount = computed(() => enemies.value.filter((e) => Boolean(e.is_boss || e.id >= 100)).length)
+
+const filteredEnemies = computed(() => {
+  const byCat =
+    enemyFilter.value === 'normal'
+      ? enemies.value.filter((e) => !(e.is_boss || e.id >= 100))
+      : enemyFilter.value === 'boss'
+        ? enemies.value.filter((e) => Boolean(e.is_boss || e.id >= 100))
+        : enemies.value
+  return byCat.filter((e) => {
+    const meta = getEnemyMeta(e.id)
+    return matchesSearch(
+      searchKeyword.value,
+      e.id,
+      e.name,
+      e.display_name,
+      meta.displayName,
+      meta.codeName,
+      e.is_boss || e.id >= 100 ? 'boss' : '小怪',
+    )
+  })
+})
 
 const filteredItems = computed(() =>
   items.value.filter((it) => matchesSearch(searchKeyword.value, it.id, it.name, it.display_name)),
@@ -547,7 +570,7 @@ onMounted(loadConfig)
           @click="activeTab = 'enemy'"
         >
           <Skull class="w-3.5 h-3.5" />
-          <span>怪物与 Boss ({{ enemies.length || 9 }})</span>
+          <span>怪物与 Boss ({{ enemies.length || ENEMY_LIST.length }})</span>
           <Lock class="w-3 h-3 opacity-60" />
         </button>
 
@@ -1067,6 +1090,50 @@ onMounted(loadConfig)
 
     <!-- ==================== TAB 4: ENEMIES & BOSSES (READ-ONLY) ==================== -->
     <div v-else-if="data && activeTab === 'enemy'" class="space-y-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              enemyFilter === 'all'
+                ? 'bg-hp/20 border-hp/60 text-hp font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="enemyFilter = 'all'"
+          >
+            全部 ({{ enemies.length }})
+          </button>
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              enemyFilter === 'normal'
+                ? 'bg-healthy/20 border-healthy/60 text-healthy font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="enemyFilter = 'normal'"
+          >
+            普通与分工小怪 ({{ normalEnemyCount }})
+          </button>
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-md text-xs font-mono border transition-colors"
+            :class="
+              enemyFilter === 'boss'
+                ? 'bg-gold/20 border-gold/60 text-gold font-semibold'
+                : 'bg-panel border-border text-slate-400 hover:text-slate-200'
+            "
+            @click="enemyFilter = 'boss'"
+          >
+            Boss ({{ bossEnemyCount }})
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-500 font-mono">
+          1~12 小怪 · 101~106 领主与协作 Boss
+        </div>
+      </div>
+
       <StateBanner
         v-if="!filteredEnemies.length"
         mode="empty"
@@ -1082,11 +1149,15 @@ onMounted(loadConfig)
           <div class="flex items-center gap-3">
             <div
               class="w-11 h-11 rounded-lg border flex items-center justify-center shrink-0"
-              :class="
+              :style="
                 en.is_boss || en.id >= 100
-                  ? 'bg-hp/15 border-hp/45'
-                  : 'bg-obsidian border-border'
+                  ? {
+                      borderColor: `${getEnemyMeta(en.id).color}80`,
+                      backgroundColor: `${getEnemyMeta(en.id).color}22`,
+                    }
+                  : undefined
               "
+              :class="en.is_boss || en.id >= 100 ? '' : 'bg-obsidian border-border'"
             >
               <PixelSprite
                 :src="getEnemyMeta(en.id).sprite"
@@ -1097,9 +1168,11 @@ onMounted(loadConfig)
             <div>
               <div class="flex items-center gap-2">
                 <span class="text-sm font-bold text-slate-100">
-                  {{ en.display_name || en.name || `怪物 #${en.id}` }}
+                  {{ en.display_name || getEnemyMeta(en.id).displayName }}
                 </span>
-                <code class="text-[11px] font-mono text-slate-500">#{{ en.id }} {{ en.name }}</code>
+                <code class="text-[11px] font-mono text-slate-500">
+                  #{{ en.id }} {{ en.name || getEnemyMeta(en.id).codeName }}
+                </code>
                 <span
                   v-if="en.is_boss || en.id >= 100"
                   class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-hp/20 text-hp border border-hp/40"

@@ -25,8 +25,11 @@ import type {
 import {
   AIRDROP_ITEMS,
   getCharacterMeta,
+  getDestructibleMeta,
+  getEnemyMeta,
   getFieldKindMeta,
   getPickupDisplayName,
+  getRoomDisplayName,
   getRoomRoleMeta,
   getWeaponMeta,
 } from '@/constants/gameMeta'
@@ -265,9 +268,11 @@ const visitedStats = computed(() => {
   return { total: nodes.length, visited, cleared }
 })
 
-const activeBoss = computed(() => {
-  return (frame.value?.enemies ?? []).find((e) => e.boss && e.hp > 0) ?? null
+const activeBosses = computed(() => {
+  return (frame.value?.enemies ?? []).filter((e) => e.boss && e.hp > 0)
 })
+
+const activeBoss = computed(() => activeBosses.value[0] ?? null)
 
 // ===== Dynamic-Size HTML5 Canvas 2D Battle Radar =====
 const canvasWrapRef = ref<HTMLElement | null>(null)
@@ -474,40 +479,84 @@ function drawRadarCanvas() {
     ctx.restore()
   }
 
-  // 6. Ores
+  // 6. Destructibles (201 GoldOre / 202 EnergyOre / 203 VoidCrystal / 204 ColossusBoulder)
   for (const ore of f.ores ?? []) {
     const cx = wxToCx(ore.x)
     const cy = wyToCy(ore.y)
-    const r = Math.max(6, Math.min(11, scale * 0.42))
-    const isGoldOre = ore.config_id === 201 || ore.config_id === 1
-    const fill = isGoldOre ? '#F2B84B' : '#39C5CF'
+    const meta = getDestructibleMeta(ore.config_id)
+    const fill = meta.color
 
     ctx.save()
-    ctx.beginPath()
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i - Math.PI / 6
-      const px = cx + Math.cos(a) * r
-      const py = cy + Math.sin(a) * r
-      if (i === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
+    let r = Math.max(6, Math.min(11, scale * 0.42))
+    if (meta.shape === 'crystal') {
+      r = Math.max(7, Math.min(12, scale * 0.48))
+      ctx.shadowColor = fill
+      ctx.shadowBlur = 8
+      ctx.beginPath()
+      ctx.moveTo(cx, cy - r * 1.15)
+      ctx.lineTo(cx + r * 0.8, cy)
+      ctx.lineTo(cx, cy + r * 1.15)
+      ctx.lineTo(cx - r * 0.8, cy)
+      ctx.closePath()
+      ctx.fillStyle = fill
+      ctx.globalAlpha = 0.88
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.shadowBlur = 0
+      ctx.strokeStyle = '#F5D0FE'
+      ctx.lineWidth = 1.2
+      ctx.stroke()
+    } else if (meta.shape === 'boulder') {
+      r = Math.max(9, Math.min(15, scale * 0.62))
+      ctx.beginPath()
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI / 4) * i + Math.PI / 8
+        const px = cx + Math.cos(a) * r
+        const py = cy + Math.sin(a) * r
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fillStyle = '#475569'
+      ctx.fill()
+      ctx.strokeStyle = '#CBD5E1'
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+    } else {
+      ctx.beginPath()
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 6
+        const px = cx + Math.cos(a) * r
+        const py = cy + Math.sin(a) * r
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fillStyle = fill
+      ctx.globalAlpha = 0.85
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = '#E6EDF3'
+      ctx.lineWidth = 1
+      ctx.stroke()
     }
-    ctx.closePath()
-    ctx.fillStyle = fill
-    ctx.globalAlpha = 0.85
-    ctx.fill()
-    ctx.globalAlpha = 1
-    ctx.strokeStyle = '#E6EDF3'
-    ctx.lineWidth = 1
-    ctx.stroke()
 
-    // Ore HP bar
+    // Destructible HP bar
     if (ore.max_hp > 0) {
-      const bw = 22
+      const bw = meta.shape === 'boulder' ? 28 : 22
       const ratio = Math.max(0, Math.min(1, ore.hp / ore.max_hp))
       ctx.fillStyle = '#0D1117'
       ctx.fillRect(cx - bw / 2, cy - r - 7, bw, 3.5)
       ctx.fillStyle = fill
       ctx.fillRect(cx - bw / 2, cy - r - 7, bw * ratio, 3.5)
+    }
+
+    if (meta.shape === 'crystal' || meta.shape === 'boulder') {
+      ctx.fillStyle = meta.shape === 'crystal' ? '#E9D5FF' : '#CBD5E1'
+      ctx.font = '9px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      ctx.fillText(meta.shortLabel, cx, cy + r + 3)
     }
     ctx.restore()
   }
@@ -680,7 +729,8 @@ function drawRadarCanvas() {
   for (const en of f.enemies ?? []) {
     const cx = wxToCx(en.x)
     const cy = wyToCy(en.y)
-    const isBoss = Boolean(en.boss)
+    const enMeta = getEnemyMeta(en.config_id)
+    const isBoss = Boolean(en.boss || enMeta.isBoss)
     const isElite = Boolean(en.elite)
     const r = isBoss
       ? Math.max(13, Math.min(20, scale * 0.85))
@@ -690,7 +740,7 @@ function drawRadarCanvas() {
 
     ctx.save()
     if (isBoss) {
-      const bossColor = en.config_id === 102 ? '#8B5CF6' : '#E5534B'
+      const bossColor = enMeta.color || '#E5534B'
       ctx.shadowColor = bossColor
       ctx.shadowBlur = 14
       ctx.fillStyle = bossColor
@@ -710,12 +760,12 @@ function drawRadarCanvas() {
       ctx.lineWidth = 2.2
       ctx.stroke()
     } else {
-      ctx.fillStyle = '#E5534B'
+      ctx.fillStyle = enMeta.color || '#E5534B'
       ctx.beginPath()
       ctx.arc(cx, cy, r, 0, Math.PI * 2)
       ctx.fill()
       ctx.strokeStyle = '#FCA5A5'
-      ctx.lineWidth = 1
+      ctx.lineWidth = 1.2
       ctx.stroke()
     }
 
@@ -731,7 +781,8 @@ function drawRadarCanvas() {
     // AI state badge / name
     const aiTag = (en.ai_state || '').toUpperCase()
     if (isBoss || aiTag) {
-      const label = isBoss ? `${en.name || 'BOSS'}${aiTag ? ` · ${aiTag}` : ''}` : aiTag
+      const bossLabel = en.name || enMeta.displayName || 'BOSS'
+      const label = isBoss ? `${bossLabel}${aiTag ? ` · ${aiTag}` : ''}` : aiTag
       ctx.font = isBoss
         ? 'bold 10px ui-monospace, SFMono-Regular, Menlo, monospace'
         : '9px ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -998,7 +1049,7 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
     :title="frame ? `上帝视角雷达 · 房间 #${frame.room_id} (${frame.stage})` : `上帝视角雷达 · 房间 #${roomId ?? ''}`"
     :subtitle="
       frame
-        ? `${frame.room_name || `Map #${frame.map_id}`} · ${frame.width}×${frame.height} tiles · Seed ${frame.seed}`
+        ? `${getRoomDisplayName(frame.map_id, frame.room_name)} · ${frame.width}×${frame.height} tiles · Seed ${frame.seed}`
         : '正在建立 6Hz SSE 实时雷达流...'
     "
     width-class="max-w-6xl"
@@ -1049,7 +1100,7 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
             关卡 {{ frame.stage }}
           </span>
           <span class="text-slate-300">
-            {{ frame.room_name || `Map #${frame.map_id}` }}
+            {{ getRoomDisplayName(frame.map_id, frame.room_name) }}
             <span class="text-slate-500">({{ frame.width }}×{{ frame.height }})</span>
           </span>
           <span class="inline-flex items-center gap-1 text-energy">
@@ -1321,7 +1372,19 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-energy inline-block" />
-                矿石 / 玩家弹道
+                矿簇 / 玩家弹道
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rotate-45 bg-purple-500 border border-purple-200 inline-block" />
+                虚空水晶
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-sm bg-slate-500 border border-slate-300 inline-block" />
+                掩体巨石
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500/35 border border-dashed border-red-400 inline-block" />
+                熔岩危险区
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rotate-45 bg-purple-400 inline-block" />
@@ -1452,7 +1515,7 @@ const isRoomEnded = computed(() => streamStatus.value === 'closed')
                   v-if="activeBoss"
                   class="ml-auto px-1 rounded bg-hp/25 text-hp text-[10px]"
                 >
-                  BOSS
+                  {{ activeBosses.length > 1 ? `BOSS×${activeBosses.length}` : 'BOSS' }}
                 </span>
               </button>
             </div>

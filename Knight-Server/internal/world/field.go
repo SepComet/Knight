@@ -123,6 +123,10 @@ func (f *FieldEntity) chargeRatio() float32 {
 		} else if f.MaxDuration > 0 {
 			ratio = f.Duration / f.MaxDuration
 		}
+	case knight.FieldKind_FIELD_HAZARD_POOL:
+		if f.MaxDuration > 0 {
+			ratio = f.Duration / f.MaxDuration
+		}
 	}
 	return clampF32(ratio, 0, 1)
 }
@@ -657,7 +661,7 @@ func (r *Room) triggerPrismNova(f *FieldEntity) {
 			}
 		}
 		for _, d := range r.destructibles {
-			if !d.Alive {
+			if !isPlayerDamageableDestructible(d) {
 				continue
 			}
 			if circlesOverlap(f.Pos, radius, d.Pos, d.Radius) {
@@ -997,6 +1001,32 @@ func (r *Room) tickFields(dtSec float32) {
 					r.clearEnemyBulletsInRadius(f.Pos, f.Radius, deflectBy)
 				}
 			}
+
+		case knight.FieldKind_FIELD_HAZARD_POOL:
+			f.PulseTimer -= dtSec
+			if f.PulseTimer <= 0 && f.Duration >= 0 {
+				f.PulseTimer += hazardPoolTickSec
+				dmg := f.StoredDamage
+				if dmg <= 0 {
+					dmg = hazardPoolDefaultDamage
+				}
+				r2 := f.Radius * f.Radius
+				for _, ally := range r.players {
+					if !ally.Alive || ally.Downed || ally.InvulnTimer > 0 {
+						continue
+					}
+					if distSq(f.Pos, ally.Pos) <= r2 {
+						r.damagePlayer(f.OwnerID, ally, dmg, ally.Pos)
+						if r.phase == phaseClosed {
+							return
+						}
+					}
+				}
+			}
+		}
+
+		if r.phase == phaseClosed {
+			return
 		}
 
 		if f.Duration <= 0 {
@@ -1134,7 +1164,7 @@ func (r *Room) onEnemyHitMarks(attackerUID uint64, e *EnemyEntity) {
 		}
 	}
 	for _, d := range r.destructibles {
-		if !d.Alive {
+		if !isPlayerDamageableDestructible(d) {
 			continue
 		}
 		if circlesOverlap(pos, cfg.AOERadius, d.Pos, d.Radius) {

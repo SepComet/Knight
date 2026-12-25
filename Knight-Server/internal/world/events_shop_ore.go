@@ -7,10 +7,12 @@ import (
 	knight "knight-server/protogen"
 )
 
-// 3.4 矿石识别 ID 常量（数值与价格全部源自 TbItemConfig / TbWeaponConfig / TbDestructibleConfig）。
+// 3.4 可破坏物/矿石识别 ID 常量（数值与价格全部源自 TbItemConfig / TbWeaponConfig / TbDestructibleConfig）。
 const (
-	DestructibleConfigGoldOre   uint32 = 201 // 金币矿
-	DestructibleConfigEnergyOre uint32 = 202 // 能量矿
+	DestructibleConfigGoldOre         uint32 = 201 // 金币矿
+	DestructibleConfigEnergyOre       uint32 = 202 // 能量矿
+	DestructibleConfigVoidCrystal     uint32 = 203 // 虚空能量水晶
+	DestructibleConfigColossusBoulder uint32 = 204 // 巨像掩体巨石
 )
 
 // ShopStandEntity 地牢商店商品展台实体（ENTITY_SHOP_STAND）。
@@ -403,13 +405,18 @@ func (r *Room) tickDestructibles(dtSec float32) {
 	}
 }
 
+// isPlayerDamageableDestructible 判断可破坏物是否可被玩家火力击伤（重甲巨像巨石掩体 204 免疫玩家火力，仅受敌方激光与敌弹消耗）。
+func isPlayerDamageableDestructible(d *DestructibleEntity) bool {
+	return d != nil && d.Alive && d.ConfigID != DestructibleConfigColossusBoulder
+}
+
 // damageDestructible 依据 TbDestructibleConfig 结算对矿石的伤害与分段/破碎掉落。
 func (r *Room) damageDestructible(attackerID uint32, d *DestructibleEntity, rawDamage int32, hitPos Vec2) {
 	r.damageDestructibleWithCrit(attackerID, d, rawDamage, hitPos, false)
 }
 
 func (r *Room) damageDestructibleWithCrit(attackerID uint32, d *DestructibleEntity, rawDamage int32, hitPos Vec2, isCrit bool) {
-	if d == nil || !d.Alive || rawDamage <= 0 {
+	if r.phase == phaseClosed || d == nil || !d.Alive || rawDamage <= 0 {
 		return
 	}
 	cfg := mustDestructible(d.ConfigID)
@@ -497,6 +504,7 @@ func (r *Room) damageDestructibleWithCrit(attackerID uint32, d *DestructibleEnti
 	}
 	if shattered {
 		r.broadcastEntityDespawn([]uint32{d.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		r.onDestructibleShattered(d)
 	}
 }
 

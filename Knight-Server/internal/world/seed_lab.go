@@ -169,8 +169,11 @@ func BenchmarkSeedsWithMode(startSeed uint64, count int, mode string) (SeedBench
 
 	mainPathDistHist := make(map[string]int)
 	bossCounts := map[uint32]int{
-		BossConfigLord:         0,
-		BossConfigVoidArchmage: 0,
+		BossConfigLord:           0,
+		BossConfigVoidArchmage:   0,
+		EnemyConfigBossTwinFlame: 0,
+		EnemyConfigBossColossus:  0,
+		EnemyConfigBossVoidHive:  0,
 	}
 	passCount := 0
 
@@ -233,7 +236,13 @@ func BenchmarkSeedsWithMode(startSeed uint64, count int, mode string) (SeedBench
 		}
 	}
 
-	bossOrder := []uint32{BossConfigLord, BossConfigVoidArchmage}
+	bossOrder := []uint32{
+		BossConfigLord,
+		BossConfigVoidArchmage,
+		EnemyConfigBossTwinFlame,
+		EnemyConfigBossColossus,
+		EnemyConfigBossVoidHive,
+	}
 	bossDist := make([]BossDistItem, 0, len(bossOrder))
 	for _, bid := range bossOrder {
 		cnt := bossCounts[bid]

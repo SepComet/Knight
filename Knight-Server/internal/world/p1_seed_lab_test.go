@@ -23,8 +23,8 @@ func TestInspectSeedDeterminismAndJSONContract(t *testing.T) {
 		t.Fatalf("InspectSeed is not deterministic!\nr1=%s\nr2=%s", b1, b2)
 	}
 
-	if r1.Seed != seed || r1.BossID != BossConfigVoidArchmage || r1.BossName == "" {
-		t.Fatalf("unexpected boss info for odd seed: %+v", r1)
+	if r1.Seed != seed || r1.BossID != SelectBossConfigID(seed) || r1.BossID != EnemyConfigBossColossus || r1.BossName == "" {
+		t.Fatalf("unexpected boss info for seed=%d: %+v", seed, r1)
 	}
 	if len(r1.Floors) != 3 {
 		t.Fatalf("expected 3 floors (1-1..1-3), got %d", len(r1.Floors))
@@ -108,14 +108,14 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 		t.Fatalf("stage 1-1/1-2 portal frequency invalid: 1-1=%v 1-2=%v", res.RoleFrequency["1-1"]["portal"], res.RoleFrequency["1-2"]["portal"])
 	}
 
-	// 连续 500 个种子 Boss 分布必为 250 / 250（ratio 0.5 / 0.5）
-	if len(res.BossDistribution) != 2 {
-		t.Fatalf("expected 2 boss entries, got %d", len(res.BossDistribution))
+	// 连续 500 个种子 5 组 Boss 轮换分布必为各 100（ratio 0.2）
+	if len(res.BossDistribution) != 5 {
+		t.Fatalf("expected 5 boss entries, got %d", len(res.BossDistribution))
 	}
 	totalBoss := 0
 	totalRatio := 0.0
 	for _, b := range res.BossDistribution {
-		if b.Name == "" || b.Count != 250 || math.Abs(b.Ratio-0.5) > 1e-6 {
+		if b.Name == "" || b.Count != 100 || math.Abs(b.Ratio-0.2) > 1e-6 {
 			t.Fatalf("unexpected boss dist item: %+v", b)
 		}
 		totalBoss += b.Count

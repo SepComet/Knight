@@ -93,9 +93,15 @@ func (s *EnemyStatusState) ElementStatusMask() uint32 {
 	return mask
 }
 
-// IsHardStunned 判断敌怪是否处于完全硬控眩晕态（Boss 免疫硬控，仅轻减速）。
+// IsHardStunned 判断敌怪是否处于完全硬控眩晕态（Boss 默认免疫硬控仅轻减速，除非进入机制瘫痪 HardStunOverride）。
 func (e *EnemyEntity) IsHardStunned() bool {
-	return e != nil && !e.IsBoss && e.StunTimer > 0
+	if e == nil || e.StunTimer <= 0 {
+		return false
+	}
+	if e.IsBoss {
+		return e.HardStunOverride
+	}
+	return true
 }
 
 // MoveSpeedScale 计算冰冻减速与 Boss 轻眩晕减速对敌怪移速的综合倍率。
@@ -206,6 +212,16 @@ func (r *Room) applyEnemyStun(e *EnemyEntity, durationSec float32) {
 	if e.StunTimer < effective {
 		e.StunTimer = effective
 	}
+	// 护盾图腾师被硬晕时立即解除连线减伤；小怪被硬晕打断当前前摇与冲锋
+	if e.IsHardStunned() {
+		e.clearTelegraph()
+		e.ChargerDashTimer = 0
+		e.ChargerHitUIDs = nil
+		if e.ConfigID == EnemyConfigLinkTotem {
+			e.LinkedTargetID = 0
+			r.refreshD3LinksAndMechFlags()
+		}
+	}
 }
 
 // applyEnemyFlareMark 对敌怪施加或刷新信号枪团队暴击标记（全队暴击率 +20%）。
@@ -276,6 +292,9 @@ func (r *Room) tickEnemyStatusEffects(e *EnemyEntity, dtSec float32) {
 	}
 	tickTimer(&e.FreezeTimer, dtSec)
 	tickTimer(&e.StunTimer, dtSec)
+	if e.StunTimer <= 0 {
+		e.HardStunOverride = false
+	}
 	tickTimer(&e.FlareMarkTimer, dtSec)
 	tickTimer(&e.ShockChainCD, dtSec)
 	if e.ShockTimer > 0 {

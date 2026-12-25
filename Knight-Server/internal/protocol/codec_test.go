@@ -213,6 +213,59 @@ func TestEncodeDecodeM4Messages(t *testing.T) {
 			DestroyedBullets: 4,
 			EnhanceFlags:     uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME),
 		}}},
+		{Payload: &knight.Envelope_TelegraphEvent{TelegraphEvent: &knight.TelegraphEvent{
+			SourceEntityId: 42,
+			Kind:           knight.TelegraphKind_TELEGRAPH_COLOSSUS_LASER,
+			StartX:         16.0,
+			StartY:         11.0,
+			EndX:           28.5,
+			EndY:           11.0,
+			RadiusOrWidth:  0.55,
+			DurationSec:    1.2,
+		}}},
+		{Payload: &knight.Envelope_ComboEvent{ComboEvent: &knight.ComboEvent{
+			Kind:     knight.ComboEventKind_COMBO_CHARGER_WALL_STUN,
+			PosX:     10.0,
+			PosY:     8.0,
+			Radius:   1.5,
+			ActorId:  12,
+			TargetId: 12,
+		}}},
+		{Payload: &knight.Envelope_ComboEvent{ComboEvent: &knight.ComboEvent{
+			Kind:     knight.ComboEventKind_COMBO_HIVE_CRYSTALS_BROKEN,
+			PosX:     16.0,
+			PosY:     11.0,
+			Radius:   4.0,
+			ActorId:  106,
+			TargetId: 106,
+		}}},
+		{Payload: &knight.Envelope_ComboEvent{ComboEvent: &knight.ComboEvent{
+			Kind:     knight.ComboEventKind_COMBO_TWIN_SHIELD_BREAK,
+			PosX:     16.0,
+			PosY:     11.0,
+			Radius:   5.0,
+			ActorId:  103,
+			TargetId: 104,
+		}}},
+		{Payload: &knight.Envelope_Snapshot{Snapshot: &knight.Snapshot{
+			Tick: 100,
+			Entities: []*knight.EntityState{
+				{
+					EntityId:       50,
+					Type:           knight.EntityType_ENTITY_BOSS,
+					ConfigId:       105,
+					LinkedTargetId: 51,
+					BossMechFlags:  uint32(knight.BossMechFlag_BOSS_MECH_FRONT_SHIELD | knight.BossMechFlag_BOSS_MECH_BACK_WEAKPOINT),
+				},
+				{
+					EntityId:    52,
+					Type:        knight.EntityType_ENTITY_FIELD,
+					FieldKind:   knight.FieldKind_FIELD_HAZARD_POOL,
+					FieldRadius: 2.0,
+					FieldTier:   1,
+				},
+			},
+		}}},
 	}
 	for _, c := range cases {
 		data, err := Encode(c)

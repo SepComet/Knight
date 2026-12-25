@@ -26,7 +26,7 @@ func TestConfigRegistryAllScopesAndValidation(t *testing.T) {
 	if base.Version != 1 || base.MinPlayers != 2 || base.CoinMultiplier != 1.0 {
 		t.Fatalf("unexpected base runtime defaults: ver=%d min=%d mult=%v", base.Version, base.MinPlayers, base.CoinMultiplier)
 	}
-	if len(base.Characters) != 6 || len(base.Weapons) != 23 || len(base.Enemies) != 9 || len(base.Items) != 10 {
+	if len(base.Characters) != 6 || len(base.Weapons) != 23 || len(base.Enemies) != 18 || len(base.Items) != 10 {
 		t.Fatalf("unexpected base counts: chars=%d weapons=%d enemies=%d items=%d",
 			len(base.Characters), len(base.Weapons), len(base.Enemies), len(base.Items))
 	}
