@@ -21,10 +21,491 @@ public enum ProjectileVisualStyle
     TriElement = 8,
 }
 
+/// <summary>投射物像素精灵外形分类（纯 C#，可直接单元测试）。</summary>
+public enum ProjectilePixelShape
+{
+    Slug,
+    LongDart,
+    Pellet,
+    HeavyShell,
+    Orb,
+    Arrow,
+    FrostCrystal,
+    SpinningGlaive,
+    GroundMine,
+    CrossBolt,
+}
+
+/// <summary>投射物像素视觉解析结果（纯 C#，可直接单元测试）。</summary>
+public readonly record struct ProjectilePixelVisualSpec(
+    ProjectilePixelShape Shape,
+    int TrailCrumbCount,
+    int EnhanceWakeSparkCount,
+    bool UsesRibbonTrail,
+    bool UsesVectorRings);
+
+/// <summary>投射物像素外观与尾迹解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class ProjectilePixelVisualResolver
+{
+    public static ProjectilePixelVisualSpec Resolve(uint configId, ProjectileVisualStyle style)
+    {
+        var shape = configId switch
+        {
+            2u => ProjectilePixelShape.Pellet,
+            4u or 23u => ProjectilePixelShape.HeavyShell,
+            5u or 13u => ProjectilePixelShape.LongDart,
+            7u or 9u or 11u or 12u or 14u or 15u or 16u or 24u => ProjectilePixelShape.Orb,
+            17u => ProjectilePixelShape.Arrow,
+            19u => ProjectilePixelShape.FrostCrystal,
+            20u => ProjectilePixelShape.SpinningGlaive,
+            21u => ProjectilePixelShape.GroundMine,
+            22u => ProjectilePixelShape.CrossBolt,
+            _ => ProjectilePixelShape.Slug,
+        };
+
+        var isEnhanced = style != ProjectileVisualStyle.None && configId != 21u;
+        var trailCrumbs = isEnhanced
+            ? 3
+            : configId is 4u or 5u or 7u or 13u or 17u or 23u or 24u
+                ? 2
+                : 0;
+        var wakeSparks = isEnhanced
+            ? (style >= ProjectileVisualStyle.FlameArcane ? 3 : 2)
+            : 0;
+
+        return new ProjectilePixelVisualSpec(
+            Shape: shape,
+            TrailCrumbCount: trailCrumbs,
+            EnhanceWakeSparkCount: wakeSparks,
+            UsesRibbonTrail: false,
+            UsesVectorRings: false);
+    }
+}
+
+/// <summary>像素投射物贴图缓存（容量上限 96，FIFO 淘汰；仅 Godot 运行时调用）。</summary>
+internal static class PixelProjectileTextureCache
+{
+    private const int MaxCapacity = 96;
+    private const string ArrowTexturePath = "res://Textures/Ninja Adventure - Asset Pack/FX/Projectile/Arrow.png";
+    private const string ShurikenTexturePath = "res://Textures/Ninja Adventure - Asset Pack/FX/Projectile/Shuriken.png";
+    private const string BigShurikenTexturePath = "res://Textures/Ninja Adventure - Asset Pack/FX/Projectile/BigShuriken.png";
+
+    private readonly record struct CacheKey(
+        ProjectilePixelShape Shape,
+        uint BodyRgba,
+        uint GlowRgba,
+        uint CoreRgba,
+        int Variant);
+
+    private static readonly Color OutlineColor = new("121624");
+    private static readonly Dictionary<CacheKey, Texture2D> Cache = new();
+    private static readonly Queue<CacheKey> Order = new();
+    private static Texture2D? _arrowTexture;
+    private static bool _arrowLookupDone;
+    private static Texture2D? _glaiveTexture;
+    private static int _glaiveHframes = 1;
+    private static bool _glaiveLookupDone;
+
+    public static (Texture2D Texture, int Hframes, bool ExternalAsset) GetTexture(
+        ProjectilePixelShape shape,
+        Color body,
+        Color glow,
+        Color core,
+        int variant = 0)
+    {
+        if (shape == ProjectilePixelShape.Arrow)
+        {
+            if (!_arrowLookupDone)
+            {
+                _arrowLookupDone = true;
+                if (ResourceLoader.Exists(ArrowTexturePath))
+                    _arrowTexture = GD.Load<Texture2D>(ArrowTexturePath);
+            }
+            if (_arrowTexture != null)
+                return (_arrowTexture, 1, true);
+        }
+
+        if (shape == ProjectilePixelShape.SpinningGlaive)
+        {
+            if (!_glaiveLookupDone)
+            {
+                _glaiveLookupDone = true;
+                if (ResourceLoader.Exists(ShurikenTexturePath))
+                {
+                    _glaiveTexture = GD.Load<Texture2D>(ShurikenTexturePath);
+                    _glaiveHframes = 2;
+                }
+                else if (ResourceLoader.Exists(BigShurikenTexturePath))
+                {
+                    _glaiveTexture = GD.Load<Texture2D>(BigShurikenTexturePath);
+                    _glaiveHframes = 2;
+                }
+            }
+            if (_glaiveTexture != null)
+                return (_glaiveTexture, _glaiveHframes, true);
+        }
+
+        var key = new CacheKey(shape, body.ToRgba32(), glow.ToRgba32(), core.ToRgba32(), variant);
+        if (Cache.TryGetValue(key, out var cached))
+            return (cached, shape == ProjectilePixelShape.SpinningGlaive ? 2 : 1, false);
+
+        var image = Rasterize(shape, body, glow, core, variant);
+        var tex = ImageTexture.CreateFromImage(image);
+        if (Cache.Count >= MaxCapacity && Order.Count > 0)
+        {
+            var oldest = Order.Dequeue();
+            Cache.Remove(oldest);
+        }
+        Cache[key] = tex;
+        Order.Enqueue(key);
+        return (tex, shape == ProjectilePixelShape.SpinningGlaive ? 2 : 1, false);
+    }
+
+    private static Image Rasterize(
+        ProjectilePixelShape shape,
+        Color body,
+        Color glow,
+        Color core,
+        int variant)
+    {
+        var opaqueBody = body with { A = 1f };
+        var opaqueGlow = glow with { A = 1f };
+        var opaqueCore = core with { A = 1f };
+
+        return shape switch
+        {
+            ProjectilePixelShape.LongDart => BuildLongDart(opaqueBody, opaqueGlow, opaqueCore),
+            ProjectilePixelShape.Pellet => BuildPellet(opaqueBody, opaqueCore),
+            ProjectilePixelShape.HeavyShell => BuildHeavyShell(opaqueBody, opaqueGlow, opaqueCore),
+            ProjectilePixelShape.Orb => BuildOrb(opaqueBody, opaqueGlow, opaqueCore, variant > 0 ? 11 : 9),
+            ProjectilePixelShape.Arrow => BuildArrowFallback(opaqueBody, opaqueCore),
+            ProjectilePixelShape.FrostCrystal => BuildFrostCrystal(opaqueBody, opaqueGlow, opaqueCore),
+            ProjectilePixelShape.SpinningGlaive => BuildGlaiveFallback(opaqueBody, opaqueCore),
+            ProjectilePixelShape.GroundMine => BuildGroundMine(variant != 0),
+            ProjectilePixelShape.CrossBolt => BuildCrossBolt(opaqueBody, opaqueGlow, opaqueCore),
+            _ => BuildSlug(opaqueBody, opaqueGlow, opaqueCore),
+        };
+    }
+
+    private static Image BuildSlug(Color body, Color glow, Color core)
+    {
+        const int w = 10;
+        const int h = 6;
+        var mask = new bool[w, h];
+        for (var x = 1; x <= 7; x++)
+        {
+            mask[x, 2] = true;
+            mask[x, 3] = true;
+        }
+        mask[8, 2] = true;
+        mask[8, 3] = true;
+
+        var img = CreateOutlinedCanvas(w, h, mask, glow);
+        for (var x = 2; x <= 7; x++)
+        {
+            img.SetPixel(x, 2, body);
+            img.SetPixel(x, 3, body);
+        }
+        img.SetPixel(1, 2, glow);
+        img.SetPixel(1, 3, glow);
+        img.SetPixel(5, 2, core);
+        img.SetPixel(6, 2, core);
+        img.SetPixel(7, 2, core);
+        return img;
+    }
+
+    private static Image BuildLongDart(Color body, Color glow, Color core)
+    {
+        const int w = 14;
+        const int h = 5;
+        var mask = new bool[w, h];
+        for (var x = 1; x <= 11; x++)
+            mask[x, 2] = true;
+        for (var x = 4; x <= 10; x++)
+        {
+            mask[x, 1] = true;
+            mask[x, 3] = true;
+        }
+        mask[12, 2] = true;
+
+        var img = CreateOutlinedCanvas(w, h, mask, body);
+        for (var x = 1; x <= 3; x++)
+            img.SetPixel(x, 2, glow);
+        for (var x = 4; x <= 11; x++)
+            img.SetPixel(x, 2, core);
+        img.SetPixel(12, 2, core);
+        return img;
+    }
+
+    private static Image BuildPellet(Color body, Color core)
+    {
+        const int w = 7;
+        const int h = 6;
+        var mask = new bool[w, h];
+        for (var x = 2; x <= 4; x++)
+            for (var y = 1; y <= 4; y++)
+                mask[x, y] = true;
+        mask[1, 2] = true;
+        mask[1, 3] = true;
+        mask[5, 2] = true;
+        mask[5, 3] = true;
+
+        var img = CreateOutlinedCanvas(w, h, mask, body);
+        img.SetPixel(2, 2, core);
+        img.SetPixel(3, 2, core);
+        return img;
+    }
+
+    private static Image BuildHeavyShell(Color body, Color glow, Color core)
+    {
+        const int s = 11;
+        var mask = new bool[s, s];
+        const int c = s / 2;
+        for (var x = 1; x < s - 1; x++)
+        {
+            for (var y = 1; y < s - 1; y++)
+            {
+                var dx = x - c;
+                var dy = y - c;
+                if (dx * dx + dy * dy <= 16)
+                    mask[x, y] = true;
+            }
+        }
+
+        var img = CreateOutlinedCanvas(s, s, mask, glow);
+        for (var x = 2; x < s - 2; x++)
+        {
+            for (var y = 2; y < s - 2; y++)
+            {
+                var dx = x - c;
+                var dy = y - c;
+                var d2 = dx * dx + dy * dy;
+                if (d2 <= 9)
+                    img.SetPixel(x, y, body);
+                if (d2 <= 2)
+                    img.SetPixel(x, y, core);
+            }
+        }
+        img.SetPixel(c - 1, c - 2, core);
+        return img;
+    }
+
+    private static Image BuildOrb(Color body, Color glow, Color core, int size)
+    {
+        var mask = new bool[size, size];
+        var c = size / 2;
+        var outerR2 = size >= 11 ? 16 : 9;
+        var midR2 = size >= 11 ? 9 : 5;
+        for (var x = 1; x < size - 1; x++)
+        {
+            for (var y = 1; y < size - 1; y++)
+            {
+                var dx = x - c;
+                var dy = y - c;
+                if (dx * dx + dy * dy <= outerR2)
+                    mask[x, y] = true;
+            }
+        }
+
+        var img = CreateOutlinedCanvas(size, size, mask, glow);
+        for (var x = 1; x < size - 1; x++)
+        {
+            for (var y = 1; y < size - 1; y++)
+            {
+                var dx = x - c;
+                var dy = y - c;
+                var d2 = dx * dx + dy * dy;
+                if (d2 <= midR2)
+                    img.SetPixel(x, y, body);
+                if (d2 <= 1)
+                    img.SetPixel(x, y, core);
+            }
+        }
+        img.SetPixel(c - 1, c - 1, core);
+        return img;
+    }
+
+    private static Image BuildArrowFallback(Color body, Color core)
+    {
+        const int w = 13;
+        const int h = 5;
+        var mask = new bool[w, h];
+        for (var x = 1; x <= 11; x++)
+            mask[x, 2] = true;
+        mask[1, 1] = true;
+        mask[1, 3] = true;
+        mask[2, 1] = true;
+        mask[2, 3] = true;
+        mask[9, 1] = true;
+        mask[9, 3] = true;
+        mask[10, 1] = true;
+        mask[10, 3] = true;
+
+        var img = CreateOutlinedCanvas(w, h, mask, body);
+        var feather = new Color("f43f5e");
+        img.SetPixel(1, 1, feather);
+        img.SetPixel(1, 3, feather);
+        img.SetPixel(2, 1, feather);
+        img.SetPixel(2, 3, feather);
+        img.SetPixel(9, 1, core);
+        img.SetPixel(9, 3, core);
+        img.SetPixel(10, 2, core);
+        img.SetPixel(11, 2, core);
+        return img;
+    }
+
+    private static Image BuildFrostCrystal(Color body, Color glow, Color core)
+    {
+        const int s = 9;
+        const int c = 4;
+        var mask = new bool[s, s];
+        for (var x = 1; x < s - 1; x++)
+            for (var y = 1; y < s - 1; y++)
+                if (Math.Abs(x - c) + Math.Abs(y - c) <= 3)
+                    mask[x, y] = true;
+
+        var img = CreateOutlinedCanvas(s, s, mask, glow);
+        for (var x = 1; x < s - 1; x++)
+            for (var y = 1; y < s - 1; y++)
+                if (Math.Abs(x - c) + Math.Abs(y - c) <= 2)
+                    img.SetPixel(x, y, body);
+        img.SetPixel(c, c, core);
+        img.SetPixel(c - 1, c - 1, core);
+        return img;
+    }
+
+    private static Image BuildGlaiveFallback(Color body, Color core)
+    {
+        const int fw = 11;
+        const int h = 11;
+        var img = Image.CreateEmpty(fw * 2, h, false, Image.Format.Rgba8);
+
+        for (var frame = 0; frame < 2; frame++)
+        {
+            var mask = new bool[fw, h];
+            const int c = 5;
+            if (frame == 0)
+            {
+                for (var i = 1; i <= 9; i++)
+                {
+                    mask[i, c] = true;
+                    mask[c, i] = true;
+                }
+                mask[c - 1, c - 1] = true;
+                mask[c + 1, c + 1] = true;
+                mask[c - 1, c + 1] = true;
+                mask[c + 1, c - 1] = true;
+            }
+            else
+            {
+                for (var d = -3; d <= 3; d++)
+                {
+                    mask[c + d, c + d] = true;
+                    mask[c + d, c - d] = true;
+                }
+                mask[c - 1, c] = true;
+                mask[c + 1, c] = true;
+                mask[c, c - 1] = true;
+                mask[c, c + 1] = true;
+            }
+
+            var sub = CreateOutlinedCanvas(fw, h, mask, body);
+            sub.SetPixel(c, c, core);
+            for (var x = 0; x < fw; x++)
+                for (var y = 0; y < h; y++)
+                    img.SetPixel(frame * fw + x, y, sub.GetPixel(x, y));
+        }
+
+        return img;
+    }
+
+    private static Image BuildGroundMine(bool ledBright)
+    {
+        const int s = 11;
+        const int c = 5;
+        var mask = new bool[s, s];
+        for (var x = 1; x < s - 1; x++)
+        {
+            for (var y = 1; y < s - 1; y++)
+            {
+                var adx = Math.Abs(x - c);
+                var ady = Math.Abs(y - c);
+                if (adx <= 3 && ady <= 3 && adx + ady <= 5)
+                    mask[x, y] = true;
+            }
+        }
+
+        var casing = new Color("334155");
+        var trim = new Color("65a30d");
+        var led = ledBright ? new Color("dcfce7") : new Color("4ade80");
+        var img = CreateOutlinedCanvas(s, s, mask, casing);
+        img.SetPixel(c - 2, c - 2, trim);
+        img.SetPixel(c + 2, c - 2, trim);
+        img.SetPixel(c - 2, c + 2, trim);
+        img.SetPixel(c + 2, c + 2, trim);
+        img.SetPixel(c - 1, c, led);
+        img.SetPixel(c + 1, c, led);
+        img.SetPixel(c, c - 1, led);
+        img.SetPixel(c, c + 1, led);
+        img.SetPixel(c, c, ledBright ? Colors.White : led);
+        return img;
+    }
+
+    private static Image BuildCrossBolt(Color body, Color glow, Color core)
+    {
+        const int s = 9;
+        const int c = 4;
+        var mask = new bool[s, s];
+        for (var i = 1; i <= 7; i++)
+        {
+            mask[c, i] = true;
+            mask[i, c] = true;
+        }
+        mask[c - 1, c - 1] = true;
+        mask[c + 1, c - 1] = true;
+        mask[c - 1, c + 1] = true;
+        mask[c + 1, c + 1] = true;
+
+        var img = CreateOutlinedCanvas(s, s, mask, glow);
+        for (var i = 2; i <= 6; i++)
+        {
+            img.SetPixel(c, i, body);
+            img.SetPixel(i, c, body);
+        }
+        img.SetPixel(c, c, core);
+        return img;
+    }
+
+    private static Image CreateOutlinedCanvas(int w, int h, bool[,] mask, Color fill)
+    {
+        var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        for (var x = 0; x < w; x++)
+        {
+            for (var y = 0; y < h; y++)
+            {
+                if (mask[x, y])
+                {
+                    img.SetPixel(x, y, fill);
+                    continue;
+                }
+
+                var touchesBody =
+                    (x > 0 && mask[x - 1, y])
+                    || (x + 1 < w && mask[x + 1, y])
+                    || (y > 0 && mask[x, y - 1])
+                    || (y + 1 < h && mask[x, y + 1]);
+                if (touchesBody)
+                    img.SetPixel(x, y, OutlineColor);
+            }
+        }
+        return img;
+    }
+}
+
 /// <summary>
 /// 投射物实体视图（实现 <see cref="IBattleEntityView"/>）。
-/// 按服务端 config_id 区分玩家武器弹道（含 7 反弹等离子球、8 制式手枪弹、9 元素法球、10 加特林密集弹等）、远程怪火球与 Boss 弹幕，
-/// 并支持 C5/D1 子弹多交互物增幅位掩码视觉（单色烈焰/奥术/雷电/弹反 + 火奥联动/火雷复合/奥雷/三元）与世界坐标渐变拖尾。
+/// 使用 2× 最近邻像素精灵与离散 2px 尾迹碎屑（零矢量圆环与丝带拖尾），
+/// 按服务端 config_id 与增幅位掩码呈现 24 种弹道与多交互物联动视觉。
 /// </summary>
 public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
 {
@@ -35,14 +516,26 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
     public ProjectileVisualStyle VisualStyle { get; private set; } = ProjectileVisualStyle.None;
     public Color CoreColor => _coreColor;
 
+    private const int MaxTrailCrumbs = 3;
+    private const float TrailDisplacementThresholdSq = 7f * 7f;
+    private const float GlaiveAnimFps = 18f;
+
+    private Sprite2D? _sprite;
     private Color _baseCoreColor = new("fff4a3");
-    private Color _baseGlowColor = new("ff9f43", 0.45f);
+    private Color _baseGlowColor = new("ff9f43", 0.55f);
     private Color _coreColor = new("fff4a3");
-    private Color _glowColor = new("ff9f43", 0.45f);
+    private Color _glowColor = new("ff9f43", 0.55f);
     private Color? _secondaryTrailColor;
-    private float _radius = 4.5f;
-    private float _lengthScale = 3.2f;
-    private bool _elongated = true;
+    private ProjectilePixelVisualSpec _pixelSpec;
+    private int _activeSpriteVariant = -1;
+
+    private readonly Vector2[] _crumbRing = new Vector2[MaxTrailCrumbs];
+    private int _crumbHead;
+    private int _crumbCount;
+    private Vector2 _lastCrumbPos;
+    private bool _hasPosition;
+    private float _pulseTime;
+    private float _spinAnimTime;
 
     /// <summary>将旧版单枚举与新版位掩码统一归一化为最终视觉类别（纯 C#，可直接单元测试）。</summary>
     public static ProjectileVisualStyle ResolveVisualStyle(ProjectileEnhanceKind legacyEnhance, uint enhanceFlags)
@@ -86,73 +579,120 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         return ProjectileVisualStyle.None;
     }
 
-    private Line2D? _trail;
-    private const int MaxTrailPoints = 8;
-    private readonly Vector2[] _trailRing = new Vector2[MaxTrailPoints];
-    private readonly Vector2[][] _trailScratchByLen = CreateTrailScratchBuffers();
-    private int _trailHead;
-    private int _trailCount;
-    private bool _hasPosition;
-    private float _pulseTime;
-    private float _spinAngle;
+    private static float Snap2(float v) => MathF.Round(v * 0.5f) * 2f;
 
-    private static Vector2[][] CreateTrailScratchBuffers()
+    private void DrawPixelSquare(Vector2 center, float size, Color color)
     {
-        var buffers = new Vector2[MaxTrailPoints + 1][];
-        buffers[0] = Array.Empty<Vector2>();
-        for (var i = 1; i <= MaxTrailPoints; i++)
-            buffers[i] = new Vector2[i];
-        return buffers;
+        var s = MathF.Max(2f, Snap2(size));
+        var half = s * 0.5f;
+        DrawRect(new Rect2(Snap2(center.X) - half, Snap2(center.Y) - half, s, s), color);
     }
 
-    private void ClearTrailPoints()
+    private void ClearTrailCrumbs()
     {
-        _trailHead = 0;
-        _trailCount = 0;
+        _crumbHead = 0;
+        _crumbCount = 0;
+    }
+
+    private void EnsureSprite()
+    {
+        if (_sprite != null && IsInstanceValid(_sprite))
+            return;
+
+        _sprite = GetNodeOrNull<Sprite2D>("Sprite");
+        if (_sprite == null)
+        {
+            _sprite = new Sprite2D
+            {
+                Name = "Sprite",
+                Centered = true,
+                TextureFilter = TextureFilterEnum.Nearest,
+                Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite),
+                Rotation = 0f,
+            };
+            AddChild(_sprite);
+        }
+        else
+        {
+            _sprite.Centered = true;
+            _sprite.TextureFilter = TextureFilterEnum.Nearest;
+            _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite);
+            _sprite.Rotation = 0f;
+        }
+    }
+
+    private void RefreshSpriteTexture(int variant = 0)
+    {
+        EnsureSprite();
+        if (_sprite == null || !IsInstanceValid(_sprite))
+            return;
+
+        var isEnhancedOrb = _pixelSpec.Shape == ProjectilePixelShape.Orb
+            && (VisualStyle != ProjectileVisualStyle.None || ConfigId is 7u or 9u or 24u);
+        var effectiveVariant = _pixelSpec.Shape == ProjectilePixelShape.GroundMine
+            ? variant
+            : (isEnhancedOrb ? 1 : 0);
+
+        var (texture, hframes, external) = PixelProjectileTextureCache.GetTexture(
+            _pixelSpec.Shape,
+            _coreColor,
+            _glowColor,
+            Colors.White,
+            effectiveVariant);
+
+        _activeSpriteVariant = effectiveVariant;
+        _sprite.Texture = texture;
+        _sprite.Hframes = hframes;
+        _sprite.Vframes = 1;
+        _sprite.Frame = hframes > 1 ? ((int)MathF.Floor(_spinAnimTime * GlaiveAnimFps)) % hframes : 0;
+        _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite);
+        _sprite.TextureFilter = TextureFilterEnum.Nearest;
+        _sprite.Modulate = external && VisualStyle != ProjectileVisualStyle.None
+            ? _glowColor.Lerp(Colors.White, 0.35f) with { A = 1f }
+            : Colors.White;
     }
 
     public override void _Ready()
     {
-        EnsureTrail();
+        EnsureSprite();
     }
 
     public void OnSpawn()
     {
+        EnsureSprite();
         Visible = true;
         _hasPosition = false;
         _pulseTime = 0f;
-        _spinAngle = 0f;
-        ClearTrailPoints();
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
+        ClearTrailCrumbs();
         Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
         EnhanceFlags = 0u;
         VisualStyle = ProjectileVisualStyle.None;
         _secondaryTrailColor = null;
         Rotation = 0f;
-        if (_trail != null)
+        if (_sprite != null && IsInstanceValid(_sprite))
         {
-            _trail.Points = Array.Empty<Vector2>();
-            _trail.Visible = true;
+            _sprite.Frame = 0;
+            _sprite.Visible = true;
         }
     }
 
     public void OnDespawn()
     {
-        ClearTrailPoints();
+        ClearTrailCrumbs();
         _hasPosition = false;
-        _spinAngle = 0f;
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
         Visible = false;
-        if (_trail != null)
-        {
-            _trail.Points = Array.Empty<Vector2>();
-            _trail.Visible = false;
-        }
+        if (_sprite != null && IsInstanceValid(_sprite))
+            _sprite.Visible = false;
     }
 
     public void Configure(uint configId)
     {
         ConfigId = configId;
         var proj = GameCatalog.GetProjectile(configId);
-        _radius = proj.VisualRadiusPx;
         _baseCoreColor = new Color(proj.CoreColorHex);
         var glow = new Color(proj.GlowColorHex);
         _baseGlowColor = new Color(glow.R, glow.G, glow.B, proj.IsExplosiveVfx ? 0.6f : 0.55f);
@@ -162,15 +702,13 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
         EnhanceFlags = 0u;
         VisualStyle = ProjectileVisualStyle.None;
-        _elongated = proj.Elongated;
-        _lengthScale = proj.LengthScale;
+        _pixelSpec = ProjectilePixelVisualResolver.Resolve(configId, VisualStyle);
 
-        ClearTrailPoints();
+        ClearTrailCrumbs();
         _hasPosition = false;
-        _spinAngle = 0f;
-        if (_trail != null)
-            _trail.Points = Array.Empty<Vector2>();
-        ConfigureTrailAppearance();
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
+        RefreshSpriteTexture(0);
         QueueRedraw();
     }
 
@@ -204,13 +742,11 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
                 _glowColor = new Color("f43f5e", 0.92f);
                 break;
             case ProjectileVisualStyle.FlameArcane:
-                // 烈焰×棱镜联动弹：炽金橙 + 奥术紫双色强化外观与拖尾
                 _coreColor = new Color("fef08a");
                 _glowColor = new Color("fb923c", 0.92f);
                 _secondaryTrailColor = new Color("a855f7", 0.88f);
                 break;
             case ProjectileVisualStyle.FlameThunder:
-                // 火焰+雷电复合：橙青双色电火外观
                 _coreColor = new Color("fef9c3");
                 _glowColor = new Color("f97316", 0.92f);
                 _secondaryTrailColor = new Color("38bdf8", 0.92f);
@@ -231,7 +767,8 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
                 break;
         }
 
-        ConfigureTrailAppearance();
+        _pixelSpec = ProjectilePixelVisualResolver.Resolve(ConfigId, VisualStyle);
+        RefreshSpriteTexture(_activeSpriteVariant < 0 ? 0 : _activeSpriteVariant);
         QueueRedraw();
     }
 
@@ -239,338 +776,122 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
     {
         if (godotPosition.IsFinite())
         {
-            if (!_hasPosition || GlobalPosition.DistanceSquaredTo(godotPosition) > 120f * 120f)
-                ClearTrailPoints();
+            if (!_hasPosition || _lastCrumbPos.DistanceSquaredTo(godotPosition) > 120f * 120f)
+            {
+                ClearTrailCrumbs();
+                _lastCrumbPos = godotPosition;
+            }
             GlobalPosition = godotPosition;
             _hasPosition = true;
-            if (ConfigId != 21u)
-                RecordTrailPoint(godotPosition);
+            if (_pixelSpec.TrailCrumbCount > 0)
+                TryRecordCrumb(godotPosition);
         }
+
         if (float.IsFinite(facingRadians))
             Rotation = ConfigId is 20u or 21u ? 0f : facingRadians;
+
         Visible = alive;
-        if (_trail != null)
-            _trail.Visible = alive && ConfigId != 21u;
+        if (_sprite != null && IsInstanceValid(_sprite))
+            _sprite.Visible = alive;
+    }
+
+    private void TryRecordCrumb(Vector2 worldPos)
+    {
+        if (_lastCrumbPos.DistanceSquaredTo(worldPos) < TrailDisplacementThresholdSq)
+            return;
+
+        _lastCrumbPos = worldPos;
+        if (_crumbCount < MaxTrailCrumbs)
+        {
+            _crumbRing[(_crumbHead + _crumbCount) % MaxTrailCrumbs] = worldPos;
+            _crumbCount++;
+        }
+        else
+        {
+            _crumbRing[_crumbHead] = worldPos;
+            _crumbHead = (_crumbHead + 1) % MaxTrailCrumbs;
+        }
     }
 
     public override void _Process(double delta)
     {
         var dt = (float)Math.Clamp(delta, 0.0, 0.1);
         _pulseTime += dt * 14f;
-        if (ConfigId == 20u)
-            _spinAngle = (_spinAngle + dt * 24f) % Mathf.Tau;
+
         if (!Visible)
             return;
-        if (_hasPosition && ConfigId != 21u)
-            RecordTrailPoint(GlobalPosition);
-        QueueRedraw();
+
+        if (_pixelSpec.Shape == ProjectilePixelShape.SpinningGlaive && _sprite != null && IsInstanceValid(_sprite) && _sprite.Hframes > 1)
+        {
+            _spinAnimTime += dt;
+            _sprite.Frame = ((int)MathF.Floor(_spinAnimTime * GlaiveAnimFps)) % _sprite.Hframes;
+        }
+        else if (_pixelSpec.Shape == ProjectilePixelShape.GroundMine)
+        {
+            var blinkVariant = MathF.Sin(_pulseTime * 1.35f) > 0.1f ? 1 : 0;
+            if (blinkVariant != _activeSpriteVariant)
+                RefreshSpriteTexture(blinkVariant);
+        }
+
+        if (_pixelSpec.TrailCrumbCount > 0 || _pixelSpec.EnhanceWakeSparkCount > 0 || _pixelSpec.Shape == ProjectilePixelShape.GroundMine)
+            QueueRedraw();
     }
 
-    private void EnsureTrail()
+    private Vector2 WorldToLocalOffset(Vector2 worldPos)
     {
-        if (_trail != null)
-            return;
-
-        _trail = new Line2D
-        {
-            TopLevel = true,
-            BeginCapMode = Line2D.LineCapMode.Round,
-            EndCapMode = Line2D.LineCapMode.Round,
-            JointMode = Line2D.LineJointMode.Round,
-            ShowBehindParent = true,
-        };
-        var curve = new Curve();
-        curve.AddPoint(new Vector2(0f, 0.05f));
-        curve.AddPoint(new Vector2(1f, 1.0f));
-        _trail.WidthCurve = curve;
-        AddChild(_trail);
-        ConfigureTrailAppearance();
-    }
-
-    private void ConfigureTrailAppearance()
-    {
-        if (_trail == null)
-            return;
-
-        var isComposite = _secondaryTrailColor.HasValue;
-        _trail.Width = Math.Max(2.5f, _radius * (isComposite ? 1.85f : 1.45f));
-        var grad = new Gradient();
-        if (_secondaryTrailColor is { } sec)
-        {
-            grad.SetColor(0, new Color(sec.R, sec.G, sec.B, 0f));
-            grad.AddPoint(0.45f, new Color(sec.R, sec.G, sec.B, 0.72f));
-            grad.SetColor(1, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.88f));
-        }
-        else
-        {
-            grad.SetColor(0, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0f));
-            grad.SetColor(1, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.72f));
-        }
-        _trail.Gradient = grad;
-    }
-
-    private void RecordTrailPoint(Vector2 worldPos)
-    {
-        EnsureTrail();
-        if (_trail == null)
-            return;
-
-        if (_trailCount < MaxTrailPoints)
-        {
-            _trailRing[(_trailHead + _trailCount) % MaxTrailPoints] = worldPos;
-            _trailCount++;
-        }
-        else
-        {
-            _trailRing[_trailHead] = worldPos;
-            _trailHead = (_trailHead + 1) % MaxTrailPoints;
-        }
-
-        var buffer = _trailScratchByLen[_trailCount];
-        for (var i = 0; i < _trailCount; i++)
-            buffer[i] = _trailRing[(_trailHead + i) % MaxTrailPoints];
-
-        _trail.Points = buffer;
+        var d = worldPos - GlobalPosition;
+        if (MathF.Abs(Rotation) < 0.0001f)
+            return d;
+        var c = MathF.Cos(-Rotation);
+        var s = MathF.Sin(-Rotation);
+        return new Vector2(d.X * c - d.Y * s, d.X * s + d.Y * c);
     }
 
     public override void _Draw()
     {
-        var pulse = 1.0f + 0.12f * MathF.Sin(_pulseTime);
-        switch (ConfigId)
+        if (_pixelSpec.Shape == ProjectilePixelShape.GroundMine)
         {
-            case 7u: // 反弹等离子球：高亮双环能量球
+            var blink = 0.5f + 0.5f * MathF.Sin(_pulseTime * 1.35f);
+            var acid = new Color("a3e635");
+            var green = new Color("4ade80");
+            const float sensorR = 18f;
+            for (var i = 0; i < 8; i++)
             {
-                var r = MathF.Max(5.2f, _radius * 1.15f);
-                DrawCircle(Vector2.Zero, r * 2.1f * pulse, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.42f));
-                DrawArc(Vector2.Zero, r * 1.45f * pulse, _pulseTime * 0.4f, _pulseTime * 0.4f + Mathf.Tau, 16,
-                    new Color("e0f2fe", 0.85f), 1.8f);
-                DrawCircle(Vector2.Zero, r, _coreColor);
-                DrawCircle(Vector2.Zero, r * 0.52f, Colors.White);
-                break;
+                var ang = i * (Mathf.Tau / 8f);
+                var pt = new Vector2(Snap2(MathF.Cos(ang) * sensorR), Snap2(MathF.Sin(ang) * sensorR));
+                var col = ((i & 1) == 0 ? acid : green) with { A = 0.55f + 0.40f * blink };
+                DrawPixelSquare(pt, 2f, col);
             }
-            case 8u: // 制式手枪弹：紧凑清晰铜黄弹头
-            {
-                var halfLen = MathF.Max(5.0f, _radius * 2.2f);
-                var halfW = MathF.Max(2.0f, _radius * 0.55f);
-                DrawRect(new Rect2(-halfLen * 1.15f, -halfW * 1.45f, halfLen * 2.3f, halfW * 2.9f), _glowColor);
-                DrawRect(new Rect2(-halfLen, -halfW, halfLen * 2f, halfW * 2f), _coreColor);
-                DrawRect(new Rect2(-halfLen * 0.35f, -halfW * 0.5f, halfLen * 1.1f, halfW), Colors.White);
-                break;
-            }
-            case 9u: // 元素/奥术法球：紫青辉光法球 + 环绕微粒
-            {
-                var r = MathF.Max(5.4f, _radius * 1.2f);
-                DrawCircle(Vector2.Zero, r * 2.0f * pulse, _glowColor);
-                DrawCircle(Vector2.Zero, r * 0.95f, _coreColor);
-                var orbA = new Vector2(MathF.Cos(_pulseTime * 0.55f), MathF.Sin(_pulseTime * 0.55f)) * (r * 1.1f);
-                var orbB = -orbA;
-                DrawCircle(orbA, 1.8f, Colors.White);
-                DrawCircle(orbB, 1.5f, new Color("f0abfc"));
-                DrawCircle(Vector2.Zero, r * 0.42f, Colors.White);
-                break;
-            }
-            case 10u: // 加特林密集弹：高对比细长亮线弹
-            {
-                var halfLen = MathF.Max(7.0f, _radius * 3.4f);
-                var halfW = MathF.Max(1.6f, _radius * 0.42f);
-                DrawRect(new Rect2(-halfLen * 1.1f, -halfW * 1.4f, halfLen * 2.2f, halfW * 2.8f), _glowColor);
-                DrawRect(new Rect2(-halfLen, -halfW, halfLen * 2f, halfW * 2f), _coreColor);
-                DrawRect(new Rect2(-halfLen * 0.5f, -halfW * 0.45f, halfLen * 1.2f, halfW * 0.9f), Colors.White);
-                break;
-            }
-            case 17u: // 复合长弓箭矢：细长金白羽箭
-            {
-                var halfLen = MathF.Max(8.5f, _radius * 3.2f);
-                DrawLine(new Vector2(-halfLen, 0f), new Vector2(halfLen, 0f), _glowColor, 3.2f);
-                DrawLine(new Vector2(-halfLen + 1f, 0f), new Vector2(halfLen, 0f), _coreColor, 1.8f);
-                DrawColoredPolygon(new[]
-                {
-                    new Vector2(halfLen + 3f, 0f),
-                    new Vector2(halfLen - 3f, -3.2f),
-                    new Vector2(halfLen - 3f, 3.2f),
-                }, Colors.White);
-                DrawLine(new Vector2(-halfLen, 0f), new Vector2(-halfLen - 3f, -2.8f), _coreColor, 1.4f);
-                DrawLine(new Vector2(-halfLen, 0f), new Vector2(-halfLen - 3f, 2.8f), _coreColor, 1.4f);
-                break;
-            }
-            case 19u: // 凛冬喷射器寒霜粒子：冰蓝菱形雪晶
-            {
-                var r = MathF.Max(5.2f, _radius * 1.3f) * pulse;
-                DrawCircle(Vector2.Zero, r * 1.55f, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.35f));
-                DrawColoredPolygon(new[]
-                {
-                    new Vector2(0f, -r),
-                    new Vector2(r * 0.85f, 0f),
-                    new Vector2(0f, r),
-                    new Vector2(-r * 0.85f, 0f),
-                }, _coreColor);
-                DrawCircle(Vector2.Zero, r * 0.38f, Colors.White);
-                break;
-            }
-            case 20u: // 回旋飞刃：高速旋转双刃月牙飞轮
-            {
-                var r = MathF.Max(8.2f, _radius * 1.65f);
-                DrawArc(Vector2.Zero, r * 1.25f, 0f, Mathf.Tau, 18, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.42f), 2.2f);
-                for (var blade = 0; blade < 2; blade++)
-                {
-                    var baseAng = _spinAngle + blade * MathF.PI;
-                    DrawArc(Vector2.Zero, r, baseAng - 0.85f, baseAng + 0.85f, 10, _coreColor, 3.6f);
-                    DrawArc(Vector2.Zero, r * 0.92f, baseAng - 0.65f, baseAng + 0.65f, 8, Colors.White, 1.5f);
-                    var tip = Vector2.FromAngle(baseAng + 0.85f) * r;
-                    DrawCircle(tip, 2.0f, Colors.White);
-                }
-                DrawCircle(Vector2.Zero, 3.0f, new Color("1e293b"));
-                DrawCircle(Vector2.Zero, 1.8f, _coreColor);
-                break;
-            }
-            case 21u: // 感应毒雷：深铁圆壳 + 绿光闪烁中心灯 + 脉动感应圈
-            {
-                var blink = 0.5f + 0.5f * MathF.Sin(_pulseTime * 1.35f);
-                var sensorR = 17.5f + 3.0f * blink;
-                var green = new Color("4ade80");
-                var acid = new Color("a3e635");
-
-                // 绿色感应圈（虚线圆弧 + 柔和底填充）
-                DrawCircle(Vector2.Zero, sensorR, new Color(green.R, green.G, green.B, 0.10f + 0.10f * blink));
-                const int dashes = 10;
-                for (var i = 0; i < dashes; i++)
-                {
-                    var a0 = _pulseTime * 0.08f + i * (Mathf.Tau / dashes);
-                    var a1 = a0 + (Mathf.Tau / dashes) * 0.55f;
-                    DrawArc(Vector2.Zero, sensorR, a0, a1, 3, new Color(acid.R, acid.G, acid.B, 0.55f + 0.40f * blink), 1.8f);
-                }
-
-                // 地雷壳体与闪烁绿灯
-                var bodyR = MathF.Max(6.2f, _radius * 1.15f);
-                DrawCircle(Vector2.Zero, bodyR + 1.2f, new Color("14161f"));
-                DrawCircle(Vector2.Zero, bodyR, new Color("334155"));
-                DrawArc(Vector2.Zero, bodyR * 0.72f, 0f, Mathf.Tau, 12, new Color("65a30d"), 1.4f);
-                DrawCircle(Vector2.Zero, 2.6f + 0.8f * blink, blink > 0.55f ? new Color("dcfce7") : green);
-                break;
-            }
-            case 22u: // 圣光医疗弹：翠绿圣光十字弹
-            {
-                var r = MathF.Max(5.8f, _radius * 1.25f) * pulse;
-                DrawCircle(Vector2.Zero, r * 1.65f, new Color("4ade80", 0.38f));
-                DrawRect(new Rect2(-r * 0.35f, -r, r * 0.70f, r * 2f), new Color("a7f3d0"));
-                DrawRect(new Rect2(-r, -r * 0.35f, r * 2f, r * 0.70f), new Color("a7f3d0"));
-                DrawCircle(Vector2.Zero, r * 0.38f, Colors.White);
-                break;
-            }
-            case 23u: // 引力牵引球：深紫坍缩黑洞球
-            {
-                var r = MathF.Max(6.4f, _radius * 1.3f) * pulse;
-                DrawCircle(Vector2.Zero, r * 2.0f, new Color("7c3aed", 0.35f));
-                DrawArc(Vector2.Zero, r * 1.45f, _pulseTime * 0.5f, _pulseTime * 0.5f + Mathf.Tau, 16, new Color("c084fc", 0.90f), 1.9f);
-                DrawCircle(Vector2.Zero, r * 0.85f, new Color("1e1b4b"));
-                DrawArc(Vector2.Zero, r * 0.85f, 0f, Mathf.Tau, 14, new Color("e879f9"), 1.6f);
-                break;
-            }
-            case 24u: // 信号枪信号弹：炽亮橙金拖尾弹
-            {
-                var r = MathF.Max(5.4f, _radius * 1.2f) * pulse;
-                DrawCircle(Vector2.Zero, r * 2.0f, new Color("fb923c", 0.48f));
-                DrawCircle(Vector2.Zero, r, new Color("fbbf24"));
-                DrawCircle(Vector2.Zero, r * 0.52f, Colors.White);
-                break;
-            }
-            default:
-            {
-                if (_elongated)
-                {
-                    var halfLen = _radius * _lengthScale * 0.5f;
-                    var halfWidth = _radius * 0.6f;
-                    DrawRect(new Rect2(-halfLen * 1.2f, -halfWidth * 1.65f * pulse, halfLen * 2.4f, halfWidth * 3.3f * pulse), _glowColor);
-                    DrawRect(new Rect2(-halfLen, -halfWidth, halfLen * 2f, halfWidth * 2f), _coreColor);
-                    DrawRect(new Rect2(-halfLen * 0.6f, -halfWidth * 0.45f, halfLen * 1.2f, halfWidth * 0.9f), Colors.White);
-                }
-                else
-                {
-                    DrawCircle(Vector2.Zero, _radius * 1.9f * pulse, _glowColor);
-                    DrawCircle(Vector2.Zero, _radius, _coreColor);
-                    DrawCircle(Vector2.Zero, _radius * 0.48f, Colors.White);
-                }
-                break;
-            }
+            return;
         }
 
-        DrawEnhancementOverlay(pulse);
-    }
-
-    private void DrawEnhancementOverlay(float pulse)
-    {
-        switch (VisualStyle)
+        // 离散 2px 对齐尾迹碎屑（4×4 → 2×2）
+        var drawCrumbs = Math.Min(_pixelSpec.TrailCrumbCount, _crumbCount);
+        for (var i = 0; i < drawCrumbs; i++)
         {
-            case ProjectileVisualStyle.Flame:
-                DrawArc(Vector2.Zero, MathF.Max(6.5f, _radius * 1.65f) * pulse, 0f, Mathf.Tau, 14,
-                    new Color("fb923c", 0.88f), 2.0f);
-                DrawRect(new Rect2(-_radius * 2.2f, -2.5f, _radius * 1.4f, 5f), new Color("ef4444", 0.85f));
-                break;
-            case ProjectileVisualStyle.Arcane:
-                DrawArc(Vector2.Zero, MathF.Max(7.0f, _radius * 1.8f) * pulse, _pulseTime * 0.6f, _pulseTime * 0.6f + Mathf.Tau, 12,
-                    new Color("e879f9", 0.90f), 1.8f);
-                var p = new Vector2(MathF.Cos(_pulseTime), MathF.Sin(_pulseTime)) * (_radius * 1.8f);
-                DrawCircle(p, 2.0f, new Color("f5d0fe"));
-                DrawCircle(-p, 2.0f, new Color("c084fc"));
-                break;
-            case ProjectileVisualStyle.Thunder:
-                var tr = MathF.Max(7.5f, _radius * 1.9f) * pulse;
-                DrawArc(Vector2.Zero, tr, 0f, Mathf.Tau, 16, new Color("38bdf8", 0.92f), 2.0f);
-                DrawLine(new Vector2(-tr, -3f), new Vector2(0f, 3f), new Color("fde047", 0.95f), 1.6f);
-                DrawLine(new Vector2(0f, 3f), new Vector2(tr, -3f), new Color("fde047", 0.95f), 1.6f);
-                break;
-            case ProjectileVisualStyle.Deflected:
-                var dr = MathF.Max(7.0f, _radius * 1.8f) * pulse;
-                DrawArc(Vector2.Zero, dr, 0f, Mathf.Tau, 16, new Color("f43f5e", 0.95f), 2.2f);
-                DrawCircle(Vector2.Zero, MathF.Max(3.5f, _radius * 0.72f), Colors.White);
-                break;
-            case ProjectileVisualStyle.FlameArcane:
+            var ringIndex = (_crumbHead + _crumbCount - 1 - i) % MaxTrailCrumbs;
+            var localPos = WorldToLocalOffset(_crumbRing[ringIndex]);
+            var size = i == 0 ? 4f : 2f;
+            var alpha = i == 0 ? 0.85f : (i == 1 ? 0.72f : 0.50f);
+            var baseCol = (_secondaryTrailColor.HasValue && (i & 1) == 1)
+                ? _secondaryTrailColor.Value
+                : (i == 1 ? _coreColor : _glowColor);
+            DrawPixelSquare(localPos, size, baseCol with { A = alpha });
+        }
+
+        // 强化元素尾迹火花（2×2 像素点）
+        for (var i = 0; i < _pixelSpec.EnhanceWakeSparkCount; i++)
+        {
+            var phase = _pulseTime * 0.65f + i * (Mathf.Tau / Math.Max(1, _pixelSpec.EnhanceWakeSparkCount));
+            var backX = -8f - i * 4f;
+            var sideY = MathF.Sin(phase) * 6f;
+            var sparkCol = i switch
             {
-                // 炽金橙外火环 + 旋转奥术紫内环 + 双色环绕光粒
-                var outerR = MathF.Max(8.5f, _radius * 2.15f) * pulse;
-                var innerR = MathF.Max(6.0f, _radius * 1.45f);
-                DrawArc(Vector2.Zero, outerR, 0f, Mathf.Tau, 18, new Color("fb923c", 0.94f), 2.2f);
-                DrawArc(Vector2.Zero, innerR, _pulseTime * 0.7f, _pulseTime * 0.7f + Mathf.Tau, 14,
-                    new Color("c084fc", 0.94f), 2.0f);
-                DrawRect(new Rect2(-_radius * 2.6f, -3f, _radius * 1.7f, 6f), new Color("f97316", 0.85f));
-                var orb = new Vector2(MathF.Cos(_pulseTime * 1.2f), MathF.Sin(_pulseTime * 1.2f)) * outerR;
-                DrawCircle(orb, 2.4f, new Color("fef08a"));
-                DrawCircle(-orb, 2.4f, new Color("e879f9"));
-                break;
-            }
-            case ProjectileVisualStyle.FlameThunder:
-            {
-                // 炽橙外环 + 青雷内弧 + 金青锯齿电火
-                var r = MathF.Max(8.5f, _radius * 2.1f) * pulse;
-                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 18, new Color("f97316", 0.92f), 2.2f);
-                DrawArc(Vector2.Zero, r * 0.74f, -_pulseTime * 0.8f, -_pulseTime * 0.8f + Mathf.Tau, 14,
-                    new Color("38bdf8", 0.94f), 1.9f);
-                DrawLine(new Vector2(-r, -3.5f), new Vector2(0f, 3.5f), new Color("7dd3fc", 0.95f), 1.8f);
-                DrawLine(new Vector2(0f, 3.5f), new Vector2(r, -3.5f), new Color("fde047", 0.95f), 1.8f);
-                break;
-            }
-            case ProjectileVisualStyle.ArcaneThunder:
-            {
-                var r = MathF.Max(8.2f, _radius * 2.05f) * pulse;
-                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 16, new Color("38bdf8", 0.92f), 2.0f);
-                DrawArc(Vector2.Zero, r * 0.72f, _pulseTime * 0.8f, _pulseTime * 0.8f + Mathf.Tau, 12,
-                    new Color("e879f9", 0.92f), 1.8f);
-                DrawLine(new Vector2(-r * 0.9f, -3f), new Vector2(r * 0.9f, 3f), new Color("f5d0fe", 0.92f), 1.5f);
-                break;
-            }
-            case ProjectileVisualStyle.TriElement:
-            {
-                var r = MathF.Max(9.2f, _radius * 2.3f) * pulse;
-                DrawArc(Vector2.Zero, r, 0f, Mathf.Tau, 20, new Color("fb923c", 0.95f), 2.3f);
-                DrawArc(Vector2.Zero, r * 0.76f, _pulseTime * 0.9f, _pulseTime * 0.9f + Mathf.Tau, 16,
-                    new Color("c084fc", 0.95f), 2.0f);
-                DrawLine(new Vector2(-r, -3.5f), new Vector2(0f, 3.5f), new Color("38bdf8", 0.96f), 1.8f);
-                DrawLine(new Vector2(0f, 3.5f), new Vector2(r, -3.5f), new Color("fde047", 0.96f), 1.8f);
-                var orb = new Vector2(MathF.Cos(_pulseTime * 1.3f), MathF.Sin(_pulseTime * 1.3f)) * r;
-                DrawCircle(orb, 2.4f, new Color("fef08a"));
-                DrawCircle(-orb, 2.4f, new Color("7dd3fc"));
-                break;
-            }
+                0 => _glowColor with { A = 0.95f },
+                1 => (_secondaryTrailColor ?? _coreColor) with { A = 0.95f },
+                _ => new Color("fef08a", 0.95f),
+            };
+            DrawPixelSquare(new Vector2(backX, sideY), 2f, sparkCol);
         }
     }
 }

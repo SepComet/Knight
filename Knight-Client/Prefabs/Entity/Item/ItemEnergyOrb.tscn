@@ -1,12 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://bp101pgvm20n4"]
 
+[ext_resource type="Texture2D" uid="uid://bx62lvk77qofp" path="res://Textures/Items/EnergyOrb.png" id="2_xbda8"]
 [ext_resource type="PackedScene" path="res://Prefabs/Entity/BattlePickup.tscn" id="base"]
-[ext_resource type="Texture2D" path="res://Textures/Items/EnergyOrb.svg" id="tex"]
 
-[node name="ItemEnergyOrb" instance=ExtResource("base")]
+[node name="ItemEnergyOrb" unique_id=392918839 instance=ExtResource("base")]
 AccentColor = Color(0.219608, 0.741176, 0.972549, 1)
 
 [node name="Sprite" parent="." index="0"]
-texture_filter = 2
-scale = Vector2(0.75, 0.75)
-texture = ExtResource("tex")
+texture = ExtResource("2_xbda8")

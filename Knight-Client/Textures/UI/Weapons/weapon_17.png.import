@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crsh7b7wahtxf"
-path="res://.godot/imported/EnergyOrb.svg-7b3b0a822db8d1f42b1ff5d039a7abf5.ctex"
+uid="uid://b5mf301qjs1e1"
+path="res://.godot/imported/weapon_17.png-e4fd8df3525bb03456e437241dd12933.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Textures/Items/EnergyOrb.svg"
-dest_files=["res://.godot/imported/EnergyOrb.svg-7b3b0a822db8d1f42b1ff5d039a7abf5.ctex"]
+source_file="res://Textures/UI/Weapons/weapon_17.png"
+dest_files=["res://.godot/imported/weapon_17.png-e4fd8df3525bb03456e437241dd12933.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

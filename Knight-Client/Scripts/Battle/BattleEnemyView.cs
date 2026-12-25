@@ -78,16 +78,143 @@ public static class BossMechVisualResolver
     }
 }
 
+/// <summary>敌怪/Boss 覆盖层像素化视觉规划结果（纯 C#，可脱离 Godot 单元测试）。</summary>
+public readonly record struct EnemyOverlayVisualPlan(
+    bool ShowEliteCrown,
+    int Phase2EmberCount,
+    bool ShowDirectionalFrontShield,
+    bool ShowRearWeakpointCore,
+    bool ShowInvulnerableHex,
+    int TotemOrbitPlateCount,
+    bool ShowVulnerableCrown,
+    int EnragedSparkCount,
+    bool UsesFullCircleArcs);
+
+/// <summary>敌怪/Boss 覆盖层像素化视觉规划器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class EnemyOverlayVisualPlanner
+{
+    public static EnemyOverlayVisualPlan Resolve(bool isElite, bool isPhase2, bool isInvulnerable, uint bossMechFlags)
+    {
+        var mech = BossMechVisualResolver.Resolve(bossMechFlags);
+        return new EnemyOverlayVisualPlan(
+            ShowEliteCrown: isElite,
+            Phase2EmberCount: isPhase2 ? 4 : 0,
+            ShowDirectionalFrontShield: mech.FrontShield,
+            ShowRearWeakpointCore: mech.BackWeakpoint,
+            ShowInvulnerableHex: isInvulnerable,
+            TotemOrbitPlateCount: mech.TotemLinked ? 4 : 0,
+            ShowVulnerableCrown: mech.Vulnerable,
+            EnragedSparkCount: mech.Enraged ? 6 : 0,
+            UsesFullCircleArcs: false);
+    }
+}
+
+/// <summary>敌怪/Boss 精灵帧与朝向纯解析结果（纯 C#，可脱离 Godot 单元测试）。</summary>
+public readonly record struct EnemySpriteAnimFrame(int Frame, bool FlipH, int DirectionColumn);
+
+/// <summary>
+/// 敌怪/Boss 精灵动画解析器（纯 C#，可脱离 Godot 单元测试）。
+/// - 4x4 方向表（Ninja Adventure 小怪）：列 0..3 = [下/+Y, 上/-Y, 左/-X, 右/+X]，行 0..3 = 行走帧；始终 FlipH = false。
+/// - 1xN 单行表（Boss Idle.png）：无论是否移动都持续循环，水平朝向通过 FlipH 翻转。
+/// </summary>
+public static class EnemySpriteAnimator
+{
+    private const float AxisHysteresis = 0.08f;
+    private const float AxisDirectionDeadzone = 0.05f;
+    private const float SingleRowFlipDeadzone = 0.1f;
+
+    public static EnemySpriteAnimFrame Resolve(
+        int hframes,
+        int vframes,
+        float facingRadians,
+        bool moving,
+        float walkAnimTime,
+        float idleAnimTime,
+        int previousDirectionColumn = 0,
+        bool previousFlipH = false,
+        float walkFps = 7.5f,
+        float idleFps = 7.0f)
+    {
+        // Case A: 4-dir multi-row sprite sheet (Ninja Adventure 4x4).
+        if (hframes == 4 && vframes > 1)
+        {
+            var prevCol = previousDirectionColumn is >= 0 and <= 3 ? previousDirectionColumn : 0;
+            var col = ResolveDirectionColumn(facingRadians, prevCol);
+            var row = moving ? ComputeFrameIndex(walkAnimTime, walkFps, vframes) : 0;
+            return new EnemySpriteAnimFrame(col + row * hframes, FlipH: false, DirectionColumn: col);
+        }
+
+        var flipH = ResolveSingleRowFlipH(facingRadians, previousFlipH);
+
+        // Case B: Single-row multi-frame sprite sheet (Boss Idle.png, 1x5 / 1x12).
+        if (vframes == 1 && hframes > 1)
+        {
+            var frame = ComputeFrameIndex(idleAnimTime, idleFps, hframes);
+            return new EnemySpriteAnimFrame(frame, flipH, 0);
+        }
+
+        // Case C: Fallback single-frame or invalid dimensions.
+        return new EnemySpriteAnimFrame(0, flipH, 0);
+    }
+
+    private static int ResolveDirectionColumn(float facingRadians, int prevCol)
+    {
+        if (!float.IsFinite(facingRadians))
+            return prevCol;
+
+        var cos = MathF.Cos(facingRadians);
+        var sin = MathF.Sin(facingRadians);
+        var ax = MathF.Abs(cos);
+        var ay = MathF.Abs(sin);
+
+        if (prevCol is 2 or 3)
+        {
+            if (ay > ax + AxisHysteresis)
+                return sin >= 0f ? 0 : 1;
+            return cos < -AxisDirectionDeadzone ? 2 : (cos > AxisDirectionDeadzone ? 3 : prevCol);
+        }
+
+        if (ax > ay + AxisHysteresis)
+            return cos < 0f ? 2 : 3;
+        return sin < -AxisDirectionDeadzone ? 1 : (sin > AxisDirectionDeadzone ? 0 : prevCol);
+    }
+
+    private static bool ResolveSingleRowFlipH(float facingRadians, bool previousFlipH)
+    {
+        if (!float.IsFinite(facingRadians))
+            return previousFlipH;
+
+        var cos = MathF.Cos(facingRadians);
+        if (MathF.Abs(cos) > SingleRowFlipDeadzone)
+            return cos < 0f;
+
+        return previousFlipH;
+    }
+
+    private static int ComputeFrameIndex(float time, float fps, int frameCount)
+    {
+        if (frameCount <= 1 || time <= 0f || fps <= 0f || !float.IsFinite(time) || !float.IsFinite(fps))
+            return 0;
+
+        var scaled = (double)time * fps;
+        if (!double.IsFinite(scaled) || scaled <= 0d)
+            return 0;
+
+        var index = (int)(Math.Floor(scaled) % frameCount);
+        return index >= 0 ? index : index + frameCount;
+    }
+}
+
 /// <summary>
 /// 小怪与 Boss 实体视图（实现 <see cref="IBattleEntityView"/>）。
 /// - 存活时加入 "attackable" 组供触屏自动瞄准（<see cref="SepCore.Gameplay.Player.PlayerAim"/>）；
-/// - 按 <see cref="GameCatalog"/> 区分 7 种普通怪、精英词条（StatusFlagElite=16）光环与 2 种 Boss（101 地牢领主 / 102 虚空大法师）。
+/// - 按 <see cref="GameCatalog"/> 区分 12 种小怪、精英词条（StatusFlagElite=16）光环与 6 种 Boss，并渲染协作机制视觉（前盾/背弱点/图腾减伤环/破防易伤/狂暴气场）。
 /// </summary>
 public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
 {
+    public const uint StatusInvulnerable = GameCatalog.StatusFlagInvulnerable;
     public const uint StatusBossPhase2 = GameCatalog.StatusFlagBossPhase2;
     public const uint StatusElite = GameCatalog.StatusFlagElite;
-    public const uint StatusInvulnerable = GameCatalog.StatusFlagInvulnerable;
 
     [Export] public float RadiusPixels { get; set; } = 14f;
     [Export] public Color FallbackColor { get; set; } = new("e05a47");
@@ -121,6 +248,10 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
     private float _phasePulseTime;
     private float _facingRadians;
     private bool _moving;
+    private float _walkAnimTime;
+    private float _idleAnimTime;
+    private int _directionCol;
+    private bool _flipH;
     private Vector2 _squashScale = Vector2.One;
 
     public override void _Ready()
@@ -167,6 +298,10 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         MaxHp = Math.Max(1, maxHp > 0 ? maxHp : Math.Max(1, hp > 0 ? hp : spec.MaxHp));
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         Alive = CurrentHp > 0;
+        _walkAnimTime = 0f;
+        _idleAnimTime = 0f;
+        _directionCol = 0;
+        _flipH = false;
 
         EnsureSprite();
         if (_sprite != null && IsInstanceValid(_sprite))
@@ -189,7 +324,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         CurrentHp = Math.Clamp(hp, 0, MaxHp);
         IsPhase2 = IsBoss && (statusFlags & StatusBossPhase2) != 0;
         IsElite = !IsBoss && (statusFlags & StatusElite) != 0;
-        IsInvulnerable = (statusFlags & StatusInvulnerable) != 0;
+        IsInvulnerable = (statusFlags & GameCatalog.StatusFlagInvulnerable) != 0;
         if (CurrentHp <= 0)
             Alive = false;
 
@@ -300,17 +435,33 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             needsRedraw = true;
         }
 
-        if ((IsPhase2 || IsElite || MarkMask != 0 || ElementStatusMask != 0) && Alive)
+        if ((IsPhase2 || IsElite || IsInvulnerable || MarkMask != 0 || ElementStatusMask != 0 || BossMechFlags != 0) && Alive)
         {
             _phasePulseTime += dt * 4.5f;
             needsRedraw = true;
         }
 
+        if (Alive)
+        {
+            _idleAnimTime += dt * (_moving ? 1.15f : 1.0f);
+            _walkAnimTime = _moving ? _walkAnimTime + dt : 0f;
+        }
+
         if (_sprite != null && IsInstanceValid(_sprite) && _sprite.Visible)
         {
-            var facingX = MathF.Cos(_facingRadians);
-            if (MathF.Abs(facingX) > 0.1f)
-                _sprite.FlipH = facingX < 0f;
+            var anim = EnemySpriteAnimator.Resolve(
+                _sprite.Hframes,
+                _sprite.Vframes,
+                _facingRadians,
+                _moving,
+                _walkAnimTime,
+                _idleAnimTime,
+                _directionCol,
+                _flipH);
+            _directionCol = anim.DirectionColumn;
+            _flipH = anim.FlipH;
+            _sprite.Frame = anim.Frame;
+            _sprite.FlipH = anim.FlipH;
 
             _sprite.Scale = new Vector2(BattlePixelScale.Sprite * _squashScale.X, BattlePixelScale.Sprite * _squashScale.Y);
 
@@ -334,14 +485,36 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
                     baseModulate = baseModulate.Lerp(new Color("cffafe"), 0.25f + 0.20f * pulse);
             }
 
-            _sprite.Modulate = baseModulate;
+            if (BossMechFlags != 0 && Alive)
+            {
+                var mech = BossMechVisualResolver.Resolve(BossMechFlags);
+                var mechPulse = 0.5f + 0.5f * MathF.Sin(_phasePulseTime * 2.4f);
+                if (mech.Enraged)
+                    baseModulate = baseModulate.Lerp(new Color("ef4444"), 0.28f + 0.20f * mechPulse);
+                else if (mech.Vulnerable)
+                    baseModulate = baseModulate.Lerp(new Color("e879f9"), 0.25f + 0.18f * mechPulse);
+            }
 
-            if (_moving && _sprite.Hframes * _sprite.Vframes > 1)
-                _sprite.Frame = (int)(Time.GetTicksMsec() / 160UL) % Math.Max(1, _sprite.Hframes);
+            if (IsInvulnerable && Alive)
+            {
+                var invulnPulse = 0.5f + 0.5f * MathF.Sin(_phasePulseTime * 2.6f);
+                baseModulate = baseModulate.Lerp(new Color("f3e8ff"), 0.28f + 0.16f * invulnPulse);
+            }
+
+            _sprite.Modulate = baseModulate;
         }
 
         if (needsRedraw)
             QueueRedraw();
+    }
+
+    private static float Snap2(float v) => MathF.Round(v * 0.5f) * 2f;
+
+    private void DrawPixelSquare(Vector2 center, float size, Color color)
+    {
+        var s = MathF.Max(2f, Snap2(size));
+        var half = s * 0.5f;
+        DrawRect(new Rect2(Snap2(center.X) - half, Snap2(center.Y) - half, s, s), color);
     }
 
     public override void _Draw()
@@ -349,34 +522,226 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         if (!Alive)
             return;
 
-        // 脚底阴影
-        DrawCircle(new Vector2(0, RadiusPixels * 0.55f), RadiusPixels * 0.75f, new Color(0f, 0f, 0f, 0.35f));
+        var overlay = EnemyOverlayVisualPlanner.Resolve(IsElite, IsPhase2, IsInvulnerable, BossMechFlags);
 
-        // 精英怪金色脉冲光环
-        if (IsElite)
-        {
-            var pulse = 1.0f + 0.12f * MathF.Sin(_phasePulseTime);
-            DrawArc(Vector2.Zero, RadiusPixels * 1.28f * pulse, 0f, Mathf.Tau, 24, new Color("facc15", 0.9f), 2.2f);
-        }
+        // 脚底像素阶梯阴影（2px 网格对齐）
+        var shadowHalf = MathF.Max(8f, Snap2(RadiusPixels * 0.75f));
+        var shadowInnerHalf = MathF.Max(6f, shadowHalf - 2f);
+        var shadowY = Snap2(RadiusPixels * 0.55f);
+        var shadowColor = new Color(0f, 0f, 0f, 0.35f);
+        DrawRect(new Rect2(-shadowHalf, shadowY - 2f, shadowHalf * 2f, 4f), shadowColor);
+        DrawRect(new Rect2(-shadowInnerHalf, shadowY + 2f, shadowInnerHalf * 2f, 2f), shadowColor);
 
-        // Boss 二阶段脉冲光环（颜色由预制体导出属性 Phase2AuraColor 驱动）
-        if (IsPhase2)
-        {
-            var pulse = 1.0f + 0.14f * MathF.Sin(_phasePulseTime);
-            var ringColor = new Color(Phase2AuraColor.R, Phase2AuraColor.G, Phase2AuraColor.B, 0.88f);
-            DrawArc(Vector2.Zero, RadiusPixels * 1.35f * pulse, 0f, Mathf.Tau, 28, ringColor, 2.5f);
-        }
-
-        // 无贴图兜底绘制
+        // 无贴图兜底绘制（供纯代码占位靶等使用）
         if (_sprite == null || !_sprite.Visible)
         {
             var bodyColor = _hitFlashTimer > 0f ? Colors.White : (IsPhase2 ? Phase2AuraColor : FallbackColor);
-            DrawCircle(Vector2.Zero, RadiusPixels, bodyColor);
-            DrawArc(Vector2.Zero, RadiusPixels, 0f, Mathf.Tau, 20, new Color("1b1b22"), 1.5f);
+            var half = MathF.Max(6f, Snap2(RadiusPixels * 0.85f));
+            DrawRect(new Rect2(-half - 2f, -half - 2f, (half + 2f) * 2f, (half + 2f) * 2f), new Color("1b1b22"));
+            DrawRect(new Rect2(-half, -half, half * 2f, half * 2f), bodyColor);
         }
 
+        // 精英怪头顶三尖像素金冠 + 2 颗缓慢升起的金粒子（有共享标记时上移避让）
+        if (overlay.ShowEliteCrown)
+        {
+            var crownY = Snap2(-RadiusPixels - (MarkMask != 0 ? 28f : 12f));
+            var backing = new Color("14161f", 0.96f);
+            var gold = new Color("facc15");
+            var tip = new Color("fef08a");
+
+            DrawRect(new Rect2(-10f, crownY - 2f, 20f, 8f), backing);
+            DrawRect(new Rect2(-10f, crownY - 6f, 6f, 4f), backing);
+            DrawRect(new Rect2(-4f, crownY - 8f, 8f, 6f), backing);
+            DrawRect(new Rect2(4f, crownY - 6f, 6f, 4f), backing);
+
+            DrawRect(new Rect2(-8f, crownY, 16f, 4f), gold);
+            DrawRect(new Rect2(-8f, crownY - 2f, 4f, 2f), gold);
+            DrawRect(new Rect2(-2f, crownY - 4f, 4f, 4f), gold);
+            DrawRect(new Rect2(4f, crownY - 2f, 4f, 2f), gold);
+
+            DrawRect(new Rect2(-8f, crownY - 4f, 2f, 2f), tip);
+            DrawRect(new Rect2(-2f, crownY - 6f, 2f, 2f), tip);
+            DrawRect(new Rect2(6f, crownY - 4f, 2f, 2f), tip);
+
+            for (var i = 0; i < 2; i++)
+            {
+                var phase = (_phasePulseTime * 0.35f + i * 0.5f) % 1f;
+                var mx = Snap2((i == 0 ? -1f : 1f) * (RadiusPixels * 0.8f));
+                var my = Snap2(RadiusPixels * 0.25f - phase * (RadiusPixels * 1.4f));
+                var alpha = (1f - phase) * 0.9f;
+                DrawPixelSquare(new Vector2(mx, my), 2f, gold with { A = alpha });
+            }
+        }
+
+        // Boss 二阶段：4 颗升腾像素余烬（颜色由预制体导出属性 Phase2AuraColor 驱动）
+        if (overlay.Phase2EmberCount > 0)
+        {
+            for (var i = 0; i < overlay.Phase2EmberCount; i++)
+            {
+                var phase = (_phasePulseTime * 0.55f + i * 0.25f) % 1f;
+                var sideOffset = (i - 1.5f) * (RadiusPixels * 0.45f);
+                var sway = MathF.Sin(_phasePulseTime * 1.1f + i * 1.9f) * 3f;
+                var pos = new Vector2(
+                    Snap2(sideOffset + sway),
+                    Snap2(RadiusPixels * 0.5f - phase * (RadiusPixels * 1.8f)));
+                var size = phase < 0.55f ? 4f : 2f;
+                var alpha = (1f - phase * 0.85f) * 0.95f;
+                DrawPixelSquare(pos, size, Phase2AuraColor with { A = alpha });
+            }
+        }
+
+        DrawBossMechs(overlay);
+        if (overlay.ShowInvulnerableHex)
+            DrawInvulnerableShield();
         DrawElementStatuses();
         DrawSharedMarks();
+    }
+
+    /// <summary>绘制虚空母巢等无敌状态的高辨识度紫白六角无敌屏障框（无实心底晕与外圈断弧）。</summary>
+    private void DrawInvulnerableShield()
+    {
+        var t = _phasePulseTime;
+        var pulse = 0.5f + 0.5f * MathF.Sin(t * 2.5f);
+        var hexRadius = RadiusPixels * (1.38f + 0.06f * pulse);
+        var violetEdge = new Color("c084fc", 0.94f);
+        var whiteCore = new Color("f5f3ff", 0.96f);
+
+        // 旋转六角无敌屏障主框（紫边 + 亮白内芯）
+        var rot = t * 0.35f;
+        var pts = new Vector2[6];
+        for (var i = 0; i < 6; i++)
+        {
+            var ang = rot + i * (Mathf.Tau / 6f);
+            pts[i] = Vector2.FromAngle(ang) * hexRadius;
+        }
+        for (var i = 0; i < 6; i++)
+        {
+            var a = pts[i];
+            var b = pts[(i + 1) % 6];
+            DrawLine(a, b, violetEdge, 3.6f);
+            DrawLine(a, b, whiteCore, 2.0f);
+        }
+
+        // 六角顶点像素能量块
+        for (var i = 0; i < 6; i++)
+        {
+            DrawPixelSquare(pts[i], 4f, violetEdge);
+            DrawPixelSquare(pts[i], 2f, Colors.White);
+        }
+    }
+
+    private void DrawBossMechs(EnemyOverlayVisualPlan overlay)
+    {
+        if (BossMechFlags == 0u)
+            return;
+
+        var t = _phasePulseTime;
+        var pulse = 0.5f + 0.5f * MathF.Sin(t * 2.0f);
+
+        // 1. BossMechEnraged (16)：6 颗快速升腾的猩红/炽橙狂暴像素余烬
+        if (overlay.EnragedSparkCount > 0)
+        {
+            var crimson = new Color("ef4444");
+            var orange = new Color("f97316");
+            for (var i = 0; i < overlay.EnragedSparkCount; i++)
+            {
+                var phase = (t * 0.95f + i * (1f / overlay.EnragedSparkCount)) % 1f;
+                var xSpread = (i - (overlay.EnragedSparkCount - 1) * 0.5f) * (RadiusPixels * 0.36f);
+                var sway = MathF.Sin(t * 2.2f + i * 1.7f) * 3f;
+                var pos = new Vector2(
+                    Snap2(xSpread + sway),
+                    Snap2(RadiusPixels * 0.55f - phase * (RadiusPixels * 2.0f)));
+                var size = phase < 0.5f ? 4f : 2f;
+                var col = (i & 1) == 0 ? crimson : orange;
+                var alpha = (1f - phase * 0.85f) * 0.95f;
+                DrawPixelSquare(pos, size, col with { A = alpha });
+            }
+        }
+
+        // 2. BossMechTotemLinked (4)：4 块环绕冰蓝像素减伤护盾板
+        if (overlay.TotemOrbitPlateCount > 0)
+        {
+            var orbitR = RadiusPixels * 1.24f;
+            var iceBlue = new Color("38bdf8", 0.94f);
+            var iceBright = new Color("e0f2fe", 0.98f);
+            for (var i = 0; i < overlay.TotemOrbitPlateCount; i++)
+            {
+                var ang = -t * 0.7f + i * (Mathf.Tau / overlay.TotemOrbitPlateCount);
+                var platePos = new Vector2(
+                    Snap2(MathF.Cos(ang) * orbitR),
+                    Snap2(MathF.Sin(ang) * orbitR));
+                DrawPixelSquare(platePos, 4f, iceBlue);
+                DrawRect(new Rect2(platePos.X - 2f, platePos.Y - 2f, 2f, 2f), iceBright);
+            }
+        }
+
+        // 3. BossMechVulnerable (8)：头顶阶梯像素破防徽章 + 四角 2px 易伤刻度（纯视觉，零伤害数字）
+        if (overlay.ShowVulnerableCrown)
+        {
+            var purple = new Color("c084fc");
+            var gold = new Color("facc15");
+            var bright = new Color("fef08a");
+            var crownY = Snap2(-RadiusPixels - 14f - (pulse > 0.6f ? 2f : 0f));
+
+            DrawPixelSquare(new Vector2(0f, crownY), 8f, purple);
+            DrawPixelSquare(new Vector2(0f, crownY), 4f, gold);
+            DrawRect(new Rect2(-2f, crownY - 2f, 2f, 2f), bright);
+
+            var corner = MathF.Max(8f, Snap2(RadiusPixels * 1.1f));
+            foreach (var sx in new[] { -1f, 1f })
+            {
+                foreach (var sy in new[] { -1f, 1f })
+                {
+                    var cx = sx * corner;
+                    var cy = sy * corner;
+                    DrawRect(new Rect2(cx - (sx > 0f ? 4f : 0f), cy - (sy > 0f ? 2f : 0f), 4f, 2f), gold);
+                    DrawRect(new Rect2(cx - (sx > 0f ? 2f : 0f), cy - (sy > 0f ? 4f : 0f), 2f, 4f), purple);
+                }
+            }
+        }
+
+        // 4. BossMechFrontShield (1)：在敌怪/Boss 面向侧保留 ~110° 银金弧形重盾 + 4×4 金色铆钉
+        if (overlay.ShowDirectionalFrontShield)
+        {
+            const float halfSpan = 0.96f; // ~110° 正面重盾覆盖
+            var shieldR = RadiusPixels * 1.18f + 2.5f;
+            var silver = new Color("cbd5e1");
+            var goldTrim = new Color("facc15");
+
+            DrawArc(Vector2.Zero, shieldR, _facingRadians - halfSpan, _facingRadians + halfSpan, 18,
+                new Color(goldTrim.R, goldTrim.G, goldTrim.B, 0.94f), 6.0f);
+            DrawArc(Vector2.Zero, shieldR, _facingRadians - halfSpan + 0.06f, _facingRadians + halfSpan - 0.06f, 18,
+                new Color(silver.R, silver.G, silver.B, 0.96f), 3.6f);
+
+            foreach (var sign in new[] { -1f, 1f })
+            {
+                var endA = _facingRadians + halfSpan * sign;
+                var tip = Vector2.FromAngle(endA) * shieldR;
+                DrawPixelSquare(tip, 4f, goldTrim);
+            }
+        }
+
+        // 5. BossMechBackWeakpoint (2)：在重甲巨像背后绘制脉动阶梯像素弱点核心 + 4 颗白色锁定像素
+        if (overlay.ShowRearWeakpointCore)
+        {
+            var backAngle = _facingRadians + MathF.PI;
+            var backRaw = Vector2.FromAngle(backAngle) * (RadiusPixels * 0.95f);
+            var backPos = new Vector2(Snap2(backRaw.X), Snap2(backRaw.Y));
+            var orange = new Color("f97316");
+            var gold = new Color("fbbf24");
+            var core = new Color("fef9c3");
+            var outerSize = pulse > 0.5f ? 10f : 8f;
+
+            DrawPixelSquare(backPos, outerSize, orange);
+            DrawPixelSquare(backPos, 6f, gold);
+            DrawPixelSquare(backPos, 2f, core);
+
+            var lockOffset = pulse > 0.5f ? 8f : 6f;
+            DrawPixelSquare(backPos + new Vector2(lockOffset, 0f), 2f, Colors.White);
+            DrawPixelSquare(backPos + new Vector2(-lockOffset, 0f), 2f, Colors.White);
+            DrawPixelSquare(backPos + new Vector2(0f, lockOffset), 2f, Colors.White);
+            DrawPixelSquare(backPos + new Vector2(0f, -lockOffset), 2f, Colors.White);
+        }
     }
 
     private void DrawElementStatuses()
@@ -386,147 +751,125 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
 
         var status = ElementStatusVisualResolver.Resolve(ElementStatusMask, MarkMask);
         var t = _phasePulseTime;
-        var pulse = 0.5f + 0.5f * MathF.Sin(t * 2.4f);
 
-        // 1. 冰冻 (Freeze=2)：冰蓝霜晶六角环 + 4 颗霜晶菱形（支持多状态共存）
+        // 1. 冰冻 (Freeze=2)：4 朵环绕 2px 对齐像素冰晶十字（支持多状态共存）
         if (status.Freeze)
         {
-            var r = RadiusPixels * 1.18f;
-            var iceOuter = new Color("38bdf8", 0.85f);
-            var iceBright = new Color("e0f2fe", 0.92f);
-            var hex = new Vector2[7];
-            for (var i = 0; i <= 6; i++)
-            {
-                var ang = i * (Mathf.Tau / 6f) + t * 0.25f;
-                hex[i] = new Vector2(MathF.Cos(ang) * r, MathF.Sin(ang) * r * 0.72f + RadiusPixels * 0.28f);
-            }
-            for (var i = 0; i < 6; i++)
-                DrawLine(hex[i], hex[i + 1], iceOuter, 2.0f);
-
+            var iceOuter = new Color("38bdf8", 0.94f);
+            var iceBright = new Color("e0f2fe", 0.98f);
+            var rx = RadiusPixels * 0.95f;
+            var ry = RadiusPixels * 0.8f;
             for (var i = 0; i < 4; i++)
             {
-                var ang = i * (MathF.PI * 0.5f) + 0.4f;
-                var c = new Vector2(MathF.Cos(ang) * (RadiusPixels * 0.95f), MathF.Sin(ang) * (RadiusPixels * 0.85f));
-                DrawDiamond(c, 3.2f + 0.6f * pulse, iceBright, iceOuter);
+                var ang = i * (MathF.PI * 0.5f) + t * 0.45f;
+                var c = new Vector2(
+                    Snap2(MathF.Cos(ang) * rx),
+                    Snap2(MathF.Sin(ang) * ry));
+                DrawPixelSquare(c, 2f, iceBright);
+                DrawPixelSquare(c + new Vector2(-2f, 0f), 2f, iceOuter);
+                DrawPixelSquare(c + new Vector2(2f, 0f), 2f, iceOuter);
+                DrawPixelSquare(c + new Vector2(0f, -2f), 2f, iceOuter);
+                DrawPixelSquare(c + new Vector2(0f, 2f), 2f, iceOuter);
             }
         }
 
-        // 2. 灼烧 (Burn=1)：暖橙脉动底晕 + 周身跳动橙红像素火苗粒子
+        // 2. 灼烧 (Burn=1)：4 颗升腾 2px 对齐像素火苗方块
         if (status.Burn)
         {
-            DrawArc(Vector2.Zero, RadiusPixels * (1.05f + 0.10f * pulse), 0f, Mathf.Tau, 20,
-                new Color("f97316", 0.45f + 0.30f * pulse), 2.0f);
-            for (var i = 0; i < 5; i++)
-            {
-                var phase = (t * 0.72f + i * 0.21f) % 1f;
-                var ang = i * (Mathf.Tau / 5f) + MathF.Sin(t * 1.4f + i) * 0.35f;
-                var baseX = MathF.Cos(ang) * (RadiusPixels * 0.82f);
-                var baseY = MathF.Sin(ang) * (RadiusPixels * 0.55f) - phase * (RadiusPixels * 0.95f);
-                var flameSize = (1f - phase * 0.55f) * 4.2f;
-                var outerCol = new Color("ef4444", (1f - phase) * 0.92f);
-                var midCol = new Color("f97316", (1f - phase) * 0.95f);
-                var coreCol = new Color("fef08a", (1f - phase) * 0.98f);
-                var pos = new Vector2(baseX, baseY);
-                DrawDiamond(pos, flameSize, midCol, outerCol);
-                DrawRect(new Rect2(pos - new Vector2(1.2f, 1.2f), new Vector2(2.4f, 2.4f)), coreCol);
-            }
-        }
-
-        // 3. 中毒 (Poison=8)：酸绿上升毒泡 + 酸绿柔和边晕
-        if (status.Poison)
-        {
-            DrawArc(Vector2.Zero, RadiusPixels * 0.96f, 0f, Mathf.Tau, 18,
-                new Color("4ade80", 0.38f + 0.20f * pulse), 1.6f);
             for (var i = 0; i < 4; i++)
             {
-                var phase = (t * 0.52f + i * 0.27f) % 1f;
-                var sway = MathF.Sin(t * 1.8f + i * 1.7f) * 3.5f;
-                var x = ((i - 1.5f) * RadiusPixels * 0.46f) + sway;
-                var y = RadiusPixels * 0.55f - phase * (RadiusPixels * 1.75f);
-                var bubbleR = 2.1f + (i % 2) * 1.0f - phase * 0.6f;
-                var alpha = (1f - phase) * 0.90f;
-                DrawCircle(new Vector2(x, y), bubbleR, new Color("4ade80", alpha * 0.68f));
-                DrawArc(new Vector2(x, y), bubbleR, 0f, Mathf.Tau, 10, new Color("bef264", alpha), 1.1f);
+                var phase = (t * 0.72f + i * 0.25f) % 1f;
+                var ang = i * (MathF.PI * 0.5f) + MathF.Sin(t * 1.4f + i) * 0.3f;
+                var pos = new Vector2(
+                    Snap2(MathF.Cos(ang) * (RadiusPixels * 0.78f)),
+                    Snap2(RadiusPixels * 0.4f - phase * (RadiusPixels * 1.35f)));
+                var alpha = (1f - phase * 0.8f) * 0.95f;
+                if (phase < 0.55f)
+                {
+                    DrawPixelSquare(pos, 4f, new Color("f97316", alpha));
+                    DrawPixelSquare(pos, 2f, new Color("fef08a", alpha));
+                }
+                else
+                {
+                    DrawPixelSquare(pos, 2f, new Color("ef4444", alpha));
+                }
             }
         }
 
-        // 4. 感电 (Shock=4)：青白锯齿电弧闪烁
+        // 3. 中毒 (Poison=8)：4 颗升腾 2px 对齐像素毒液方块（左上 2×2 高光）
+        if (status.Poison)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var phase = (t * 0.52f + i * 0.25f) % 1f;
+                var sway = MathF.Sin(t * 1.8f + i * 1.7f) * 3f;
+                var pos = new Vector2(
+                    Snap2((i - 1.5f) * (RadiusPixels * 0.46f) + sway),
+                    Snap2(RadiusPixels * 0.5f - phase * (RadiusPixels * 1.65f)));
+                var alpha = (1f - phase * 0.8f) * 0.92f;
+                DrawRect(new Rect2(pos.X - 2f, pos.Y - 2f, 4f, 4f), new Color("4ade80", alpha));
+                DrawRect(new Rect2(pos.X - 2f, pos.Y - 2f, 2f, 2f), new Color("dcfce7", alpha));
+            }
+        }
+
+        // 4. 感电 (Shock=4)：2 条闪烁锯齿电弧（顶点 2px 对齐，加粗外 3.0 / 内 2.0）
         if (status.Shock)
         {
             var flickerStep = (int)(t * 3.2f);
-            var cyan = new Color("38bdf8", 0.92f);
+            var cyan = new Color("38bdf8", 0.94f);
             var bright = new Color("f0f9ff", 0.98f);
             for (var b = 0; b < 2; b++)
             {
                 var a0 = (flickerStep * 1.7f + b * MathF.PI) % Mathf.Tau;
                 var a1 = a0 + 1.85f + (b == 0 ? 0.3f : -0.25f);
-                var p0 = Vector2.FromAngle(a0) * (RadiusPixels * 1.02f);
-                var p3 = Vector2.FromAngle(a1) * (RadiusPixels * 1.02f);
-                var midDir = (p0 + p3).Normalized();
+                var p0Raw = Vector2.FromAngle(a0) * (RadiusPixels * 1.02f);
+                var p3Raw = Vector2.FromAngle(a1) * (RadiusPixels * 1.02f);
+                var midDir = (p0Raw + p3Raw).Normalized();
                 var perp = new Vector2(-midDir.Y, midDir.X);
-                var jag = ((flickerStep + b) & 1) == 0 ? 5.2f : -5.2f;
-                var p1 = p0.Lerp(p3, 0.35f) + perp * jag;
-                var p2 = p0.Lerp(p3, 0.70f) - perp * (jag * 0.85f);
+                var jag = ((flickerStep + b) & 1) == 0 ? 6f : -6f;
+                var p0 = new Vector2(Snap2(p0Raw.X), Snap2(p0Raw.Y));
+                var p1Raw = p0Raw.Lerp(p3Raw, 0.35f) + perp * jag;
+                var p2Raw = p0Raw.Lerp(p3Raw, 0.70f) - perp * (jag * 0.8f);
+                var p1 = new Vector2(Snap2(p1Raw.X), Snap2(p1Raw.Y));
+                var p2 = new Vector2(Snap2(p2Raw.X), Snap2(p2Raw.Y));
+                var p3 = new Vector2(Snap2(p3Raw.X), Snap2(p3Raw.Y));
 
-                DrawLine(p0, p1, cyan, 2.4f);
-                DrawLine(p1, p2, cyan, 2.4f);
-                DrawLine(p2, p3, cyan, 2.4f);
-                DrawLine(p0, p1, bright, 1.1f);
-                DrawLine(p1, p2, bright, 1.1f);
-                DrawLine(p2, p3, bright, 1.1f);
+                DrawLine(p0, p1, cyan, 3.0f);
+                DrawLine(p1, p2, cyan, 3.0f);
+                DrawLine(p2, p3, cyan, 3.0f);
+                DrawLine(p0, p1, bright, 2.0f);
+                DrawLine(p1, p2, bright, 2.0f);
+                DrawLine(p2, p3, bright, 2.0f);
             }
         }
 
-        // 5. 眩晕 (Stun=16)：头顶旋转金黄眩晕星环
+        // 5. 眩晕 (Stun=16)：头顶 3 颗环绕像素星十字（无椭圆轨道线）
         if (status.Stun)
         {
-            var orbitCenter = new Vector2(0f, -RadiusPixels - 4f);
+            var orbitCenter = new Vector2(0f, Snap2(-RadiusPixels - 4f));
             var rx = RadiusPixels * 0.82f;
-            var ry = 4.2f;
+            var ry = 4f;
             var gold = new Color("facc15");
             var bright = new Color("fef08a");
-
-            for (var i = 0; i < 12; i++)
-            {
-                var a0 = i * (Mathf.Tau / 12f);
-                var a1 = (i + 1) * (Mathf.Tau / 12f);
-                DrawLine(
-                    orbitCenter + new Vector2(MathF.Cos(a0) * rx, MathF.Sin(a0) * ry),
-                    orbitCenter + new Vector2(MathF.Cos(a1) * rx, MathF.Sin(a1) * ry),
-                    new Color("facc15", 0.55f),
-                    1.2f);
-            }
 
             for (var i = 0; i < 3; i++)
             {
                 var ang = t * 1.9f + i * (Mathf.Tau / 3f);
-                var starPos = orbitCenter + new Vector2(MathF.Cos(ang) * rx, MathF.Sin(ang) * ry);
-                DrawPixelStar(starPos, 3.6f, gold, bright);
+                var starPos = new Vector2(
+                    Snap2(orbitCenter.X + MathF.Cos(ang) * rx),
+                    Snap2(orbitCenter.Y + MathF.Sin(ang) * ry));
+                DrawPixelStar(starPos, gold, bright);
             }
         }
     }
 
-    private void DrawDiamond(Vector2 center, float radius, Color fill, Color outline)
+    private void DrawPixelStar(Vector2 center, Color outer, Color core)
     {
-        var pts = new[]
-        {
-            center + new Vector2(0f, -radius),
-            center + new Vector2(radius * 0.8f, 0f),
-            center + new Vector2(0f, radius),
-            center + new Vector2(-radius * 0.8f, 0f),
-        };
-        DrawColoredPolygon(pts, fill);
-        DrawLine(pts[0], pts[1], outline, 1.1f);
-        DrawLine(pts[1], pts[2], outline, 1.1f);
-        DrawLine(pts[2], pts[3], outline, 1.1f);
-        DrawLine(pts[3], pts[0], outline, 1.1f);
-    }
-
-    private void DrawPixelStar(Vector2 center, float arm, Color outer, Color core)
-    {
-        DrawLine(center + new Vector2(-arm, 0f), center + new Vector2(arm, 0f), outer, 1.8f);
-        DrawLine(center + new Vector2(0f, -arm), center + new Vector2(0f, arm), outer, 1.8f);
-        DrawRect(new Rect2(center - new Vector2(1.4f, 1.4f), new Vector2(2.8f, 2.8f)), core);
+        var cx = Snap2(center.X);
+        var cy = Snap2(center.Y);
+        DrawRect(new Rect2(cx - 3f, cy - 1f, 6f, 2f), outer);
+        DrawRect(new Rect2(cx - 1f, cy - 3f, 2f, 6f), outer);
+        DrawRect(new Rect2(cx - 1f, cy - 1f, 2f, 2f), core);
     }
 
     private void DrawSharedMarks()
@@ -534,60 +877,66 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         if (MarkMask == 0)
             return;
 
-        var topCenter = new Vector2(0f, -RadiusPixels - 14f);
-        var pulse = 1f + 0.12f * MathF.Sin(_phasePulseTime * 1.6f);
+        var topCenter = new Vector2(0f, Snap2(-RadiusPixels - 14f));
         var hasWeakness = (MarkMask & GameCatalog.MarkFlagWeaknessBeacon) != 0;
         var hasShadow = (MarkMask & GameCatalog.MarkFlagShadowRift) != 0;
         var hasFlare = (MarkMask & GameCatalog.MarkFlagFlareCrit) != 0;
 
-        // 1 = 游侠弱点信标（金色准星 + 层数由 Label 绘制）
+        // 1 = 游侠弱点信标（4 个 2px 像素 L 角括号 + 2×2 白芯，层数由 Label 绘制）
         if (hasWeakness)
         {
             var gold = new Color("facc15");
-            var r = 7.5f * pulse;
-            DrawArc(topCenter, r, 0f, Mathf.Tau, 16, gold, 1.8f);
-            DrawLine(topCenter + new Vector2(-r - 3f, 0f), topCenter + new Vector2(r + 3f, 0f), gold, 1.4f);
-            DrawLine(topCenter + new Vector2(0f, -r - 3f), topCenter + new Vector2(0f, r + 3f), gold, 1.4f);
-            DrawCircle(topCenter, 2.0f, Colors.White);
+            var cx = topCenter.X;
+            var cy = topCenter.Y;
+            DrawRect(new Rect2(cx - 7f, cy - 7f, 4f, 2f), gold);
+            DrawRect(new Rect2(cx - 7f, cy - 7f, 2f, 4f), gold);
+            DrawRect(new Rect2(cx + 3f, cy - 7f, 4f, 2f), gold);
+            DrawRect(new Rect2(cx + 5f, cy - 7f, 2f, 4f), gold);
+            DrawRect(new Rect2(cx - 7f, cy + 5f, 4f, 2f), gold);
+            DrawRect(new Rect2(cx - 7f, cy + 3f, 2f, 4f), gold);
+            DrawRect(new Rect2(cx + 3f, cy + 5f, 4f, 2f), gold);
+            DrawRect(new Rect2(cx + 5f, cy + 3f, 2f, 4f), gold);
+            DrawPixelSquare(topCenter, 2f, Colors.White);
         }
 
-        // 2 = 刺客暗影裂痕（猩红十字裂痕）
+        // 2 = 刺客暗影裂痕（猩红像素 X + 2×2 亮粉核心）
         if (hasShadow)
         {
             var crimson = new Color("f43f5e");
             var pink = new Color("fecdd3");
-            var offset = hasWeakness ? new Vector2(15f, 0f) : Vector2.Zero;
-            var center = topCenter + offset;
-            var s = 6.5f * pulse;
-            DrawLine(center + new Vector2(-s, -s), center + new Vector2(s, s), crimson, 2.6f);
-            DrawLine(center + new Vector2(s, -s), center + new Vector2(-s, s), crimson, 2.6f);
-            DrawLine(center + new Vector2(-s * 0.6f, -s * 0.6f), center + new Vector2(s * 0.6f, s * 0.6f), pink, 1.1f);
-            DrawLine(center + new Vector2(s * 0.6f, -s * 0.6f), center + new Vector2(-s * 0.6f, s * 0.6f), pink, 1.1f);
+            var offset = hasWeakness ? new Vector2(16f, 0f) : Vector2.Zero;
+            var center = new Vector2(Snap2(topCenter.X + offset.X), Snap2(topCenter.Y + offset.Y));
+            const float s = 6f;
+            DrawLine(center + new Vector2(-s, -s), center + new Vector2(s, s), crimson, 3.0f);
+            DrawLine(center + new Vector2(s, -s), center + new Vector2(-s, s), crimson, 3.0f);
+            DrawPixelSquare(center, 2f, pink);
         }
 
-        // 4 = 信号枪暴击标记（醒目橙金双环瞄准准星 + 四角锁定括号，与信标/裂痕清晰区分）
+        // 4 = 信号枪暴击标记（2px 对齐橙金像素准星：4 向刻度 + 4 角像素 + 2×2 白芯）
         if (hasFlare)
         {
             var flareOffset = hasWeakness
                 ? new Vector2(-16f, 0f)
-                : (hasShadow ? new Vector2(-14f, 0f) : Vector2.Zero);
-            var center = topCenter + flareOffset;
+                : (hasShadow ? new Vector2(-16f, 0f) : Vector2.Zero);
+            var center = new Vector2(Snap2(topCenter.X + flareOffset.X), Snap2(topCenter.Y + flareOffset.Y));
             var orangeGold = new Color("fb923c");
             var brightGold = new Color("fbbf24");
             var coreWhite = new Color("fff7ed");
-            var r = 8.2f * pulse;
 
-            DrawArc(center, r, 0f, Mathf.Tau, 20, orangeGold, 2.2f);
-            DrawArc(center, r * 0.56f, 0f, Mathf.Tau, 14, brightGold, 1.5f);
-            DrawCircle(center, 1.8f, coreWhite);
+            // 4 向主刻度 (4×2 / 2×4)
+            DrawRect(new Rect2(center.X - 8f, center.Y - 1f, 4f, 2f), brightGold);
+            DrawRect(new Rect2(center.X + 4f, center.Y - 1f, 4f, 2f), brightGold);
+            DrawRect(new Rect2(center.X - 1f, center.Y - 8f, 2f, 4f), brightGold);
+            DrawRect(new Rect2(center.X - 1f, center.Y + 4f, 2f, 4f), brightGold);
 
-            // 4 个 45° 旋转锁定三角缺口刻度
-            for (var i = 0; i < 4; i++)
-            {
-                var ang = MathF.PI * 0.25f + i * (MathF.PI * 0.5f) + _phasePulseTime * 0.35f;
-                var dir = Vector2.FromAngle(ang);
-                DrawLine(center + dir * (r - 2.2f), center + dir * (r + 3.6f), brightGold, 2.0f);
-            }
+            // 4 角锁定像素 (2×2)
+            DrawPixelSquare(center + new Vector2(-6f, -6f), 2f, orangeGold);
+            DrawPixelSquare(center + new Vector2(6f, -6f), 2f, orangeGold);
+            DrawPixelSquare(center + new Vector2(-6f, 6f), 2f, orangeGold);
+            DrawPixelSquare(center + new Vector2(6f, 6f), 2f, orangeGold);
+
+            // 亮白核心像素
+            DrawPixelSquare(center, 2f, coreWhite);
         }
     }
 
@@ -601,6 +950,10 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         _hitFlashTimer = 0f;
         _phasePulseTime = 0f;
         _moving = false;
+        _walkAnimTime = 0f;
+        _idleAnimTime = 0f;
+        _directionCol = 0;
+        _flipH = false;
         _flashMaterial?.SetShaderParameter("flash_amount", 0f);
         if (_sprite != null && IsInstanceValid(_sprite))
         {
@@ -631,6 +984,10 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         _phasePulseTime = 0f;
         _facingRadians = 0f;
         _moving = false;
+        _walkAnimTime = 0f;
+        _idleAnimTime = 0f;
+        _directionCol = 0;
+        _flipH = false;
         _squashScale = Vector2.One;
         _flashMaterial?.SetShaderParameter("flash_amount", 0f);
         if (_sprite != null && IsInstanceValid(_sprite))
@@ -657,7 +1014,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         if (!IsInsideTree())
             return;
 
-        if (Alive && CurrentHp > 0)
+        if (Alive && CurrentHp > 0 && !IsInvulnerable)
         {
             if (!IsInGroup("attackable"))
                 AddToGroup("attackable");

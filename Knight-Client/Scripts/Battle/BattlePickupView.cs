@@ -3,11 +3,104 @@ using System;
 using Godot;
 using SepCore.Definition;
 using SepCore.Runtime.ObjectPool;
+using SepCore.UI.Common;
 
 namespace SepCore.Battle;
 
 /// <summary>拾取物/商店展台精灵切片规格（纯 C#，可直接单元测试）。</summary>
 public readonly record struct PickupSpriteFrameSpec(int Hframes, int Vframes, int Frame);
+
+/// <summary>拾取物/宝箱/展台纯像素地面视觉规格（纯 C#，可直接单元测试）。</summary>
+public readonly record struct PickupGroundVisualSpec(
+	int ShadowWidthPx,
+	int ShadowHeightPx,
+	int GlintPixelCount,
+	int FlightTrailSquares,
+	bool UsesVectorRings);
+
+/// <summary>拾取物地面接触阴影、像素闪光与吸附拖尾规格解析器（纯 C#，零矢量环）。</summary>
+public static class PickupGroundVisualResolver
+{
+	public static PickupGroundVisualSpec Resolve(uint configId, bool isShopStand, bool isMagnetizing)
+	{
+		if (isShopStand)
+		{
+			return configId == 0
+				? new PickupGroundVisualSpec(0, 0, 0, 0, false)
+				: new PickupGroundVisualSpec(16, 4, 0, 0, false);
+		}
+
+		if (configId == GameCatalog.PickupConfigEnergyOrb)
+		{
+			return isMagnetizing
+				? new PickupGroundVisualSpec(0, 0, 0, 3, false)
+				: new PickupGroundVisualSpec(12, 4, 0, 0, false);
+		}
+
+		if (configId == GameCatalog.PickupConfigSmallGold)
+		{
+			return isMagnetizing
+				? new PickupGroundVisualSpec(0, 0, 0, 3, false)
+				: new PickupGroundVisualSpec(12, 4, 0, 0, false);
+		}
+
+		if (configId == GameCatalog.PickupConfigLargeGold)
+		{
+			return isMagnetizing
+				? new PickupGroundVisualSpec(0, 0, 0, 3, false)
+				: new PickupGroundVisualSpec(16, 4, 2, 0, false);
+		}
+
+		if (configId == GameCatalog.PickupConfigRewardChest)
+			return new PickupGroundVisualSpec(22, 4, 0, 0, false);
+
+		if (configId == GameCatalog.PickupConfigWeaponChest)
+			return new PickupGroundVisualSpec(26, 6, 2, 0, false);
+
+		if (configId == GameCatalog.PickupConfigRestorePotion)
+			return new PickupGroundVisualSpec(18, 4, 2, 0, false);
+
+		if (configId == GameCatalog.PickupConfigLargeHealth || configId == GameCatalog.PickupConfigLargeEnergy)
+			return new PickupGroundVisualSpec(18, 4, 0, 0, false);
+
+		if (GameCatalog.IsWeaponPickup(configId))
+			return new PickupGroundVisualSpec(22, 4, 2, 0, false);
+
+		return new PickupGroundVisualSpec(14, 4, 0, 0, false);
+	}
+}
+
+/// <summary>武器掉落箱/商店武器展台叠加贴图显示规格（纯 C#，可直接单元测试）。</summary>
+public readonly record struct WeaponPickupDisplaySpec(
+	bool ShowChestBase,
+	bool ShowWeaponSprite,
+	uint WeaponId,
+	string WeaponTexturePath,
+	float WeaponSpriteScale);
+
+/// <summary>解析武器掉落与商店展台是否显示开盖宝箱底座及预放大 2× 武器贴图。</summary>
+public static class WeaponPickupDisplayResolver
+{
+	public static WeaponPickupDisplaySpec Resolve(uint configId, bool isShopStand)
+	{
+		if (configId == 0 || !GameCatalog.TryGetWeaponIdFromPickup(configId, out var weaponId))
+		{
+			return new WeaponPickupDisplaySpec(
+				ShowChestBase: configId != 0 || !isShopStand,
+				ShowWeaponSprite: false,
+				WeaponId: 0u,
+				WeaponTexturePath: string.Empty,
+				WeaponSpriteScale: 1.0f);
+		}
+
+		return new WeaponPickupDisplaySpec(
+			ShowChestBase: !isShopStand,
+			ShowWeaponSprite: true,
+			WeaponId: weaponId,
+			WeaponTexturePath: UiIcons.GetWeaponIconPath(weaponId),
+			WeaponSpriteScale: 1.0f);
+	}
+}
 
 /// <summary>
 /// 场景道具、自动吸附资源、未开启宝箱、武器掉落箱与地牢商店展台实体视图（实现 <see cref="IBattleEntityView"/>）：
@@ -57,12 +150,15 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 	}
 
 	private const float ShopItemBaseOffsetY = -12f;
+	private const float GroundWeaponOverlayOffsetY = -10f;
 	private const float NormalLabelOffsetY = -30f;
 	private const float ShopLabelOffsetY = -44f;
 	private const float NormalBubbleGapY = 26f;
 	private const float ShopBubbleGapY = 40f;
 
 	private Sprite2D? _sprite;
+	private Sprite2D? _weaponOverlaySprite;
+	private WeaponPickupDisplaySpec _weaponDisplay;
 	private ShaderMaterial? _outlineMaterial;
 	private bool _spriteInitialized;
 	private Label? _label;
@@ -111,6 +207,23 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 		_spriteInitialized = true;
 	}
 
+	private Sprite2D EnsureWeaponOverlaySprite()
+	{
+		if (_weaponOverlaySprite != null && IsInstanceValid(_weaponOverlaySprite))
+			return _weaponOverlaySprite;
+
+		_weaponOverlaySprite = new Sprite2D
+		{
+			Name = "WeaponOverlaySprite",
+			TextureFilter = TextureFilterEnum.Nearest,
+			Scale = Vector2.One,
+			ZIndex = 1,
+			Visible = false,
+		};
+		AddChild(_weaponOverlaySprite);
+		return _weaponOverlaySprite;
+	}
+
 	public void OnSpawn()
 	{
 		EnsureSprite();
@@ -121,11 +234,18 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 		IsInteractHighlighted = false;
 		IsMagnetizing = false;
 		_bobTime = 0f;
+		_weaponDisplay = default;
 		_outlineMaterial?.SetShaderParameter("outline_enabled", 0.0f);
 		if (_sprite != null && IsInstanceValid(_sprite))
 		{
 			_sprite.Position = Vector2.Zero;
 			_sprite.Visible = _sprite.Texture != null;
+		}
+		if (_weaponOverlaySprite != null && IsInstanceValid(_weaponOverlaySprite))
+		{
+			_weaponOverlaySprite.Position = Vector2.Zero;
+			_weaponOverlaySprite.Texture = null;
+			_weaponOverlaySprite.Visible = false;
 		}
 	}
 
@@ -140,6 +260,13 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 			_label.Visible = false;
 			_label.Text = string.Empty;
 		}
+		if (_weaponOverlaySprite != null && IsInstanceValid(_weaponOverlaySprite))
+		{
+			_weaponOverlaySprite.Position = Vector2.Zero;
+			_weaponOverlaySprite.Texture = null;
+			_weaponOverlaySprite.Visible = false;
+		}
+		_weaponDisplay = default;
 		IsInteractHighlighted = false;
 		_outlineMaterial?.SetShaderParameter("outline_enabled", 0.0f);
 		IsMagnetizing = false;
@@ -318,11 +445,31 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 	{
 		_ringColor = color;
 		EnsureSprite();
+		_weaponDisplay = showSprite
+			? WeaponPickupDisplayResolver.Resolve(ConfigId, IsShopStand)
+			: default;
 
 		if (_sprite != null && IsInstanceValid(_sprite))
 		{
-			_sprite.Visible = showSprite && _sprite.Texture != null;
-			_sprite.Position = new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
+			_sprite.Visible = showSprite && _weaponDisplay.ShowChestBase && _sprite.Texture != null;
+			_sprite.Position = (_weaponDisplay.ShowChestBase && _weaponDisplay.ShowWeaponSprite)
+				? Vector2.Zero
+				: new Vector2(0, IsShopStand ? ShopItemBaseOffsetY : 0f);
+		}
+
+		if (showSprite && _weaponDisplay.ShowWeaponSprite)
+		{
+			var overlay = EnsureWeaponOverlaySprite();
+			overlay.Texture = UiIcons.Load(_weaponDisplay.WeaponTexturePath);
+			overlay.Scale = new Vector2(_weaponDisplay.WeaponSpriteScale, _weaponDisplay.WeaponSpriteScale);
+			overlay.Position = new Vector2(0f, IsShopStand ? ShopItemBaseOffsetY : GroundWeaponOverlayOffsetY);
+			overlay.Visible = overlay.Texture != null;
+		}
+		else if (_weaponOverlaySprite != null && IsInstanceValid(_weaponOverlaySprite))
+		{
+			_weaponOverlaySprite.Texture = null;
+			_weaponOverlaySprite.Visible = false;
+			_weaponOverlaySprite.Position = Vector2.Zero;
 		}
 
 		_outlineMaterial?.SetShaderParameter("outline_enabled", IsChest && IsInteractHighlighted ? 1.0f : 0.0f);
@@ -437,7 +584,19 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 	{
 		var bobSpeed = IsMagnetizing ? 10.5f : (IsAutoMagnetResource ? 5.2f : 3.5f);
 		_bobTime += (float)Math.Clamp(delta, 0.0, 0.1) * bobSpeed;
-		if (_sprite != null)
+		if (_weaponDisplay.ShowWeaponSprite)
+		{
+			if (_sprite != null && IsInstanceValid(_sprite) && _weaponDisplay.ShowChestBase)
+				_sprite.Position = Vector2.Zero;
+
+			if (_weaponOverlaySprite != null && IsInstanceValid(_weaponOverlaySprite) && _weaponOverlaySprite.Visible)
+			{
+				var baseY = IsShopStand ? ShopItemBaseOffsetY : GroundWeaponOverlayOffsetY;
+				var discreteBobY = MathF.Round(MathF.Sin(_bobTime)) * 2f;
+				_weaponOverlaySprite.Position = new Vector2(0f, baseY + discreteBobY);
+			}
+		}
+		else if (_sprite != null)
 		{
 			var baseY = IsShopStand ? ShopItemBaseOffsetY : 0f;
 			var bobAmp = IsMagnetizing ? 0.8f : (IsAutoMagnetResource ? 2.2f : (IsChest ? 1.8f : (IsShopStand ? 2.2f : 3f)));
@@ -446,63 +605,107 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 		QueueRedraw();
 	}
 
+	private static float Snap2(float v) => MathF.Round(v * 0.5f) * 2f;
+
+	private void DrawPixelShadow(Vector2 center, int widthPx, int heightPx, float alpha)
+	{
+		if (widthPx <= 0 || heightPx <= 0)
+			return;
+
+		var baseX = Snap2(center.X);
+		var baseY = Snap2(center.Y);
+		var color = new Color(0f, 0f, 0f, alpha);
+
+		if (heightPx >= 6)
+		{
+			var outerW = Math.Max(4, widthPx - 4);
+			DrawRect(new Rect2(baseX - outerW * 0.5f, baseY, outerW, 2f), color);
+			DrawRect(new Rect2(baseX - widthPx * 0.5f, baseY + 2f, widthPx, 2f), color);
+			DrawRect(new Rect2(baseX - outerW * 0.5f, baseY + 4f, outerW, 2f), color);
+			return;
+		}
+
+		var bottomW = Math.Max(2, widthPx - 4);
+		DrawRect(new Rect2(baseX - widthPx * 0.5f, baseY, widthPx, 2f), color);
+		DrawRect(new Rect2(baseX - bottomW * 0.5f, baseY + 2f, bottomW, 2f), color);
+	}
+
+	private void DrawPixelTrail(Color headColor, Color midColor, Color tailColor)
+	{
+		if (_flightVelocityDir.LengthSquared() <= 0.01f)
+			return;
+
+		var tailDir = -_flightVelocityDir;
+		for (var i = 0; i < 3; i++)
+		{
+			var baseColor = i == 0 ? headColor : (i == 1 ? midColor : tailColor);
+			var alpha = i == 0 ? 0.90f : (i == 1 ? 0.72f : 0.50f);
+			var size = i == 0 ? 4f : 2f;
+			var rawPos = tailDir * ((i + 1) * 6f);
+			var snappedX = Snap2(rawPos.X - size * 0.5f);
+			var snappedY = Snap2(rawPos.Y - size * 0.5f);
+			DrawRect(new Rect2(snappedX, snappedY, size, size), new Color(baseColor.R, baseColor.G, baseColor.B, alpha));
+		}
+	}
+
 	public override void _Draw()
 	{
-		var pulse = 1.0f + (IsMagnetizing ? 0.20f : 0.12f) * MathF.Sin(_bobTime);
+		var spec = PickupGroundVisualResolver.Resolve(ConfigId, IsShopStand, IsMagnetizing);
 
 		if (IsAutoMagnetResource)
 		{
 			var isEnergyOrb = ConfigId == GameCatalog.PickupConfigEnergyOrb;
-			var isLargeGold = ConfigId == GameCatalog.PickupConfigLargeGold;
-			var flightGlowColor = isEnergyOrb
-				? new Color("7dd3fc")
-				: (isLargeGold ? new Color("fde047") : new Color("fbbf24"));
-
-			if (IsMagnetizing)
-			{
-				// 自动吸附飞行态：明亮外光晕 + 脉冲环 + 方向拖尾光点
-				var trailRadius = isLargeGold ? 16.5f : 12.8f;
-				DrawCircle(Vector2.Zero, trailRadius * pulse, new Color(flightGlowColor.R, flightGlowColor.G, flightGlowColor.B, 0.34f));
-				DrawArc(Vector2.Zero, (trailRadius + 2f) * pulse, 0f, Mathf.Tau, 22, new Color(1f, 1f, 1f, 0.55f), 1.8f);
-				if (_flightVelocityDir.LengthSquared() > 0.01f)
-				{
-					var tailDir = -_flightVelocityDir;
-					var baseSize = isLargeGold ? 6.2f : 4.6f;
-					for (var i = 1; i <= 3; i++)
-					{
-						var offset = tailDir * (i * 6.5f);
-						var r = baseSize * (1f - i * 0.22f);
-						var alpha = 0.55f - i * 0.14f;
-						DrawCircle(offset, r, new Color(flightGlowColor.R, flightGlowColor.G, flightGlowColor.B, alpha));
-					}
-				}
-			}
-
 			if (isEnergyOrb)
 			{
-				// 蓝光能量球：脉动底晕由 _Draw 绘制在精灵后方；主体由 EnergyOrb.svg 承载，仅无精灵时回退程序化绘制
-				DrawCircle(Vector2.Zero, (IsMagnetizing ? 11.2f : 9.2f) * pulse, new Color(0.22f, 0.74f, 0.97f, IsMagnetizing ? 0.36f : 0.20f));
+				// 像素风蓝光能量球：地面绘紧凑像素接触阴影，飞行绘 2px 网格对齐方形拖尾
 				if (IsMagnetizing)
-					DrawArc(Vector2.Zero, 9.8f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), 1.8f);
+					DrawPixelTrail(new Color("e0f2fe"), new Color("7dd3fc"), new Color("38bdf8"));
+				else
+					DrawPixelShadow(new Vector2(0f, 6f), spec.ShadowWidthPx, spec.ShadowHeightPx, 0.34f);
+
 				if (_sprite == null || !_sprite.Visible)
 				{
-					DrawCircle(Vector2.Zero, 5.8f * pulse, new Color("38bdf8"));
-					DrawCircle(new Vector2(-1.5f, -1.5f), 2.5f, new Color("e0f2fe"));
-					DrawArc(Vector2.Zero, 8.5f * pulse, 0f, Mathf.Tau, 18, new Color("7dd3fc"), 1.6f);
+					DrawRect(new Rect2(-6f, -6f, 12f, 12f), new Color("121726"));
+					DrawRect(new Rect2(-4f, -4f, 8f, 8f), new Color("38bdf8"));
+					DrawRect(new Rect2(-4f, -4f, 4f, 4f), new Color("7dd3fc"));
+					DrawRect(new Rect2(-2f, -2f, 2f, 2f), new Color("e0f2fe"));
 				}
+				return;
+			}
+
+			var isLargeGold = ConfigId == GameCatalog.PickupConfigLargeGold;
+			if (IsMagnetizing)
+			{
+				DrawPixelTrail(new Color("fef08a"), new Color("fde047"), new Color("fbbf24"));
 			}
 			else
 			{
-				var outerR = isLargeGold ? 12.5f : 8.5f;
-				DrawCircle(new Vector2(0, 3f), outerR * pulse, new Color(0.98f, 0.75f, 0.14f, IsMagnetizing ? 0.46f : (isLargeGold ? 0.34f : 0.25f)));
-				DrawArc(new Vector2(0, 3f), outerR * pulse, 0f, Mathf.Tau, 20, _ringColor, isLargeGold ? 2.2f : 1.5f);
+				DrawPixelShadow(new Vector2(0f, 6f), spec.ShadowWidthPx, spec.ShadowHeightPx, 0.35f);
 				if (isLargeGold)
-					DrawArc(new Vector2(0, 3f), (outerR - 3.2f) * pulse, 0f, Mathf.Tau, 18, new Color("fef08a"), 1.3f);
-				if (_sprite == null || !_sprite.Visible)
 				{
-					var coreR = isLargeGold ? 7.5f : 5.2f;
-					DrawCircle(Vector2.Zero, coreR, new Color("fbbf24"));
-					DrawCircle(Vector2.Zero, coreR * 0.55f, new Color("fef08a"));
+					var phase = ((int)MathF.Floor(_bobTime * 0.8f)) & 1;
+					var glintA = phase == 0 ? new Color("fef08a") : new Color("fbbf24");
+					var glintB = phase == 0 ? new Color("fbbf24") : new Color("fef08a");
+					var liftA = phase == 0 ? -2f : 0f;
+					var liftB = phase == 1 ? -2f : 0f;
+					DrawRect(new Rect2(-10f, -8f + liftA, 2f, 2f), glintA);
+					DrawRect(new Rect2(8f, -4f + liftB, 2f, 2f), glintB);
+				}
+			}
+
+			if (_sprite == null || !_sprite.Visible)
+			{
+				if (isLargeGold)
+				{
+					DrawRect(new Rect2(-8f, -8f, 16f, 16f), new Color("121726"));
+					DrawRect(new Rect2(-6f, -6f, 12f, 12f), new Color("fbbf24"));
+					DrawRect(new Rect2(-6f, -6f, 6f, 6f), new Color("fef08a"));
+				}
+				else
+				{
+					DrawRect(new Rect2(-6f, -6f, 12f, 12f), new Color("121726"));
+					DrawRect(new Rect2(-4f, -4f, 8f, 8f), new Color("fbbf24"));
+					DrawRect(new Rect2(-4f, -4f, 4f, 4f), new Color("fef08a"));
 				}
 			}
 			return;
@@ -510,126 +713,102 @@ public partial class BattlePickupView : Node2D, IBattleEntityView, IPoolable
 
 		if (IsShopStand)
 		{
-			// 展台实景由房间内 ShopPedestal.tscn 提供；此处仅绘制台面接触阴影与待售商品光环
+			// 展台实景由房间内 ShopPedestal.tscn 提供；已售罄不绘制任何占位图形
 			if (ConfigId == 0)
-			{
-				DrawArc(new Vector2(0, -1f), 9f, 0f, Mathf.Tau, 18, new Color(0.39f, 0.45f, 0.55f, 0.35f), 1.2f);
 				return;
-			}
 
-			// 台面柔和椭圆接触阴影（随商品微浮略微呼吸）
 			var bobNorm = 0.5f + 0.5f * MathF.Sin(_bobTime);
-			var shadowScaleX = 1.0f - 0.14f * bobNorm;
-			var shadowAlpha = 0.42f - 0.12f * bobNorm;
-			DrawSetTransform(new Vector2(0, -1f), 0f, new Vector2(shadowScaleX, 0.42f));
-			DrawCircle(Vector2.Zero, 10.5f, new Color(0f, 0f, 0f, shadowAlpha));
-			DrawSetTransform(Vector2.Zero);
-
-			DrawCircle(new Vector2(0, ShopItemBaseOffsetY + 2f), 14f * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.18f));
-			DrawArc(new Vector2(0, ShopItemBaseOffsetY + 2f), 13f * pulse, 0f, Mathf.Tau, 22, new Color(_ringColor.R, _ringColor.G, _ringColor.B, 0.65f), 1.4f);
-			if (ConfigId == GameCatalog.PickupConfigRestorePotion)
-				DrawArc(new Vector2(0, ShopItemBaseOffsetY + 2f), 10.5f * pulse, 0f, Mathf.Tau, 20, new Color("f472b6"), 1.5f);
+			var shadowAlpha = 0.40f - 0.12f * bobNorm;
+			var shadowColor = new Color(0f, 0f, 0f, shadowAlpha);
+			DrawRect(new Rect2(-8f, -2f, 16f, 2f), shadowColor);
+			DrawRect(new Rect2(-6f, 0f, 12f, 2f), shadowColor);
 			return;
 		}
 
 		if (_chestEffectType == ItemEffectType.OpenRewardChest)
 		{
-			// 奖励宝箱（31）：温暖琥珀金色底环 + 柔和脉冲
-			var softPulse = 1.0f + 0.08f * MathF.Sin(_bobTime * 0.85f);
-			var amber = new Color("fbbf24");
-			var warmHighlight = new Color("fde68a");
-			DrawCircle(new Vector2(0, 6f), 14.5f * softPulse, new Color(amber.R, amber.G, amber.B, 0.26f));
-			DrawArc(new Vector2(0, 6f), 14.5f * softPulse, 0f, Mathf.Tau, 24, amber, 2.2f);
-			DrawArc(new Vector2(0, 6f), 11.2f * softPulse, 0f, Mathf.Tau, 20, new Color(warmHighlight.R, warmHighlight.G, warmHighlight.B, 0.72f), 1.3f);
+			// 奖励宝箱（31）：紧凑像素阴影，高亮由 SpriteOutline.gdshader 承担
+			DrawPixelShadow(new Vector2(0f, 6f), spec.ShadowWidthPx, spec.ShadowHeightPx, 0.38f);
 			if (_sprite == null || !_sprite.Visible)
 			{
-				var rect = new Rect2(-9, -7, 18, 14);
-				DrawRect(rect, amber);
-				DrawRect(rect, warmHighlight, false, 1.5f);
-				DrawLine(new Vector2(-9, -1), new Vector2(9, -1), new Color("92400e"), 1.5f);
+				var rect = new Rect2(-10f, -8f, 20f, 16f);
+				DrawRect(rect, new Color("fbbf24"));
+				DrawRect(new Rect2(-8f, -6f, 16f, 2f), new Color("fde68a"));
+				DrawRect(new Rect2(-10f, -2f, 20f, 2f), new Color("92400e"));
 				if (IsInteractHighlighted)
-					DrawRect(rect.Grow(2.5f), Colors.White, false, 3.5f);
+					DrawRect(rect.Grow(2f), Colors.White, false, 2f);
 			}
 			return;
 		}
 
 		if (_chestEffectType == ItemEffectType.OpenWeaponChest)
 		{
-			// 武器宝箱（32）：耀眼双层金光环 + 四角闪光微粒点
-			var outerGold = new Color("f59e0b");
-			var brightGold = new Color("fef08a");
-			var innerPulse = 1.0f + 0.10f * MathF.Cos(_bobTime * 1.3f);
-			DrawCircle(new Vector2(0, 6f), 17.5f * pulse, new Color(outerGold.R, outerGold.G, outerGold.B, 0.32f));
-			DrawArc(new Vector2(0, 6f), 17.0f * pulse, 0f, Mathf.Tau, 28, outerGold, 2.6f);
-			DrawArc(new Vector2(0, 6f), 12.6f * innerPulse, 0f, Mathf.Tau, 24, brightGold, 1.9f);
-			for (var i = 0; i < 4; i++)
-			{
-				var angle = Mathf.Pi * 0.25f + i * (Mathf.Pi * 0.5f);
-				var twinkle = 0.55f + 0.45f * MathF.Sin(_bobTime * 2.2f + i * (Mathf.Pi * 0.5f));
-				var dist = (15.5f + 2.0f * twinkle) * pulse;
-				var dotPos = new Vector2(0, 3f) + Vector2.FromAngle(angle) * dist;
-				var alpha = 0.65f + 0.35f * twinkle;
-				var dotColor = (i & 1) == 0
-					? new Color(1f, 0.98f, 0.78f, alpha)
-					: new Color(0.99f, 0.88f, 0.28f, alpha);
-				var r = 1.6f + 1.1f * twinkle;
-				DrawCircle(dotPos, r, dotColor);
-				var arm = r * 1.9f;
-				DrawLine(dotPos + new Vector2(-arm, 0), dotPos + new Vector2(arm, 0), dotColor, 1.0f);
-				DrawLine(dotPos + new Vector2(0, -arm), dotPos + new Vector2(0, arm), dotColor, 1.0f);
-			}
+			// 武器宝箱（32）：宽像素阴影 + 盖角 2x2 金色闪烁像素
+			DrawPixelShadow(new Vector2(0f, 6f), spec.ShadowWidthPx, spec.ShadowHeightPx, 0.38f);
+			var step = ((int)MathF.Floor(_bobTime * 0.9f)) & 1;
+			var sparkleColor = new Color("fef08a");
+			DrawRect(new Rect2(-12f, -12f - step * 2f, 2f, 2f), sparkleColor);
+			DrawRect(new Rect2(10f, -12f - (1 - step) * 2f, 2f, 2f), sparkleColor);
 			if (_sprite == null || !_sprite.Visible)
 			{
-				var rect = new Rect2(-11, -8, 22, 16);
-				DrawRect(rect, outerGold);
-				DrawRect(rect, brightGold, false, 1.8f);
-				DrawLine(new Vector2(-11, -1), new Vector2(11, -1), new Color("78350f"), 1.6f);
+				var rect = new Rect2(-12f, -8f, 24f, 16f);
+				DrawRect(rect, new Color("f59e0b"));
+				DrawRect(new Rect2(-10f, -6f, 20f, 2f), sparkleColor);
+				DrawRect(new Rect2(-12f, -2f, 24f, 2f), new Color("78350f"));
 				if (IsInteractHighlighted)
-					DrawRect(rect.Grow(2.5f), Colors.White, false, 3.5f);
+					DrawRect(rect.Grow(2f), Colors.White, false, 2f);
 			}
 			return;
 		}
 
-		if (ConfigId == GameCatalog.PickupConfigRestorePotion)
+		// 药水（1..5）与武器掉落箱：离散 0/2px 呼吸收缩阴影 + 稀有物双像素微光
+		var shrink = MathF.Sin(_bobTime) > 0.25f ? 2 : 0;
+		DrawPixelShadow(new Vector2(0f, 6f), Math.Max(4, spec.ShadowWidthPx - shrink), spec.ShadowHeightPx, 0.34f);
+
+		if (spec.GlintPixelCount > 0)
 		{
-			// 复原药水（5）：紫粉双环高光 + 环绕微光点
-			var violet = new Color("c084fc");
-			var pink = new Color("f472b6");
-			var innerPulse = 1.0f + 0.08f * MathF.Cos(_bobTime * 1.35f);
-			DrawCircle(new Vector2(0, 6f), 14.5f * pulse, new Color(violet.R, violet.G, violet.B, 0.30f));
-			DrawArc(new Vector2(0, 6f), 14.0f * pulse, 0f, Mathf.Tau, 24, violet, 2.2f);
-			DrawArc(new Vector2(0, 6f), 10.0f * innerPulse, 0f, Mathf.Tau, 20, pink, 1.8f);
-			for (var i = 0; i < 4; i++)
+			var isRestore = ConfigId == GameCatalog.PickupConfigRestorePotion;
+			var primary = isRestore ? new Color("f5d0fe") : new Color("fef08a");
+			var secondary = isRestore ? new Color("fbcfe8") : _ringColor.Lightened(0.35f);
+			for (var i = 0; i < spec.GlintPixelCount; i++)
 			{
-				var angle = _bobTime * 0.85f + i * (Mathf.Pi * 0.5f);
-				var dotPos = new Vector2(0, 5f) + Vector2.FromAngle(angle) * (12.2f * pulse);
-				DrawCircle(dotPos, 1.8f, (i & 1) == 0 ? new Color("f5d0fe") : new Color("fbcfe8"));
+				var progress = (_bobTime * 0.35f + i * 0.5f) % 1.0f;
+				var x = Snap2(i == 0 ? -10f : 8f);
+				var y = Snap2(2f - progress * 14f);
+				var alpha = Math.Clamp(1.0f - MathF.Abs(progress * 2f - 1f), 0.25f, 1.0f);
+				var baseColor = i == 0 ? primary : secondary;
+				DrawRect(new Rect2(x, y, 2f, 2f), new Color(baseColor.R, baseColor.G, baseColor.B, alpha));
 			}
-			if (_sprite == null || !_sprite.Visible)
-			{
-				DrawCircle(Vector2.Zero, 7.5f, violet);
-				DrawCircle(Vector2.Zero, 4.2f, pink);
-			}
-			return;
 		}
 
-		var isLargePotion = ConfigId == GameCatalog.PickupConfigLargeHealth
-			|| ConfigId == GameCatalog.PickupConfigLargeEnergy;
-		var radius = IsWeaponBox ? 14f : (isLargePotion ? 13f : 10.5f);
-		DrawCircle(new Vector2(0, 6f), radius * pulse, new Color(_ringColor.R, _ringColor.G, _ringColor.B, isLargePotion ? 0.32f : 0.24f));
-		DrawArc(new Vector2(0, 6f), radius * pulse, 0f, Mathf.Tau, 20, _ringColor, IsWeaponBox ? 2.2f : (isLargePotion ? 2.0f : 1.5f));
-		if (isLargePotion)
-			DrawArc(new Vector2(0, 6f), (radius - 3.2f) * pulse, 0f, Mathf.Tau, 18, _ringColor.Lightened(0.35f), 1.2f);
 		if (_sprite == null || !_sprite.Visible)
 		{
 			if (IsWeaponBox)
 			{
-				DrawRect(new Rect2(-9, -7, 18, 14), _ringColor);
-				DrawRect(new Rect2(-9, -7, 18, 14), new Color("fef08a"), false, 1.5f);
+				var rect = new Rect2(-10f, -8f, 20f, 16f);
+				DrawRect(rect, _ringColor);
+				DrawRect(rect, new Color("fef08a"), false, 2f);
+			}
+			else if (ConfigId == GameCatalog.PickupConfigRestorePotion)
+			{
+				DrawRect(new Rect2(-6f, -6f, 12f, 12f), new Color("121726"));
+				DrawRect(new Rect2(-4f, -4f, 8f, 8f), new Color("c084fc"));
+				DrawRect(new Rect2(-2f, -2f, 4f, 4f), new Color("f472b6"));
 			}
 			else
 			{
-				DrawCircle(Vector2.Zero, isLargePotion ? 7.5f : 6.2f, _ringColor);
+				var isLargePotion = ConfigId == GameCatalog.PickupConfigLargeHealth
+					|| ConfigId == GameCatalog.PickupConfigLargeEnergy;
+				if (isLargePotion)
+				{
+					DrawRect(new Rect2(-8f, -8f, 16f, 16f), new Color("121726"));
+					DrawRect(new Rect2(-6f, -6f, 12f, 12f), _ringColor);
+				}
+				else
+				{
+					DrawRect(new Rect2(-6f, -6f, 12f, 12f), new Color("121726"));
+					DrawRect(new Rect2(-4f, -4f, 8f, 8f), _ringColor);
+				}
 			}
 		}
 	}

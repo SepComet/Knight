@@ -40,6 +40,138 @@ public static class ChargeVisualResolver
     }
 }
 
+/// <summary>玩家角色姿态像素视觉参数（纯 C#，可脱离 Godot 单元测试）。</summary>
+public readonly record struct PlayerPoseVisualSpec(
+    bool UseDeadTexture,
+    float RotationRadians,
+    Vector2 BaseScale,
+    bool FlipH,
+    float SnappedBobOffsetY);
+
+/// <summary>玩家角色姿态视觉解析器：强制 2× 整数像素缩放与 0 弧度旋转，避免亚像素呼吸抖动。</summary>
+public static class PlayerPoseVisualResolver
+{
+    public static PlayerPoseVisualSpec Resolve(
+        bool alive,
+        bool isDowned,
+        bool isMoving,
+        bool facingLeft,
+        double walkTime,
+        float walkFps,
+        float spriteScale)
+    {
+        var safeScale = float.IsFinite(spriteScale) && spriteScale > 0f ? spriteScale : BattlePixelScale.Sprite;
+        var baseScale = new Vector2(safeScale, safeScale);
+        var safeWalkTime = double.IsFinite(walkTime) && walkTime > 0.0 ? walkTime : 0.0;
+        var safeWalkFps = float.IsFinite(walkFps) && walkFps > 0f ? walkFps : 8f;
+
+        if (!alive)
+            return new PlayerPoseVisualSpec(true, 0f, baseScale, false, 0f);
+
+        if (isDowned)
+        {
+            var stepIdx = safeWalkTime * 6.0;
+            var downedBob = isMoving && double.IsFinite(stepIdx) && ((long)(stepIdx % 2.0) == 1L) ? -2f : 0f;
+            return new PlayerPoseVisualSpec(true, 0f, baseScale, facingLeft, downedBob);
+        }
+
+        if (!isMoving)
+            return new PlayerPoseVisualSpec(false, 0f, baseScale, false, 0f);
+
+        var stepPhase = (float)(safeWalkTime * safeWalkFps * MathF.PI * 0.5f);
+        var rawBob = float.IsFinite(stepPhase) ? -MathF.Round(MathF.Abs(MathF.Sin(stepPhase))) * 2f : 0f;
+        var walkBob = rawBob == 0f ? 0f : rawBob;
+        return new PlayerPoseVisualSpec(false, 0f, baseScale, false, walkBob);
+    }
+}
+
+/// <summary>枪口火焰像素原型分类（纯 C#）。</summary>
+public enum MuzzleFlashArchetype
+{
+    None = 0,
+    CrispCross = 1,
+    WideBlast = 2,
+    LongSpike = 3,
+    EnergyPulse = 4,
+}
+
+/// <summary>武器贴图挂接、握持、后坐力与枪口焰视觉参数（纯 C#，可脱离 Godot 单元测试）。</summary>
+public readonly record struct WeaponVisualProfile(
+    uint WeaponId,
+    string TexturePath,
+    Vector2 GripOffsetPx,
+    float MuzzleTipX,
+    float RecoilKickPx,
+    float MuzzleClimbRad,
+    MuzzleFlashArchetype FlashArchetype,
+    bool TwoHandedGrip,
+    bool EjectsBrassShell);
+
+/// <summary>全量 1..23 武器像素视觉参数解析器（纯 C#）。</summary>
+public static class WeaponVisualProfileResolver
+{
+    public static string ResolveTexturePath(uint weaponId)
+    {
+        var clampedId = Math.Clamp(weaponId == 0u ? 8u : weaponId, 1u, 23u);
+        return $"res://Textures/UI/Weapons/weapon_{clampedId}.png";
+    }
+
+    public static int ResolveWeaponZIndex(float facingRadians)
+        => float.IsFinite(facingRadians) && MathF.Sin(facingRadians) < -0.25f ? -1 : 1;
+
+    public static float ComputeMuzzleClimbRotationOffset(float climbMagnitudeRad, float flipY)
+    {
+        if (!float.IsFinite(climbMagnitudeRad))
+            return 0f;
+        return -MathF.Abs(climbMagnitudeRad) * (flipY < 0f ? -1f : 1f);
+    }
+
+    public static WeaponVisualProfile Resolve(uint weaponId)
+    {
+        var id = weaponId == 0u ? 8u : weaponId;
+        var path = ResolveTexturePath(id);
+        return id switch
+        {
+            // Melee (11,12,13,14,20): zero recoil/climb, no muzzle flash or shell
+            11u => new WeaponVisualProfile(id, path, new Vector2(14f, -1f), 36f, 0f, 0f, MuzzleFlashArchetype.None, false, false),
+            12u => new WeaponVisualProfile(id, path, new Vector2(14f, -1f), 38f, 0f, 0f, MuzzleFlashArchetype.None, false, false),
+            13u => new WeaponVisualProfile(id, path, new Vector2(14f, -1f), 38f, 0f, 0f, MuzzleFlashArchetype.None, true, false),
+            14u => new WeaponVisualProfile(id, path, new Vector2(14f, -1f), 38f, 0f, 0f, MuzzleFlashArchetype.None, true, false),
+            20u => new WeaponVisualProfile(id, path, new Vector2(12f, -1f), 34f, 0f, 0f, MuzzleFlashArchetype.None, true, false),
+
+            // Bow (15) & Boomerang (18)
+            15u => new WeaponVisualProfile(id, path, new Vector2(6f, 0f), 18f, 3.0f, 0f, MuzzleFlashArchetype.None, true, false),
+            18u => new WeaponVisualProfile(id, path, new Vector2(6f, 0f), 16f, 2.5f, 0f, MuzzleFlashArchetype.None, false, false),
+
+            // Light rapid (6,10,17)
+            6u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 28f, 2.5f, Mathf.DegToRad(3.5f), MuzzleFlashArchetype.CrispCross, true, true),
+            10u => new WeaponVisualProfile(id, path, new Vector2(10f, 0f), 32f, 2.5f, Mathf.DegToRad(3.5f), MuzzleFlashArchetype.WideBlast, true, true),
+            17u => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 28f, 2.5f, Mathf.DegToRad(3.5f), MuzzleFlashArchetype.EnergyPulse, true, false),
+
+            // Standard (1,3,8,21,23)
+            1u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, true, true),
+            3u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 32f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, true, true),
+            8u  => new WeaponVisualProfile(id, path, new Vector2(4f, -1f), 22f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, false, true),
+            21u => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 28f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, true, false),
+            23u => new WeaponVisualProfile(id, path, new Vector2(4f, -1f), 22f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, false, false),
+
+            // Staff / energy special (7,9,22)
+            7u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 3.8f, Mathf.DegToRad(6.5f), MuzzleFlashArchetype.EnergyPulse, true, false),
+            9u  => new WeaponVisualProfile(id, path, new Vector2(10f, -1f), 30f, 3.8f, 0f, MuzzleFlashArchetype.EnergyPulse, true, false),
+            22u => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 3.8f, Mathf.DegToRad(6.5f), MuzzleFlashArchetype.EnergyPulse, true, false),
+
+            // Heavy (2,4,5,16,19)
+            2u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 6.5f, Mathf.DegToRad(13.5f), MuzzleFlashArchetype.WideBlast, true, true),
+            4u  => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 6.5f, Mathf.DegToRad(13.5f), MuzzleFlashArchetype.WideBlast, true, false),
+            5u  => new WeaponVisualProfile(id, path, new Vector2(10f, -1f), 34f, 6.5f, Mathf.DegToRad(13.5f), MuzzleFlashArchetype.LongSpike, true, true),
+            16u => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 32f, 6.5f, Mathf.DegToRad(13.5f), MuzzleFlashArchetype.LongSpike, true, false),
+            19u => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 28f, 6.5f, Mathf.DegToRad(13.5f), MuzzleFlashArchetype.WideBlast, true, false),
+
+            _   => new WeaponVisualProfile(id, path, new Vector2(8f, -1f), 30f, 4.0f, Mathf.DegToRad(7.5f), MuzzleFlashArchetype.CrispCross, true, true),
+        };
+    }
+}
+
 /// <summary>
 /// Renders Ninja Adventure direction columns and walk animation rows,
 /// plus foot shadow, breathing/walk bob, squash &amp; stretch, hit-flash shader,
@@ -206,9 +338,11 @@ public partial class PlayerPresentation : Node2D
         var dt = (float)Math.Clamp(delta, 0.0, 0.1);
         _animTime += dt;
 
-        // Recover squash & stretch smoothly
+        // Recover squash & stretch smoothly and snap strictly to Vector2.One
         var squashAlpha = 1f - MathF.Exp(-18f * dt);
         _squashScale = _squashScale.Lerp(Vector2.One, squashAlpha);
+        if ((_squashScale - Vector2.One).LengthSquared() < 0.0004f)
+            _squashScale = Vector2.One;
 
         // Update hit flash
         if (_hitFlashTimer > 0f)
@@ -220,10 +354,13 @@ public partial class PlayerPresentation : Node2D
 
         if (!Motor.Alive)
         {
+            var deadPose = PlayerPoseVisualResolver.Resolve(
+                false, false, false, _facingLeft, 0.0, WalkFramesPerSecond, SpriteScale);
             _sprite.Texture = DeadTexture;
             _sprite.Hframes = _sprite.Vframes = 1;
             _sprite.Frame = 0;
-            _sprite.Scale = _squashScale * SpriteScale;
+            _sprite.FlipH = false;
+            _sprite.Scale = deadPose.BaseScale * _squashScale;
             _sprite.Rotation = 0f;
             _sprite.Position = _baseSpritePos;
             _sprite.Modulate = Colors.White;
@@ -232,7 +369,10 @@ public partial class PlayerPresentation : Node2D
             if (_dustParticles != null)
                 _dustParticles.Emitting = false;
             if (_weaponRig != null)
+            {
+                _weaponRig.SetChargeRatio(0f, (float)_animTime);
                 _weaponRig.Visible = false;
+            }
             QueueRedraw();
             return;
         }
@@ -246,19 +386,19 @@ public partial class PlayerPresentation : Node2D
                 _facingLeft = true;
             else if (downedFacing.X > 0.05f)
                 _facingLeft = false;
-            var downedDirection = _facingLeft ? 2 : 3;
 
-            _sprite.Texture = crawling ? WalkTexture : IdleTexture;
-            _sprite.Hframes = 4;
-            _sprite.Vframes = crawling ? 4 : 1;
-            _sprite.Frame = downedDirection + (crawling ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);
+            var downedPose = PlayerPoseVisualResolver.Resolve(
+                true, true, crawling, _facingLeft, _walkTime, WalkFramesPerSecond, SpriteScale);
+            _sprite.Texture = DeadTexture;
+            _sprite.Hframes = 1;
+            _sprite.Vframes = 1;
+            _sprite.Frame = 0;
+            _sprite.FlipH = downedPose.FlipH;
+            _sprite.Rotation = 0f;
+            _sprite.Scale = downedPose.BaseScale;
+            _sprite.Position = _baseSpritePos + new Vector2(0f, 2f * SpriteScale + downedPose.SnappedBobOffsetY);
 
-            // 压低倒地爬行姿态 + 暗红脉动染色
             var pulse = 0.5f + 0.5f * MathF.Sin((float)_animTime * 6.5f);
-            var crawlWobble = crawling ? MathF.Sin((float)_walkTime * 10f) * 0.12f : 0f;
-            _sprite.Scale = new Vector2(1.16f, 0.66f) * SpriteScale;
-            _sprite.Rotation = (_facingLeft ? -0.34f : 0.34f) + crawlWobble;
-            _sprite.Position = _baseSpritePos + new Vector2(0f, 5.0f * SpriteScale);
             _sprite.Modulate = Motor.ReviveRatio > 0.01f
                 ? new Color(0.88f, 1.0f, 0.88f, 1f).Lerp(new Color("86efac"), 0.35f * pulse)
                 : new Color(0.95f, 0.36f, 0.36f, 1f).Lerp(new Color(0.68f, 0.16f, 0.20f, 1f), pulse);
@@ -267,17 +407,38 @@ public partial class PlayerPresentation : Node2D
             if (_dustParticles != null)
                 _dustParticles.Emitting = crawling;
             if (_weaponRig != null)
+            {
+                _weaponRig.SetChargeRatio(0f, (float)_animTime);
                 _weaponRig.Visible = false;
+            }
             QueueRedraw();
             return;
         }
 
-        _sprite.Modulate = Colors.White;
+        var elemMask = Motor.ElementStatusMask;
+        if (elemMask != 0u)
+        {
+            var elem = ElementStatusVisualResolver.Resolve(elemMask, 0u);
+            var elemPulse = 0.5f + 0.5f * MathF.Sin((float)_animTime * 8.5f);
+            if (elem.Freeze && elem.Burn)
+                _sprite.Modulate = new Color("7dd3fc").Lerp(new Color("fb923c"), elemPulse);
+            else if (elem.Freeze)
+                _sprite.Modulate = Colors.White.Lerp(new Color("7dd3fc"), 0.34f + 0.10f * elemPulse);
+            else if (elem.Burn)
+                _sprite.Modulate = Colors.White.Lerp(new Color("fb923c"), 0.24f + 0.16f * elemPulse);
+            else
+                _sprite.Modulate = Colors.White;
+        }
+        else
+        {
+            _sprite.Modulate = Colors.White;
+        }
 
         if (_weaponRig != null)
         {
             _weaponRig.Visible = true;
             _weaponRig.UpdateAim(Motor.FacingRadians, dt);
+            _weaponRig.SetChargeRatio(Motor.ChargeRatio, (float)_animTime);
         }
 
         var walking = Motor.IsMoving;
@@ -289,33 +450,22 @@ public partial class PlayerPresentation : Node2D
             _facingLeft = false;
         var direction = _facingLeft ? 2 : 3;
 
+        var pose = PlayerPoseVisualResolver.Resolve(
+            true, false, walking, _facingLeft, _walkTime, WalkFramesPerSecond, SpriteScale);
+
         _sprite.Texture = walking ? WalkTexture : IdleTexture;
         _sprite.Hframes = 4;
         _sprite.Vframes = walking ? 4 : 1;
         _sprite.Frame = direction + (walking ? (int)(_walkTime * WalkFramesPerSecond) % 4 * 4 : 0);
+        _sprite.FlipH = false;
+        _sprite.Rotation = 0f;
 
-        // Subtle breathing when idle, rhythmic bounce + tilt when walking
-        var animScale = Vector2.One;
-        var bobOffsetY = 0f;
-        var tilt = 0f;
-        if (walking)
-        {
-            var stepPhase = (float)(_walkTime * WalkFramesPerSecond * MathF.PI * 0.5f);
-            bobOffsetY = -MathF.Abs(MathF.Sin(stepPhase)) * 1.6f;
-            tilt = MathF.Sin(stepPhase) * 0.045f;
-        }
-        else
-        {
-            var breath = MathF.Sin((float)_animTime * 3.6f);
-            animScale = new Vector2(1f - breath * 0.025f, 1f + breath * 0.04f);
-            bobOffsetY = -breath * 0.35f;
-        }
-
-        var finalScale = new Vector2(_squashScale.X * animScale.X, _squashScale.Y * animScale.Y);
-        _sprite.Scale = finalScale * SpriteScale;
-        _sprite.Rotation = tilt;
+        // Integer 2× pixel scale; apply only transient combat squash/stretch impulse
+        var finalScale = new Vector2(pose.BaseScale.X * _squashScale.X, pose.BaseScale.Y * _squashScale.Y);
+        _sprite.Scale = finalScale;
         // Anchor squash/stretch near feet so the character doesn't float off the ground
-        _sprite.Position = _baseSpritePos + new Vector2(0f, bobOffsetY + (1f - finalScale.Y) * 8f * SpriteScale);
+        var squashAnchorY = _squashScale == Vector2.One ? 0f : (1f - _squashScale.Y) * 8f * SpriteScale;
+        _sprite.Position = _baseSpritePos + new Vector2(0f, pose.SnappedBobOffsetY + squashAnchorY);
 
         if (_dustParticles != null)
             _dustParticles.Emitting = walking;
@@ -334,18 +484,92 @@ public partial class PlayerPresentation : Node2D
         QueueRedraw();
     }
 
+    private static float Snap2(float v) => MathF.Round(v * 0.5f) * 2f;
+
     public override void _Draw()
     {
-        // Soft layered pixel-art ground shadow beneath the character's feet
-        var shadowAlpha = Motor.Alive ? 0.36f : 0.2f;
-        var shadowScale = (Motor.Alive ? (Motor.IsDowned ? 1.15f : 1f) : 0.85f) * SpriteScale;
-        DrawEllipse(new Vector2(0f, 3f * SpriteScale), 7.5f * shadowScale, 3.2f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha));
-        DrawEllipse(new Vector2(0f, 3f * SpriteScale), 5.2f * shadowScale, 2.0f * shadowScale, new Color(0f, 0f, 0f, shadowAlpha * 0.65f));
+        // Stepped 2px-grid-snapped pixel ground shadow beneath the character's feet
+        var shadowAlpha = Motor.Alive ? 0.36f : 0.22f;
+        var outerShadow = new Color(0f, 0f, 0f, shadowAlpha * 0.65f);
+        var innerShadow = new Color(0f, 0f, 0f, shadowAlpha * 0.60f);
+        if (!Motor.Alive)
+        {
+            DrawRect(new Rect2(-12f, 4f, 24f, 4f), outerShadow);
+            DrawRect(new Rect2(-8f, 2f, 16f, 8f), innerShadow);
+        }
+        else if (Motor.IsDowned)
+        {
+            DrawRect(new Rect2(-16f, 4f, 32f, 4f), outerShadow);
+            DrawRect(new Rect2(-12f, 2f, 24f, 8f), innerShadow);
+        }
+        else
+        {
+            DrawRect(new Rect2(-14f, 4f, 28f, 4f), outerShadow);
+            DrawRect(new Rect2(-10f, 2f, 20f, 8f), innerShadow);
+        }
 
         if (Motor.Alive && Motor.IsDowned)
+        {
             DrawDownedOverlay();
-        else if (Motor.Alive && Motor.ChargeRatio > ChargeVisualResolver.MinVisibleChargeRatio)
-            DrawChargeOverlay(Motor.ChargeRatio);
+        }
+        else if (Motor.Alive)
+        {
+            if (Motor.ElementStatusMask != 0u)
+                DrawElementStatusOverlay(Motor.ElementStatusMask);
+            if (Motor.ChargeRatio > ChargeVisualResolver.MinVisibleChargeRatio)
+                DrawChargeOverlay(Motor.ChargeRatio);
+        }
+    }
+
+    /// <summary>玩家灼烧/寒霜轻量化像素微粒呈现（配合精灵染色脉冲，严格零圆环/菱形/伤害数字）。</summary>
+    private void DrawElementStatusOverlay(uint elementStatusMask)
+    {
+        var status = ElementStatusVisualResolver.Resolve(elementStatusMask, 0u);
+        if (!status.Burn && !status.Freeze)
+            return;
+
+        var t = (float)_animTime;
+        var feetCenter = new Vector2(0f, 2f * SpriteScale);
+
+        // 寒霜（Freeze=2）：4 颗 2px 网格对齐的像素冰晶十字
+        if (status.Freeze)
+        {
+            var iceOuter = new Color("38bdf8", 0.88f);
+            var iceBright = new Color("e0f2fe", 0.96f);
+            for (var i = 0; i < 4; i++)
+            {
+                var ang = t * 1.4f + i * (MathF.PI * 0.5f);
+                var px = Snap2(MathF.Cos(ang) * 14f);
+                var py = Snap2(feetCenter.Y - 4f + MathF.Sin(ang) * 8f);
+                DrawRect(new Rect2(px - 2f, py, 2f, 2f), iceOuter);
+                DrawRect(new Rect2(px + 2f, py, 2f, 2f), iceOuter);
+                DrawRect(new Rect2(px, py - 2f, 2f, 2f), iceOuter);
+                DrawRect(new Rect2(px, py + 2f, 2f, 2f), iceOuter);
+                DrawRect(new Rect2(px, py, 2f, 2f), iceBright);
+            }
+        }
+
+        // 灼烧（Burn=1）：4 颗 2px 网格对齐的上升像素火苗块
+        if (status.Burn)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var phase = (t * 1.35f + i * 0.25f) % 1f;
+                var ang = i * (MathF.PI * 0.5f) + MathF.Sin(t * 3.0f + i) * 0.32f;
+                var px = Snap2(MathF.Cos(ang) * 10f);
+                var py = Snap2(feetCenter.Y - 4f - phase * 22f);
+                var alpha = (1f - phase) * 0.92f;
+                if (phase < 0.65f)
+                {
+                    DrawRect(new Rect2(px - 2f, py - 2f, 4f, 4f), new Color("f97316", alpha));
+                    DrawRect(new Rect2(px, py - 2f, 2f, 2f), new Color("fef08a", alpha));
+                }
+                else
+                {
+                    DrawRect(new Rect2(px, py, 2f, 2f), new Color("ef4444", alpha));
+                }
+            }
+        }
     }
 
     private void DrawChargeOverlay(float chargeRatio)
@@ -357,40 +581,23 @@ public partial class PlayerPresentation : Node2D
         var t = (float)_animTime;
         var isFull = info.Stage == ChargeVisualStage.Full;
         var pulse = 0.5f + 0.5f * MathF.Sin(t * (isFull ? 16f : 7f));
-        var center = new Vector2(0f, 2f * SpriteScale);
-        var ringRadius = 18.5f;
-        var startAngle = -MathF.PI * 0.5f;
-        var sweep = Mathf.Tau * info.Ratio;
-
-        // 脚下深色底环
-        DrawArc(center, ringRadius, 0f, Mathf.Tau, 28, new Color(0.05f, 0.07f, 0.12f, 0.70f), 3.6f);
-
-        // 平滑填充的蓄力弧（暖黄 -> 满蓄金白高光）
         var primary = new Color(info.PrimaryColorHex);
         var accent = new Color(info.AccentColorHex);
         var fillColor = isFull ? primary.Lerp(accent, pulse) : primary.Lerp(accent, info.Ratio);
-        DrawArc(center, ringRadius, startAngle, startAngle + sweep, Math.Max(8, (int)(28 * info.Ratio)), fillColor, isFull ? 4.2f : 3.4f);
 
-        // 满蓄金白高光外闪环与四向星芒
+        // 脚下单条 2px 网格对齐蓄力像素槽（零同心圆弧）
+        DrawRect(new Rect2(-16f, 14f, 32f, 6f), new Color(0.05f, 0.06f, 0.10f, 0.90f));
+        DrawRect(new Rect2(-14f, 16f, 28f, 2f), new Color(0.16f, 0.19f, 0.26f, 0.85f));
+        var fillW = Math.Clamp(Snap2(28f * info.Ratio), info.Ratio > 0f ? 2f : 0f, 28f);
+        if (fillW > 0f)
+            DrawRect(new Rect2(-14f, 16f, fillW, 2f), fillColor);
+
         if (isFull)
         {
-            var outerR = ringRadius + 4.0f + 1.8f * pulse;
-            DrawArc(center, outerR, 0f, Mathf.Tau, 28, new Color(accent.R, accent.G, accent.B, 0.65f + 0.30f * pulse), 2.0f);
-            for (var i = 0; i < 4; i++)
-            {
-                var ang = t * 2.4f + i * (MathF.PI * 0.5f);
-                var pt = center + Vector2.FromAngle(ang) * outerR;
-                DrawRect(new Rect2(pt - new Vector2(1.6f, 1.6f), new Vector2(3.2f, 3.2f)), Colors.White);
-            }
+            var glintColor = pulse > 0.35f ? Colors.White : accent;
+            DrawRect(new Rect2(-16f, 16f, 2f, 2f), glintColor);
+            DrawRect(new Rect2(14f, 16f, 2f, 2f), glintColor);
         }
-
-        // 脚下紧凑蓄力条（便于移动端窄视野快速读数）
-        const float barW = 28f;
-        const float barH = 3.5f;
-        var barPos = new Vector2(-barW * 0.5f, 15.5f);
-        DrawRect(new Rect2(barPos - Vector2.One, new Vector2(barW + 2f, barH + 2f)), new Color(0.05f, 0.06f, 0.10f, 0.90f));
-        DrawRect(new Rect2(barPos, new Vector2(barW, barH)), new Color(0.16f, 0.19f, 0.26f, 0.85f));
-        DrawRect(new Rect2(barPos, new Vector2(barW * info.Ratio, barH)), fillColor);
     }
 
     private void DrawDownedOverlay()
@@ -401,69 +608,43 @@ public partial class PlayerPresentation : Node2D
         var beingRevived = Motor.ReviveRatio > 0.01f;
         var highlight = Motor.HighlightRescueZone;
 
-        // 1. 脚下 2.0u 救援提示圈（对存活队友高亮翠绿/金色）
+        // 1. 脚下外圈 12 段虚线救援边界（无填充圆盘、无内圈叠环）
         var zoneColor = beingRevived
             ? new Color("4ade80")
             : (highlight ? new Color("facc15") : new Color("f87171"));
-        var fillAlpha = beingRevived ? 0.18f + 0.08f * pulse : (highlight ? 0.14f + 0.08f * pulse : 0.08f + 0.04f * pulse);
-        var ringAlpha = beingRevived ? 0.92f : (highlight ? 0.72f + 0.22f * pulse : 0.45f + 0.20f * pulse);
-        var ringWidth = beingRevived || highlight ? 2.6f : 1.8f;
+        var ringAlpha = beingRevived ? 0.90f : (highlight ? 0.72f + 0.20f * pulse : 0.32f);
+        var ringWidth = beingRevived || highlight ? 2.0f : 1.6f;
 
-        DrawCircle(Vector2.Zero, rescueRadius, new Color(zoneColor.R, zoneColor.G, zoneColor.B, fillAlpha));
-        const int dashCount = 16;
+        const int dashCount = 12;
         for (var i = 0; i < dashCount; i++)
         {
             var a0 = t * (beingRevived ? 1.5f : 0.7f) + i * (Mathf.Tau / dashCount);
-            var a1 = a0 + (Mathf.Tau / dashCount) * 0.62f;
+            var a1 = a0 + (Mathf.Tau / dashCount) * 0.55f;
             DrawArc(Vector2.Zero, rescueRadius, a0, a1, 4, new Color(zoneColor.R, zoneColor.G, zoneColor.B, ringAlpha), ringWidth);
         }
 
-        // 2. 暗红脉动倒地描边环（角色身周）
-        var dangerRingColor = beingRevived
-            ? new Color("86efac", 0.85f)
-            : new Color("ef4444", 0.55f + 0.40f * pulse);
-        DrawArc(new Vector2(0f, -2f), 17f + 1.5f * pulse, 0f, Mathf.Tau, 24, dangerRingColor, 2.2f);
-
-        // 3. 翠绿/金色救援进度环（ReviveRatio > 0 时高亮推进）
-        var progressRadius = 23f;
-        DrawArc(new Vector2(0f, -2f), progressRadius, 0f, Mathf.Tau, 28,
-            new Color(0.06f, 0.09f, 0.14f, beingRevived ? 0.75f : 0.35f), 3.6f);
-        if (beingRevived)
-        {
-            var startAngle = -MathF.PI * 0.5f;
-            var sweep = Mathf.Tau * Math.Clamp(Motor.ReviveRatio, 0f, 1f);
-            var progressCol = new Color("4ade80").Lerp(new Color("fde047"), Math.Clamp(Motor.ReviveRatio, 0f, 1f));
-            DrawArc(new Vector2(0f, -2f), progressRadius, startAngle, startAngle + sweep, 32, progressCol, 4.2f);
-            // 救援十字徽标脉冲
-            var crossCenter = new Vector2(0f, -28f);
-            DrawRect(new Rect2(crossCenter.X - 2f, crossCenter.Y - 6f, 4f, 12f), progressCol);
-            DrawRect(new Rect2(crossCenter.X - 6f, crossCenter.Y - 2f, 12f, 4f), progressCol);
-        }
-
-        // 4. 脚下红色剩余流血条（DownedRatio）
-        const float barW = 38f;
-        const float barH = 5f;
-        var barOrigin = new Vector2(-barW * 0.5f, 15f);
-        DrawRect(new Rect2(barOrigin - Vector2.One, new Vector2(barW + 2f, barH + 2f)), new Color(0.05f, 0.06f, 0.09f, 0.92f));
-        DrawRect(new Rect2(barOrigin, new Vector2(barW, barH)), new Color(0.24f, 0.06f, 0.08f, 0.90f));
+        // 2. 脚下单条 2px 对齐双态像素条：底红为剩余流血，救援中叠绘翠绿/金进度
+        DrawRect(new Rect2(-20f, 14f, 40f, 6f), new Color(0.05f, 0.06f, 0.09f, 0.92f));
+        DrawRect(new Rect2(-18f, 16f, 36f, 2f), new Color(0.24f, 0.06f, 0.08f, 0.90f));
         var ratio = Math.Clamp(Motor.DownedRatio, 0f, 1f);
         var bleedCol = ratio < 0.30f
             ? new Color("ef4444").Lerp(new Color("fca5a5"), pulse)
             : new Color("dc2626");
-        if (ratio > 0.001f)
-            DrawRect(new Rect2(barOrigin, new Vector2(barW * ratio, barH)), bleedCol);
-    }
+        var bleedW = Math.Clamp(Snap2(36f * ratio), ratio > 0.001f ? 2f : 0f, 36f);
+        if (bleedW > 0f)
+            DrawRect(new Rect2(-18f, 16f, bleedW, 2f), bleedCol);
 
-    private void DrawEllipse(Vector2 center, float rx, float ry, Color color)
-    {
-        const int segments = 16;
-        var points = new Vector2[segments];
-        for (var i = 0; i < segments; i++)
+        if (beingRevived)
         {
-            var angle = i * Mathf.Tau / segments;
-            points[i] = center + new Vector2(MathF.Cos(angle) * rx, MathF.Sin(angle) * ry);
+            var reviveRatio = Math.Clamp(Motor.ReviveRatio, 0f, 1f);
+            var progressCol = new Color("4ade80").Lerp(new Color("fde047"), reviveRatio);
+            var reviveW = Math.Clamp(Snap2(36f * reviveRatio), 2f, 36f);
+            DrawRect(new Rect2(-18f, 16f, reviveW, 2f), progressCol);
+
+            // 头顶清晰像素救援十字
+            DrawRect(new Rect2(-2f, -34f, 4f, 12f), progressCol);
+            DrawRect(new Rect2(-6f, -30f, 12f, 4f), progressCol);
         }
-        DrawColoredPolygon(points, color);
     }
 
     private void SpawnGhostAfterimage()
@@ -519,24 +700,116 @@ public partial class PlayerPresentation : Node2D
 
     private sealed partial class WeaponRigNode : Node2D
     {
+        private const float BaseRx = 7.5f;
+        private const float MuzzleFlashDuration = 0.064f;
+        private const float ShellLifetime = 0.28f;
+        private const float ShellGravity = 190f;
+        private const int MaxShells = 6;
+
+        private struct BrassShell
+        {
+            public bool Active;
+            public float X;
+            public float Y;
+            public float Vx;
+            public float Vy;
+            public float Life;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<string, Texture2D?> TextureCache = new();
+
+        private readonly BrassShell[] _shells = new BrassShell[MaxShells];
+        private Sprite2D? _weaponSprite;
+        private WeaponVisualProfile _profile = WeaponVisualProfileResolver.Resolve(8u);
         private Color _coreColor = new("fff4a3");
         private Color _glowColor = new("ff9f43");
-        private float _barrelLength = 13f;
         private uint _weaponId = 8;
         private float _recoilOffset;
+        private float _muzzleClimbRad;
         private float _muzzleFlashTimer;
         private float _meleeSwingTimer;
         private float _meleeSwingDuration = 0.16f;
         private float _meleeSwingSign = 1f;
         private float _meleeArcRad = Mathf.DegToRad(135f);
         private MeleeAttackStyle _activeMeleeStyle = MeleeAttackStyle.MeleeStyleNone;
+        private float _chargeRatio;
+        private float _chargeAnimTime;
+        private int _shellSpawnCounter;
+
+        public override void _Ready()
+        {
+            EnsureWeaponSprite();
+            ApplyWeaponTexture();
+        }
+
+        private void EnsureWeaponSprite()
+        {
+            if (_weaponSprite != null)
+                return;
+            // Pre-2x 48x24 pixel weapon textures use Scale = Vector2.One
+            _weaponSprite = new Sprite2D
+            {
+                Name = "WeaponSprite",
+                Centered = true,
+                ShowBehindParent = true,
+                TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+                Scale = Vector2.One,
+            };
+            AddChild(_weaponSprite);
+        }
+
+        private void ApplyWeaponTexture()
+        {
+            if (_weaponSprite == null)
+                return;
+            _weaponSprite.Texture = LoadWeaponTexture(_profile.TexturePath);
+        }
+
+        private static Texture2D? LoadWeaponTexture(string resPath)
+        {
+            if (string.IsNullOrEmpty(resPath))
+                return null;
+            if (TextureCache.TryGetValue(resPath, out var cached) && cached != null)
+                return cached;
+
+            Texture2D? loaded = null;
+            if (ResourceLoader.Exists(resPath))
+                loaded = GD.Load<Texture2D>(resPath);
+            if (loaded == null)
+            {
+                var absPath = ProjectSettings.GlobalizePath(resPath);
+                if (System.IO.File.Exists(absPath))
+                {
+                    var img = Image.LoadFromFile(absPath);
+                    if (img != null && !img.IsEmpty())
+                        loaded = ImageTexture.CreateFromImage(img);
+                }
+            }
+            if (loaded != null)
+                TextureCache[resPath] = loaded;
+            return loaded;
+        }
+
+        public void SetChargeRatio(float ratio, float animTime)
+        {
+            var clamped = float.IsFinite(ratio) ? Math.Clamp(ratio, 0f, 1f) : 0f;
+            var wasCharging = _chargeRatio > ChargeVisualResolver.MinVisibleChargeRatio;
+            var isCharging = clamped > ChargeVisualResolver.MinVisibleChargeRatio;
+            _chargeRatio = clamped;
+            _chargeAnimTime = float.IsFinite(animTime) ? animTime : 0f;
+            if (isCharging || wasCharging)
+                QueueRedraw();
+        }
 
         public void SetStyle(Color coreColor, Color glowColor, float barrelLength, uint weaponId)
         {
+            _ = barrelLength;
             _coreColor = coreColor;
             _glowColor = glowColor;
-            _barrelLength = Math.Clamp(barrelLength, 10f, 20f);
             _weaponId = weaponId;
+            _profile = WeaponVisualProfileResolver.Resolve(weaponId);
+            EnsureWeaponSprite();
+            ApplyWeaponTexture();
             QueueRedraw();
         }
 
@@ -544,36 +817,9 @@ public partial class PlayerPresentation : Node2D
             ? w.IsMelee
             : (_weaponId is (>= 11u and <= 14u) or 20u);
 
-        private float GetBarrelTipOffsetX() => _weaponId switch
-        {
-            2 => 15.5f,                  // Shotgun: rx + 6.5 + 8.5 + 0.5
-            4 => 15.0f,                  // Grenade: rx + 6.0 + 8.5 + 0.5
-            5 => _barrelLength + 10.0f,  // Sniper: rx + 6.0 + (_barrelLength + 3.5) + 0.5
-            6 => 12.2f,                  // SMG: rx + 6.2 + 5.5 + 0.5
-            7 => 16.0f,                  // Plasma: rx + 6.5 + 9.0 + 0.5
-            8 => 10.5f,                  // Pistol
-            9 => 15.0f,                  // ElementStaff
-            10 => 16.5f,                 // Gatling
-            11 => 30.5f,                 // IronSword
-            12 => 36.5f,                 // LightsaberBlue
-            13 => 38.5f,                 // KnightLance
-            14 => 42.5f,                 // ThunderSpear
-            15 => 12.0f,                 // CompositeBow
-            16 => 17.0f,                 // PulseLaser
-            17 => 15.5f,                 // FrostFlamer
-            18 => 11.0f,                 // BoomerangBlade
-            19 => 14.5f,                 // VenomMine
-            20 => 32.0f,                 // QuakeHammer
-            21 => 15.0f,                 // HolyMedicGun
-            22 => 16.5f,                 // GravityGun
-            23 => 12.5f,                 // FlareGun
-            _ => _barrelLength + 4.2f,   // Rifle / Burst
-        };
-
         public Vector2 GetMuzzleGlobalPosition(float aimRadians)
         {
-            const float rx = 7.5f;
-            var muzzleX = rx + GetBarrelTipOffsetX();
+            var muzzleX = BaseRx + _profile.MuzzleTipX;
             var flipY = Vector2.FromAngle(aimRadians).X < -0.05f ? -1f : 1f;
             var localMuzzle = new Vector2(muzzleX, -0.5f * flipY);
             return GlobalPosition + localMuzzle.Rotated(aimRadians);
@@ -583,14 +829,58 @@ public partial class PlayerPresentation : Node2D
         {
             if (IsMeleeWeapon)
                 return;
-            _recoilOffset = 5.0f;
-            _muzzleFlashTimer = 0.075f;
+            _recoilOffset = _profile.RecoilKickPx;
+            _muzzleClimbRad = _profile.MuzzleClimbRad;
+            if (_profile.FlashArchetype != MuzzleFlashArchetype.None)
+                _muzzleFlashTimer = MuzzleFlashDuration;
+            if (_profile.EjectsBrassShell)
+                SpawnBrassShell();
             QueueRedraw();
+        }
+
+        private void SpawnBrassShell()
+        {
+            var slot = -1;
+            var lowestLife = float.MaxValue;
+            for (var i = 0; i < MaxShells; i++)
+            {
+                if (!_shells[i].Active)
+                {
+                    slot = i;
+                    break;
+                }
+                if (_shells[i].Life < lowestLife)
+                {
+                    lowestLife = _shells[i].Life;
+                    slot = i;
+                }
+            }
+            if (slot < 0)
+                return;
+
+            var variant = _shellSpawnCounter++ & 3;
+            var rx = BaseRx - _recoilOffset;
+            _shells[slot] = new BrassShell
+            {
+                Active = true,
+                X = rx + 2f,
+                Y = -3f,
+                Vx = -24f - variant * 7f,
+                Vy = -46f - (variant & 1) * 14f,
+                Life = ShellLifetime,
+            };
         }
 
         public int TriggerMeleeAction(MeleeAttackStyle style, uint weaponId, float arcDeg = 135f)
         {
-            _weaponId = weaponId > 0 ? weaponId : _weaponId;
+            var nextId = weaponId > 0 ? weaponId : _weaponId;
+            if (nextId != _weaponId)
+            {
+                _weaponId = nextId;
+                _profile = WeaponVisualProfileResolver.Resolve(_weaponId);
+                EnsureWeaponSprite();
+                ApplyWeaponTexture();
+            }
             _activeMeleeStyle = style;
             _meleeArcRad = Mathf.DegToRad(Math.Clamp(float.IsFinite(arcDeg) ? arcDeg : 135f, 30f, 360f));
             _meleeSwingDuration = style == MeleeAttackStyle.MeleeStyleSlam
@@ -601,6 +891,30 @@ public partial class PlayerPresentation : Node2D
                 _meleeSwingSign = -_meleeSwingSign;
             QueueRedraw();
             return _meleeSwingSign >= 0f ? 1 : -1;
+        }
+
+        private float ComputeActionOffset()
+        {
+            if (_meleeSwingTimer <= 0f)
+                return 0f;
+            var p = 1f - _meleeSwingTimer / _meleeSwingDuration;
+            if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleThrust)
+            {
+                var maxReach = _weaponId == 14u ? 20f : 18f;
+                if (p < 0.15f)
+                    return Mathf.Lerp(0f, -4f, p / 0.15f);
+                if (p < 0.42f)
+                {
+                    var u = (p - 0.15f) / 0.27f;
+                    var eased = 1f - MathF.Pow(1f - u, 3f);
+                    return Mathf.Lerp(-4f, maxReach, eased);
+                }
+                var backU = (p - 0.42f) / 0.58f;
+                return Mathf.Lerp(maxReach, 0f, backU * backU);
+            }
+            if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleSlash)
+                return MathF.Sin(p * MathF.PI) * 6f;
+            return 0f;
         }
 
         public void UpdateAim(float facingRadians, float dt)
@@ -625,11 +939,8 @@ public partial class PlayerPresentation : Node2D
                 }
             }
 
-            Rotation = facingRadians + swingOffsetRad;
-            Scale = new Vector2(1f, flipY);
-
             var needsRedraw = _meleeSwingTimer > 0f;
-            if (_recoilOffset > 0.01f)
+            if (_recoilOffset > 0.05f)
             {
                 _recoilOffset = Mathf.Lerp(_recoilOffset, 0f, 1f - MathF.Exp(-24f * dt));
                 needsRedraw = true;
@@ -640,241 +951,194 @@ public partial class PlayerPresentation : Node2D
                 needsRedraw = true;
             }
 
+            if (_muzzleClimbRad > 0.002f)
+            {
+                _muzzleClimbRad = Mathf.Lerp(_muzzleClimbRad, 0f, 1f - MathF.Exp(-22f * dt));
+                needsRedraw = true;
+            }
+            else if (_muzzleClimbRad != 0f)
+            {
+                _muzzleClimbRad = 0f;
+                needsRedraw = true;
+            }
+
             if (_muzzleFlashTimer > 0f)
             {
                 _muzzleFlashTimer = Math.Max(0f, _muzzleFlashTimer - dt);
                 needsRedraw = true;
             }
 
+            for (var i = 0; i < MaxShells; i++)
+            {
+                if (!_shells[i].Active)
+                    continue;
+                _shells[i].Life -= dt;
+                if (_shells[i].Life <= 0f)
+                {
+                    _shells[i].Active = false;
+                }
+                else
+                {
+                    _shells[i].Vy += ShellGravity * dt;
+                    _shells[i].X += _shells[i].Vx * dt;
+                    _shells[i].Y += _shells[i].Vy * dt;
+                }
+                needsRedraw = true;
+            }
+
+            var climbOffset = WeaponVisualProfileResolver.ComputeMuzzleClimbRotationOffset(_muzzleClimbRad, flipY);
+            Rotation = facingRadians + swingOffsetRad + climbOffset;
+            Scale = new Vector2(1f, flipY);
+            ZIndex = WeaponVisualProfileResolver.ResolveWeaponZIndex(facingRadians);
+
+            var rx = BaseRx - _recoilOffset + ComputeActionOffset();
+            if (_weaponSprite != null)
+            {
+                _weaponSprite.Position = new Vector2(Snap2(rx + _profile.GripOffsetPx.X), Snap2(_profile.GripOffsetPx.Y));
+            }
+
             if (needsRedraw)
                 QueueRedraw();
         }
 
-        private void DrawOutlinedRect(Rect2 rect, Color fill)
+        private void DrawGripHand(float cx, float cy)
         {
-            var outline = new Color("14161f");
-            DrawRect(new Rect2(rect.Position - Vector2.One, rect.Size + new Vector2(2f, 2f)), outline);
-            DrawRect(rect, fill);
+            var hx = Snap2(cx);
+            var hy = Snap2(cy);
+            DrawRect(new Rect2(hx - 3f, hy - 3f, 6f, 6f), new Color("121726"));
+            DrawRect(new Rect2(hx - 2f, hy - 2f, 4f, 4f), new Color("e09f67"));
+        }
+
+        private void DrawMuzzleFlash(float rx)
+        {
+            if (_muzzleFlashTimer <= 0f || _profile.FlashArchetype == MuzzleFlashArchetype.None || IsMeleeWeapon)
+                return;
+
+            var isFrame0 = _muzzleFlashTimer > MuzzleFlashDuration * 0.5f;
+            var mx = Snap2(rx + _profile.MuzzleTipX);
+            var my = Snap2(-0.5f);
+            var glow = _glowColor;
+            var core = _coreColor;
+
+            switch (_profile.FlashArchetype)
+            {
+                case MuzzleFlashArchetype.CrispCross:
+                    if (isFrame0)
+                    {
+                        DrawRect(new Rect2(mx, my - 2f, 10f, 4f), glow);
+                        DrawRect(new Rect2(mx + 2f, my - 6f, 4f, 12f), glow);
+                        DrawRect(new Rect2(mx, my - 2f, 6f, 4f), core);
+                        DrawRect(new Rect2(mx, my, 4f, 2f), Colors.White);
+                    }
+                    else
+                    {
+                        DrawRect(new Rect2(mx, my - 2f, 6f, 4f), core);
+                        DrawRect(new Rect2(mx + 2f, my - 4f, 2f, 8f), core);
+                        DrawRect(new Rect2(mx, my, 2f, 2f), Colors.White);
+                    }
+                    break;
+                case MuzzleFlashArchetype.WideBlast:
+                    if (isFrame0)
+                    {
+                        DrawRect(new Rect2(mx, my - 6f, 10f, 12f), glow);
+                        DrawRect(new Rect2(mx + 10f, my - 4f, 4f, 8f), glow);
+                        DrawRect(new Rect2(mx, my - 4f, 8f, 8f), core);
+                        DrawRect(new Rect2(mx, my - 2f, 4f, 4f), Colors.White);
+                    }
+                    else
+                    {
+                        DrawRect(new Rect2(mx + 2f, my - 6f, 6f, 4f), core);
+                        DrawRect(new Rect2(mx + 2f, my + 2f, 6f, 4f), core);
+                        DrawRect(new Rect2(mx + 4f, my - 2f, 4f, 4f), Colors.White);
+                    }
+                    break;
+                case MuzzleFlashArchetype.LongSpike:
+                    if (isFrame0)
+                    {
+                        DrawRect(new Rect2(mx, my - 2f, 16f, 4f), glow);
+                        DrawRect(new Rect2(mx, my - 4f, 4f, 8f), glow);
+                        DrawRect(new Rect2(mx, my - 2f, 12f, 2f), core);
+                        DrawRect(new Rect2(mx, my, 8f, 2f), Colors.White);
+                    }
+                    else
+                    {
+                        DrawRect(new Rect2(mx + 2f, my - 2f, 10f, 4f), core);
+                        DrawRect(new Rect2(mx + 2f, my, 6f, 2f), Colors.White);
+                    }
+                    break;
+                case MuzzleFlashArchetype.EnergyPulse:
+                    if (isFrame0)
+                    {
+                        DrawRect(new Rect2(mx, my - 4f, 8f, 8f), glow);
+                        DrawRect(new Rect2(mx - 2f, my - 6f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 8f, my - 6f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx - 2f, my + 4f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 8f, my + 4f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 2f, my - 2f, 4f, 4f), Colors.White);
+                    }
+                    else
+                    {
+                        DrawRect(new Rect2(mx + 2f, my - 4f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 2f, my + 2f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 6f, my - 2f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx + 6f, my + 2f, 2f, 2f), core);
+                        DrawRect(new Rect2(mx, my, 2f, 2f), Colors.White);
+                    }
+                    break;
+            }
         }
 
         public override void _Draw()
         {
-            var actionOffset = 0f;
-            if (_meleeSwingTimer > 0f)
+            var rx = BaseRx - _recoilOffset + ComputeActionOffset();
+
+            // 像素握持手（前置主手，双手武器附加托护手）
+            DrawGripHand(rx, 2f);
+            if (_profile.TwoHandedGrip)
+                DrawGripHand(rx + 7f, 2f);
+
+            // 2 帧离散像素枪口焰
+            DrawMuzzleFlash(rx);
+
+            // 抛壳黄铜弹壳（4×2 像素块，零每发堆分配）
+            for (var i = 0; i < MaxShells; i++)
             {
-                var p = 1f - _meleeSwingTimer / _meleeSwingDuration;
-                if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleThrust)
+                if (!_shells[i].Active)
+                    continue;
+                var alpha = Math.Clamp(_shells[i].Life / 0.10f, 0f, 1f);
+                var sx = Snap2(_shells[i].X);
+                var sy = Snap2(_shells[i].Y);
+                DrawRect(new Rect2(sx - 2f, sy - 1f, 4f, 2f), new Color("fbbf24", alpha));
+                DrawRect(new Rect2(sx - 2f, sy - 1f, 2f, 2f), new Color("fef08a", alpha));
+            }
+
+            if (_chargeRatio > ChargeVisualResolver.MinVisibleChargeRatio)
+            {
+                var chargeInfo = ChargeVisualResolver.Resolve(_chargeRatio);
+                var isFull = chargeInfo.Stage == ChargeVisualStage.Full;
+                var tip = new Vector2(rx + _profile.MuzzleTipX, -0.5f);
+                var moteCount = isFull ? 3 : 2;
+                var primary = new Color(chargeInfo.PrimaryColorHex);
+                var accent = new Color(chargeInfo.AccentColorHex);
+
+                for (var i = 0; i < moteCount; i++)
                 {
-                    var maxReach = _weaponId == 14u ? 20f : 18f;
-                    if (p < 0.15f)
-                    {
-                        // 极短后收蓄力，强化爆发感
-                        actionOffset = Mathf.Lerp(0f, -4f, p / 0.15f);
-                    }
-                    else if (p < 0.42f)
-                    {
-                        // 瞬时高速前刺到尖端齐平
-                        var u = (p - 0.15f) / 0.27f;
-                        var eased = 1f - MathF.Pow(1f - u, 3f);
-                        actionOffset = Mathf.Lerp(-4f, maxReach, eased);
-                    }
-                    else
-                    {
-                        // 干脆收回
-                        var u = (p - 0.42f) / 0.58f;
-                        actionOffset = Mathf.Lerp(maxReach, 0f, u * u);
-                    }
+                    var speed = isFull ? 3.2f : 2.0f;
+                    var phase = (_chargeAnimTime * speed + i / (float)moteCount) % 1f;
+                    var dist = (1f - phase) * (isFull ? 10f : 8f);
+                    var ang = i * (Mathf.Tau / moteCount) + _chargeAnimTime * (isFull ? 5.0f : 3.0f);
+                    var px = Snap2(tip.X + MathF.Cos(ang) * dist);
+                    var py = Snap2(tip.Y + MathF.Sin(ang) * dist);
+                    var col = isFull && (i == 0 || phase > 0.6f) ? accent : primary;
+                    DrawRect(new Rect2(px - 1f, py - 1f, 2f, 2f), new Color(col.R, col.G, col.B, 0.55f + 0.45f * phase));
                 }
-                else if (_activeMeleeStyle == MeleeAttackStyle.MeleeStyleSlash)
+
+                if (isFull)
                 {
-                    // 挥砍前送 6px，让剑尖贴合弧光外沿
-                    actionOffset = MathF.Sin(p * MathF.PI) * 6f;
+                    var cx = Snap2(tip.X);
+                    var cy = Snap2(tip.Y);
+                    DrawRect(new Rect2(cx - 1f, cy - 1f, 2f, 2f), accent);
                 }
-            }
-
-            var rx = 7.5f - _recoilOffset + actionOffset;
-            var darkMetal = new Color("2f3347");
-            var midMetal = new Color("545b77");
-            var lightMetal = new Color("9aa4c2");
-
-            if (!IsMeleeWeapon && _weaponId != 9u)
-            {
-                // Grip & stock for firearms
-                DrawOutlinedRect(new Rect2(rx - 0.5f, 1.0f, 3.8f, 4.8f), darkMetal);
-            }
-
-            switch (_weaponId)
-            {
-                case 2: // Shotgun: chunky body + pump + thick short barrel
-                    DrawOutlinedRect(new Rect2(rx - 3.5f, -2.5f, 10.5f, 4.5f), midMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.2f, 8.5f, 3.4f), lightMetal);
-                    DrawOutlinedRect(new Rect2(rx + 7.5f, 1.2f, 5.5f, 2.2f), new Color("92400e"));
-                    DrawRect(new Rect2(rx + 1.0f, -1.6f, 4.5f, 1.8f), _glowColor);
-                    break;
-                case 4: // Grenade: drum cylinder + wide launcher barrel
-                    DrawOutlinedRect(new Rect2(rx - 2.0f, -3.2f, 8.5f, 6.2f), midMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.0f, -2.4f, 8.5f, 4.4f), lightMetal);
-                    DrawRect(new Rect2(rx + 0.5f, -1.8f, 4.2f, 3.2f), _glowColor);
-                    break;
-                case 5: // Sniper: long sleek barrel + scope
-                    DrawOutlinedRect(new Rect2(rx - 3.0f, -2.2f, 9.5f, 3.8f), darkMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.0f, -1.6f, _barrelLength + 3.5f, 2.2f), lightMetal);
-                    DrawOutlinedRect(new Rect2(rx + 0.5f, -5.0f, 6.5f, 2.2f), midMetal);
-                    DrawRect(new Rect2(rx + 1.5f, -1.3f, 5.0f, 1.4f), _glowColor);
-                    break;
-                case 6: // SMG: compact body + extended mag
-                    DrawOutlinedRect(new Rect2(rx + 2.5f, 2.5f, 2.6f, 5.2f), darkMetal);
-                    DrawOutlinedRect(new Rect2(rx - 1.5f, -2.4f, 8.0f, 4.0f), midMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.2f, -1.7f, 5.5f, 2.3f), lightMetal);
-                    DrawRect(new Rect2(rx + 0.5f, -1.5f, 4.0f, 1.5f), _glowColor);
-                    break;
-                case 7: // Plasma: futuristic split emitter + glowing core
-                    DrawOutlinedRect(new Rect2(rx - 2.5f, -3.0f, 9.0f, 5.4f), midMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.8f, 9.0f, 1.8f), lightMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, 0.4f, 9.0f, 1.8f), lightMetal);
-                    DrawRect(new Rect2(rx + 1.5f, -1.4f, 10.5f, 2.0f), _glowColor);
-                    DrawRect(new Rect2(rx + 3.0f, -0.8f, 8.0f, 0.9f), _coreColor);
-                    break;
-                case 8: // Pistol: compact sidearm
-                    DrawOutlinedRect(new Rect2(rx - 1.0f, -2.0f, 10.5f, 3.2f), lightMetal);
-                    DrawRect(new Rect2(rx + 1.0f, -1.4f, 5.5f, 1.2f), _glowColor);
-                    break;
-                case 9: // ElementStaff: wooden shaft + arcane crystal orb
-                    DrawOutlinedRect(new Rect2(rx - 3.5f, -1.2f, 14.5f, 2.4f), new Color("78350f"));
-                    DrawCircle(new Vector2(rx + 13.0f, 0f), 4.6f, new Color("a855f7", 0.55f));
-                    DrawCircle(new Vector2(rx + 13.0f, 0f), 3.0f, new Color("e879f9"));
-                    DrawCircle(new Vector2(rx + 13.0f, 0f), 1.4f, Colors.White);
-                    break;
-                case 10: // Gatling: heavy twin/rotary barrels + ammo drum
-                    DrawOutlinedRect(new Rect2(rx - 3.5f, -3.2f, 9.5f, 6.4f), darkMetal);
-                    DrawOutlinedRect(new Rect2(rx + 5.5f, -2.8f, 10.8f, 1.9f), lightMetal);
-                    DrawOutlinedRect(new Rect2(rx + 5.5f, 0.2f, 10.8f, 1.9f), lightMetal);
-                    DrawRect(new Rect2(rx + 0.5f, -1.2f, 11.5f, 1.6f), _glowColor);
-                    break;
-                case 11: // IronSword: hilt + crossguard + lengthened steel blade (static tip = rx + 30.5 = 38px)
-                    DrawOutlinedRect(new Rect2(rx - 2.5f, -1.6f, 5.5f, 3.2f), new Color("78350f"));
-                    DrawOutlinedRect(new Rect2(rx + 2.5f, -5.2f, 2.5f, 10.4f), new Color("d97706"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 5.0f, -2.8f),
-                        new Vector2(rx + 25.5f, -1.8f),
-                        new Vector2(rx + 30.5f, 0f),
-                        new Vector2(rx + 25.5f, 1.8f),
-                        new Vector2(rx + 5.0f, 2.8f),
-                    }, new Color("cbd5e1"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 5.0f, -2.4f),
-                        new Vector2(rx + 25.0f, -1.4f),
-                        new Vector2(rx + 29.8f, 0f),
-                        new Vector2(rx + 5.0f, 0f),
-                    }, new Color("f8fafc"));
-                    DrawLine(new Vector2(rx + 5.5f, 0f), new Vector2(rx + 28.5f, 0f), Colors.White, 1.2f);
-                    break;
-                case 12: // LightsaberBlue: sleek metal hilt + lengthened glowing cyan blade (static tip = rx + 36.5 = 44px)
-                    DrawOutlinedRect(new Rect2(rx - 2.5f, -2.0f, 7.2f, 4.0f), midMetal);
-                    DrawRect(new Rect2(rx + 4.5f, -3.6f, 32.0f, 7.2f), new Color("38bdf8", 0.50f));
-                    DrawRect(new Rect2(rx + 4.5f, -2.1f, 31.6f, 4.2f), new Color("7dd3fc"));
-                    DrawRect(new Rect2(rx + 4.8f, -1.0f, 30.8f, 2.0f), Colors.White);
-                    DrawRect(new Rect2(rx + 35.0f, -0.6f, 1.5f, 1.2f), Colors.White);
-                    break;
-                case 13: // KnightLance: long wooden shaft + gold handguard + tapered lance (static tip = rx + 38.5 = 46px, peak +18 = 64px = 2.00u)
-                    DrawOutlinedRect(new Rect2(rx - 4.5f, -1.6f, 13.0f, 3.2f), new Color("78350f"));
-                    DrawOutlinedRect(new Rect2(rx + 7.5f, -4.6f, 3.6f, 9.2f), new Color("f59e0b"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 11.0f, -3.0f),
-                        new Vector2(rx + 38.5f, 0f),
-                        new Vector2(rx + 11.0f, 3.0f),
-                    }, new Color("fde68a"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 11.0f, -2.5f),
-                        new Vector2(rx + 37.8f, 0f),
-                        new Vector2(rx + 11.0f, 0f),
-                    }, new Color("fffbeb"));
-                    DrawLine(new Vector2(rx + 11.0f, 0f), new Vector2(rx + 37.0f, 0f), Colors.White, 1.2f);
-                    break;
-                case 14: // ThunderSpear: dark shaft + gold collar + electric blue spearhead (static tip = rx + 42.5 = 50px, peak +20 = 70px ≈ 2.20u)
-                    DrawOutlinedRect(new Rect2(rx - 5.0f, -1.5f, 24.5f, 3.0f), new Color("1e3a8a"));
-                    DrawRect(new Rect2(rx + 1.0f, -0.7f, 16.0f, 1.4f), new Color("38bdf8", 0.7f));
-                    DrawOutlinedRect(new Rect2(rx + 18.5f, -3.8f, 3.4f, 7.6f), new Color("fbbf24"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 21.8f, -3.8f),
-                        new Vector2(rx + 42.5f, 0f),
-                        new Vector2(rx + 21.8f, 3.8f),
-                    }, new Color("0ea5e9"));
-                    DrawColoredPolygon(new[]
-                    {
-                        new Vector2(rx + 22.0f, -2.2f),
-                        new Vector2(rx + 41.2f, 0f),
-                        new Vector2(rx + 22.0f, 2.2f),
-                    }, new Color("7dd3fc"));
-                    DrawLine(new Vector2(rx + 22.5f, 0f), new Vector2(rx + 40.5f, 0f), new Color("f0f9ff"), 1.6f);
-                    break;
-                case 15: // CompositeBow: curved bow limbs + bowstring + notched arrow
-                    DrawArc(new Vector2(rx + 2.5f, 0f), 9.5f, -1.25f, 1.25f, 12, new Color("b45309"), 2.4f);
-                    DrawLine(new Vector2(rx + 5.5f, -8.8f), new Vector2(rx + 5.5f, 8.8f), new Color("e2e8f0"), 1.1f);
-                    DrawLine(new Vector2(rx + 4.5f, 0f), new Vector2(rx + 13.5f, 0f), new Color("fef08a"), 1.6f);
-                    break;
-                case 16: // PulseLaser: sleek cyan rail emitter
-                    DrawOutlinedRect(new Rect2(rx - 2.5f, -2.8f, 9.5f, 5.2f), darkMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, -2.4f, 10.0f, 4.4f), lightMetal);
-                    DrawRect(new Rect2(rx + 1.5f, -1.1f, 13.5f, 1.8f), new Color("22d3ee"));
-                    DrawRect(new Rect2(rx + 4.0f, -0.5f, 10.5f, 0.8f), Colors.White);
-                    break;
-                case 17: // FrostFlamer: cryo tank + wide nozzle
-                    DrawOutlinedRect(new Rect2(rx - 3.0f, -3.2f, 9.5f, 5.8f), new Color("1e3a8a"));
-                    DrawOutlinedRect(new Rect2(rx + 6.2f, -2.4f, 9.0f, 4.4f), new Color("7dd3fc"));
-                    DrawRect(new Rect2(rx + 0.5f, -2.0f, 5.5f, 2.2f), new Color("bae6fd"));
-                    break;
-                case 18: // BoomerangBlade: curved emerald-silver twin crescent
-                    DrawArc(new Vector2(rx + 6.0f, 0f), 7.5f, -1.6f, 1.6f, 12, new Color("34d399"), 3.2f);
-                    DrawArc(new Vector2(rx + 6.0f, 0f), 7.5f, -1.3f, 1.3f, 10, Colors.White, 1.3f);
-                    break;
-                case 19: // VenomMine: toxic canister launcher
-                    DrawOutlinedRect(new Rect2(rx - 2.0f, -3.0f, 8.5f, 5.8f), darkMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.0f, -2.6f, 8.2f, 4.8f), new Color("365314"));
-                    DrawCircle(new Vector2(rx + 3.0f, 0f), 2.4f, new Color("4ade80"));
-                    break;
-                case 20: // QuakeHammer: heavy warhammer shaft + massive golden-rimmed stone head
-                    DrawOutlinedRect(new Rect2(rx - 4.0f, -1.6f, 24.0f, 3.2f), new Color("78350f"));
-                    DrawOutlinedRect(new Rect2(rx + 18.0f, -8.5f, 12.5f, 17.0f), new Color("475569"));
-                    DrawRect(new Rect2(rx + 19.5f, -7.2f, 9.5f, 2.4f), new Color("f59e0b"));
-                    DrawRect(new Rect2(rx + 19.5f, 4.8f, 9.5f, 2.4f), new Color("f59e0b"));
-                    DrawRect(new Rect2(rx + 21.5f, -2.5f, 5.5f, 5.0f), new Color("fef08a"));
-                    break;
-                case 21: // HolyMedicGun: ivory-gold support carbine + emerald cross core
-                    DrawOutlinedRect(new Rect2(rx - 2.0f, -2.6f, 9.5f, 4.8f), new Color("e2e8f0"));
-                    DrawOutlinedRect(new Rect2(rx + 7.0f, -1.8f, 7.8f, 3.2f), new Color("facc15"));
-                    DrawRect(new Rect2(rx + 1.5f, -1.4f, 4.2f, 1.6f), new Color("4ade80"));
-                    break;
-                case 22: // GravityGun: violet singularity prongs
-                    DrawOutlinedRect(new Rect2(rx - 2.5f, -3.0f, 9.0f, 5.6f), new Color("3b0764"));
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, -3.2f, 9.5f, 1.8f), new Color("a855f7"));
-                    DrawOutlinedRect(new Rect2(rx + 6.5f, 1.0f, 9.5f, 1.8f), new Color("a855f7"));
-                    DrawCircle(new Vector2(rx + 10.5f, 0f), 2.5f, new Color("e879f9"));
-                    break;
-                case 23: // FlareGun: bright orange-gold signal pistol
-                    DrawOutlinedRect(new Rect2(rx - 1.0f, -2.4f, 12.5f, 4.0f), new Color("ea580c"));
-                    DrawRect(new Rect2(rx + 1.5f, -1.6f, 8.0f, 1.6f), new Color("fde047"));
-                    break;
-                default: // Rifle / Burst
-                    DrawOutlinedRect(new Rect2(rx - 3.0f, -2.4f, 9.5f, 4.0f), midMetal);
-                    DrawOutlinedRect(new Rect2(rx + 6.2f, -1.8f, _barrelLength - 2.5f, 2.5f), lightMetal);
-                    DrawRect(new Rect2(rx + 0.5f, -1.5f, 5.0f, 1.6f), _glowColor);
-                    break;
-            }
-
-            if (_muzzleFlashTimer > 0f && !IsMeleeWeapon)
-            {
-                var t = _muzzleFlashTimer / 0.075f;
-                var muzzleX = rx + GetBarrelTipOffsetX();
-                var muzzle = new Vector2(muzzleX, -0.5f);
-                DrawCircle(muzzle, 7.2f * t, new Color(_glowColor.R, _glowColor.G, _glowColor.B, 0.58f * t));
-                DrawCircle(muzzle, 4.2f * t, new Color(_coreColor.R, _coreColor.G, _coreColor.B, 0.92f * t));
-                DrawCircle(muzzle, 2.0f * t, Colors.White);
             }
         }
     }

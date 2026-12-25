@@ -186,6 +186,42 @@ public static class AutoAimCandidateFilter
     }
 }
 
+/// <summary>武器开火反馈（音效、枪口动画、镜头微震）与多弹丸合批决策器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class WeaponShotFeedbackResolver
+{
+    public const double DefaultBurstCoalesceWindowSec = 0.022;
+
+    public static float ResolveBaseShotTrauma(uint weaponId) => weaponId switch
+    {
+        6u or 10u or 17u => 0.025f,
+        9u or 15u or 18u or 21u => 0.04f,
+        1u or 3u or 8u or 19u or 23u => 0.07f,
+        7u or 16u or 22u => 0.10f,
+        2u or 4u or 5u => 0.18f,
+        _ => 0.04f,
+    };
+
+    public static (bool TriggerShooterVisualAndSfx, float LocalCameraTrauma) EvaluateDirectShot(
+        uint weaponId,
+        bool isLocalShooter,
+        double clockSeconds,
+        double lastShooterBurstClockSeconds,
+        double burstCoalesceWindowSec = DefaultBurstCoalesceWindowSec)
+    {
+        if (double.IsFinite(clockSeconds)
+            && double.IsFinite(lastShooterBurstClockSeconds)
+            && lastShooterBurstClockSeconds >= 0.0
+            && clockSeconds >= lastShooterBurstClockSeconds
+            && (clockSeconds - lastShooterBurstClockSeconds) <= Math.Max(0.0, burstCoalesceWindowSec))
+        {
+            return (false, 0f);
+        }
+
+        var trauma = isLocalShooter ? ResolveBaseShotTrauma(weaponId) : 0f;
+        return (true, trauma);
+    }
+}
+
 /// <summary>
 /// 联机战斗房间场景根（挂载于 res://Scenes/Main.tscn）。
 /// 复用 Player.tscn / PlayerMotor / LocalPlayerInput / PlayerCamera / GameHudController，
@@ -263,6 +299,7 @@ public partial class BattleWorld : Node2D
     private readonly Dictionary<string, int> _comboEventCounts = new();
     private readonly List<ComboEventRecord> _recentComboEvents = new();
     private readonly Dictionary<uint, (Vector2 Pos, double Clock)> _recentEnemyDespawnPositions = new();
+    private readonly Dictionary<uint, double> _lastShooterShotClock = new();
     private readonly Dictionary<uint, BattleVec2> _lastRemoteDownedPos = new();
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private readonly List<AutoAimCandidate> _autoAimCandidates = new();
@@ -1061,10 +1098,24 @@ public partial class BattleWorld : Node2D
 
             if (isDirectPlayerShot)
             {
-                _vfx.PlayShootSfx();
-                if (shooterEntityId != 0u && shooterEntityId == _localPlayerEntityId)
-                    _camera.AddTrauma(0.08f);
-                shooterPres?.TriggerAttackVisual();
+                var isLocalShooter = shooterEntityId != 0u && shooterEntityId == _localPlayerEntityId;
+                var lastClock = shooterEntityId != 0u && _lastShooterShotClock.TryGetValue(shooterEntityId, out var recorded)
+                    ? recorded
+                    : -1.0;
+                var (triggerFeedback, trauma) = WeaponShotFeedbackResolver.EvaluateDirectShot(
+                    matchedWeapon.Id,
+                    isLocalShooter,
+                    _syncClockSeconds,
+                    lastClock);
+                if (triggerFeedback)
+                {
+                    if (shooterEntityId != 0u)
+                        _lastShooterShotClock[shooterEntityId] = _syncClockSeconds;
+                    _vfx.PlayShootSfx();
+                    if (trauma > 0f)
+                        _camera.AddTrauma(trauma);
+                    shooterPres?.TriggerAttackVisual();
+                }
             }
             return;
         }
@@ -1575,6 +1626,9 @@ public partial class BattleWorld : Node2D
     public static bool ShouldSpawnShopPurchaseVfx(bool clearingEntities, DespawnReason reason)
         => !clearingEntities && reason == DespawnReason.DespawnConsumed;
 
+    public static bool ShouldSpawnEnemyDeathVfx(bool clearingEntities, DespawnReason reason)
+        => !clearingEntities && reason == DespawnReason.DespawnKilled;
+
     private void OnEntityDespawned(uint entityId, ulong playerUid, DespawnReason reason)
     {
         _remoteInterpolators.Remove(entityId);
@@ -1604,6 +1658,33 @@ public partial class BattleWorld : Node2D
                 if (_recentEnemyDespawnPositions.Count >= 16)
                     PruneExpiredEnemyDespawnPositions();
                 _recentEnemyDespawnPositions[entityId] = (despawnedEnemy.GlobalPosition, _syncClockSeconds);
+
+                if (ShouldSpawnEnemyDeathVfx(_clearingEntities, reason))
+                {
+                    var attackerPos = FindNearestAlivePlayerGodotPos(despawnedEnemy.GlobalPosition);
+                    EnemyCorpseSpriteSnapshot? spriteSnapshot = null;
+                    var enemySprite = despawnedEnemy.GetNodeOrNull<Sprite2D>("%Sprite");
+                    if (enemySprite != null && IsInstanceValid(enemySprite) && enemySprite.Visible && enemySprite.Texture != null)
+                    {
+                        spriteSnapshot = new EnemyCorpseSpriteSnapshot(
+                            enemySprite.Texture,
+                            enemySprite.Hframes,
+                            enemySprite.Vframes,
+                            enemySprite.Frame,
+                            enemySprite.FlipH,
+                            despawnedEnemy.TintColor);
+                    }
+
+                    _vfx.SpawnEnemyDeathEffect(
+                        despawnedEnemy.GlobalPosition,
+                        despawnedEnemy.IsBoss,
+                        despawnedEnemy.IsElite,
+                        spriteSnapshot,
+                        attackerPos);
+
+                    if (despawnedEnemy.IsBoss)
+                        _camera.AddTrauma(0.26f);
+                }
             }
         }
         else if (view is PlayerMotor despawnedPlayer && IsInstanceValid(despawnedPlayer))
@@ -1666,6 +1747,29 @@ public partial class BattleWorld : Node2D
         }
 
         ReleaseEntityView(view.Node);
+    }
+
+    private Vector2? FindNearestAlivePlayerGodotPos(Vector2 enemyGodotPos)
+    {
+        if (!enemyGodotPos.IsFinite())
+            return null;
+
+        Vector2? nearestPos = null;
+        var nearestDistSq = float.MaxValue;
+        foreach (var candidate in _entityViews.Values)
+        {
+            if (candidate is not PlayerMotor pm || !IsInstanceValid(pm) || !pm.Alive || !pm.GlobalPosition.IsFinite())
+                continue;
+
+            var distSq = enemyGodotPos.DistanceSquaredTo(pm.GlobalPosition);
+            if (float.IsFinite(distSq) && distSq < nearestDistSq)
+            {
+                nearestDistSq = distSq;
+                nearestPos = pm.GlobalPosition;
+            }
+        }
+
+        return nearestPos;
     }
 
     private void OnDamageEvent(DamageEvent damage)
@@ -1900,7 +2004,7 @@ public partial class BattleWorld : Node2D
         if (isBossBeam)
             _camera.AddTrauma(0.38f);
         else if (!isEnemyBeam && beam.AttackerId == _localPlayerEntityId)
-            _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : 0.08f);
+            _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : WeaponShotFeedbackResolver.ResolveBaseShotTrauma(beam.WeaponId));
         else if (isEnemyBeam && beam.HitCount > 0)
             _camera.AddTrauma(0.14f);
     }
@@ -2505,6 +2609,7 @@ public partial class BattleWorld : Node2D
             _remoteInterpolators.Clear();
             _lastRemoteDownedPos.Clear();
             _recentEnemyDespawnPositions.Clear();
+            _lastShooterShotClock.Clear();
             _projectileTrackers.Clear();
 
             if (IsInstanceValid(_camera))
