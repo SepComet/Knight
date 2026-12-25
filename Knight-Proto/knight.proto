@@ -65,6 +65,9 @@ enum MsgId {
   MSG_COMBO_EVENT = 78;      // S→C 跨角色技能化学反应 / 团队救援高光事件
   MSG_BEAM_EVENT = 79;       // S→C 瞬时直线穿透光束事件（脉冲激光枪等）
   MSG_TELEGRAPH_EVENT = 80;  // S→C 敌怪/Boss 攻击前摇预警（狙击红线/自爆圈/投掷圈/冲锋线/巨像激光）
+  MSG_TALENT_OFFER = 81;     // S→C 过关三选一局内天赋候选（单播，1-1/1-3/1-5/2-3/2-5 触发）
+  MSG_TALENT_SELECT = 82;    // C→S 玩家提交三选一局内天赋选择
+  MSG_TALENT_PROGRESS = 83;  // S→C 全队局内天赋选择进度与倒计时广播
 
   // —— 96~127 高频通道 ——
   MSG_SNAPSHOT = 96;    // S→C 单播快照
@@ -75,7 +78,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 18（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 19（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -411,6 +414,39 @@ message TelegraphEvent {
   float duration_sec = 8;
 }
 
+// S→C 过关三选一局内天赋候选（单播给每位在场玩家；观战阵亡玩家 option_ids 为空）
+message TalentOffer {
+  uint32 stage_major = 1;           // 刚完成的大关号（如 1）
+  uint32 stage_minor = 2;           // 刚完成的小关号（1-1/1-3/1-5/2-3/2-5）
+  uint32 next_major = 3;            // 即将进入的大关号
+  uint32 next_minor = 4;            // 即将进入的小关号
+  repeated uint32 option_ids = 5;   // 本玩家的 3 个候选局内天赋 ID（1..12）
+  float timeout_sec = 6;            // 自动兜底倒计时总时长（默认 15.0s）
+  uint32 total_voters = 7;          // 本轮需要完成选择的存活玩家总数
+  uint32 offer_seq = 8;             // 单调递增选择轮次序号（防重复/过期选择）
+}
+
+// C→S 玩家提交三选一局内天赋选择
+message TalentSelect {
+  uint32 offer_seq = 1;  // 回显 TalentOffer.offer_seq
+  uint32 talent_id = 2;  // 必须位于服务端下发给该玩家的 option_ids 之中
+}
+
+// 单个玩家的局内天赋选择进度摘要
+message TalentChoiceSummary {
+  uint64 uid = 1;
+  uint32 talent_id = 2;  // 0=尚未选择，>0=已选定的天赋 ID
+}
+
+// S→C 全队局内天赋选择进度与剩余倒计时广播
+message TalentProgress {
+  uint32 offer_seq = 1;
+  uint32 selected_count = 2;
+  uint32 total_voters = 3;
+  float remaining_sec = 4;
+  repeated TalentChoiceSummary choices = 5;
+}
+
 // 敌怪/Boss 协作机制状态位掩码（EntityState.boss_mech_flags）
 enum BossMechFlag {
   BOSS_MECH_NONE = 0;
@@ -516,6 +552,7 @@ enum FieldKind {
   FIELD_CONVERSION_SHIELD = 4;  // 圣骑士：单向转换光盾
   FIELD_SHADOW_CLONE = 5;       // 刺客：暗影残像
   FIELD_HAZARD_POOL = 6;        // 敌方：熔岩/毒液持续地面危险区（4s）
+  FIELD_STAGE_PORTAL = 7;       // 非终局 Boss 房（1-5/2-5）击败 Boss 后生成的跨大关次元传送门
 }
 
 // 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用；主视觉枚举，组合态详见 enhance_flags）
@@ -670,6 +707,9 @@ message Envelope {
     ComboEvent combo_event = 48;
     BeamEvent beam_event = 49;
     TelegraphEvent telegraph_event = 50;
+    TalentOffer talent_offer = 51;
+    TalentSelect talent_select = 52;
+    TalentProgress talent_progress = 53;
 
     // 96~127 高频通道
     Snapshot snapshot = 40;

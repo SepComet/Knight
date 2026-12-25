@@ -164,7 +164,7 @@ public sealed class C5ProgressionAndFieldTests
     [Fact]
     public void ProtoV15_EntityFieldMarksAndProjectileEnhance_RoundTrip()
     {
-        Assert.Equal(18u, NetworkClient.ProtoVersion);
+        Assert.Equal(19u, NetworkClient.ProtoVersion);
         Assert.Equal(4u, GameCatalog.StatusFlagHasteBuff);
         Assert.Equal(32u, GameCatalog.StatusFlagShadowBoost);
 

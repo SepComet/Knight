@@ -1297,6 +1297,13 @@ type stageOutcomeCount struct {
 	count   int64
 }
 
+const (
+	stageFunnelTotalMajor = 3
+	stageFunnelTotalMinor = 5
+	stageFunnelMaxIndex   = stageFunnelTotalMajor * stageFunnelTotalMinor
+)
+
+// parseStageMinor 将 "major-minor" 解析为 3×5 体系的 1-based 线性小关进度（1-1=1 .. 1-5=5, 2-1=6 .. 2-5=10, 3-1=11 .. 3-5=15）。
 func parseStageMinor(stage string) int {
 	parts := strings.Split(strings.TrimSpace(stage), "-")
 	if len(parts) != 2 {
@@ -1307,36 +1314,50 @@ func parseStageMinor(stage string) int {
 	if err1 != nil || err2 != nil || major <= 0 || minor <= 0 {
 		return 1
 	}
-	if major > 1 {
-		return 3
+	if major > stageFunnelTotalMajor {
+		major = stageFunnelTotalMajor
 	}
-	return minor
+	if minor > stageFunnelTotalMinor {
+		minor = stageFunnelTotalMinor
+	}
+	return (major-1)*stageFunnelTotalMinor + minor
 }
 
 func buildStageFunnel(buckets []stageOutcomeCount) []StageFunnelStep {
-	var s11, s12, s13, vic int64
+	milestones := []struct {
+		label    string
+		minIndex int
+	}{
+		{label: "1-1", minIndex: 1},
+		{label: "1-3", minIndex: 3},
+		{label: "1-5", minIndex: 5},
+		{label: "2-1", minIndex: 6},
+		{label: "2-5", minIndex: 10},
+		{label: "3-1", minIndex: 11},
+		{label: "3-5", minIndex: 15},
+	}
+	counts := make([]int64, len(milestones))
+	var vic int64
 	for _, b := range buckets {
-		s11 += b.count
-		minor := parseStageMinor(b.stage)
+		progress := parseStageMinor(b.stage)
 		if b.outcome == 1 {
 			vic += b.count
-			if minor < 3 {
-				minor = 3
+			if progress < stageFunnelMaxIndex {
+				progress = stageFunnelMaxIndex
 			}
 		}
-		if minor >= 2 {
-			s12 += b.count
-		}
-		if minor >= 3 {
-			s13 += b.count
+		for i, m := range milestones {
+			if progress >= m.minIndex {
+				counts[i] += b.count
+			}
 		}
 	}
-	return []StageFunnelStep{
-		{Stage: "1-1", Count: s11},
-		{Stage: "1-2", Count: s12},
-		{Stage: "1-3", Count: s13},
-		{Stage: "victory", Count: vic},
+	out := make([]StageFunnelStep, 0, len(milestones)+1)
+	for i, m := range milestones {
+		out = append(out, StageFunnelStep{Stage: m.label, Count: counts[i]})
 	}
+	out = append(out, StageFunnelStep{Stage: "victory", Count: vic})
+	return out
 }
 
 func fillDailyMatches(now time.Time, days int, byDate map[string]DailyMatchPoint) []DailyMatchPoint {

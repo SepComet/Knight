@@ -91,85 +91,98 @@ namespace SepCore.Definition {
             "GAoQc291cmNlX2VudGl0eV9pZBgBIAEoDRIjCgRraW5kGAIgASgOMhUua25p",
             "Z2h0LlRlbGVncmFwaEtpbmQSDwoHc3RhcnRfeBgDIAEoAhIPCgdzdGFydF95",
             "GAQgASgCEg0KBWVuZF94GAUgASgCEg0KBWVuZF95GAYgASgCEhcKD3JhZGl1",
-            "c19vcl93aWR0aBgHIAEoAhIUCgxkdXJhdGlvbl9zZWMYCCABKAIinQEKCUJl",
-            "YW1FdmVudBITCgthdHRhY2tlcl9pZBgBIAEoDRIRCgl3ZWFwb25faWQYAiAB",
-            "KA0SDwoHc3RhcnRfeBgDIAEoAhIPCgdzdGFydF95GAQgASgCEg0KBWVuZF94",
-            "GAUgASgCEg0KBWVuZF95GAYgASgCEhUKDWVuaGFuY2VfZmxhZ3MYByABKA0S",
-            "EQoJaGl0X2NvdW50GAggASgNIoUBCgpDb21ib0V2ZW50EiQKBGtpbmQYASAB",
-            "KA4yFi5rbmlnaHQuQ29tYm9FdmVudEtpbmQSDQoFcG9zX3gYAiABKAISDQoF",
-            "cG9zX3kYAyABKAISDgoGcmFkaXVzGAQgASgCEhAKCGFjdG9yX2lkGAUgASgN",
-            "EhEKCXRhcmdldF9pZBgGIAEoDSI9CgpQbGF5ZXJMZWZ0EgsKA3VpZBgBIAEo",
-            "BBIiCgZyZWFzb24YAiABKA4yEi5rbmlnaHQuTGVmdFJlYXNvbiKBAQoKR2Ft",
-            "ZVJlc3VsdBIQCghtYXRjaF9pZBgBIAEoBBIkCgdvdXRjb21lGAIgASgOMhMu",
-            "a25pZ2h0LkdhbWVPdXRjb21lEhQKDGR1cmF0aW9uX3NlYxgDIAEoDRIlCgdy",
-            "ZXN1bHRzGAQgAygLMhQua25pZ2h0LlBsYXllclJlc3VsdCLxAQoMUGxheWVy",
-            "UmVzdWx0EgsKA3VpZBgBIAEoBBINCgVraWxscxgCIAEoDRIUCgxkYW1hZ2Vf",
-            "ZGVhbHQYAyABKAUSFAoMZGFtYWdlX3Rha2VuGAQgASgFEg0KBWFsaXZlGAUg",
-            "ASgIEhQKDGNvaW5zX2Vhcm5lZBgGIAEoDRIWCg5jb2luc19wcm9ncmVzcxgH",
-            "IAEoDRITCgtjb2luc19raWxscxgIIAEoDRIaChJjb2luc19nb2xkX2NvbnZl",
-            "cnQYCSABKA0SEwoLY29pbnNfYm9udXMYCiABKA0SFgoOZ29sZF9yZW1haW5p",
-            "bmcYCyABKA0i7QYKC0VudGl0eVN0YXRlEhEKCWVudGl0eV9pZBgBIAEoDRIg",
-            "CgR0eXBlGAIgASgOMhIua25pZ2h0LkVudGl0eVR5cGUSDQoFcG9zX3gYAyAB",
-            "KAISDQoFcG9zX3kYBCABKAISDgoGZmFjaW5nGAUgASgCEiYKBXN0YXRlGAYg",
-            "ASgOMhcua25pZ2h0LkVudGl0eUFuaW1TdGF0ZRIKCgJocBgHIAEoBRISCgpw",
-            "bGF5ZXJfdWlkGAggASgEEhEKCWNvbmZpZ19pZBgJIAEoDRIOCgZtYXhfaHAY",
-            "CiABKAUSGgoSc2tpbGxfY2RfcmVtYWluaW5nGAsgASgCEhYKDnNraWxsX2Nk",
-            "X3RvdGFsGAwgASgCEhQKDHN0YXR1c19mbGFncxgNIAEoDRIRCgl3ZWFwb25f",
-            "aWQYDiABKA0SDgoGc2hpZWxkGA8gASgFEhIKCm1heF9zaGllbGQYECABKAUS",
-            "DgoGZW5lcmd5GBEgASgFEhIKCm1heF9lbmVyZ3kYEiABKAUSDAoEZ29sZBgT",
-            "IAEoDRIbChNzZWNvbmRhcnlfd2VhcG9uX2lkGBQgASgNEhIKCnNob3BfcHJp",
-            "Y2UYFSABKA0SGwoTc2hvcF9pdGVtX2NvbmZpZ19pZBgWIAEoDRIlCgpmaWVs",
-            "ZF9raW5kGBcgASgOMhEua25pZ2h0LkZpZWxkS2luZBIWCg5maWVsZF9vd25l",
-            "cl9pZBgYIAEoDRIUCgxmaWVsZF9yYWRpdXMYGSABKAISGgoSZmllbGRfY2hh",
-            "cmdlX3JhdGlvGBogASgCEhIKCmZpZWxkX3RpZXIYGyABKA0SEQoJbWFya19t",
-            "YXNrGBwgASgNEhMKC21hcmtfc3RhY2tzGB0gASgNEjkKEnByb2plY3RpbGVf",
-            "ZW5oYW5jZRgeIAEoDjIdLmtuaWdodC5Qcm9qZWN0aWxlRW5oYW5jZUtpbmQS",
-            "FQoNZW5oYW5jZV9mbGFncxgfIAEoDRIUCgxkb3duZWRfcmF0aW8YICABKAIS",
-            "FAoMcmV2aXZlX3JhdGlvGCEgASgCEhsKE2VsZW1lbnRfc3RhdHVzX21hc2sY",
-            "IiABKA0SFAoMY2hhcmdlX3JhdGlvGCMgASgCEhgKEGxpbmtlZF90YXJnZXRf",
-            "aWQYJCABKA0SFwoPYm9zc19tZWNoX2ZsYWdzGCUgASgNIm0KCFNuYXBzaG90",
-            "EgwKBHRpY2sYASABKA0SFgoObGFzdF9pbnB1dF9zZXEYAiABKA0SFAoMYmFz",
-            "ZWxpbmVfc2VxGAMgASgNEiUKCGVudGl0aWVzGAQgAygLMhMua25pZ2h0LkVu",
-            "dGl0eVN0YXRlIlsKCElucHV0Q21kEgsKA3NlcRgBIAEoDRIOCgZtb3ZlX3gY",
-            "AiABKAISDgoGbW92ZV95GAMgASgCEhEKCWFpbV9hbmdsZRgEIAEoAhIPCgdi",
-            "dXR0b25zGAUgASgNIkEKCklucHV0QmF0Y2gSEQoJZmlyc3Rfc2VxGAEgASgN",
-            "EiAKBmlucHV0cxgCIAMoCzIQLmtuaWdodC5JbnB1dENtZCLRDAoIRW52ZWxv",
-            "cGUSHQoGbXNnX2lkGAEgASgOMg0ua25pZ2h0Lk1zZ0lkEi0KDWhhbmRzaGFr",
-            "ZV9yZXEYCiABKAsyFC5rbmlnaHQuSGFuZHNoYWtlUmVxSAASLQoNaGFuZHNo",
-            "YWtlX2FjaxgLIAEoCzIULmtuaWdodC5IYW5kc2hha2VBY2tIABImCgloZWFy",
-            "dGJlYXQYDCABKAsyES5rbmlnaHQuSGVhcnRiZWF0SAASHgoFZXJyb3IYDSAB",
-            "KAsyDS5rbmlnaHQuRXJyb3JIABIwCg9jcmVhdGVfcm9vbV9yZXEYFCABKAsy",
-            "FS5rbmlnaHQuQ3JlYXRlUm9vbVJlcUgAEiwKDWpvaW5fcm9vbV9yZXEYFSAB",
-            "KAsyEy5rbmlnaHQuSm9pblJvb21SZXFIABInCgpsZWF2ZV9yb29tGBYgASgL",
-            "MhEua25pZ2h0LkxlYXZlUm9vbUgAEiUKCXNldF9yZWFkeRgXIAEoCzIQLmtu",
-            "aWdodC5TZXRSZWFkeUgAEicKCnN0YXJ0X2dhbWUYGCABKAsyES5rbmlnaHQu",
-            "U3RhcnRHYW1lSAASMAoPcm9vbV9zdGF0ZV9wdXNoGBkgASgLMhUua25pZ2h0",
-            "LlJvb21TdGF0ZVB1c2hIABInCgpnYW1lX3N0YXJ0GBogASgLMhEua25pZ2h0",
-            "LkdhbWVTdGFydEgAEjMKEWdldF9yb29tX2xpc3RfcmVxGBsgASgLMhYua25p",
-            "Z2h0LkdldFJvb21MaXN0UmVxSAASNQoSZ2V0X3Jvb21fbGlzdF9yZXNwGBwg",
-            "ASgLMhcua25pZ2h0LkdldFJvb21MaXN0UmVzcEgAEikKC3NldF9sb2Fkb3V0",
-            "GB0gASgLMhIua25pZ2h0LlNldExvYWRvdXRIABIsCg1yb29tX2NoYXRfcmVx",
-            "GCogASgLMhMua25pZ2h0LlJvb21DaGF0UmVxSAASLgoOcm9vbV9jaGF0X3B1",
-            "c2gYKyABKAsyFC5rbmlnaHQuUm9vbUNoYXRQdXNoSAASKwoMZW50aXR5X3Nw",
-            "YXduGB4gASgLMhMua25pZ2h0LkVudGl0eVNwYXduSAASLwoOZW50aXR5X2Rl",
-            "c3Bhd24YHyABKAsyFS5rbmlnaHQuRW50aXR5RGVzcGF3bkgAEisKDGRhbWFn",
-            "ZV9ldmVudBggIAEoCzITLmtuaWdodC5EYW1hZ2VFdmVudEgAEicKCmRvb3Jf",
-            "c3RhdGUYISABKAsyES5rbmlnaHQuRG9vclN0YXRlSAASMQoPcm9vbV90cmFu",
-            "c2l0aW9uGCIgASgLMhYua25pZ2h0LlJvb21UcmFuc2l0aW9uSAASKQoLcm9v",
-            "bV9sb2FkZWQYIyABKAsyEi5rbmlnaHQuUm9vbUxvYWRlZEgAEikKC2l0ZW1f",
-            "cGlja2VkGCQgASgLMhIua25pZ2h0Lkl0ZW1QaWNrZWRIABIpCgtwbGF5ZXJf",
-            "bGVmdBglIAEoCzISLmtuaWdodC5QbGF5ZXJMZWZ0SAASKQoLZ2FtZV9yZXN1",
-            "bHQYJiABKAsyEi5rbmlnaHQuR2FtZVJlc3VsdEgAEikKC3NraWxsX2V2ZW50",
-            "GCcgASgLMhIua25pZ2h0LlNraWxsRXZlbnRIABIrCgxmbG9vcl9sYXlvdXQY",
-            "LCABKAsyEy5rbmlnaHQuRmxvb3JMYXlvdXRIABIxCg9waWNrdXBfcmVqZWN0",
-            "ZWQYLSABKAsyFi5rbmlnaHQuUGlja3VwUmVqZWN0ZWRIABIpCgttZWxlZV9l",
-            "dmVudBguIAEoCzISLmtuaWdodC5NZWxlZUV2ZW50SAASKwoMd2F2ZV93YXJu",
-            "aW5nGC8gASgLMhMua25pZ2h0LldhdmVXYXJuaW5nSAASKQoLY29tYm9fZXZl",
-            "bnQYMCABKAsyEi5rbmlnaHQuQ29tYm9FdmVudEgAEicKCmJlYW1fZXZlbnQY",
-            "MSABKAsyES5rbmlnaHQuQmVhbUV2ZW50SAASMQoPdGVsZWdyYXBoX2V2ZW50",
-            "GDIgASgLMhYua25pZ2h0LlRlbGVncmFwaEV2ZW50SAASJAoIc25hcHNob3QY",
+            "c19vcl93aWR0aBgHIAEoAhIUCgxkdXJhdGlvbl9zZWMYCCABKAIisQEKC1Rh",
+            "bGVudE9mZmVyEhMKC3N0YWdlX21ham9yGAEgASgNEhMKC3N0YWdlX21pbm9y",
+            "GAIgASgNEhIKCm5leHRfbWFqb3IYAyABKA0SEgoKbmV4dF9taW5vchgEIAEo",
+            "DRISCgpvcHRpb25faWRzGAUgAygNEhMKC3RpbWVvdXRfc2VjGAYgASgCEhQK",
+            "DHRvdGFsX3ZvdGVycxgHIAEoDRIRCglvZmZlcl9zZXEYCCABKA0iNAoMVGFs",
+            "ZW50U2VsZWN0EhEKCW9mZmVyX3NlcRgBIAEoDRIRCgl0YWxlbnRfaWQYAiAB",
+            "KA0iNQoTVGFsZW50Q2hvaWNlU3VtbWFyeRILCgN1aWQYASABKAQSEQoJdGFs",
+            "ZW50X2lkGAIgASgNIpYBCg5UYWxlbnRQcm9ncmVzcxIRCglvZmZlcl9zZXEY",
+            "ASABKA0SFgoOc2VsZWN0ZWRfY291bnQYAiABKA0SFAoMdG90YWxfdm90ZXJz",
+            "GAMgASgNEhUKDXJlbWFpbmluZ19zZWMYBCABKAISLAoHY2hvaWNlcxgFIAMo",
+            "CzIbLmtuaWdodC5UYWxlbnRDaG9pY2VTdW1tYXJ5Ip0BCglCZWFtRXZlbnQS",
+            "EwoLYXR0YWNrZXJfaWQYASABKA0SEQoJd2VhcG9uX2lkGAIgASgNEg8KB3N0",
+            "YXJ0X3gYAyABKAISDwoHc3RhcnRfeRgEIAEoAhINCgVlbmRfeBgFIAEoAhIN",
+            "CgVlbmRfeRgGIAEoAhIVCg1lbmhhbmNlX2ZsYWdzGAcgASgNEhEKCWhpdF9j",
+            "b3VudBgIIAEoDSKFAQoKQ29tYm9FdmVudBIkCgRraW5kGAEgASgOMhYua25p",
+            "Z2h0LkNvbWJvRXZlbnRLaW5kEg0KBXBvc194GAIgASgCEg0KBXBvc195GAMg",
+            "ASgCEg4KBnJhZGl1cxgEIAEoAhIQCghhY3Rvcl9pZBgFIAEoDRIRCgl0YXJn",
+            "ZXRfaWQYBiABKA0iPQoKUGxheWVyTGVmdBILCgN1aWQYASABKAQSIgoGcmVh",
+            "c29uGAIgASgOMhIua25pZ2h0LkxlZnRSZWFzb24igQEKCkdhbWVSZXN1bHQS",
+            "EAoIbWF0Y2hfaWQYASABKAQSJAoHb3V0Y29tZRgCIAEoDjITLmtuaWdodC5H",
+            "YW1lT3V0Y29tZRIUCgxkdXJhdGlvbl9zZWMYAyABKA0SJQoHcmVzdWx0cxgE",
+            "IAMoCzIULmtuaWdodC5QbGF5ZXJSZXN1bHQi8QEKDFBsYXllclJlc3VsdBIL",
+            "CgN1aWQYASABKAQSDQoFa2lsbHMYAiABKA0SFAoMZGFtYWdlX2RlYWx0GAMg",
+            "ASgFEhQKDGRhbWFnZV90YWtlbhgEIAEoBRINCgVhbGl2ZRgFIAEoCBIUCgxj",
+            "b2luc19lYXJuZWQYBiABKA0SFgoOY29pbnNfcHJvZ3Jlc3MYByABKA0SEwoL",
+            "Y29pbnNfa2lsbHMYCCABKA0SGgoSY29pbnNfZ29sZF9jb252ZXJ0GAkgASgN",
+            "EhMKC2NvaW5zX2JvbnVzGAogASgNEhYKDmdvbGRfcmVtYWluaW5nGAsgASgN",
+            "Iu0GCgtFbnRpdHlTdGF0ZRIRCgllbnRpdHlfaWQYASABKA0SIAoEdHlwZRgC",
+            "IAEoDjISLmtuaWdodC5FbnRpdHlUeXBlEg0KBXBvc194GAMgASgCEg0KBXBv",
+            "c195GAQgASgCEg4KBmZhY2luZxgFIAEoAhImCgVzdGF0ZRgGIAEoDjIXLmtu",
+            "aWdodC5FbnRpdHlBbmltU3RhdGUSCgoCaHAYByABKAUSEgoKcGxheWVyX3Vp",
+            "ZBgIIAEoBBIRCgljb25maWdfaWQYCSABKA0SDgoGbWF4X2hwGAogASgFEhoK",
+            "EnNraWxsX2NkX3JlbWFpbmluZxgLIAEoAhIWCg5za2lsbF9jZF90b3RhbBgM",
+            "IAEoAhIUCgxzdGF0dXNfZmxhZ3MYDSABKA0SEQoJd2VhcG9uX2lkGA4gASgN",
+            "Eg4KBnNoaWVsZBgPIAEoBRISCgptYXhfc2hpZWxkGBAgASgFEg4KBmVuZXJn",
+            "eRgRIAEoBRISCgptYXhfZW5lcmd5GBIgASgFEgwKBGdvbGQYEyABKA0SGwoT",
+            "c2Vjb25kYXJ5X3dlYXBvbl9pZBgUIAEoDRISCgpzaG9wX3ByaWNlGBUgASgN",
+            "EhsKE3Nob3BfaXRlbV9jb25maWdfaWQYFiABKA0SJQoKZmllbGRfa2luZBgX",
+            "IAEoDjIRLmtuaWdodC5GaWVsZEtpbmQSFgoOZmllbGRfb3duZXJfaWQYGCAB",
+            "KA0SFAoMZmllbGRfcmFkaXVzGBkgASgCEhoKEmZpZWxkX2NoYXJnZV9yYXRp",
+            "bxgaIAEoAhISCgpmaWVsZF90aWVyGBsgASgNEhEKCW1hcmtfbWFzaxgcIAEo",
+            "DRITCgttYXJrX3N0YWNrcxgdIAEoDRI5ChJwcm9qZWN0aWxlX2VuaGFuY2UY",
+            "HiABKA4yHS5rbmlnaHQuUHJvamVjdGlsZUVuaGFuY2VLaW5kEhUKDWVuaGFu",
+            "Y2VfZmxhZ3MYHyABKA0SFAoMZG93bmVkX3JhdGlvGCAgASgCEhQKDHJldml2",
+            "ZV9yYXRpbxghIAEoAhIbChNlbGVtZW50X3N0YXR1c19tYXNrGCIgASgNEhQK",
+            "DGNoYXJnZV9yYXRpbxgjIAEoAhIYChBsaW5rZWRfdGFyZ2V0X2lkGCQgASgN",
+            "EhcKD2Jvc3NfbWVjaF9mbGFncxglIAEoDSJtCghTbmFwc2hvdBIMCgR0aWNr",
+            "GAEgASgNEhYKDmxhc3RfaW5wdXRfc2VxGAIgASgNEhQKDGJhc2VsaW5lX3Nl",
+            "cRgDIAEoDRIlCghlbnRpdGllcxgEIAMoCzITLmtuaWdodC5FbnRpdHlTdGF0",
+            "ZSJbCghJbnB1dENtZBILCgNzZXEYASABKA0SDgoGbW92ZV94GAIgASgCEg4K",
+            "Bm1vdmVfeRgDIAEoAhIRCglhaW1fYW5nbGUYBCABKAISDwoHYnV0dG9ucxgF",
+            "IAEoDSJBCgpJbnB1dEJhdGNoEhEKCWZpcnN0X3NlcRgBIAEoDRIgCgZpbnB1",
+            "dHMYAiADKAsyEC5rbmlnaHQuSW5wdXRDbWQi4A0KCEVudmVsb3BlEh0KBm1z",
+            "Z19pZBgBIAEoDjINLmtuaWdodC5Nc2dJZBItCg1oYW5kc2hha2VfcmVxGAog",
+            "ASgLMhQua25pZ2h0LkhhbmRzaGFrZVJlcUgAEi0KDWhhbmRzaGFrZV9hY2sY",
+            "CyABKAsyFC5rbmlnaHQuSGFuZHNoYWtlQWNrSAASJgoJaGVhcnRiZWF0GAwg",
+            "ASgLMhEua25pZ2h0LkhlYXJ0YmVhdEgAEh4KBWVycm9yGA0gASgLMg0ua25p",
+            "Z2h0LkVycm9ySAASMAoPY3JlYXRlX3Jvb21fcmVxGBQgASgLMhUua25pZ2h0",
+            "LkNyZWF0ZVJvb21SZXFIABIsCg1qb2luX3Jvb21fcmVxGBUgASgLMhMua25p",
+            "Z2h0LkpvaW5Sb29tUmVxSAASJwoKbGVhdmVfcm9vbRgWIAEoCzIRLmtuaWdo",
+            "dC5MZWF2ZVJvb21IABIlCglzZXRfcmVhZHkYFyABKAsyEC5rbmlnaHQuU2V0",
+            "UmVhZHlIABInCgpzdGFydF9nYW1lGBggASgLMhEua25pZ2h0LlN0YXJ0R2Ft",
+            "ZUgAEjAKD3Jvb21fc3RhdGVfcHVzaBgZIAEoCzIVLmtuaWdodC5Sb29tU3Rh",
+            "dGVQdXNoSAASJwoKZ2FtZV9zdGFydBgaIAEoCzIRLmtuaWdodC5HYW1lU3Rh",
+            "cnRIABIzChFnZXRfcm9vbV9saXN0X3JlcRgbIAEoCzIWLmtuaWdodC5HZXRS",
+            "b29tTGlzdFJlcUgAEjUKEmdldF9yb29tX2xpc3RfcmVzcBgcIAEoCzIXLmtu",
+            "aWdodC5HZXRSb29tTGlzdFJlc3BIABIpCgtzZXRfbG9hZG91dBgdIAEoCzIS",
+            "LmtuaWdodC5TZXRMb2Fkb3V0SAASLAoNcm9vbV9jaGF0X3JlcRgqIAEoCzIT",
+            "LmtuaWdodC5Sb29tQ2hhdFJlcUgAEi4KDnJvb21fY2hhdF9wdXNoGCsgASgL",
+            "MhQua25pZ2h0LlJvb21DaGF0UHVzaEgAEisKDGVudGl0eV9zcGF3bhgeIAEo",
+            "CzITLmtuaWdodC5FbnRpdHlTcGF3bkgAEi8KDmVudGl0eV9kZXNwYXduGB8g",
+            "ASgLMhUua25pZ2h0LkVudGl0eURlc3Bhd25IABIrCgxkYW1hZ2VfZXZlbnQY",
+            "ICABKAsyEy5rbmlnaHQuRGFtYWdlRXZlbnRIABInCgpkb29yX3N0YXRlGCEg",
+            "ASgLMhEua25pZ2h0LkRvb3JTdGF0ZUgAEjEKD3Jvb21fdHJhbnNpdGlvbhgi",
+            "IAEoCzIWLmtuaWdodC5Sb29tVHJhbnNpdGlvbkgAEikKC3Jvb21fbG9hZGVk",
+            "GCMgASgLMhIua25pZ2h0LlJvb21Mb2FkZWRIABIpCgtpdGVtX3BpY2tlZBgk",
+            "IAEoCzISLmtuaWdodC5JdGVtUGlja2VkSAASKQoLcGxheWVyX2xlZnQYJSAB",
+            "KAsyEi5rbmlnaHQuUGxheWVyTGVmdEgAEikKC2dhbWVfcmVzdWx0GCYgASgL",
+            "MhIua25pZ2h0LkdhbWVSZXN1bHRIABIpCgtza2lsbF9ldmVudBgnIAEoCzIS",
+            "LmtuaWdodC5Ta2lsbEV2ZW50SAASKwoMZmxvb3JfbGF5b3V0GCwgASgLMhMu",
+            "a25pZ2h0LkZsb29yTGF5b3V0SAASMQoPcGlja3VwX3JlamVjdGVkGC0gASgL",
+            "MhYua25pZ2h0LlBpY2t1cFJlamVjdGVkSAASKQoLbWVsZWVfZXZlbnQYLiAB",
+            "KAsyEi5rbmlnaHQuTWVsZWVFdmVudEgAEisKDHdhdmVfd2FybmluZxgvIAEo",
+            "CzITLmtuaWdodC5XYXZlV2FybmluZ0gAEikKC2NvbWJvX2V2ZW50GDAgASgL",
+            "MhIua25pZ2h0LkNvbWJvRXZlbnRIABInCgpiZWFtX2V2ZW50GDEgASgLMhEu",
+            "a25pZ2h0LkJlYW1FdmVudEgAEjEKD3RlbGVncmFwaF9ldmVudBgyIAEoCzIW",
+            "LmtuaWdodC5UZWxlZ3JhcGhFdmVudEgAEisKDHRhbGVudF9vZmZlchgzIAEo",
+            "CzITLmtuaWdodC5UYWxlbnRPZmZlckgAEi0KDXRhbGVudF9zZWxlY3QYNCAB",
+            "KAsyFC5rbmlnaHQuVGFsZW50U2VsZWN0SAASMQoPdGFsZW50X3Byb2dyZXNz",
+            "GDUgASgLMhYua25pZ2h0LlRhbGVudFByb2dyZXNzSAASJAoIc25hcHNob3QY",
             "KCABKAsyEC5rbmlnaHQuU25hcHNob3RIABIpCgtpbnB1dF9iYXRjaBgpIAEo",
-            "CzISLmtuaWdodC5JbnB1dEJhdGNoSABCCQoHcGF5bG9hZCqVBgoFTXNnSWQS",
+            "CzISLmtuaWdodC5JbnB1dEJhdGNoSABCCQoHcGF5bG9hZCrbBgoFTXNnSWQS",
             "DAoITVNHX05PTkUQABIVChFNU0dfSEFORFNIQUtFX1JFURABEhUKEU1TR19I",
             "QU5EU0hBS0VfQUNLEAISEQoNTVNHX0hFQVJUQkVBVBADEg0KCU1TR19FUlJP",
             "UhAEEhcKE01TR19DUkVBVEVfUk9PTV9SRVEQIBIVChFNU0dfSk9JTl9ST09N",
@@ -186,72 +199,74 @@ namespace SepCore.Definition {
             "SRITCg9NU0dfTUVMRUVfRVZFTlQQShIUChBNU0dfRkxPT1JfTEFZT1VUEEsS",
             "FwoTTVNHX1BJQ0tVUF9SRUpFQ1RFRBBMEhQKEE1TR19XQVZFX1dBUk5JTkcQ",
             "TRITCg9NU0dfQ09NQk9fRVZFTlQQThISCg5NU0dfQkVBTV9FVkVOVBBPEhcK",
-            "E01TR19URUxFR1JBUEhfRVZFTlQQUBIQCgxNU0dfU05BUFNIT1QQYBITCg9N",
-            "U0dfSU5QVVRfQkFUQ0gQYSrFAgoJRXJyb3JDb2RlEgoKBkVSUl9PSxAAEhgK",
-            "FEVSUl9WRVJTSU9OX01JU01BVENIEAESFQoRRVJSX0lOVkFMSURfVE9LRU4Q",
-            "AhIWChJFUlJfQUxSRUFEWV9PTkxJTkUQAxIWChJFUlJfUk9PTV9OT1RfRk9V",
-            "TkQQBBIRCg1FUlJfUk9PTV9GVUxMEAUSHAoYRVJSX0dBTUVfQUxSRUFEWV9T",
-            "VEFSVEVEEAYSFgoSRVJSX05PVF9ST09NX09XTkVSEAcSFwoTRVJSX0lOVkFM",
-            "SURfUkVRVUVTVBAIEhMKD0VSUl9TRVJWRVJfRlVMTBAJEhYKEkVSUl9LSUNL",
-            "RURfVElNRU9VVBAKEh4KGkVSUl9ST09NX1BBU1NXT1JEX01JU01BVENIEAsS",
-            "HAoYRVJSX1JPT01fTEFZT1VUX01JU01BVENIEAwqfgoQUm9vbVNlc3Npb25T",
-            "dGF0ZRIQCgxST09NX1dBSVRJTkcQABISCg5ST09NX1BSRVBBUklORxABEhAK",
-            "DFJPT01fUlVOTklORxACEhAKDFJPT01fVklDVE9SWRADEg8KC1JPT01fREVG",
-            "RUFUEAQSDwoLUk9PTV9DTE9TRUQQBSptCg1EZXNwYXduUmVhc29uEhIKDkRF",
-            "U1BBV05fS0lMTEVEEAASFAoQREVTUEFXTl9DT05TVU1FRBABEhgKFERFU1BB",
-            "V05fTElGRVRJTUVfRU5EEAISGAoUREVTUEFXTl9ST09NX0NMRUFOVVAQAyow",
-            "Cg5Eb29yU3RhdGVWYWx1ZRIPCgtET09SX0xPQ0tFRBAAEg0KCURPT1JfT1BF",
-            "ThABKtABChJQaWNrdXBSZWplY3RSZWFzb24SFgoSUElDS1VQX1JFSkVDVF9O",
-            "T05FEAASGQoVUElDS1VQX1JFSkVDVF9IUF9GVUxMEAESHQoZUElDS1VQX1JF",
-            "SkVDVF9FTkVSR1lfRlVMTBACEhsKF1BJQ0tVUF9SRUpFQ1RfQk9USF9GVUxM",
-            "EAMSIwofUElDS1VQX1JFSkVDVF9JTlNVRkZJQ0lFTlRfR09MRBAEEiYKIlBJ",
-            "Q0tVUF9SRUpFQ1RfQUxSRUFEWV9PV05FRF9XRUFQT04QBSptChBNZWxlZUF0",
-            "dGFja1N0eWxlEhQKEE1FTEVFX1NUWUxFX05PTkUQABIVChFNRUxFRV9TVFlM",
-            "RV9TTEFTSBABEhYKEk1FTEVFX1NUWUxFX1RIUlVTVBACEhQKEE1FTEVFX1NU",
-            "WUxFX1NMQU0QAyqqAgoOQ29tYm9FdmVudEtpbmQSDgoKQ09NQk9fTk9ORRAA",
-            "EhsKF0NPTUJPX0ZMQU1FX1BSSVNNX1NUT1JNEAESGwoXQ09NQk9fU0FOQ1RV",
-            "QVJZX0JBU1RJT04QAhIZChVDT01CT19FWEVDVVRJT05fQ0hBSU4QAxIVChFD",
-            "T01CT19URUFNX1JFVklWRRAEEhUKEUNPTUJPX1NIT0NLX0NIQUlOEAUSFgoS",
-            "Q09NQk9fR1JBVklUWV9QVUxMEAYSEwoPQ09NQk9fQUxMWV9IRUFMEAcSGwoX",
-            "Q09NQk9fQ0hBUkdFUl9XQUxMX1NUVU4QCBIeChpDT01CT19ISVZFX0NSWVNU",
-            "QUxTX0JST0tFThAJEhsKF0NPTUJPX1RXSU5fU0hJRUxEX0JSRUFLEAoqsgEK",
-            "DVRlbGVncmFwaEtpbmQSEgoOVEVMRUdSQVBIX05PTkUQABIZChVURUxFR1JB",
-            "UEhfU05JUEVSX0xJTkUQARIdChlURUxFR1JBUEhfS0FNSUtBWkVfQ0lSQ0xF",
-            "EAISGQoVVEVMRUdSQVBIX0hBWkFSRF9EUk9QEAMSGgoWVEVMRUdSQVBIX0NI",
-            "QVJHRVJfTElORRAEEhwKGFRFTEVHUkFQSF9DT0xPU1NVU19MQVNFUhAFKqkB",
-            "CgxCb3NzTWVjaEZsYWcSEgoOQk9TU19NRUNIX05PTkUQABIaChZCT1NTX01F",
-            "Q0hfRlJPTlRfU0hJRUxEEAESHAoYQk9TU19NRUNIX0JBQ0tfV0VBS1BPSU5U",
-            "EAISGgoWQk9TU19NRUNIX1RPVEVNX0xJTktFRBAEEhgKFEJPU1NfTUVDSF9W",
-            "VUxORVJBQkxFEAgSFQoRQk9TU19NRUNIX0VOUkFHRUQQECquAQoRRWxlbWVu",
-            "dFN0YXR1c0ZsYWcSFwoTRUxFTUVOVF9TVEFUVVNfTk9ORRAAEhcKE0VMRU1F",
-            "TlRfU1RBVFVTX0JVUk4QARIZChVFTEVNRU5UX1NUQVRVU19GUkVFWkUQAhIY",
-            "ChRFTEVNRU5UX1NUQVRVU19TSE9DSxAEEhkKFUVMRU1FTlRfU1RBVFVTX1BP",
-            "SVNPThAIEhcKE0VMRU1FTlRfU1RBVFVTX1NUVU4QECohCgpMZWZ0UmVhc29u",
-            "EhMKD0xFRlRfRElTQ09OTkVDVBAAKkgKC0dhbWVPdXRjb21lEhAKDE9VVENP",
-            "TUVfTk9ORRAAEhMKD09VVENPTUVfVklDVE9SWRABEhIKDk9VVENPTUVfREVG",
-            "RUFUEAIqvwEKCkVudGl0eVR5cGUSDwoLRU5USVRZX05PTkUQABIRCg1FTlRJ",
-            "VFlfUExBWUVSEAESEAoMRU5USVRZX0VORU1ZEAISDwoLRU5USVRZX0JPU1MQ",
-            "AxIVChFFTlRJVFlfUFJPSkVDVElMRRAEEhEKDUVOVElUWV9QSUNLVVAQBRIX",
-            "ChNFTlRJVFlfREVTVFJVQ1RJQkxFEAYSFQoRRU5USVRZX1NIT1BfU1RBTkQQ",
-            "BxIQCgxFTlRJVFlfRklFTEQQCCqxAQoJRmllbGRLaW5kEg4KCkZJRUxEX05P",
-            "TkUQABIWChJGSUVMRF9GTEFNRV9CQU5ORVIQARIWChJGSUVMRF9BUkNBTkVf",
-            "UFJJU00QAhIYChRGSUVMRF9SRVNPTkFOQ0VfQVVSQRADEhsKF0ZJRUxEX0NP",
-            "TlZFUlNJT05fU0hJRUxEEAQSFgoSRklFTERfU0hBRE9XX0NMT05FEAUSFQoR",
-            "RklFTERfSEFaQVJEX1BPT0wQBiqVAQoVUHJvamVjdGlsZUVuaGFuY2VLaW5k",
-            "EhUKEVBST0pfRU5IQU5DRV9OT05FEAASFgoSUFJPSl9FTkhBTkNFX0ZMQU1F",
-            "EAESFwoTUFJPSl9FTkhBTkNFX0FSQ0FORRACEhgKFFBST0pfRU5IQU5DRV9U",
-            "SFVOREVSEAMSGgoWUFJPSl9FTkhBTkNFX0RFRkxFQ1RFRBAEKrQBChVQcm9q",
-            "ZWN0aWxlRW5oYW5jZUZsYWcSFQoRRU5IQU5DRV9GTEFHX05PTkUQABIWChJF",
-            "TkhBTkNFX0ZMQUdfRkxBTUUQARIXChNFTkhBTkNFX0ZMQUdfQVJDQU5FEAIS",
-            "GAoURU5IQU5DRV9GTEFHX1RIVU5ERVIQBBIaChZFTkhBTkNFX0ZMQUdfREVG",
-            "TEVDVEVEEAgSHQoZRU5IQU5DRV9GTEFHX0ZMQU1FX0FSQ0FORRAQKoYBCg9F",
-            "bnRpdHlBbmltU3RhdGUSDQoJQU5JTV9OT05FEAASDQoJQU5JTV9JRExFEAES",
-            "DwoLQU5JTV9NT1ZJTkcQAhISCg5BTklNX0FUVEFDS0lORxADEhAKDEFOSU1f",
-            "REFNQUdFRBAEEg0KCUFOSU1fREVBRBAFEg8KC0FOSU1fRE9XTkVEEAYqYgoM",
-            "SW5wdXRCdXR0b25zEgwKCEJUTl9OT05FEAASDgoKQlROX0FUVEFDSxABEhAK",
-            "DEJUTl9JTlRFUkFDVBACEg0KCUJUTl9TS0lMTBAEEhMKD0JUTl9TV0FQX1dF",
-            "QVBPThAIQi1aFmtuaWdodC1zZXJ2ZXIvcHJvdG9nZW6qAhJTZXBDb3JlLkRl",
-            "ZmluaXRpb25iBnByb3RvMw=="));
+            "E01TR19URUxFR1JBUEhfRVZFTlQQUBIUChBNU0dfVEFMRU5UX09GRkVSEFES",
+            "FQoRTVNHX1RBTEVOVF9TRUxFQ1QQUhIXChNNU0dfVEFMRU5UX1BST0dSRVNT",
+            "EFMSEAoMTVNHX1NOQVBTSE9UEGASEwoPTVNHX0lOUFVUX0JBVENIEGEqxQIK",
+            "CUVycm9yQ29kZRIKCgZFUlJfT0sQABIYChRFUlJfVkVSU0lPTl9NSVNNQVRD",
+            "SBABEhUKEUVSUl9JTlZBTElEX1RPS0VOEAISFgoSRVJSX0FMUkVBRFlfT05M",
+            "SU5FEAMSFgoSRVJSX1JPT01fTk9UX0ZPVU5EEAQSEQoNRVJSX1JPT01fRlVM",
+            "TBAFEhwKGEVSUl9HQU1FX0FMUkVBRFlfU1RBUlRFRBAGEhYKEkVSUl9OT1Rf",
+            "Uk9PTV9PV05FUhAHEhcKE0VSUl9JTlZBTElEX1JFUVVFU1QQCBITCg9FUlJf",
+            "U0VSVkVSX0ZVTEwQCRIWChJFUlJfS0lDS0VEX1RJTUVPVVQQChIeChpFUlJf",
+            "Uk9PTV9QQVNTV09SRF9NSVNNQVRDSBALEhwKGEVSUl9ST09NX0xBWU9VVF9N",
+            "SVNNQVRDSBAMKn4KEFJvb21TZXNzaW9uU3RhdGUSEAoMUk9PTV9XQUlUSU5H",
+            "EAASEgoOUk9PTV9QUkVQQVJJTkcQARIQCgxST09NX1JVTk5JTkcQAhIQCgxS",
+            "T09NX1ZJQ1RPUlkQAxIPCgtST09NX0RFRkVBVBAEEg8KC1JPT01fQ0xPU0VE",
+            "EAUqbQoNRGVzcGF3blJlYXNvbhISCg5ERVNQQVdOX0tJTExFRBAAEhQKEERF",
+            "U1BBV05fQ09OU1VNRUQQARIYChRERVNQQVdOX0xJRkVUSU1FX0VORBACEhgK",
+            "FERFU1BBV05fUk9PTV9DTEVBTlVQEAMqMAoORG9vclN0YXRlVmFsdWUSDwoL",
+            "RE9PUl9MT0NLRUQQABINCglET09SX09QRU4QASrQAQoSUGlja3VwUmVqZWN0",
+            "UmVhc29uEhYKElBJQ0tVUF9SRUpFQ1RfTk9ORRAAEhkKFVBJQ0tVUF9SRUpF",
+            "Q1RfSFBfRlVMTBABEh0KGVBJQ0tVUF9SRUpFQ1RfRU5FUkdZX0ZVTEwQAhIb",
+            "ChdQSUNLVVBfUkVKRUNUX0JPVEhfRlVMTBADEiMKH1BJQ0tVUF9SRUpFQ1Rf",
+            "SU5TVUZGSUNJRU5UX0dPTEQQBBImCiJQSUNLVVBfUkVKRUNUX0FMUkVBRFlf",
+            "T1dORURfV0VBUE9OEAUqbQoQTWVsZWVBdHRhY2tTdHlsZRIUChBNRUxFRV9T",
+            "VFlMRV9OT05FEAASFQoRTUVMRUVfU1RZTEVfU0xBU0gQARIWChJNRUxFRV9T",
+            "VFlMRV9USFJVU1QQAhIUChBNRUxFRV9TVFlMRV9TTEFNEAMqqgIKDkNvbWJv",
+            "RXZlbnRLaW5kEg4KCkNPTUJPX05PTkUQABIbChdDT01CT19GTEFNRV9QUklT",
+            "TV9TVE9STRABEhsKF0NPTUJPX1NBTkNUVUFSWV9CQVNUSU9OEAISGQoVQ09N",
+            "Qk9fRVhFQ1VUSU9OX0NIQUlOEAMSFQoRQ09NQk9fVEVBTV9SRVZJVkUQBBIV",
+            "ChFDT01CT19TSE9DS19DSEFJThAFEhYKEkNPTUJPX0dSQVZJVFlfUFVMTBAG",
+            "EhMKD0NPTUJPX0FMTFlfSEVBTBAHEhsKF0NPTUJPX0NIQVJHRVJfV0FMTF9T",
+            "VFVOEAgSHgoaQ09NQk9fSElWRV9DUllTVEFMU19CUk9LRU4QCRIbChdDT01C",
+            "T19UV0lOX1NISUVMRF9CUkVBSxAKKrIBCg1UZWxlZ3JhcGhLaW5kEhIKDlRF",
+            "TEVHUkFQSF9OT05FEAASGQoVVEVMRUdSQVBIX1NOSVBFUl9MSU5FEAESHQoZ",
+            "VEVMRUdSQVBIX0tBTUlLQVpFX0NJUkNMRRACEhkKFVRFTEVHUkFQSF9IQVpB",
+            "UkRfRFJPUBADEhoKFlRFTEVHUkFQSF9DSEFSR0VSX0xJTkUQBBIcChhURUxF",
+            "R1JBUEhfQ09MT1NTVVNfTEFTRVIQBSqpAQoMQm9zc01lY2hGbGFnEhIKDkJP",
+            "U1NfTUVDSF9OT05FEAASGgoWQk9TU19NRUNIX0ZST05UX1NISUVMRBABEhwK",
+            "GEJPU1NfTUVDSF9CQUNLX1dFQUtQT0lOVBACEhoKFkJPU1NfTUVDSF9UT1RF",
+            "TV9MSU5LRUQQBBIYChRCT1NTX01FQ0hfVlVMTkVSQUJMRRAIEhUKEUJPU1Nf",
+            "TUVDSF9FTlJBR0VEEBAqrgEKEUVsZW1lbnRTdGF0dXNGbGFnEhcKE0VMRU1F",
+            "TlRfU1RBVFVTX05PTkUQABIXChNFTEVNRU5UX1NUQVRVU19CVVJOEAESGQoV",
+            "RUxFTUVOVF9TVEFUVVNfRlJFRVpFEAISGAoURUxFTUVOVF9TVEFUVVNfU0hP",
+            "Q0sQBBIZChVFTEVNRU5UX1NUQVRVU19QT0lTT04QCBIXChNFTEVNRU5UX1NU",
+            "QVRVU19TVFVOEBAqIQoKTGVmdFJlYXNvbhITCg9MRUZUX0RJU0NPTk5FQ1QQ",
+            "ACpICgtHYW1lT3V0Y29tZRIQCgxPVVRDT01FX05PTkUQABITCg9PVVRDT01F",
+            "X1ZJQ1RPUlkQARISCg5PVVRDT01FX0RFRkVBVBACKr8BCgpFbnRpdHlUeXBl",
+            "Eg8KC0VOVElUWV9OT05FEAASEQoNRU5USVRZX1BMQVlFUhABEhAKDEVOVElU",
+            "WV9FTkVNWRACEg8KC0VOVElUWV9CT1NTEAMSFQoRRU5USVRZX1BST0pFQ1RJ",
+            "TEUQBBIRCg1FTlRJVFlfUElDS1VQEAUSFwoTRU5USVRZX0RFU1RSVUNUSUJM",
+            "RRAGEhUKEUVOVElUWV9TSE9QX1NUQU5EEAcSEAoMRU5USVRZX0ZJRUxEEAgq",
+            "yQEKCUZpZWxkS2luZBIOCgpGSUVMRF9OT05FEAASFgoSRklFTERfRkxBTUVf",
+            "QkFOTkVSEAESFgoSRklFTERfQVJDQU5FX1BSSVNNEAISGAoURklFTERfUkVT",
+            "T05BTkNFX0FVUkEQAxIbChdGSUVMRF9DT05WRVJTSU9OX1NISUVMRBAEEhYK",
+            "EkZJRUxEX1NIQURPV19DTE9ORRAFEhUKEUZJRUxEX0hBWkFSRF9QT09MEAYS",
+            "FgoSRklFTERfU1RBR0VfUE9SVEFMEAcqlQEKFVByb2plY3RpbGVFbmhhbmNl",
+            "S2luZBIVChFQUk9KX0VOSEFOQ0VfTk9ORRAAEhYKElBST0pfRU5IQU5DRV9G",
+            "TEFNRRABEhcKE1BST0pfRU5IQU5DRV9BUkNBTkUQAhIYChRQUk9KX0VOSEFO",
+            "Q0VfVEhVTkRFUhADEhoKFlBST0pfRU5IQU5DRV9ERUZMRUNURUQQBCq0AQoV",
+            "UHJvamVjdGlsZUVuaGFuY2VGbGFnEhUKEUVOSEFOQ0VfRkxBR19OT05FEAAS",
+            "FgoSRU5IQU5DRV9GTEFHX0ZMQU1FEAESFwoTRU5IQU5DRV9GTEFHX0FSQ0FO",
+            "RRACEhgKFEVOSEFOQ0VfRkxBR19USFVOREVSEAQSGgoWRU5IQU5DRV9GTEFH",
+            "X0RFRkxFQ1RFRBAIEh0KGUVOSEFOQ0VfRkxBR19GTEFNRV9BUkNBTkUQECqG",
+            "AQoPRW50aXR5QW5pbVN0YXRlEg0KCUFOSU1fTk9ORRAAEg0KCUFOSU1fSURM",
+            "RRABEg8KC0FOSU1fTU9WSU5HEAISEgoOQU5JTV9BVFRBQ0tJTkcQAxIQCgxB",
+            "TklNX0RBTUFHRUQQBBINCglBTklNX0RFQUQQBRIPCgtBTklNX0RPV05FRBAG",
+            "KmIKDElucHV0QnV0dG9ucxIMCghCVE5fTk9ORRAAEg4KCkJUTl9BVFRBQ0sQ",
+            "ARIQCgxCVE5fSU5URVJBQ1QQAhINCglCVE5fU0tJTEwQBBITCg9CVE5fU1dB",
+            "UF9XRUFQT04QCEItWhZrbmlnaHQtc2VydmVyL3Byb3RvZ2VuqgISU2VwQ29y",
+            "ZS5EZWZpbml0aW9uYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::SepCore.Definition.MsgId), typeof(global::SepCore.Definition.ErrorCode), typeof(global::SepCore.Definition.RoomSessionState), typeof(global::SepCore.Definition.DespawnReason), typeof(global::SepCore.Definition.DoorStateValue), typeof(global::SepCore.Definition.PickupRejectReason), typeof(global::SepCore.Definition.MeleeAttackStyle), typeof(global::SepCore.Definition.ComboEventKind), typeof(global::SepCore.Definition.TelegraphKind), typeof(global::SepCore.Definition.BossMechFlag), typeof(global::SepCore.Definition.ElementStatusFlag), typeof(global::SepCore.Definition.LeftReason), typeof(global::SepCore.Definition.GameOutcome), typeof(global::SepCore.Definition.EntityType), typeof(global::SepCore.Definition.FieldKind), typeof(global::SepCore.Definition.ProjectileEnhanceKind), typeof(global::SepCore.Definition.ProjectileEnhanceFlag), typeof(global::SepCore.Definition.EntityAnimState), typeof(global::SepCore.Definition.InputButtons), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -289,6 +304,10 @@ namespace SepCore.Definition {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.WaveSpawnPoint), global::SepCore.Definition.WaveSpawnPoint.Parser, new[]{ "PosX", "PosY", "IsElite" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.WaveWarning), global::SepCore.Definition.WaveWarning.Parser, new[]{ "WaveIndex", "TotalWaves", "DelaySec", "Points" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.TelegraphEvent), global::SepCore.Definition.TelegraphEvent.Parser, new[]{ "SourceEntityId", "Kind", "StartX", "StartY", "EndX", "EndY", "RadiusOrWidth", "DurationSec" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.TalentOffer), global::SepCore.Definition.TalentOffer.Parser, new[]{ "StageMajor", "StageMinor", "NextMajor", "NextMinor", "OptionIds", "TimeoutSec", "TotalVoters", "OfferSeq" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.TalentSelect), global::SepCore.Definition.TalentSelect.Parser, new[]{ "OfferSeq", "TalentId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.TalentChoiceSummary), global::SepCore.Definition.TalentChoiceSummary.Parser, new[]{ "Uid", "TalentId" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.TalentProgress), global::SepCore.Definition.TalentProgress.Parser, new[]{ "OfferSeq", "SelectedCount", "TotalVoters", "RemainingSec", "Choices" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.BeamEvent), global::SepCore.Definition.BeamEvent.Parser, new[]{ "AttackerId", "WeaponId", "StartX", "StartY", "EndX", "EndY", "EnhanceFlags", "HitCount" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.ComboEvent), global::SepCore.Definition.ComboEvent.Parser, new[]{ "Kind", "PosX", "PosY", "Radius", "ActorId", "TargetId" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.PlayerLeft), global::SepCore.Definition.PlayerLeft.Parser, new[]{ "Uid", "Reason" }, null, null, null, null),
@@ -298,7 +317,7 @@ namespace SepCore.Definition {
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Snapshot), global::SepCore.Definition.Snapshot.Parser, new[]{ "Tick", "LastInputSeq", "BaselineSeq", "Entities" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputCmd), global::SepCore.Definition.InputCmd.Parser, new[]{ "Seq", "MoveX", "MoveY", "AimAngle", "Buttons" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.InputBatch), global::SepCore.Definition.InputBatch.Parser, new[]{ "FirstSeq", "Inputs" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Envelope), global::SepCore.Definition.Envelope.Parser, new[]{ "MsgId", "HandshakeReq", "HandshakeAck", "Heartbeat", "Error", "CreateRoomReq", "JoinRoomReq", "LeaveRoom", "SetReady", "StartGame", "RoomStatePush", "GameStart", "GetRoomListReq", "GetRoomListResp", "SetLoadout", "RoomChatReq", "RoomChatPush", "EntitySpawn", "EntityDespawn", "DamageEvent", "DoorState", "RoomTransition", "RoomLoaded", "ItemPicked", "PlayerLeft", "GameResult", "SkillEvent", "FloorLayout", "PickupRejected", "MeleeEvent", "WaveWarning", "ComboEvent", "BeamEvent", "TelegraphEvent", "Snapshot", "InputBatch" }, new[]{ "Payload" }, null, null, null)
+            new pbr::GeneratedClrTypeInfo(typeof(global::SepCore.Definition.Envelope), global::SepCore.Definition.Envelope.Parser, new[]{ "MsgId", "HandshakeReq", "HandshakeAck", "Heartbeat", "Error", "CreateRoomReq", "JoinRoomReq", "LeaveRoom", "SetReady", "StartGame", "RoomStatePush", "GameStart", "GetRoomListReq", "GetRoomListResp", "SetLoadout", "RoomChatReq", "RoomChatPush", "EntitySpawn", "EntityDespawn", "DamageEvent", "DoorState", "RoomTransition", "RoomLoaded", "ItemPicked", "PlayerLeft", "GameResult", "SkillEvent", "FloorLayout", "PickupRejected", "MeleeEvent", "WaveWarning", "ComboEvent", "BeamEvent", "TelegraphEvent", "TalentOffer", "TalentSelect", "TalentProgress", "Snapshot", "InputBatch" }, new[]{ "Payload" }, null, null, null)
           }));
     }
     #endregion
@@ -448,6 +467,18 @@ namespace SepCore.Definition {
     /// S→C 敌怪/Boss 攻击前摇预警（狙击红线/自爆圈/投掷圈/冲锋线/巨像激光）
     /// </summary>
     [pbr::OriginalName("MSG_TELEGRAPH_EVENT")] MsgTelegraphEvent = 80,
+    /// <summary>
+    /// S→C 过关三选一局内天赋候选（单播，1-1/1-3/1-5/2-3/2-5 触发）
+    /// </summary>
+    [pbr::OriginalName("MSG_TALENT_OFFER")] MsgTalentOffer = 81,
+    /// <summary>
+    /// C→S 玩家提交三选一局内天赋选择
+    /// </summary>
+    [pbr::OriginalName("MSG_TALENT_SELECT")] MsgTalentSelect = 82,
+    /// <summary>
+    /// S→C 全队局内天赋选择进度与倒计时广播
+    /// </summary>
+    [pbr::OriginalName("MSG_TALENT_PROGRESS")] MsgTalentProgress = 83,
     /// <summary>
     /// —— 96~127 高频通道 ——
     /// </summary>
@@ -781,6 +812,10 @@ namespace SepCore.Definition {
     /// 敌方：熔岩/毒液持续地面危险区（4s）
     /// </summary>
     [pbr::OriginalName("FIELD_HAZARD_POOL")] FieldHazardPool = 6,
+    /// <summary>
+    /// 非终局 Boss 房（1-5/2-5）击败 Boss 后生成的跨大关次元传送门
+    /// </summary>
+    [pbr::OriginalName("FIELD_STAGE_PORTAL")] FieldStagePortal = 7,
   }
 
   /// <summary>
@@ -873,7 +908,7 @@ namespace SepCore.Definition {
 
   #region Messages
   /// <summary>
-  /// PROTO_VERSION = 18（任何改动 +1，见文件头规则 2）
+  /// PROTO_VERSION = 19（任何改动 +1，见文件头规则 2）
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class HandshakeReq : pb::IMessage<HandshakeReq>
@@ -10834,6 +10869,1304 @@ namespace SepCore.Definition {
   }
 
   /// <summary>
+  /// S→C 过关三选一局内天赋候选（单播给每位在场玩家；观战阵亡玩家 option_ids 为空）
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class TalentOffer : pb::IMessage<TalentOffer>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<TalentOffer> _parser = new pb::MessageParser<TalentOffer>(() => new TalentOffer());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<TalentOffer> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[34]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentOffer() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentOffer(TalentOffer other) : this() {
+      stageMajor_ = other.stageMajor_;
+      stageMinor_ = other.stageMinor_;
+      nextMajor_ = other.nextMajor_;
+      nextMinor_ = other.nextMinor_;
+      optionIds_ = other.optionIds_.Clone();
+      timeoutSec_ = other.timeoutSec_;
+      totalVoters_ = other.totalVoters_;
+      offerSeq_ = other.offerSeq_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentOffer Clone() {
+      return new TalentOffer(this);
+    }
+
+    /// <summary>Field number for the "stage_major" field.</summary>
+    public const int StageMajorFieldNumber = 1;
+    private uint stageMajor_;
+    /// <summary>
+    /// 刚完成的大关号（如 1）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint StageMajor {
+      get { return stageMajor_; }
+      set {
+        stageMajor_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "stage_minor" field.</summary>
+    public const int StageMinorFieldNumber = 2;
+    private uint stageMinor_;
+    /// <summary>
+    /// 刚完成的小关号（1-1/1-3/1-5/2-3/2-5）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint StageMinor {
+      get { return stageMinor_; }
+      set {
+        stageMinor_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "next_major" field.</summary>
+    public const int NextMajorFieldNumber = 3;
+    private uint nextMajor_;
+    /// <summary>
+    /// 即将进入的大关号
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint NextMajor {
+      get { return nextMajor_; }
+      set {
+        nextMajor_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "next_minor" field.</summary>
+    public const int NextMinorFieldNumber = 4;
+    private uint nextMinor_;
+    /// <summary>
+    /// 即将进入的小关号
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint NextMinor {
+      get { return nextMinor_; }
+      set {
+        nextMinor_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "option_ids" field.</summary>
+    public const int OptionIdsFieldNumber = 5;
+    private static readonly pb::FieldCodec<uint> _repeated_optionIds_codec
+        = pb::FieldCodec.ForUInt32(42);
+    private readonly pbc::RepeatedField<uint> optionIds_ = new pbc::RepeatedField<uint>();
+    /// <summary>
+    /// 本玩家的 3 个候选局内天赋 ID（1..12）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<uint> OptionIds {
+      get { return optionIds_; }
+    }
+
+    /// <summary>Field number for the "timeout_sec" field.</summary>
+    public const int TimeoutSecFieldNumber = 6;
+    private float timeoutSec_;
+    /// <summary>
+    /// 自动兜底倒计时总时长（默认 15.0s）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float TimeoutSec {
+      get { return timeoutSec_; }
+      set {
+        timeoutSec_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "total_voters" field.</summary>
+    public const int TotalVotersFieldNumber = 7;
+    private uint totalVoters_;
+    /// <summary>
+    /// 本轮需要完成选择的存活玩家总数
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint TotalVoters {
+      get { return totalVoters_; }
+      set {
+        totalVoters_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "offer_seq" field.</summary>
+    public const int OfferSeqFieldNumber = 8;
+    private uint offerSeq_;
+    /// <summary>
+    /// 单调递增选择轮次序号（防重复/过期选择）
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint OfferSeq {
+      get { return offerSeq_; }
+      set {
+        offerSeq_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as TalentOffer);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(TalentOffer other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (StageMajor != other.StageMajor) return false;
+      if (StageMinor != other.StageMinor) return false;
+      if (NextMajor != other.NextMajor) return false;
+      if (NextMinor != other.NextMinor) return false;
+      if(!optionIds_.Equals(other.optionIds_)) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(TimeoutSec, other.TimeoutSec)) return false;
+      if (TotalVoters != other.TotalVoters) return false;
+      if (OfferSeq != other.OfferSeq) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (StageMajor != 0) hash ^= StageMajor.GetHashCode();
+      if (StageMinor != 0) hash ^= StageMinor.GetHashCode();
+      if (NextMajor != 0) hash ^= NextMajor.GetHashCode();
+      if (NextMinor != 0) hash ^= NextMinor.GetHashCode();
+      hash ^= optionIds_.GetHashCode();
+      if (TimeoutSec != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(TimeoutSec);
+      if (TotalVoters != 0) hash ^= TotalVoters.GetHashCode();
+      if (OfferSeq != 0) hash ^= OfferSeq.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (StageMajor != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(StageMajor);
+      }
+      if (StageMinor != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(StageMinor);
+      }
+      if (NextMajor != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(NextMajor);
+      }
+      if (NextMinor != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(NextMinor);
+      }
+      optionIds_.WriteTo(output, _repeated_optionIds_codec);
+      if (TimeoutSec != 0F) {
+        output.WriteRawTag(53);
+        output.WriteFloat(TimeoutSec);
+      }
+      if (TotalVoters != 0) {
+        output.WriteRawTag(56);
+        output.WriteUInt32(TotalVoters);
+      }
+      if (OfferSeq != 0) {
+        output.WriteRawTag(64);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (StageMajor != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(StageMajor);
+      }
+      if (StageMinor != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(StageMinor);
+      }
+      if (NextMajor != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(NextMajor);
+      }
+      if (NextMinor != 0) {
+        output.WriteRawTag(32);
+        output.WriteUInt32(NextMinor);
+      }
+      optionIds_.WriteTo(ref output, _repeated_optionIds_codec);
+      if (TimeoutSec != 0F) {
+        output.WriteRawTag(53);
+        output.WriteFloat(TimeoutSec);
+      }
+      if (TotalVoters != 0) {
+        output.WriteRawTag(56);
+        output.WriteUInt32(TotalVoters);
+      }
+      if (OfferSeq != 0) {
+        output.WriteRawTag(64);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (StageMajor != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(StageMajor);
+      }
+      if (StageMinor != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(StageMinor);
+      }
+      if (NextMajor != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(NextMajor);
+      }
+      if (NextMinor != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(NextMinor);
+      }
+      size += optionIds_.CalculateSize(_repeated_optionIds_codec);
+      if (TimeoutSec != 0F) {
+        size += 1 + 4;
+      }
+      if (TotalVoters != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(TotalVoters);
+      }
+      if (OfferSeq != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(OfferSeq);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(TalentOffer other) {
+      if (other == null) {
+        return;
+      }
+      if (other.StageMajor != 0) {
+        StageMajor = other.StageMajor;
+      }
+      if (other.StageMinor != 0) {
+        StageMinor = other.StageMinor;
+      }
+      if (other.NextMajor != 0) {
+        NextMajor = other.NextMajor;
+      }
+      if (other.NextMinor != 0) {
+        NextMinor = other.NextMinor;
+      }
+      optionIds_.Add(other.optionIds_);
+      if (other.TimeoutSec != 0F) {
+        TimeoutSec = other.TimeoutSec;
+      }
+      if (other.TotalVoters != 0) {
+        TotalVoters = other.TotalVoters;
+      }
+      if (other.OfferSeq != 0) {
+        OfferSeq = other.OfferSeq;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            StageMajor = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            StageMinor = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            NextMajor = input.ReadUInt32();
+            break;
+          }
+          case 32: {
+            NextMinor = input.ReadUInt32();
+            break;
+          }
+          case 42:
+          case 40: {
+            optionIds_.AddEntriesFrom(input, _repeated_optionIds_codec);
+            break;
+          }
+          case 53: {
+            TimeoutSec = input.ReadFloat();
+            break;
+          }
+          case 56: {
+            TotalVoters = input.ReadUInt32();
+            break;
+          }
+          case 64: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            StageMajor = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            StageMinor = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            NextMajor = input.ReadUInt32();
+            break;
+          }
+          case 32: {
+            NextMinor = input.ReadUInt32();
+            break;
+          }
+          case 42:
+          case 40: {
+            optionIds_.AddEntriesFrom(ref input, _repeated_optionIds_codec);
+            break;
+          }
+          case 53: {
+            TimeoutSec = input.ReadFloat();
+            break;
+          }
+          case 56: {
+            TotalVoters = input.ReadUInt32();
+            break;
+          }
+          case 64: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// C→S 玩家提交三选一局内天赋选择
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class TalentSelect : pb::IMessage<TalentSelect>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<TalentSelect> _parser = new pb::MessageParser<TalentSelect>(() => new TalentSelect());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<TalentSelect> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[35]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentSelect() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentSelect(TalentSelect other) : this() {
+      offerSeq_ = other.offerSeq_;
+      talentId_ = other.talentId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentSelect Clone() {
+      return new TalentSelect(this);
+    }
+
+    /// <summary>Field number for the "offer_seq" field.</summary>
+    public const int OfferSeqFieldNumber = 1;
+    private uint offerSeq_;
+    /// <summary>
+    /// 回显 TalentOffer.offer_seq
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint OfferSeq {
+      get { return offerSeq_; }
+      set {
+        offerSeq_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "talent_id" field.</summary>
+    public const int TalentIdFieldNumber = 2;
+    private uint talentId_;
+    /// <summary>
+    /// 必须位于服务端下发给该玩家的 option_ids 之中
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint TalentId {
+      get { return talentId_; }
+      set {
+        talentId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as TalentSelect);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(TalentSelect other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (OfferSeq != other.OfferSeq) return false;
+      if (TalentId != other.TalentId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (OfferSeq != 0) hash ^= OfferSeq.GetHashCode();
+      if (TalentId != 0) hash ^= TalentId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (OfferSeq != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (TalentId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(TalentId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (OfferSeq != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (TalentId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(TalentId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (OfferSeq != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(OfferSeq);
+      }
+      if (TalentId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(TalentId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(TalentSelect other) {
+      if (other == null) {
+        return;
+      }
+      if (other.OfferSeq != 0) {
+        OfferSeq = other.OfferSeq;
+      }
+      if (other.TalentId != 0) {
+        TalentId = other.TalentId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            TalentId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            TalentId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// 单个玩家的局内天赋选择进度摘要
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class TalentChoiceSummary : pb::IMessage<TalentChoiceSummary>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<TalentChoiceSummary> _parser = new pb::MessageParser<TalentChoiceSummary>(() => new TalentChoiceSummary());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<TalentChoiceSummary> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[36]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentChoiceSummary() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentChoiceSummary(TalentChoiceSummary other) : this() {
+      uid_ = other.uid_;
+      talentId_ = other.talentId_;
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentChoiceSummary Clone() {
+      return new TalentChoiceSummary(this);
+    }
+
+    /// <summary>Field number for the "uid" field.</summary>
+    public const int UidFieldNumber = 1;
+    private ulong uid_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public ulong Uid {
+      get { return uid_; }
+      set {
+        uid_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "talent_id" field.</summary>
+    public const int TalentIdFieldNumber = 2;
+    private uint talentId_;
+    /// <summary>
+    /// 0=尚未选择，>0=已选定的天赋 ID
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint TalentId {
+      get { return talentId_; }
+      set {
+        talentId_ = value;
+      }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as TalentChoiceSummary);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(TalentChoiceSummary other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (Uid != other.Uid) return false;
+      if (TalentId != other.TalentId) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (Uid != 0UL) hash ^= Uid.GetHashCode();
+      if (TalentId != 0) hash ^= TalentId.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (Uid != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(Uid);
+      }
+      if (TalentId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(TalentId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (Uid != 0UL) {
+        output.WriteRawTag(8);
+        output.WriteUInt64(Uid);
+      }
+      if (TalentId != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(TalentId);
+      }
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (Uid != 0UL) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt64Size(Uid);
+      }
+      if (TalentId != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(TalentId);
+      }
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(TalentChoiceSummary other) {
+      if (other == null) {
+        return;
+      }
+      if (other.Uid != 0UL) {
+        Uid = other.Uid;
+      }
+      if (other.TalentId != 0) {
+        TalentId = other.TalentId;
+      }
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            Uid = input.ReadUInt64();
+            break;
+          }
+          case 16: {
+            TalentId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            Uid = input.ReadUInt64();
+            break;
+          }
+          case 16: {
+            TalentId = input.ReadUInt32();
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
+  /// S→C 全队局内天赋选择进度与剩余倒计时广播
+  /// </summary>
+  [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
+  public sealed partial class TalentProgress : pb::IMessage<TalentProgress>
+  #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      , pb::IBufferMessage
+  #endif
+  {
+    private static readonly pb::MessageParser<TalentProgress> _parser = new pb::MessageParser<TalentProgress>(() => new TalentProgress());
+    private pb::UnknownFieldSet _unknownFields;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pb::MessageParser<TalentProgress> Parser { get { return _parser; } }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public static pbr::MessageDescriptor Descriptor {
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[37]; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    pbr::MessageDescriptor pb::IMessage.Descriptor {
+      get { return Descriptor; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentProgress() {
+      OnConstruction();
+    }
+
+    partial void OnConstruction();
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentProgress(TalentProgress other) : this() {
+      offerSeq_ = other.offerSeq_;
+      selectedCount_ = other.selectedCount_;
+      totalVoters_ = other.totalVoters_;
+      remainingSec_ = other.remainingSec_;
+      choices_ = other.choices_.Clone();
+      _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public TalentProgress Clone() {
+      return new TalentProgress(this);
+    }
+
+    /// <summary>Field number for the "offer_seq" field.</summary>
+    public const int OfferSeqFieldNumber = 1;
+    private uint offerSeq_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint OfferSeq {
+      get { return offerSeq_; }
+      set {
+        offerSeq_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "selected_count" field.</summary>
+    public const int SelectedCountFieldNumber = 2;
+    private uint selectedCount_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint SelectedCount {
+      get { return selectedCount_; }
+      set {
+        selectedCount_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "total_voters" field.</summary>
+    public const int TotalVotersFieldNumber = 3;
+    private uint totalVoters_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public uint TotalVoters {
+      get { return totalVoters_; }
+      set {
+        totalVoters_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "remaining_sec" field.</summary>
+    public const int RemainingSecFieldNumber = 4;
+    private float remainingSec_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public float RemainingSec {
+      get { return remainingSec_; }
+      set {
+        remainingSec_ = value;
+      }
+    }
+
+    /// <summary>Field number for the "choices" field.</summary>
+    public const int ChoicesFieldNumber = 5;
+    private static readonly pb::FieldCodec<global::SepCore.Definition.TalentChoiceSummary> _repeated_choices_codec
+        = pb::FieldCodec.ForMessage(42, global::SepCore.Definition.TalentChoiceSummary.Parser);
+    private readonly pbc::RepeatedField<global::SepCore.Definition.TalentChoiceSummary> choices_ = new pbc::RepeatedField<global::SepCore.Definition.TalentChoiceSummary>();
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public pbc::RepeatedField<global::SepCore.Definition.TalentChoiceSummary> Choices {
+      get { return choices_; }
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override bool Equals(object other) {
+      return Equals(other as TalentProgress);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool Equals(TalentProgress other) {
+      if (ReferenceEquals(other, null)) {
+        return false;
+      }
+      if (ReferenceEquals(other, this)) {
+        return true;
+      }
+      if (OfferSeq != other.OfferSeq) return false;
+      if (SelectedCount != other.SelectedCount) return false;
+      if (TotalVoters != other.TotalVoters) return false;
+      if (!pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.Equals(RemainingSec, other.RemainingSec)) return false;
+      if(!choices_.Equals(other.choices_)) return false;
+      return Equals(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override int GetHashCode() {
+      int hash = 1;
+      if (OfferSeq != 0) hash ^= OfferSeq.GetHashCode();
+      if (SelectedCount != 0) hash ^= SelectedCount.GetHashCode();
+      if (TotalVoters != 0) hash ^= TotalVoters.GetHashCode();
+      if (RemainingSec != 0F) hash ^= pbc::ProtobufEqualityComparers.BitwiseSingleEqualityComparer.GetHashCode(RemainingSec);
+      hash ^= choices_.GetHashCode();
+      if (_unknownFields != null) {
+        hash ^= _unknownFields.GetHashCode();
+      }
+      return hash;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public override string ToString() {
+      return pb::JsonFormatter.ToDiagnosticString(this);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void WriteTo(pb::CodedOutputStream output) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      output.WriteRawMessage(this);
+    #else
+      if (OfferSeq != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (SelectedCount != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(SelectedCount);
+      }
+      if (TotalVoters != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(TotalVoters);
+      }
+      if (RemainingSec != 0F) {
+        output.WriteRawTag(37);
+        output.WriteFloat(RemainingSec);
+      }
+      choices_.WriteTo(output, _repeated_choices_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(output);
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
+      if (OfferSeq != 0) {
+        output.WriteRawTag(8);
+        output.WriteUInt32(OfferSeq);
+      }
+      if (SelectedCount != 0) {
+        output.WriteRawTag(16);
+        output.WriteUInt32(SelectedCount);
+      }
+      if (TotalVoters != 0) {
+        output.WriteRawTag(24);
+        output.WriteUInt32(TotalVoters);
+      }
+      if (RemainingSec != 0F) {
+        output.WriteRawTag(37);
+        output.WriteFloat(RemainingSec);
+      }
+      choices_.WriteTo(ref output, _repeated_choices_codec);
+      if (_unknownFields != null) {
+        _unknownFields.WriteTo(ref output);
+      }
+    }
+    #endif
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int CalculateSize() {
+      int size = 0;
+      if (OfferSeq != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(OfferSeq);
+      }
+      if (SelectedCount != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(SelectedCount);
+      }
+      if (TotalVoters != 0) {
+        size += 1 + pb::CodedOutputStream.ComputeUInt32Size(TotalVoters);
+      }
+      if (RemainingSec != 0F) {
+        size += 1 + 4;
+      }
+      size += choices_.CalculateSize(_repeated_choices_codec);
+      if (_unknownFields != null) {
+        size += _unknownFields.CalculateSize();
+      }
+      return size;
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(TalentProgress other) {
+      if (other == null) {
+        return;
+      }
+      if (other.OfferSeq != 0) {
+        OfferSeq = other.OfferSeq;
+      }
+      if (other.SelectedCount != 0) {
+        SelectedCount = other.SelectedCount;
+      }
+      if (other.TotalVoters != 0) {
+        TotalVoters = other.TotalVoters;
+      }
+      if (other.RemainingSec != 0F) {
+        RemainingSec = other.RemainingSec;
+      }
+      choices_.Add(other.choices_);
+      _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
+    }
+
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void MergeFrom(pb::CodedInputStream input) {
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+      input.ReadRawMessage(this);
+    #else
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
+            break;
+          case 8: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            SelectedCount = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            TotalVoters = input.ReadUInt32();
+            break;
+          }
+          case 37: {
+            RemainingSec = input.ReadFloat();
+            break;
+          }
+          case 42: {
+            choices_.AddEntriesFrom(input, _repeated_choices_codec);
+            break;
+          }
+        }
+      }
+    #endif
+    }
+
+    #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    void pb::IBufferMessage.InternalMergeFrom(ref pb::ParseContext input) {
+      uint tag;
+      while ((tag = input.ReadTag()) != 0) {
+      if ((tag & 7) == 4) {
+        // Abort on any end group tag.
+        return;
+      }
+      switch(tag) {
+          default:
+            _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
+            break;
+          case 8: {
+            OfferSeq = input.ReadUInt32();
+            break;
+          }
+          case 16: {
+            SelectedCount = input.ReadUInt32();
+            break;
+          }
+          case 24: {
+            TotalVoters = input.ReadUInt32();
+            break;
+          }
+          case 37: {
+            RemainingSec = input.ReadFloat();
+            break;
+          }
+          case 42: {
+            choices_.AddEntriesFrom(ref input, _repeated_choices_codec);
+            break;
+          }
+        }
+      }
+    }
+    #endif
+
+  }
+
+  /// <summary>
   /// S→C 瞬时直线穿透光束事件（脉冲激光枪等，驱动客户端激光特效与增幅染色）
   /// </summary>
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
@@ -10851,7 +12184,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[34]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[38]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11317,7 +12650,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[35]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[39]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11710,7 +13043,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[36]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[40]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -11945,7 +13278,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[37]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[41]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -12246,7 +13579,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[38]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[42]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -12837,7 +14170,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[39]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[43]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14469,7 +15802,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[40]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[44]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -14776,7 +16109,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[41]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[45]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15139,7 +16472,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[42]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[46]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15370,7 +16703,7 @@ namespace SepCore.Definition {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[43]; }
+      get { return global::SepCore.Definition.KnightReflection.Descriptor.MessageTypes[47]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -15490,6 +16823,15 @@ namespace SepCore.Definition {
           break;
         case PayloadOneofCase.TelegraphEvent:
           TelegraphEvent = other.TelegraphEvent.Clone();
+          break;
+        case PayloadOneofCase.TalentOffer:
+          TalentOffer = other.TalentOffer.Clone();
+          break;
+        case PayloadOneofCase.TalentSelect:
+          TalentSelect = other.TalentSelect.Clone();
+          break;
+        case PayloadOneofCase.TalentProgress:
+          TalentProgress = other.TalentProgress.Clone();
           break;
         case PayloadOneofCase.Snapshot:
           Snapshot = other.Snapshot.Clone();
@@ -15925,6 +17267,42 @@ namespace SepCore.Definition {
       }
     }
 
+    /// <summary>Field number for the "talent_offer" field.</summary>
+    public const int TalentOfferFieldNumber = 51;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.TalentOffer TalentOffer {
+      get { return payloadCase_ == PayloadOneofCase.TalentOffer ? (global::SepCore.Definition.TalentOffer) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.TalentOffer;
+      }
+    }
+
+    /// <summary>Field number for the "talent_select" field.</summary>
+    public const int TalentSelectFieldNumber = 52;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.TalentSelect TalentSelect {
+      get { return payloadCase_ == PayloadOneofCase.TalentSelect ? (global::SepCore.Definition.TalentSelect) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.TalentSelect;
+      }
+    }
+
+    /// <summary>Field number for the "talent_progress" field.</summary>
+    public const int TalentProgressFieldNumber = 53;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::SepCore.Definition.TalentProgress TalentProgress {
+      get { return payloadCase_ == PayloadOneofCase.TalentProgress ? (global::SepCore.Definition.TalentProgress) payload_ : null; }
+      set {
+        payload_ = value;
+        payloadCase_ = value == null ? PayloadOneofCase.None : PayloadOneofCase.TalentProgress;
+      }
+    }
+
     /// <summary>Field number for the "snapshot" field.</summary>
     public const int SnapshotFieldNumber = 40;
     /// <summary>
@@ -15989,6 +17367,9 @@ namespace SepCore.Definition {
       ComboEvent = 48,
       BeamEvent = 49,
       TelegraphEvent = 50,
+      TalentOffer = 51,
+      TalentSelect = 52,
+      TalentProgress = 53,
       Snapshot = 40,
       InputBatch = 41,
     }
@@ -16055,6 +17436,9 @@ namespace SepCore.Definition {
       if (!object.Equals(ComboEvent, other.ComboEvent)) return false;
       if (!object.Equals(BeamEvent, other.BeamEvent)) return false;
       if (!object.Equals(TelegraphEvent, other.TelegraphEvent)) return false;
+      if (!object.Equals(TalentOffer, other.TalentOffer)) return false;
+      if (!object.Equals(TalentSelect, other.TalentSelect)) return false;
+      if (!object.Equals(TalentProgress, other.TalentProgress)) return false;
       if (!object.Equals(Snapshot, other.Snapshot)) return false;
       if (!object.Equals(InputBatch, other.InputBatch)) return false;
       if (PayloadCase != other.PayloadCase) return false;
@@ -16099,6 +17483,9 @@ namespace SepCore.Definition {
       if (payloadCase_ == PayloadOneofCase.ComboEvent) hash ^= ComboEvent.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.BeamEvent) hash ^= BeamEvent.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.TelegraphEvent) hash ^= TelegraphEvent.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.TalentOffer) hash ^= TalentOffer.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.TalentSelect) hash ^= TalentSelect.GetHashCode();
+      if (payloadCase_ == PayloadOneofCase.TalentProgress) hash ^= TalentProgress.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.Snapshot) hash ^= Snapshot.GetHashCode();
       if (payloadCase_ == PayloadOneofCase.InputBatch) hash ^= InputBatch.GetHashCode();
       hash ^= (int) payloadCase_;
@@ -16264,6 +17651,18 @@ namespace SepCore.Definition {
         output.WriteRawTag(146, 3);
         output.WriteMessage(TelegraphEvent);
       }
+      if (payloadCase_ == PayloadOneofCase.TalentOffer) {
+        output.WriteRawTag(154, 3);
+        output.WriteMessage(TalentOffer);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentSelect) {
+        output.WriteRawTag(162, 3);
+        output.WriteMessage(TalentSelect);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentProgress) {
+        output.WriteRawTag(170, 3);
+        output.WriteMessage(TalentProgress);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -16418,6 +17817,18 @@ namespace SepCore.Definition {
         output.WriteRawTag(146, 3);
         output.WriteMessage(TelegraphEvent);
       }
+      if (payloadCase_ == PayloadOneofCase.TalentOffer) {
+        output.WriteRawTag(154, 3);
+        output.WriteMessage(TalentOffer);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentSelect) {
+        output.WriteRawTag(162, 3);
+        output.WriteMessage(TalentSelect);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentProgress) {
+        output.WriteRawTag(170, 3);
+        output.WriteMessage(TalentProgress);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -16529,6 +17940,15 @@ namespace SepCore.Definition {
       }
       if (payloadCase_ == PayloadOneofCase.TelegraphEvent) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(TelegraphEvent);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentOffer) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(TalentOffer);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentSelect) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(TalentSelect);
+      }
+      if (payloadCase_ == PayloadOneofCase.TalentProgress) {
+        size += 2 + pb::CodedOutputStream.ComputeMessageSize(TalentProgress);
       }
       if (payloadCase_ == PayloadOneofCase.Snapshot) {
         size += 2 + pb::CodedOutputStream.ComputeMessageSize(Snapshot);
@@ -16749,6 +18169,24 @@ namespace SepCore.Definition {
             TelegraphEvent = new global::SepCore.Definition.TelegraphEvent();
           }
           TelegraphEvent.MergeFrom(other.TelegraphEvent);
+          break;
+        case PayloadOneofCase.TalentOffer:
+          if (TalentOffer == null) {
+            TalentOffer = new global::SepCore.Definition.TalentOffer();
+          }
+          TalentOffer.MergeFrom(other.TalentOffer);
+          break;
+        case PayloadOneofCase.TalentSelect:
+          if (TalentSelect == null) {
+            TalentSelect = new global::SepCore.Definition.TalentSelect();
+          }
+          TalentSelect.MergeFrom(other.TalentSelect);
+          break;
+        case PayloadOneofCase.TalentProgress:
+          if (TalentProgress == null) {
+            TalentProgress = new global::SepCore.Definition.TalentProgress();
+          }
+          TalentProgress.MergeFrom(other.TalentProgress);
           break;
         case PayloadOneofCase.Snapshot:
           if (Snapshot == null) {
@@ -17102,6 +18540,33 @@ namespace SepCore.Definition {
             TelegraphEvent = subBuilder;
             break;
           }
+          case 410: {
+            global::SepCore.Definition.TalentOffer subBuilder = new global::SepCore.Definition.TalentOffer();
+            if (payloadCase_ == PayloadOneofCase.TalentOffer) {
+              subBuilder.MergeFrom(TalentOffer);
+            }
+            input.ReadMessage(subBuilder);
+            TalentOffer = subBuilder;
+            break;
+          }
+          case 418: {
+            global::SepCore.Definition.TalentSelect subBuilder = new global::SepCore.Definition.TalentSelect();
+            if (payloadCase_ == PayloadOneofCase.TalentSelect) {
+              subBuilder.MergeFrom(TalentSelect);
+            }
+            input.ReadMessage(subBuilder);
+            TalentSelect = subBuilder;
+            break;
+          }
+          case 426: {
+            global::SepCore.Definition.TalentProgress subBuilder = new global::SepCore.Definition.TalentProgress();
+            if (payloadCase_ == PayloadOneofCase.TalentProgress) {
+              subBuilder.MergeFrom(TalentProgress);
+            }
+            input.ReadMessage(subBuilder);
+            TalentProgress = subBuilder;
+            break;
+          }
         }
       }
     #endif
@@ -17438,6 +18903,33 @@ namespace SepCore.Definition {
             }
             input.ReadMessage(subBuilder);
             TelegraphEvent = subBuilder;
+            break;
+          }
+          case 410: {
+            global::SepCore.Definition.TalentOffer subBuilder = new global::SepCore.Definition.TalentOffer();
+            if (payloadCase_ == PayloadOneofCase.TalentOffer) {
+              subBuilder.MergeFrom(TalentOffer);
+            }
+            input.ReadMessage(subBuilder);
+            TalentOffer = subBuilder;
+            break;
+          }
+          case 418: {
+            global::SepCore.Definition.TalentSelect subBuilder = new global::SepCore.Definition.TalentSelect();
+            if (payloadCase_ == PayloadOneofCase.TalentSelect) {
+              subBuilder.MergeFrom(TalentSelect);
+            }
+            input.ReadMessage(subBuilder);
+            TalentSelect = subBuilder;
+            break;
+          }
+          case 426: {
+            global::SepCore.Definition.TalentProgress subBuilder = new global::SepCore.Definition.TalentProgress();
+            if (payloadCase_ == PayloadOneofCase.TalentProgress) {
+              subBuilder.MergeFrom(TalentProgress);
+            }
+            input.ReadMessage(subBuilder);
+            TalentProgress = subBuilder;
             break;
           }
         }

@@ -24,7 +24,7 @@ public class M4ClientTests
     [Fact]
     public void ProtoVersion_Is13_AndM4FieldsRoundTrip()
     {
-        Assert.Equal(18u, NetworkClient.ProtoVersion);
+        Assert.Equal(19u, NetworkClient.ProtoVersion);
 
         var loadoutBytes = EnvelopeCodec.Encode(MsgId.MsgSetLoadout, new SetLoadout { CharacterId = 3, WeaponId = 7 });
         var loadoutEnv = EnvelopeCodec.Decode(loadoutBytes);

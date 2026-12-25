@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using SepCore.Runtime.UI;
 
 namespace SepCore.UI.Battle;
@@ -7,6 +8,7 @@ namespace SepCore.UI.Battle;
 public sealed class GameHudController : UIController<GameHudView>
 {
     private GameHudView? _boundView;
+    private IReadOnlyDictionary<ulong, string>? _talentMemberNames;
 
     public GameHudModel Model { get; private set; } = GameHudModel.Empty;
     public SkillHudModel SkillModel { get; private set; } = SkillHudModel.Default;
@@ -16,11 +18,13 @@ public sealed class GameHudController : UIController<GameHudView>
     public TopBannerHudModel TopBannerModel { get; private set; } = TopBannerHudModel.Hidden;
     public DownedHudModel DownedModel { get; private set; } = DownedHudModel.Hidden;
     public NetSyncDebugModel NetDebugModel { get; private set; } = NetSyncDebugModel.Default;
+    public TalentSelectHudModel TalentModel { get; private set; } = new();
     public bool TouchControlsVisible { get; private set; }
 
     public event Action<bool>? PredictionToggled;
     public event Action<bool>? InterpolationToggled;
     public event Action<bool>? NetDebugExpandedChanged;
+    public event Action<uint>? TalentSelected;
 
     public override void OnOpenRequest(object? userData)
     {
@@ -36,6 +40,7 @@ public sealed class GameHudController : UIController<GameHudView>
             existing.RenderTopBanner(TopBannerModel);
             existing.RenderDowned(DownedModel);
             existing.RenderNetDebug(NetDebugModel);
+            existing.RenderTalentSelect(TalentModel, _talentMemberNames);
             existing.SetTouchControlsVisible(TouchControlsVisible);
             UI.BringToTop(existing);
         }
@@ -52,6 +57,7 @@ public sealed class GameHudController : UIController<GameHudView>
                 created.RenderTopBanner(TopBannerModel);
                 created.RenderDowned(DownedModel);
                 created.RenderNetDebug(NetDebugModel);
+                created.RenderTalentSelect(TalentModel, _talentMemberNames);
                 created.SetTouchControlsVisible(TouchControlsVisible);
             }
         }
@@ -67,6 +73,8 @@ public sealed class GameHudController : UIController<GameHudView>
         TopBannerModel = TopBannerHudModel.Hidden;
         DownedModel = DownedHudModel.Hidden;
         NetDebugModel = NetSyncDebugModel.Default;
+        TalentModel = new TalentSelectHudModel();
+        _talentMemberNames = null;
         TouchControlsVisible = false;
         base.OnCloseRequest();
     }
@@ -125,6 +133,25 @@ public sealed class GameHudController : UIController<GameHudView>
 
     public void ClearDownedModel() => SetDownedModel(DownedHudModel.Hidden);
 
+    public void SetTalentSelectModel(TalentSelectHudModel model, IReadOnlyDictionary<ulong, string>? memberNames = null)
+    {
+        TalentModel = model ?? new TalentSelectHudModel();
+        if (memberNames != null)
+            _talentMemberNames = memberNames;
+        if (View is { } view)
+        {
+            BindView(view);
+            view.RenderTalentSelect(TalentModel, _talentMemberNames);
+        }
+    }
+
+    public void ClearTalentState()
+    {
+        TalentModel = new TalentSelectHudModel();
+        _talentMemberNames = null;
+        View?.RenderTalentSelect(TalentModel, null);
+    }
+
     public void SetNetDebugModel(NetSyncDebugModel model)
     {
         NetDebugModel = model;
@@ -165,6 +192,7 @@ public sealed class GameHudController : UIController<GameHudView>
         _boundView.PredictionToggled += OnViewPredictionToggled;
         _boundView.InterpolationToggled += OnViewInterpolationToggled;
         _boundView.NetDebugToggleRequested += OnViewNetDebugToggleRequested;
+        _boundView.TalentSelected += OnViewTalentSelected;
     }
 
     private void UnbindView()
@@ -175,7 +203,13 @@ public sealed class GameHudController : UIController<GameHudView>
         _boundView.PredictionToggled -= OnViewPredictionToggled;
         _boundView.InterpolationToggled -= OnViewInterpolationToggled;
         _boundView.NetDebugToggleRequested -= OnViewNetDebugToggleRequested;
+        _boundView.TalentSelected -= OnViewTalentSelected;
         _boundView = null;
+    }
+
+    private void OnViewTalentSelected(uint talentId)
+    {
+        TalentSelected?.Invoke(talentId);
     }
 
     private void OnViewPredictionToggled(bool enabled)

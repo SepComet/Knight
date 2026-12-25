@@ -15,6 +15,7 @@ namespace SepCore.Battle;
 /// - 单向转换光盾（FieldConversionShield）：朝向 Facing 的弧形青蓝光壁 + 蓄能高亮
 /// - 暗影残像（FieldShadowClone）：暗红半透明残影 + 队友增速圈
 /// - 敌方危险池（FieldHazardPool）：沸腾冒泡的橙红熔岩/毒液危险地面池（醒目红边与危险警示圈）
+/// - 跨大关次元传送门（FieldStagePortal）：旋转紫金次元漩涡光环、星尘粒子与中心提示光柱
 /// </summary>
 public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
 {
@@ -50,6 +51,10 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
     public static bool IsHostileField(FieldKind kind)
         => kind == FieldKind.FieldHazardPool;
 
+    /// <summary>判定场域是否为 Boss 房跨大关次元传送门（1-5 / 2-5 通关开启）。</summary>
+    public static bool IsStagePortal(FieldKind kind)
+        => kind == FieldKind.FieldStagePortal;
+
     private float _facingRadians;
     private float _animTime;
     private float _tileSizePixels = 32f;
@@ -76,6 +81,7 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         _facingRadians = 0f;
         FieldKind = default;
         OwnerId = 0;
+        RadiusTiles = 2.0f;
         Tier = 1u;
     }
 
@@ -148,6 +154,9 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
                 break;
             case FieldKind.FieldHazardPool:
                 DrawHazardPool(radiusPx);
+                break;
+            case FieldKind.FieldStagePortal:
+                DrawStagePortal(radiusPx);
                 break;
             default:
                 DrawArc(Vector2.Zero, radiusPx * 0.65f, 0f, Mathf.Tau, 24, new Color("f8fafc", 0.5f), 2f);
@@ -479,6 +488,108 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
                 var popR = 7.0f + pop * 4.5f;
                 DrawArc(center, popR, 0f, Mathf.Tau, 12, new Color(hotYellow.R, hotYellow.G, hotYellow.B, (1f - pop) * 0.92f), 1.5f);
             }
+        }
+    }
+
+    private void DrawStagePortal(float radiusPx)
+    {
+        var portalR = MathF.Max(34f, radiusPx);
+        var pulse = 1f + 0.06f * MathF.Sin(_animTime * 5.2f);
+        var deepViolet = new Color("4c1d95");
+        var royalPurple = new Color("9333ea");
+        var brightViolet = new Color("c084fc");
+        var gold = new Color("facc15");
+        var paleGold = new Color("fef08a");
+        var starWhite = new Color("faf5ff");
+
+        // 1. 次元裂隙深紫底盘与内外层晕光
+        DrawCircle(Vector2.Zero, portalR * 1.12f * pulse, new Color(deepViolet.R, deepViolet.G, deepViolet.B, 0.26f));
+        DrawCircle(Vector2.Zero, portalR * 0.84f, new Color(royalPurple.R, royalPurple.G, royalPurple.B, 0.34f));
+        DrawCircle(Vector2.Zero, portalR * 0.50f * pulse, new Color(brightViolet.R, brightViolet.G, brightViolet.B, 0.36f));
+
+        // 2. 外环顺时针星紫断弧 + 中环逆时针耀金断弧（紫金双漩涡）
+        DrawArc(Vector2.Zero, portalR * 1.02f, 0f, Mathf.Tau, 40, new Color(brightViolet.R, brightViolet.G, brightViolet.B, 0.65f), 2.4f);
+        const int outerArcs = 8;
+        for (var i = 0; i < outerArcs; i++)
+        {
+            var a0 = _animTime * 1.65f + i * (Mathf.Tau / outerArcs);
+            var a1 = a0 + (Mathf.Tau / outerArcs) * 0.56f;
+            var col = (i & 1) == 0 ? brightViolet : gold;
+            DrawArc(Vector2.Zero, portalR * 1.06f * pulse, a0, a1, 6, new Color(col.R, col.G, col.B, 0.94f), 3.2f);
+        }
+
+        const int innerArcs = 6;
+        for (var i = 0; i < innerArcs; i++)
+        {
+            var a0 = -_animTime * 2.4f + i * (Mathf.Tau / innerArcs);
+            var a1 = a0 + (Mathf.Tau / innerArcs) * 0.52f;
+            DrawArc(Vector2.Zero, portalR * 0.72f, a0, a1, 6, new Color(gold.R, gold.G, gold.B, 0.92f), 2.6f);
+        }
+
+        // 3. 4 条旋转紫金漩涡旋臂（收束至中心）
+        const int arms = 4;
+        const int segs = 7;
+        for (var arm = 0; arm < arms; arm++)
+        {
+            var baseAng = _animTime * 2.1f + arm * (Mathf.Tau / arms);
+            var prev = Vector2.Zero;
+            for (var s = 1; s <= segs; s++)
+            {
+                var frac = (float)s / segs;
+                var r = portalR * 0.90f * frac;
+                var ang = baseAng + frac * 1.85f;
+                var cur = new Vector2(MathF.Cos(ang), MathF.Sin(ang)) * r;
+                if (s > 1)
+                {
+                    var armCol = (arm & 1) == 0
+                        ? brightViolet.Lerp(paleGold, 1f - frac)
+                        : gold.Lerp(starWhite, 1f - frac);
+                    DrawLine(prev, cur, new Color(armCol.R, armCol.G, armCol.B, 0.78f * (1.1f - frac * 0.5f)), 2.2f);
+                }
+                prev = cur;
+            }
+        }
+
+        // 4. 中心提示光柱（垂直向上的半透明紫金引导光束）
+        var pillarHeight = portalR * 2.15f + 6f * MathF.Sin(_animTime * 6.5f);
+        var outerPillarW = portalR * 0.44f;
+        var innerPillarW = portalR * 0.18f;
+        DrawRect(
+            new Rect2(-outerPillarW * 0.5f, -pillarHeight, outerPillarW, pillarHeight),
+            new Color(brightViolet.R, brightViolet.G, brightViolet.B, 0.22f + 0.08f * MathF.Sin(_animTime * 7f)));
+        DrawRect(
+            new Rect2(-innerPillarW * 0.5f, -pillarHeight * 0.92f, innerPillarW, pillarHeight * 0.92f),
+            new Color(paleGold.R, paleGold.G, paleGold.B, 0.52f + 0.14f * MathF.Sin(_animTime * 9f)));
+        DrawRect(
+            new Rect2(-2.5f, -pillarHeight * 0.85f, 5f, pillarHeight * 0.85f),
+            new Color(starWhite.R, starWhite.G, starWhite.B, 0.78f));
+
+        // 5. 中心菱形星芒核心
+        var coreR = 11f * pulse;
+        var diamond = new[]
+        {
+            new Vector2(0f, -coreR * 1.25f),
+            new Vector2(coreR * 0.95f, 0f),
+            new Vector2(0f, coreR * 1.25f),
+            new Vector2(-coreR * 0.95f, 0f),
+        };
+        DrawColoredPolygon(diamond, new Color(gold.R, gold.G, gold.B, 0.92f));
+        DrawCircle(Vector2.Zero, 5.2f, starWhite);
+
+        // 6. 环绕与上升的星尘粒子（10 颗错峰闪烁）
+        const int stardustCount = 10;
+        for (var i = 0; i < stardustCount; i++)
+        {
+            var phase = (_animTime * 0.75f + i * 0.137f) % 1f;
+            var angle = _animTime * (i % 2 == 0 ? 1.9f : -1.5f) + i * (Mathf.Tau / stardustCount);
+            var orbitR = portalR * (0.35f + 0.72f * (1f - phase * 0.55f));
+            var liftY = -phase * portalR * 1.45f;
+            var pt = new Vector2(MathF.Cos(angle) * orbitR, MathF.Sin(angle) * orbitR * 0.62f + liftY);
+            var alpha = MathF.Sin(phase * MathF.PI);
+            var size = (i % 3 == 0) ? 4.2f : 3.0f;
+            var col = (i % 2 == 0) ? paleGold : starWhite;
+            DrawRect(new Rect2(pt - new Vector2(size * 0.5f, size * 0.5f), new Vector2(size, size)),
+                new Color(col.R, col.G, col.B, alpha * 0.95f));
         }
     }
 }

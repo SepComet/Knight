@@ -247,6 +247,7 @@ type ProjectileEntity struct {
 	GravityPullRadius        float32
 	IsFlareMark              bool
 	FlareMarkDuration        float32
+	ShockwaveCleared         bool
 }
 
 // PickupEntity 地面可拾取道具实体。
@@ -345,6 +346,13 @@ func (r *Room) applyInaccuracy(angle, inaccDeg float32) float32 {
 	return angle
 }
 
+func (r *Room) applyPlayerInaccuracy(p *PlayerEntity, angle, inaccDeg float32) float32 {
+	if p != nil && p.HasTalent(TalentPrecisionCrit) {
+		inaccDeg *= talentPrecisionInaccuracyMult
+	}
+	return r.applyInaccuracy(angle, inaccDeg)
+}
+
 func normalizeAngleDeg(deg float32) float32 {
 	d := math.Mod(float64(deg), 360.0)
 	if d > 180.0 {
@@ -370,6 +378,9 @@ func (r *Room) createPlayerProjectileWithSpeed(p *PlayerEntity, w WeaponConfig, 
 	}
 	proj := r.createProjectileFull(p.EntityID, p.UID, true, w.ProjConfigID, p.Pos, angle, speed, w.Range, w.ProjRadius, dmg, w.SplashRadius, pierce, muzzleExtra)
 	proj.BounceLeft = w.BounceCount
+	if p.HasTalent(TalentBulletBounce) {
+		proj.BounceLeft++
+	}
 	proj.IsCrit = isCrit
 	proj.HomingTurnRateDeg = w.HomingTurnRateDeg
 	proj.Speed = speed
@@ -395,7 +406,7 @@ func (r *Room) releaseChargeWeapon(p *PlayerEntity, w WeaponConfig) {
 		}
 		p.Energy -= w.EnergyCost
 	}
-	p.WeaponCD = w.CooldownSec
+	p.WeaponCD = r.effectiveWeaponCD(p, w.CooldownSec)
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 
 	maxSec := w.ChargeMaxSec
@@ -426,7 +437,7 @@ func (r *Room) releaseChargeWeapon(p *PlayerEntity, w WeaponConfig) {
 	if isCrit {
 		dmg = ScaleDamage(dmg, 2.0)
 	}
-	angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+	angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 	proj := r.createPlayerProjectileWithSpeed(p, w, angle, speed, dmg, isCrit, pierce)
 	r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 }
@@ -475,21 +486,26 @@ func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
 		}
 		switch f.Kind {
 		case knight.FieldKind_FIELD_FLAME_BANNER:
-			if enhanceFlags&flameFlag != 0 {
-				continue
-			}
 			if projectileCrossesWall(startPos, endPos, beamR, f.Pos, f.DirAngle, f.Radius) {
-				enhanceFlags |= flameFlag
-				dmgMult *= flameBannerDamageMult
-				flameBannerHit = f
+				r.tryTriggerFieldSynergyMana(p.UID, f)
+				if enhanceFlags&flameFlag == 0 {
+					enhanceFlags |= flameFlag
+					dmgMult *= flameBannerDamageMult
+					flameBannerHit = f
+				}
 			}
 		case knight.FieldKind_FIELD_CONVERSION_SHIELD:
-			if enhanceFlags&thunderFlag != 0 {
-				continue
+			if projectileCrossesWall(startPos, endPos, beamR, f.Pos, f.DirAngle, f.Radius) {
+				r.tryTriggerFieldSynergyMana(p.UID, f)
+				if enhanceFlags&thunderFlag == 0 && r.isConversionShieldEnhanced(f) {
+					enhanceFlags |= thunderFlag
+					dmgMult *= conversionShieldDamageMult
+				}
 			}
-			if r.isConversionShieldEnhanced(f) && projectileCrossesWall(startPos, endPos, beamR, f.Pos, f.DirAngle, f.Radius) {
-				enhanceFlags |= thunderFlag
-				dmgMult *= conversionShieldDamageMult
+		case knight.FieldKind_FIELD_ARCANE_PRISM, knight.FieldKind_FIELD_RESONANCE_AURA, knight.FieldKind_FIELD_SHADOW_CLONE:
+			hitR := float64(f.Radius + beamR)
+			if distPointToSegmentSq(f.Pos, startPos, endPos) <= hitR*hitR {
+				r.tryTriggerFieldSynergyMana(p.UID, f)
 			}
 		}
 	}
@@ -645,7 +661,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		}
 		p.Energy -= w.EnergyCost
 	}
-	p.WeaponCD = w.CooldownSec
+	p.WeaponCD = r.effectiveWeaponCD(p, w.CooldownSec)
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING
 
 	if w.Category == WeaponCategoryMelee || w.Mode == FireMeleeSlash || w.Mode == FireMeleeThrust || w.Mode == FireMeleeSlam {
@@ -674,7 +690,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 			if count > 1 {
 				offset = -w.SpreadDeg/2 + w.SpreadDeg*float32(i)/float32(count-1)
 			}
-			angle := r.applyInaccuracy(p.Facing+offset, w.InaccuracyDeg)
+			angle := r.applyPlayerInaccuracy(p, p.Facing+offset, w.InaccuracyDeg)
 			dmg, isCrit := r.calcShotDamage(p, w)
 			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 			spawned = append(spawned, proj.toProto())
@@ -683,7 +699,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 
 	case FireBurst:
 		// 立即发射第 1 发，剩余连发入队按间隔发射
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
@@ -693,7 +709,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		}
 
 	case FireAOE:
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
@@ -711,7 +727,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 			} else if w.SpreadDeg > 0 && r.rng != nil {
 				angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
 			}
-			angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+			angle = r.applyPlayerInaccuracy(p, angle, w.InaccuracyDeg)
 			dmg, isCrit := r.calcShotDamage(p, w)
 			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 			proj.ElementType = w.ElementType
@@ -721,7 +737,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		r.broadcastEntitySpawn(spawned)
 
 	case FireBoomerang:
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		proj.IsBoomerang = true
@@ -733,7 +749,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 
 	case FireMine:
 		r.enforcePlayerMineCap(p.UID, maxMinesPerPlayer-1)
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, 1)
 		proj.IsMine = true
@@ -755,7 +771,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 
 	case FireHealBolt:
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		proj.IsHealBolt = true
@@ -768,7 +784,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 
 	case FireGravityPull:
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		proj.IsGravityPull = true
@@ -783,7 +799,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 
 	case FireFlareMark:
-		angle := r.applyInaccuracy(p.Facing, w.InaccuracyDeg)
+		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		proj.IsFlareMark = true
@@ -801,7 +817,7 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		if w.SpreadDeg > 0 && r.rng != nil {
 			angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
 		}
-		angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+		angle = r.applyPlayerInaccuracy(p, angle, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
 		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
@@ -826,7 +842,7 @@ func (r *Room) tickPlayerBurst(p *PlayerEntity, dtSec float32) {
 	if w.SpreadDeg > 0 && r.rng != nil {
 		angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
 	}
-	angle = r.applyInaccuracy(angle, w.InaccuracyDeg)
+	angle = r.applyPlayerInaccuracy(p, angle, w.InaccuracyDeg)
 	dmg, isCrit := r.calcShotDamage(p, w)
 	proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
 	r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
@@ -956,6 +972,9 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 	if deflectActive {
 		effectiveRange *= passiveStatFixed(p.PassiveID, PassiveStatMeleeRangeMult, 1.0)
 	}
+	if p.HasTalent(TalentMeleeMastery) {
+		effectiveRange *= talentMeleeRangeMult
+	}
 	hitTest := func(targetPos Vec2, targetRadius float32) bool {
 		if isThrust {
 			// 从突进前起点扫掠至突进后枪尖最远位置，避免大步突进漏掉贴脸目标/子弹。
@@ -1072,6 +1091,13 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 		if len(despawnBullets) > 0 {
 			r.broadcastEntityDespawn(despawnBullets, knight.DespawnReason_DESPAWN_KILLED)
 		}
+	}
+	if destroyedBullets > 0 && p.HasTalent(TalentMeleeMastery) {
+		gain := int32(destroyedBullets) * talentMeleeClearEnergyPerBullet
+		if gain > talentMeleeClearEnergyCap {
+			gain = talentMeleeClearEnergyCap
+		}
+		p.RestoreEnergy(gain)
 	}
 
 	// 3b. 近战兼容交互物增幅：靠近战旗(<=2.2u)或满能/圣域光盾(<=2.2u)发射短程火焰/雷电/融合剑气
@@ -1450,6 +1476,10 @@ func (r *Room) tickProjectiles(dtSec float32) {
 	for _, proj := range r.projectiles {
 		if r.phase == phaseClosed {
 			break
+		}
+		if proj.ShockwaveCleared {
+			despawnKilled = append(despawnKilled, proj.EntityID)
+			continue
 		}
 
 		// 0a. 感应毒雷（FireMine）：先滑行 0.35s 后原地武装，存活敌怪进入 2.2u 触发 2.6u 毒雾 AOE + 中毒
@@ -1899,6 +1929,18 @@ func (r *Room) tickProjectiles(dtSec float32) {
 	}
 	clear(r.projectiles[len(kept):])
 	r.projectiles = kept
+	if len(r.projectiles) > 0 {
+		filtered := r.projectiles[:0]
+		for _, proj := range r.projectiles {
+			if proj.ShockwaveCleared {
+				despawnKilled = append(despawnKilled, proj.EntityID)
+				continue
+			}
+			filtered = append(filtered, proj)
+		}
+		clear(r.projectiles[len(filtered):])
+		r.projectiles = filtered
+	}
 	if len(r.pendingProjectiles) > 0 {
 		r.projectiles = append(r.projectiles, r.pendingProjectiles...)
 		clear(r.pendingProjectiles)
@@ -2069,6 +2111,9 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 		},
 	}})
 
+	// 天赋 2（暴击回蓝）：暴击命中敌怪回 +4 能量（0.25s 节流）
+	r.onCritHitEnergy(attackerUID, isCrit)
+
 	if e.IsBoss && !e.Phase2 && e.HP > 0 {
 		cfg := r.enemyConfig(e.ConfigID, true)
 		phase2Ratio := cfg.StatFixed(EnemyStatPhase2HpRatio, 0)
@@ -2109,6 +2154,8 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 			}
 		}
 		r.broadcastEntityDespawn([]uint32{e.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
+		// 天赋 10（协战护盾）：队友或自己击杀敌怪恢复 +6 护盾（1.0s 节流）
+		r.onEnemyKilledAssistShield(attackerUID)
 		// 法师 Lv6 被动「奥术虹吸」：暴击击杀敌怪恢复能量。
 		if isCrit && attackerUID != 0 {
 			if killer, ok := r.byUID[attackerUID]; ok && killer.PassiveUnlocked && killer.PassiveID == PassiveMageArcaneSiphon {
@@ -2172,7 +2219,8 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 		hpDmg = dmg
 	}
 	// 骑士 Lv6 被动「破盾庇护」：破盾瞬间获得无敌帧（与防溢出保护叠加）。
-	if hadShield && p.Shield == 0 && p.PassiveUnlocked && p.PassiveID == PassiveKnightShieldBreak {
+	shieldBroken := hadShield && p.Shield == 0
+	if shieldBroken && p.PassiveUnlocked && p.PassiveID == PassiveKnightShieldBreak {
 		if invuln := passiveStatFixed(p.PassiveID, PassiveStatShieldBreakInvulnMs, 0); p.InvulnTimer < invuln {
 			p.InvulnTimer = invuln
 		}
@@ -2221,6 +2269,11 @@ func (r *Room) damagePlayer(attackerID uint32, p *PlayerEntity, rawDamage int32,
 			r.broadcastEntityDespawn([]uint32{p.EntityID}, knight.DespawnReason_DESPAWN_KILLED)
 			r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
 		}
+		return
+	}
+
+	if shieldBroken && r.phase == phaseActive {
+		r.triggerShieldShockwave(p)
 	}
 }
 

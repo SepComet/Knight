@@ -17,8 +17,9 @@ type fakeSeedLab struct {
 func (f *fakeSeedLab) InspectSeed(seed uint64) SeedInspectResult {
 	f.lastInspectSeed = seed
 	return SeedInspectResult{
-		Seed:   seed,
-		BossID: 101,
+		Seed:        seed,
+		BossID:      101,
+		StageBosses: []uint32{101, 102, 105},
 		// Leave BossName empty to verify enrichment via enemyDisplayName.
 		Floors: []SeedFloorInspect{
 			{
@@ -100,6 +101,10 @@ func TestSeedLab_InspectAndBenchmark(t *testing.T) {
 	insp := decodeMap(t, rec)
 	if insp["seed"] != fmt.Sprintf("%d", testSeed1) || insp["boss_id"] != float64(101) || insp["boss_name"] != "地牢领主" {
 		t.Fatalf("unexpected inspect response: %v", insp)
+	}
+	stageBosses, ok := insp["stage_bosses"].([]any)
+	if !ok || len(stageBosses) != 3 || stageBosses[0] != float64(101) || stageBosses[1] != float64(102) || stageBosses[2] != float64(105) {
+		t.Fatalf("unexpected stage_bosses: %#v", insp["stage_bosses"])
 	}
 	floors := insp["floors"].([]any)
 	if len(floors) != 2 {

@@ -246,7 +246,8 @@ func (r *Room) mixD3CombatWaveEnemies(specs []EnemySpawnSpec, role RoomRole, wav
 func (r *Room) spawnBossSpec(spec EnemySpawnSpec, useSafeEntry bool) []*EnemyEntity {
 	cfgID := spec.ConfigID
 	if spec.IsBoss && cfgID == 0 {
-		cfgID = SelectBossConfigID(r.seed)
+		majorStage, _ := r.stageNumbers()
+		cfgID = SelectBossConfigIDForStage(r.seed, majorStage)
 	}
 	if cfgID == EnemyConfigBossTwinFlame {
 		flameCfg := r.enemyConfig(EnemyConfigBossTwinFlame, true)

@@ -44,6 +44,7 @@ type roomPhase uint8
 const (
 	phaseLoading roomPhase = iota
 	phaseActive
+	phaseTalentSelect
 	phaseClosed
 )
 
@@ -183,6 +184,14 @@ type PlayerEntity struct {
 	// 专属被动天赋（Lv >= 6 生效）
 	PassiveID       uint32
 	PassiveUnlocked bool
+
+	// D4 局内构筑天赋（ID 1..12）与触发节流/冷却计时器
+	Talents                 map[uint32]bool
+	OwnedTalents            []uint32
+	TalentCritEnergyCD      float32
+	TalentShieldShockwaveCD float32
+	TalentFieldSynergyCD    float32
+	TalentAssistShieldCD    float32
 
 	// 结算统计
 	Kills       uint32
@@ -364,10 +373,23 @@ type Room struct {
 
 	// 3.1~3.2 大关-小关 2D 网格地牢状态
 	floor              *FloorInstance
+	totalMajorStages   uint32
 	totalMinorStages   uint32
 	entryDir           uint32
 	transitionSeq      uint32
 	sharedResourceDrop bool
+
+	// D4 多人同步三选一局内天赋阶段状态
+	talentOfferSeq       uint32
+	talentStageMajor     uint32
+	talentStageMinor     uint32
+	talentNextMajor      uint32
+	talentNextMinor      uint32
+	talentTimer          float32
+	talentBroadcastTimer float32
+	talentOptionsByUID   map[uint64][]uint32
+	talentChosenByUID    map[uint64]uint32
+	talentVoterOrder     []uint64
 
 	startedAt time.Time
 	rng       *rand.Rand
@@ -421,6 +443,7 @@ type Room struct {
 type roomConfig struct {
 	roomID             uint32
 	seed               uint64
+	totalMajorStages   uint32
 	totalMinorStages   uint32
 	sharedResourceDrop *bool
 	playerUIDs         []uint64
@@ -447,6 +470,10 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		sharedDrop = *cfg.sharedResourceDrop
 	}
 
+	totalMajor := cfg.totalMajorStages
+	if totalMajor == 0 {
+		totalMajor = DefaultTotalMajorStages
+	}
 	totalMinor := cfg.totalMinorStages
 	if totalMinor == 0 {
 		totalMinor = DefaultTotalMinorStages
@@ -477,7 +504,8 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 		seed:               seed,
 		mapDef:             mapDef,
 		floor:              floor,
-		totalMinorStages:   cfg.totalMinorStages,
+		totalMajorStages:   totalMajor,
+		totalMinorStages:   totalMinor,
 		entryDir:           DoorNone,
 		transitionSeq:      1,
 		sharedResourceDrop: sharedDrop,
@@ -581,6 +609,7 @@ func newRoom(cfg roomConfig) (*Room, []*knight.SpawnAssignment) {
 			SkillCDTotal:             skillCD,
 			PassiveID:                passiveID,
 			PassiveUnlocked:          passiveUnlocked,
+			Talents:                  make(map[uint32]bool, 5),
 		}
 		r.players = append(r.players, p)
 		r.byUID[uid] = p
@@ -731,6 +760,8 @@ func (r *Room) Tick(dt time.Duration) {
 		return
 	case phaseActive:
 		r.tickActive(dt)
+	case phaseTalentSelect:
+		r.tickTalentSelect(dt)
 	}
 }
 
@@ -755,6 +786,10 @@ func (r *Room) tickActive(dt time.Duration) {
 		tickTimer(&p.DamagedTimer, stepSec)
 		tickTimer(&p.HasteBuffTimer, stepSec)
 		tickTimer(&p.ShadowBoostTimer, stepSec)
+		tickTimer(&p.TalentCritEnergyCD, stepSec)
+		tickTimer(&p.TalentShieldShockwaveCD, stepSec)
+		tickTimer(&p.TalentFieldSynergyCD, stepSec)
+		tickTimer(&p.TalentAssistShieldCD, stepSec)
 		if !p.Downed {
 			r.tickPlayerShieldRegen(p, stepSec)
 			r.tickPlayerBurst(p, stepSec)
@@ -828,17 +863,33 @@ func (r *Room) tickActive(dt time.Duration) {
 	// 4. 自动吸附资源掉落（金币 / 能量球）推进与结算
 	r.stepPickups(stepSec)
 
-	// 5. 胜负判定
+	// 5. 胜负判定（终局 Boss 房击杀即胜利；非终局 Boss 房 1-5/2-5 清房解锁门并生成跨大关传送门）
+	portalSpawnedThisTick := false
 	if r.roomHadBoss && !r.hasAliveBoss() {
 		r.reviveAllDownedPlayers()
+		justCleared := false
 		if cur := r.floor.CurrentNode(); cur != nil && !cur.Cleared {
 			cur.Cleared = true
 			r.currentRoomCleared = true
 			r.roomsCleared++
-			r.broadcastFloorLayout()
+			justCleared = true
 		}
-		r.finishMatch(knight.GameOutcome_OUTCOME_VICTORY)
-		return
+		if r.isFinalMajorStage() {
+			if justCleared {
+				r.broadcastFloorLayout()
+			}
+			r.finishMatch(knight.GameOutcome_OUTCOME_VICTORY)
+			return
+		}
+		r.roomHadBoss = false
+		if justCleared {
+			r.applyTeamVitalAura()
+		}
+		r.setDoorOpen(true)
+		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
+		r.broadcastFloorLayout()
+		r.spawnStagePortal()
+		portalSpawnedThisTick = true
 	}
 	if r.standingPlayerCount() == 0 {
 		r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
@@ -856,14 +907,22 @@ func (r *Room) tickActive(dt time.Duration) {
 		}
 	}
 
-	// 7. 全员存活玩家进入出口或传送门 → 切房 / 切下一小关
+	// 7. 全员存活玩家进入出口或传送门 → 切房 / 切下一小关 / 跨大关
 	if r.doorOpen {
 		if cur := r.floor.CurrentNode(); cur != nil {
-			// 7a. 传送门房中央传送门触发 → 切下一小关
+			// 7a. 传送门房中央传送门触发 → 切下一小关（或进入三选一天赋阶段）
 			if cur.Role == RolePortal && r.mapDef.PortalZone != nil && r.floor.MinorStage < r.floor.TotalMinorStages &&
 				r.allAlivePlayersInRect(*r.mapDef.PortalZone) {
-				r.advanceToNextMinorStage()
+				r.tryAdvanceStage(r.floor.MajorStage, r.floor.MinorStage+1)
 				return
+			}
+			// 7a-bis. 非终局 Boss 房跨大关传送门（1-5 / 2-5）→ 预热完毕且非本帧刚生成时，全员进入 <= 2.2u 触发跨大关推进
+			if !portalSpawnedThisTick {
+				if portal := r.activeStagePortal(); portal != nil && portal.DelayedActionTimer <= 0 && !r.isFinalMajorStage() &&
+					r.allAlivePlayersInCircle(portal.Pos, stagePortalTriggerRadius) {
+					r.tryAdvanceStage(r.floor.MajorStage+1, 1)
+					return
+				}
 			}
 			// 7b. 四向动态门触发（门开 + 该方向有邻居 + 全员圆心落入门洞 trigger）→ 切到对应邻接节点
 			for _, dir := range AllDoorDirs {
@@ -1285,6 +1344,10 @@ func (r *Room) spawnGridNodeContents(node *FloorNodeState) {
 		r.broadcastEntitySpawn(spawned)
 	}
 
+	if node.Cleared && node.Role == RoleBoss && !r.isFinalMajorStage() {
+		r.spawnStagePortal()
+	}
+
 	if node.Cleared || (r.aliveEnemyCount() == 0 && !r.roomHadBoss && len(r.pendingWaves) == 0 && !r.waveWarningActive) {
 		r.setDoorOpen(true)
 		r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
@@ -1425,14 +1488,50 @@ func (r *Room) transitionToGridNode(targetNodeID uint32, exitDir uint32) {
 	}})
 }
 
+func (r *Room) isFinalMajorStage() bool {
+	if r.floor == nil {
+		return true
+	}
+	totalMajor := r.totalMajorStages
+	if totalMajor == 0 {
+		totalMajor = DefaultTotalMajorStages
+	}
+	return r.floor.MajorStage >= totalMajor
+}
+
+func (r *Room) tryAdvanceStage(nextMajor, nextMinor uint32) {
+	if r.floor == nil {
+		return
+	}
+	completedMajor, completedMinor := r.floor.MajorStage, r.floor.MinorStage
+	if ShouldOfferTalent(completedMajor, completedMinor) {
+		r.enterTalentSelect(completedMajor, completedMinor, nextMajor, nextMinor)
+		return
+	}
+	r.advanceToStage(nextMajor, nextMinor)
+}
+
 func (r *Room) advanceToNextMinorStage() {
+	if r.floor == nil {
+		return
+	}
+	r.advanceToStage(r.floor.MajorStage, r.floor.MinorStage+1)
+}
+
+func (r *Room) advanceToStage(nextMajor, nextMinor uint32) {
 	if r.floor == nil {
 		return
 	}
 	r.cleanupRoomEntities()
 
-	nextMinor := r.floor.MinorStage + 1
-	r.floor = GenerateFloorGraph(r.seed, r.floor.MajorStage, nextMinor, r.floor.TotalMinorStages)
+	totalMinor := r.floor.TotalMinorStages
+	if totalMinor == 0 {
+		totalMinor = r.totalMinorStages
+	}
+	if totalMinor == 0 {
+		totalMinor = DefaultTotalMinorStages
+	}
+	r.floor = GenerateFloorGraph(r.seed, nextMajor, nextMinor, totalMinor)
 	startNode := r.floor.CurrentNode()
 	nextMap := mapOrStart(startNode.MapID)
 	r.mapDef = nextMap
@@ -1445,6 +1544,7 @@ func (r *Room) advanceToNextMinorStage() {
 	r.currentRoomCleared = false
 
 	spawns := r.resetPlayersForTransition(nextMap.EntrySpawnsFor(DoorNone))
+	r.applyTeamVitalAura()
 
 	log.Printf("[world] room %d advancing to stage %d-%d/%d (%d nodes, seq=%d)",
 		r.id, r.floor.MajorStage, r.floor.MinorStage, r.floor.TotalMinorStages, len(r.floor.Nodes), r.transitionSeq)
@@ -1630,6 +1730,7 @@ func (r *Room) unlockClearedRoom() {
 	r.broadcastDoorState(knight.DoorStateValue_DOOR_OPEN)
 	r.broadcastFloorLayout()
 	if justCleared && (r.mapDef.Role == RoleNormal || r.mapDef.Role == RoleElite) {
+		r.applyTeamVitalAura()
 		r.spawnRoomClearRewardChest()
 	}
 }
@@ -1691,6 +1792,7 @@ func (r *Room) revivePlayer(p *PlayerEntity, rescuerEntityID uint32) {
 		p.InvulnTimer = reviveInvulnSec
 	}
 	p.AnimState = knight.EntityAnimState_ANIM_IDLE
+	r.applyReviveFury(p, rescuerEntityID)
 	r.broadcastComboEvent(knight.ComboEventKind_COMBO_TEAM_REVIVE, p.Pos, reviveRadius, rescuerEntityID, p.EntityID)
 }
 
@@ -1940,6 +2042,10 @@ func (r *Room) removePlayer(uid uint64, reason string) bool {
 		},
 	}})
 
+	if r.phase == phaseTalentSelect {
+		r.onPlayerRemovedDuringTalentSelect(uid)
+		return false
+	}
 	if r.phase == phaseActive && r.standingPlayerCount() == 0 {
 		r.finishMatch(knight.GameOutcome_OUTCOME_DEFEAT)
 		return false

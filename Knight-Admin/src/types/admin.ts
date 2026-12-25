@@ -701,6 +701,7 @@ export interface SeedInspectResult {
   seed: string
   boss_id: number
   boss_name: string
+  stage_bosses?: number[]
   floors: SeedFloorInspect[]
 }
 

@@ -96,6 +96,9 @@ func normalizeSeedInspectResult(res *SeedInspectResult) {
 	if res.BossName == "" && res.BossID != 0 {
 		res.BossName = enemyDisplayName(res.BossID)
 	}
+	if res.StageBosses == nil {
+		res.StageBosses = []uint32{}
+	}
 	if res.Floors == nil {
 		res.Floors = []SeedFloorInspect{}
 		return

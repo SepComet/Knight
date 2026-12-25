@@ -182,6 +182,12 @@ func expectedMsgID(env *knight.Envelope) (knight.MsgId, bool) {
 		return knight.MsgId_MSG_BEAM_EVENT, true
 	case *knight.Envelope_TelegraphEvent:
 		return knight.MsgId_MSG_TELEGRAPH_EVENT, true
+	case *knight.Envelope_TalentOffer:
+		return knight.MsgId_MSG_TALENT_OFFER, true
+	case *knight.Envelope_TalentSelect:
+		return knight.MsgId_MSG_TALENT_SELECT, true
+	case *knight.Envelope_TalentProgress:
+		return knight.MsgId_MSG_TALENT_PROGRESS, true
 	// 96~127 高频通道
 	case *knight.Envelope_Snapshot:
 		return knight.MsgId_MSG_SNAPSHOT, true

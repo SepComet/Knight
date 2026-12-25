@@ -127,6 +127,12 @@ func (f *FieldEntity) chargeRatio() float32 {
 		if f.MaxDuration > 0 {
 			ratio = f.Duration / f.MaxDuration
 		}
+	case knight.FieldKind_FIELD_STAGE_PORTAL:
+		if f.DelayedActionTimer > 0 && stagePortalWarmupSec > 0 {
+			ratio = 1.0 - f.DelayedActionTimer/stagePortalWarmupSec
+		} else {
+			ratio = 1.0
+		}
 	}
 	return clampF32(ratio, 0, 1)
 }
@@ -694,6 +700,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
+			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
 			// 同职业防膨胀：普通子弹与去程飞刃按 EnhanceFlags 防叠；折返飞刃按 ReturnPassFlags 允许回程二穿但防同程双旗叠乘。
 			flameFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
 			if proj.BoomerangReturning {
@@ -721,6 +728,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
+			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
 			// 同职业防膨胀：普通子弹与去程飞刃防二次折射；折返飞刃按 ReturnPassFlags 允许回程再次折射分裂并防同程递归。
 			arcaneFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
 			if proj.BoomerangReturning {
@@ -888,6 +896,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				continue
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
+			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
 			// 同职业防膨胀：已含 ENHANCE_FLAG_THUNDER 的子弹绝不重复叠伤或叠加穿透（折返飞刃按回程位单独放行一次）。
 			thunderFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
 			if proj.BoomerangReturning {
@@ -914,6 +923,17 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 				proj.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
 				proj.EnhanceFlags |= thunderFlag
 			}
+
+		case knight.FieldKind_FIELD_RESONANCE_AURA, knight.FieldKind_FIELD_SHADOW_CLONE:
+			if !proj.FromPlayer || hasProjectilePassedField(proj, f.EntityID) {
+				continue
+			}
+			hitR := float64(f.Radius + proj.Radius)
+			if distPointToSegmentSq(f.Pos, prevPos, nextPos) > hitR*hitR {
+				continue
+			}
+			markProjectileFieldPassed(proj, f.EntityID)
+			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
 		}
 	}
 	return false, spawned
@@ -934,7 +954,7 @@ func (r *Room) tickFields(dtSec float32) {
 	kept := r.fields[:0]
 	for _, f := range r.fields {
 		tickTimer(&f.ComboThrottleTimer, dtSec)
-		if f.Duration > 0 {
+		if f.Kind != knight.FieldKind_FIELD_STAGE_PORTAL && f.Duration > 0 {
 			f.Duration -= dtSec
 			if f.Duration < 0 {
 				f.Duration = 0
@@ -1002,6 +1022,10 @@ func (r *Room) tickFields(dtSec float32) {
 				}
 			}
 
+		case knight.FieldKind_FIELD_STAGE_PORTAL:
+			// 跨大关传送门激活预热（1.5s）递减至 0，同时保持 Duration 永久不销毁。
+			tickTimer(&f.DelayedActionTimer, dtSec)
+
 		case knight.FieldKind_FIELD_HAZARD_POOL:
 			f.PulseTimer -= dtSec
 			if f.PulseTimer <= 0 && f.Duration >= 0 {
@@ -1056,6 +1080,18 @@ func (r *Room) tickFields(dtSec float32) {
 
 func (r *Room) clearEnemyBulletsInRadius(center Vec2, radius float32, deflectBy *PlayerEntity) {
 	if len(r.projectiles) == 0 {
+		return
+	}
+	if r.iteratingProjectiles {
+		for _, proj := range r.projectiles {
+			if !proj.FromPlayer && !proj.ShockwaveCleared && circlesOverlap(center, radius, proj.Pos, proj.Radius) {
+				if deflectBy != nil {
+					r.deflectEnemyProjectile(proj, deflectBy)
+					continue
+				}
+				proj.ShockwaveCleared = true
+			}
+		}
 		return
 	}
 	var despawnIDs []uint32

@@ -381,3 +381,251 @@ public readonly record struct NetSyncDebugModel(
 {
     public static NetSyncDebugModel Default { get; } = new(0f, 0f, 0f, 0f, 0f, true, true, false, false);
 }
+
+/// <summary>
+/// 过关三选一局内天赋状态机与 HUD 数据模型（纯 C#，可脱离 Godot 单元测试）。
+/// 负责管理：
+/// - 候选列表（option_ids，为空表示观战阵亡态）、轮次序号（offer_seq）、通关章节与下一关号；
+/// - 15s 平滑倒计时更新；
+/// - 本地选择锁定、队友就绪进度（selected_count / total_voters）与按 uid 的选择摘要；
+/// - 本局已获得局内天赋列表（跨房保留，结算/重开清空）；
+/// - 收到 RoomTransition 进入下一关时自动关闭弹窗并保留已获得天赋。
+/// </summary>
+public sealed class TalentSelectHudModel
+{
+    public const float DefaultTimeoutSec = 15.0f;
+
+    private readonly List<uint> _optionIds = new(3);
+    private readonly List<uint> _ownedTalents = new(5);
+    private readonly Dictionary<ulong, uint> _choices = new();
+    private uint _pendingOptimisticTalentId;
+
+    public bool Active { get; private set; }
+    public uint OfferSeq { get; private set; }
+    public uint StageMajor { get; private set; } = 1u;
+    public uint StageMinor { get; private set; } = 1u;
+    public uint NextMajor { get; private set; } = 1u;
+    public uint NextMinor { get; private set; } = 2u;
+    public float TotalTimeoutSec { get; private set; } = DefaultTimeoutSec;
+    public float RemainingSec { get; private set; }
+    public uint LocalSelectedTalentId { get; private set; }
+    public uint SelectedCount { get; private set; }
+    public uint TotalVoters { get; private set; }
+
+    public IReadOnlyList<uint> OptionIds => _optionIds;
+    public IReadOnlyList<uint> OwnedTalents => _ownedTalents;
+    public IReadOnlyDictionary<ulong, uint> Choices => _choices;
+
+    public bool IsSpectator => Active && _optionIds.Count == 0;
+    public bool HasLocalSelected => LocalSelectedTalentId > 0u;
+    public bool CanSubmitLocalSelection => Active && !IsSpectator && !HasLocalSelected && OfferSeq > 0u;
+
+    public float CountdownRatio
+    {
+        get
+        {
+            if (!Active || !float.IsFinite(TotalTimeoutSec) || TotalTimeoutSec <= 0f)
+                return 0f;
+            if (!float.IsFinite(RemainingSec))
+                return 0f;
+            return Math.Clamp(RemainingSec / TotalTimeoutSec, 0f, 1f);
+        }
+    }
+
+    public string CompletedStageText => $"{Math.Clamp((int)StageMajor, 1, 3)}-{Math.Clamp((int)StageMinor, 1, 5)}";
+    public string NextStageText => $"{Math.Clamp((int)NextMajor, 1, 3)}-{Math.Clamp((int)NextMinor, 1, 5)}";
+    public string HeaderTitle => $"{CompletedStageText} 通关 · 选择一项局内强化";
+    public string NextStageSubtitle => $"即将进入 {NextStageText}";
+    public string CountdownText => $"{Math.Max(0, (int)MathF.Ceiling(Math.Max(0f, RemainingSec)))}s";
+
+    public string ProgressSummaryText
+    {
+        get
+        {
+            var voters = Math.Max(1u, TotalVoters);
+            var selected = Math.Min(SelectedCount, voters);
+            if (IsSpectator)
+                return $"等待存活队友选择局内强化 ({selected}/{voters})";
+            if (HasLocalSelected)
+                return $"已选择 · 等待队友 ({selected}/{voters})";
+            return $"队友就绪进度 ({selected}/{voters}) · 点击卡片或按 1 / 2 / 3 选择";
+        }
+    }
+
+    public bool ApplyOffer(TalentOffer? offer)
+    {
+        if (offer == null || offer.OfferSeq == 0u)
+            return false;
+        if (OfferSeq > 0u && offer.OfferSeq < OfferSeq)
+            return false;
+
+        Active = true;
+        OfferSeq = offer.OfferSeq;
+        StageMajor = offer.StageMajor > 0u ? offer.StageMajor : 1u;
+        StageMinor = offer.StageMinor > 0u ? offer.StageMinor : 1u;
+        NextMajor = offer.NextMajor > 0u ? offer.NextMajor : StageMajor;
+        NextMinor = offer.NextMinor > 0u ? offer.NextMinor : Math.Min(5u, StageMinor + 1u);
+        TotalTimeoutSec = float.IsFinite(offer.TimeoutSec) && offer.TimeoutSec > 0.1f
+            ? offer.TimeoutSec
+            : DefaultTimeoutSec;
+        RemainingSec = TotalTimeoutSec;
+        TotalVoters = offer.TotalVoters;
+        SelectedCount = 0u;
+        LocalSelectedTalentId = 0u;
+        _pendingOptimisticTalentId = 0u;
+        _choices.Clear();
+        _optionIds.Clear();
+        foreach (var id in offer.OptionIds)
+        {
+            if (id > 0u && !_optionIds.Contains(id))
+                _optionIds.Add(id);
+        }
+
+        return true;
+    }
+
+    public bool TryResolveSelection(uint? talentId, int? index, out uint resolvedTalentId)
+    {
+        resolvedTalentId = 0u;
+        if (!CanSubmitLocalSelection)
+            return false;
+
+        if (talentId.HasValue && talentId.Value > 0u)
+        {
+            if (!_optionIds.Contains(talentId.Value))
+                return false;
+            resolvedTalentId = talentId.Value;
+            return true;
+        }
+
+        if (index.HasValue && index.Value >= 0 && index.Value < _optionIds.Count)
+        {
+            resolvedTalentId = _optionIds[index.Value];
+            return resolvedTalentId > 0u;
+        }
+
+        return false;
+    }
+
+    public bool TrySelectLocalByTalentId(uint talentId, out uint offerSeq)
+    {
+        offerSeq = 0u;
+        if (!CanSubmitLocalSelection || talentId == 0u || !_optionIds.Contains(talentId))
+            return false;
+
+        LocalSelectedTalentId = talentId;
+        offerSeq = OfferSeq;
+        if (AddOwnedTalent(talentId))
+            _pendingOptimisticTalentId = talentId;
+        if (TotalVoters > 0u && SelectedCount < TotalVoters)
+            SelectedCount = Math.Max(SelectedCount, 1u);
+        return true;
+    }
+
+    public bool TrySelectLocalByIndex(int index, out uint offerSeq, out uint talentId)
+    {
+        offerSeq = 0u;
+        talentId = 0u;
+        if (!CanSubmitLocalSelection || index < 0 || index >= _optionIds.Count)
+            return false;
+
+        var candidate = _optionIds[index];
+        if (!TrySelectLocalByTalentId(candidate, out offerSeq))
+            return false;
+        talentId = candidate;
+        return true;
+    }
+
+    public bool ApplyProgress(TalentProgress? progress, ulong localUid = 0UL)
+    {
+        if (progress == null)
+            return false;
+        if (OfferSeq > 0u && progress.OfferSeq > 0u && progress.OfferSeq != OfferSeq)
+            return false;
+        if (!Active && OfferSeq == 0u)
+            return false;
+
+        if (progress.TotalVoters > 0u)
+            TotalVoters = progress.TotalVoters;
+        SelectedCount = progress.SelectedCount;
+        if (float.IsFinite(progress.RemainingSec))
+        {
+            var ceiling = Math.Max(TotalTimeoutSec, progress.RemainingSec);
+            RemainingSec = Math.Clamp(progress.RemainingSec, 0f, Math.Max(0f, ceiling));
+        }
+
+        _choices.Clear();
+        foreach (var choice in progress.Choices)
+        {
+            if (choice.Uid == 0UL)
+                continue;
+            _choices[choice.Uid] = choice.TalentId;
+            if (localUid != 0UL && choice.Uid == localUid && choice.TalentId > 0u)
+            {
+                if (_pendingOptimisticTalentId != 0u && _pendingOptimisticTalentId != choice.TalentId)
+                    _ownedTalents.Remove(_pendingOptimisticTalentId);
+                _pendingOptimisticTalentId = 0u;
+                LocalSelectedTalentId = choice.TalentId;
+                AddOwnedTalent(choice.TalentId);
+            }
+        }
+
+        return true;
+    }
+
+    public bool Tick(float deltaSec)
+    {
+        if (!Active || !float.IsFinite(deltaSec) || deltaSec <= 0f)
+            return false;
+
+        var next = Math.Max(0f, RemainingSec - deltaSec);
+        if (MathF.Abs(next - RemainingSec) <= 1e-6f)
+            return false;
+
+        RemainingSec = next;
+        return true;
+    }
+
+    /// <summary>切房进入下一关时自动关闭弹窗，同时保留本局已获得的天赋列表与轮次序号。</summary>
+    public bool OnRoomTransition()
+    {
+        var wasActive = Active;
+        Active = false;
+        RemainingSec = 0f;
+        LocalSelectedTalentId = 0u;
+        _pendingOptimisticTalentId = 0u;
+        SelectedCount = 0u;
+        TotalVoters = 0u;
+        _optionIds.Clear();
+        _choices.Clear();
+        return wasActive;
+    }
+
+    /// <summary>对局结束或重开时完全清空状态与已选天赋。</summary>
+    public void ResetMatch()
+    {
+        Active = false;
+        OfferSeq = 0u;
+        StageMajor = 1u;
+        StageMinor = 1u;
+        NextMajor = 1u;
+        NextMinor = 2u;
+        TotalTimeoutSec = DefaultTimeoutSec;
+        RemainingSec = 0f;
+        LocalSelectedTalentId = 0u;
+        _pendingOptimisticTalentId = 0u;
+        SelectedCount = 0u;
+        TotalVoters = 0u;
+        _optionIds.Clear();
+        _choices.Clear();
+        _ownedTalents.Clear();
+    }
+
+    private bool AddOwnedTalent(uint talentId)
+    {
+        if (talentId == 0u || _ownedTalents.Contains(talentId))
+            return false;
+        _ownedTalents.Add(talentId);
+        return true;
+    }
+}

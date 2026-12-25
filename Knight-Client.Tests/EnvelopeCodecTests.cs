@@ -131,6 +131,9 @@ public class EnvelopeCodecTests
         Assert.Equal(MsgId.MsgComboEvent, EnvelopeCodec.MsgIdFor<ComboEvent>());
         Assert.Equal(MsgId.MsgBeamEvent, EnvelopeCodec.MsgIdFor<BeamEvent>());
         Assert.Equal(MsgId.MsgTelegraphEvent, EnvelopeCodec.MsgIdFor<TelegraphEvent>());
+        Assert.Equal(MsgId.MsgTalentOffer, EnvelopeCodec.MsgIdFor<TalentOffer>());
+        Assert.Equal(MsgId.MsgTalentSelect, EnvelopeCodec.MsgIdFor<TalentSelect>());
+        Assert.Equal(MsgId.MsgTalentProgress, EnvelopeCodec.MsgIdFor<TalentProgress>());
         Assert.Equal(MsgId.MsgSnapshot, EnvelopeCodec.MsgIdFor<Snapshot>());
         Assert.Equal(MsgId.MsgInputBatch, EnvelopeCodec.MsgIdFor<InputBatch>());
     }
@@ -201,6 +204,9 @@ public class EnvelopeCodecTests
             case Envelope.PayloadOneofCase.ComboEvent: envelope.ComboEvent = new ComboEvent(); break;
             case Envelope.PayloadOneofCase.BeamEvent: envelope.BeamEvent = new BeamEvent(); break;
             case Envelope.PayloadOneofCase.TelegraphEvent: envelope.TelegraphEvent = new TelegraphEvent(); break;
+            case Envelope.PayloadOneofCase.TalentOffer: envelope.TalentOffer = new TalentOffer(); break;
+            case Envelope.PayloadOneofCase.TalentSelect: envelope.TalentSelect = new TalentSelect(); break;
+            case Envelope.PayloadOneofCase.TalentProgress: envelope.TalentProgress = new TalentProgress(); break;
             case Envelope.PayloadOneofCase.Snapshot: envelope.Snapshot = new Snapshot(); break;
             case Envelope.PayloadOneofCase.InputBatch: envelope.InputBatch = new InputBatch(); break;
         }

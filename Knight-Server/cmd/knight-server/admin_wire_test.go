@@ -596,8 +596,12 @@ func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
 	if insp.BossName == "" {
 		t.Fatalf("expected non-empty BossName")
 	}
-	if len(insp.Floors) != 3 {
-		t.Fatalf("expected 3 floors (1-1..1-3), got %d", len(insp.Floors))
+	if len(insp.StageBosses) != 3 || insp.StageBosses[0] != insp.BossID ||
+		insp.StageBosses[0] == insp.StageBosses[1] || insp.StageBosses[0] == insp.StageBosses[2] || insp.StageBosses[1] == insp.StageBosses[2] {
+		t.Fatalf("expected 3 unique StageBosses starting with BossID=%d, got %v", insp.BossID, insp.StageBosses)
+	}
+	if len(insp.Floors) != 5 {
+		t.Fatalf("expected 5 floors (1-1..1-5), got %d", len(insp.Floors))
 	}
 	for i, fl := range insp.Floors {
 		if fl.RoomCount != len(fl.Nodes) || fl.RoomCount == 0 || len(fl.MainPathNodeIDs) == 0 {
@@ -617,7 +621,7 @@ func TestAdminSeedLabAdapterInspectAndBenchmark(t *testing.T) {
 	if bench.Mode != "sequential" || bench.StartSeed != 1 || bench.Count != 20 || bench.ConstraintPassCount != 20 || bench.ConstraintPassRate != 1.0 {
 		t.Fatalf("unexpected benchmark result: %+v", bench)
 	}
-	if len(bench.BossDistribution) != 5 || len(bench.RoomCountHistogram) != 3 {
+	if len(bench.BossDistribution) != 5 || len(bench.RoomCountHistogram) != 5 {
 		t.Fatalf("unexpected benchmark distributions: boss=%+v hist=%+v", bench.BossDistribution, bench.RoomCountHistogram)
 	}
 

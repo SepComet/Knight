@@ -491,10 +491,19 @@ func (r *Room) executeGM(cmd GMCommand, m *Manager) (string, error) {
 	}
 	switch cmd.Command {
 	case "airdrop":
+		if r.phase != phaseActive {
+			return "", fmt.Errorf("%w: command %q requires active combat phase", ErrInvalidGMCommand, cmd.Command)
+		}
 		return r.gmAirdrop(cmd.UID, cmd.ConfigID)
 	case "clear_enemies":
+		if r.phase != phaseActive {
+			return "", fmt.Errorf("%w: command %q requires active combat phase", ErrInvalidGMCommand, cmd.Command)
+		}
 		return r.gmClearEnemies()
 	case "boss_phase2":
+		if r.phase != phaseActive {
+			return "", fmt.Errorf("%w: command %q requires active combat phase", ErrInvalidGMCommand, cmd.Command)
+		}
 		return r.gmBossPhase2()
 	case "kick":
 		return r.gmKickPlayer(cmd.UID, cmd.Reason, m)

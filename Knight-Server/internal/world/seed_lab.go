@@ -31,7 +31,7 @@ type SeedNodeInspect struct {
 	OnMainPath    bool   `json:"on_main_path"`
 }
 
-// SeedFloorInspect 单小关（1-1 / 1-2 / 1-3）的完整 5×5 拓扑复现视图。
+// SeedFloorInspect 单小关（1-1 .. 1-5）的完整 5×5 拓扑复现视图。
 type SeedFloorInspect struct {
 	Stage           string            `json:"stage"`
 	MajorStage      uint32            `json:"major_stage"`
@@ -42,12 +42,13 @@ type SeedFloorInspect struct {
 	Nodes           []SeedNodeInspect `json:"nodes"`
 }
 
-// SeedInspectResult 单局 Seed 的 1-1 ~ 1-3 全层拓扑与 Boss 复现结果。
+// SeedInspectResult 单局 Seed 的 1-1 ~ 1-5 全层拓扑与 3 大关无放回 Boss 复现结果。
 type SeedInspectResult struct {
-	Seed     uint64             `json:"seed,string"`
-	BossID   uint32             `json:"boss_id"`
-	BossName string             `json:"boss_name"`
-	Floors   []SeedFloorInspect `json:"floors"`
+	Seed        uint64             `json:"seed,string"`
+	BossID      uint32             `json:"boss_id"`
+	BossName    string             `json:"boss_name"`
+	StageBosses []uint32           `json:"stage_bosses"`
+	Floors      []SeedFloorInspect `json:"floors"`
 }
 
 // BossDistItem 批量种子统计中的单个 Boss 分布条目。
@@ -73,9 +74,13 @@ type SeedBenchmarkResult struct {
 	BossDistribution      []BossDistItem                `json:"boss_distribution"`
 }
 
-// InspectSeed 按指定 seed 即时运行 GenerateFloorGraph，复现 1-1 ~ 1-3 完整拓扑、主干最短路径与 Boss 分配。
+// InspectSeed 按指定 seed 即时运行 GenerateFloorGraph，复现 1-1 ~ 1-5 完整拓扑、主干最短路径与 3 大关无放回 Boss 分配。
 func InspectSeed(seed uint64) SeedInspectResult {
-	bossID := SelectBossConfigID(seed)
+	stageBosses := make([]uint32, 0, DefaultTotalMajorStages)
+	for major := uint32(1); major <= DefaultTotalMajorStages; major++ {
+		stageBosses = append(stageBosses, SelectBossConfigIDForStage(seed, major))
+	}
+	bossID := stageBosses[0]
 	bossName := enemyDisplayNameByID(bossID)
 
 	floors := make([]SeedFloorInspect, 0, DefaultTotalMinorStages)
@@ -119,10 +124,11 @@ func InspectSeed(seed uint64) SeedInspectResult {
 	}
 
 	return SeedInspectResult{
-		Seed:     seed,
-		BossID:   bossID,
-		BossName: bossName,
-		Floors:   floors,
+		Seed:        seed,
+		BossID:      bossID,
+		BossName:    bossName,
+		StageBosses: stageBosses,
+		Floors:      floors,
 	}
 }
 

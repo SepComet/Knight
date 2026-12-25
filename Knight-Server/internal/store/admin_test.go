@@ -21,14 +21,51 @@ func TestAdminHelpers(t *testing.T) {
 		t.Fatalf("escapeLike = %q", got)
 	}
 
+	// 3×5 关卡漏斗分桶：验证 1-4..3-5 不再被压扁进 1-3，且覆盖全部 8 个里程碑（1-1/1-3/1-5/2-1/2-5/3-1/3-5/victory）
+	if got := parseStageMinor("1-1"); got != 1 {
+		t.Fatalf("parseStageMinor(1-1) = %d, want 1", got)
+	}
+	if got := parseStageMinor("1-5"); got != 5 {
+		t.Fatalf("parseStageMinor(1-5) = %d, want 5", got)
+	}
+	if got := parseStageMinor("2-1"); got != 6 {
+		t.Fatalf("parseStageMinor(2-1) = %d, want 6", got)
+	}
+	if got := parseStageMinor("3-5"); got != 15 {
+		t.Fatalf("parseStageMinor(3-5) = %d, want 15", got)
+	}
+
 	funnel := buildStageFunnel([]stageOutcomeCount{
 		{stage: "1-1", outcome: 2, count: 5},
-		{stage: "1-2", outcome: 2, count: 3},
-		{stage: "1-3", outcome: 2, count: 2},
-		{stage: "1-3", outcome: 1, count: 4},
+		{stage: "1-2", outcome: 2, count: 2},
+		{stage: "1-3", outcome: 2, count: 3},
+		{stage: "1-4", outcome: 2, count: 2},
+		{stage: "1-5", outcome: 2, count: 4},
+		{stage: "2-1", outcome: 2, count: 3},
+		{stage: "2-3", outcome: 2, count: 1},
+		{stage: "2-5", outcome: 2, count: 2},
+		{stage: "3-1", outcome: 2, count: 2},
+		{stage: "3-5", outcome: 2, count: 1},
+		{stage: "3-5", outcome: 1, count: 4},
+		{stage: "1-3", outcome: 1, count: 1}, // 兼容 D4 前历史胜利记录
 	})
-	if len(funnel) != 4 || funnel[0].Count != 14 || funnel[1].Count != 9 || funnel[2].Count != 6 || funnel[3].Count != 4 {
-		t.Fatalf("unexpected funnel = %+v", funnel)
+	wantFunnel := []StageFunnelStep{
+		{Stage: "1-1", Count: 30},
+		{Stage: "1-3", Count: 23},
+		{Stage: "1-5", Count: 18},
+		{Stage: "2-1", Count: 14},
+		{Stage: "2-5", Count: 10},
+		{Stage: "3-1", Count: 8},
+		{Stage: "3-5", Count: 6},
+		{Stage: "victory", Count: 5},
+	}
+	if len(funnel) != len(wantFunnel) {
+		t.Fatalf("funnel len = %d, want %d: %+v", len(funnel), len(wantFunnel), funnel)
+	}
+	for i, w := range wantFunnel {
+		if funnel[i] != w {
+			t.Fatalf("funnel[%d] = %+v, want %+v (full=%+v)", i, funnel[i], w, funnel)
+		}
 	}
 
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
@@ -173,7 +210,7 @@ func TestAdminStoreIntegration(t *testing.T) {
 		t.Fatalf("AdminGetDashboardOverview = (%+v, %v)", ov, err)
 	}
 	bs, err := st.AdminGetBalanceStats(ctx)
-	if err != nil || len(bs.StageFunnel) != 4 {
+	if err != nil || len(bs.StageFunnel) != 8 {
 		t.Fatalf("AdminGetBalanceStats = (%+v, %v)", bs, err)
 	}
 

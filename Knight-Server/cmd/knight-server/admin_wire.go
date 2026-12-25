@@ -1197,11 +1197,16 @@ func (adminSeedLabAdapter) InspectSeed(seed uint64) admin.SeedInspectResult {
 			Nodes:           nodes,
 		})
 	}
+	stageBosses := append([]uint32(nil), res.StageBosses...)
+	if stageBosses == nil {
+		stageBosses = []uint32{}
+	}
 	return admin.SeedInspectResult{
-		Seed:     res.Seed,
-		BossID:   res.BossID,
-		BossName: res.BossName,
-		Floors:   floors,
+		Seed:        res.Seed,
+		BossID:      res.BossID,
+		BossName:    res.BossName,
+		StageBosses: stageBosses,
+		Floors:      floors,
 	}
 }
 

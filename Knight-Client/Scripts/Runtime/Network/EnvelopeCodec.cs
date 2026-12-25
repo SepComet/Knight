@@ -63,6 +63,9 @@ public static class EnvelopeCodec
             case MsgId.MsgComboEvent: envelope.ComboEvent = As<ComboEvent>(message); break;
             case MsgId.MsgBeamEvent: envelope.BeamEvent = As<BeamEvent>(message); break;
             case MsgId.MsgTelegraphEvent: envelope.TelegraphEvent = As<TelegraphEvent>(message); break;
+            case MsgId.MsgTalentOffer: envelope.TalentOffer = As<TalentOffer>(message); break;
+            case MsgId.MsgTalentSelect: envelope.TalentSelect = As<TalentSelect>(message); break;
+            case MsgId.MsgTalentProgress: envelope.TalentProgress = As<TalentProgress>(message); break;
             // 96~127 高频通道
             case MsgId.MsgSnapshot: envelope.Snapshot = As<Snapshot>(message); break;
             case MsgId.MsgInputBatch: envelope.InputBatch = As<InputBatch>(message); break;
@@ -143,6 +146,9 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.ComboEvent => envelope.ComboEvent,
             Envelope.PayloadOneofCase.BeamEvent => envelope.BeamEvent,
             Envelope.PayloadOneofCase.TelegraphEvent => envelope.TelegraphEvent,
+            Envelope.PayloadOneofCase.TalentOffer => envelope.TalentOffer,
+            Envelope.PayloadOneofCase.TalentSelect => envelope.TalentSelect,
+            Envelope.PayloadOneofCase.TalentProgress => envelope.TalentProgress,
             Envelope.PayloadOneofCase.Snapshot => envelope.Snapshot,
             Envelope.PayloadOneofCase.InputBatch => envelope.InputBatch,
             _ => null,
@@ -187,6 +193,9 @@ public static class EnvelopeCodec
             Envelope.PayloadOneofCase.ComboEvent => MsgId.MsgComboEvent,
             Envelope.PayloadOneofCase.BeamEvent => MsgId.MsgBeamEvent,
             Envelope.PayloadOneofCase.TelegraphEvent => MsgId.MsgTelegraphEvent,
+            Envelope.PayloadOneofCase.TalentOffer => MsgId.MsgTalentOffer,
+            Envelope.PayloadOneofCase.TalentSelect => MsgId.MsgTalentSelect,
+            Envelope.PayloadOneofCase.TalentProgress => MsgId.MsgTalentProgress,
             Envelope.PayloadOneofCase.Snapshot => MsgId.MsgSnapshot,
             Envelope.PayloadOneofCase.InputBatch => MsgId.MsgInputBatch,
             _ => MsgId.MsgNone,
@@ -239,6 +248,9 @@ public static class EnvelopeCodec
             var t when t == typeof(ComboEvent) => MsgId.MsgComboEvent,
             var t when t == typeof(BeamEvent) => MsgId.MsgBeamEvent,
             var t when t == typeof(TelegraphEvent) => MsgId.MsgTelegraphEvent,
+            var t when t == typeof(TalentOffer) => MsgId.MsgTalentOffer,
+            var t when t == typeof(TalentSelect) => MsgId.MsgTalentSelect,
+            var t when t == typeof(TalentProgress) => MsgId.MsgTalentProgress,
             // 96~127 高频通道
             var t when t == typeof(Snapshot) => MsgId.MsgSnapshot,
             var t when t == typeof(InputBatch) => MsgId.MsgInputBatch,

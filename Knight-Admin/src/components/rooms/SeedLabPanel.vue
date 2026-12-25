@@ -168,17 +168,61 @@ function mainPathPolyline(floor: SeedFloorInspect): string {
     .join(' ')
 }
 
+const inspectFloors = computed(() => inspectData.value?.floors ?? [])
+
+const inspectFloorCount = computed(() => inspectFloors.value.length || 5)
+
+const inspectStageRangeLabel = computed(() => {
+  const floors = inspectFloors.value
+  if (!floors.length) return '1-1 ~ 1-5'
+  if (floors.length === 1) return floors[0].stage
+  return `${floors[0].stage} ~ ${floors[floors.length - 1].stage}`
+})
+
+const inspectBossStage = computed(() => {
+  const floors = inspectFloors.value
+  const bossFloor = floors.find((f) =>
+    f.nodes.some((n) => getRoomRoleMeta(n.role, n.role_name).key === 'boss'),
+  )
+  if (bossFloor) return bossFloor.stage
+  if (floors.length > 0) return floors[floors.length - 1].stage
+  return '1-5'
+})
+
+const inspectStageBosses = computed(() => {
+  const list = inspectData.value?.stage_bosses ?? []
+  const minorCount = inspectFloorCount.value
+  return list
+    .filter((id) => Number.isFinite(id) && id > 0)
+    .map((bossId, idx) => ({
+      majorStage: idx + 1,
+      stageTitle: `第 ${idx + 1} 大关`,
+      bossStageCode: `${idx + 1}-${minorCount}`,
+      isFinalMajor: idx === list.length - 1,
+      bossId,
+      name: getBossName(bossId),
+      color: getBossColor(bossId),
+      sprite: getEnemyMeta(bossId).sprite,
+    }))
+})
+
+function isBossFloor(fl: SeedFloorInspect, idx: number, total: number): boolean {
+  return (
+    fl.nodes.some((n) => getRoomRoleMeta(n.role, n.role_name).key === 'boss') ||
+    (total > 0 && idx === total - 1)
+  )
+}
+
 const totalInspectRooms = computed(() => {
-  return (inspectData.value?.floors ?? []).reduce((sum, f) => sum + (f.room_count ?? f.nodes.length), 0)
+  return inspectFloors.value.reduce((sum, f) => sum + (f.room_count ?? f.nodes.length), 0)
 })
 
 const totalMainPathSteps = computed(() => {
-  return (inspectData.value?.floors ?? []).reduce((sum, f) => sum + (f.main_path_len ?? 0), 0)
+  return inspectFloors.value.reduce((sum, f) => sum + (f.main_path_len ?? 0), 0)
 })
 
 const bossRoomSummary = computed(() => {
-  const floors = inspectData.value?.floors ?? []
-  const bossNode = floors
+  const bossNode = inspectFloors.value
     .flatMap((f) => f.nodes)
     .find((n) => getRoomRoleMeta(n.role, n.role_name).key === 'boss')
   if (!bossNode) return null
@@ -243,19 +287,66 @@ const benchResultTag = computed(() => {
   return d.mode === 'random' ? 'random' : `seed-${d.start_seed}`
 })
 
+const DEFAULT_STAGE_KEYS = ['1-1', '1-2', '1-3', '1-4', '1-5']
+
+function compareStageKey(a: string, b: string): number {
+  const pa = a.split('-').map(Number)
+  const pb = b.split('-').map(Number)
+  if (pa.length === 2 && pb.length === 2 && pa.every(Number.isFinite) && pb.every(Number.isFinite)) {
+    if (pa[0] !== pb[0]) return pa[0] - pb[0]
+    return pa[1] - pb[1]
+  }
+  return a.localeCompare(b)
+}
+
 const stageKeys = computed(() => {
   const hist = benchData.value?.room_count_histogram ?? {}
-  const keys = Object.keys(hist).sort()
-  return keys.length ? keys : ['1-1', '1-2', '1-3']
+  const keys = Object.keys(hist).sort(compareStageKey)
+  return keys.length ? keys : DEFAULT_STAGE_KEYS
 })
+
+const benchFinalStage = computed(() => {
+  const keys = stageKeys.value
+  return keys.length ? keys[keys.length - 1] : '1-5'
+})
+
+const benchStageListLabel = computed(() => stageKeys.value.join(' / '))
+
+const benchStageRangeLabel = computed(() => {
+  const keys = stageKeys.value
+  if (!keys.length) return '1-1 ~ 1-5'
+  if (keys.length === 1) return keys[0]
+  return `${keys[0]} ~ ${keys[keys.length - 1]}`
+})
+
+const STAGE_COLOR_PALETTE = [
+  '#58A6FF', // 1-1
+  '#39C5CF', // 1-2
+  '#3FB950', // 1-3
+  '#F2B84B', // 1-4
+  '#E5534B', // 1-5 (本大关 Boss)
+  '#8B5CF6',
+  '#FB923C',
+  '#F472B6',
+]
 
 const stageColors: Record<string, string> = {
   '1-1': '#58A6FF',
   '1-2': '#39C5CF',
-  '1-3': '#F2B84B',
+  '1-3': '#3FB950',
+  '1-4': '#F2B84B',
+  '1-5': '#E5534B',
 }
 
-// Chart 1: Room Count Histogram (1-1 / 1-2 / 1-3)
+function getStageColor(stage: string, index: number): string {
+  return stageColors[stage] ?? STAGE_COLOR_PALETTE[index % STAGE_COLOR_PALETTE.length]
+}
+
+function formatBenchStageLegend(stage: string, index: number, total: number): string {
+  return total > 0 && index === total - 1 ? `${stage} (本大关 Boss)` : stage
+}
+
+// Chart 1: Room Count Histogram (dynamic minor stages, default 1-1 ~ 1-5)
 const roomCountOption = computed<EChartsOption>(() => {
   const hist = benchData.value?.room_count_histogram ?? {}
   const roomNumSet = new Set<number>()
@@ -282,11 +373,11 @@ const roomCountOption = computed<EChartsOption>(() => {
       axisLabel: { color: '#94A3B8', fontSize: 11 },
       splitLine: { lineStyle: { color: '#1F2630' } },
     },
-    series: stageKeys.value.map((st) => ({
-      name: st,
+    series: stageKeys.value.map((st, idx) => ({
+      name: formatBenchStageLegend(st, idx, stageKeys.value.length),
       type: 'bar',
-      barMaxWidth: 22,
-      itemStyle: { color: stageColors[st] || '#8B5CF6', borderRadius: [3, 3, 0, 0] },
+      barMaxWidth: 18,
+      itemStyle: { color: getStageColor(st, idx), borderRadius: [3, 3, 0, 0] },
       data: xCats.map((c) => hist[st]?.[String(c)] ?? 0),
     })),
   }
@@ -326,11 +417,11 @@ const roleFreqOption = computed<EChartsOption>(() => {
       axisLabel: { color: '#94A3B8', fontSize: 11, formatter: '{value}%' },
       splitLine: { lineStyle: { color: '#1F2630' } },
     },
-    series: stageKeys.value.map((st) => ({
-      name: st,
+    series: stageKeys.value.map((st, idx) => ({
+      name: formatBenchStageLegend(st, idx, stageKeys.value.length),
       type: 'bar',
-      barMaxWidth: 22,
-      itemStyle: { color: stageColors[st] || '#8B5CF6', borderRadius: [3, 3, 0, 0] },
+      barMaxWidth: 18,
+      itemStyle: { color: getStageColor(st, idx), borderRadius: [3, 3, 0, 0] },
       data: roles.map((r) => {
         const raw = freq[st]?.[r] ?? 0
         return Number((raw > 1 ? raw : raw * 100).toFixed(2))
@@ -430,20 +521,26 @@ function exportBenchmarkCsv() {
     ],
   ]
 
-  for (const st of Object.keys(d.room_count_histogram ?? {}).sort()) {
+  const histStages = Object.keys(d.room_count_histogram ?? {}).sort(compareStageKey)
+  for (let i = 0; i < histStages.length; i++) {
+    const st = histStages[i]
+    const stageLabel = formatBenchStageLegend(st, i, histStages.length)
     const map = d.room_count_histogram[st]
     for (const k of Object.keys(map).sort((a, b) => Number(a) - Number(b))) {
       const cnt = map[k]
-      rows.push(['RoomCountHistogram', st, `${k}_rooms`, String(cnt), ((cnt / d.count) * 100).toFixed(2)])
+      rows.push(['RoomCountHistogram', stageLabel, `${k}_rooms`, String(cnt), ((cnt / d.count) * 100).toFixed(2)])
     }
   }
 
-  for (const st of Object.keys(d.role_frequency ?? {}).sort()) {
+  const roleStages = Object.keys(d.role_frequency ?? {}).sort(compareStageKey)
+  for (let i = 0; i < roleStages.length; i++) {
+    const st = roleStages[i]
+    const stageLabel = formatBenchStageLegend(st, i, roleStages.length)
     const map = d.role_frequency[st]
     for (const role of Object.keys(map).sort()) {
       const raw = map[role]
       const pct = raw > 1 ? raw : raw * 100
-      rows.push(['RoleFrequency', st, role, raw.toFixed(4), pct.toFixed(2)])
+      rows.push(['RoleFrequency', stageLabel, role, raw.toFixed(4), pct.toFixed(2)])
     }
   }
 
@@ -452,9 +549,10 @@ function exportBenchmarkCsv() {
     rows.push(['MainPathDistance', 'AllStages', `dist_${dist}`, String(cnt), ''])
   }
 
+  const bossStageLabel = `${benchFinalStage.value} (本大关 Boss)`
   for (const b of d.boss_distribution ?? []) {
     const pct = b.ratio > 1 ? b.ratio : b.ratio * 100
-    rows.push(['BossDistribution', '1-3', `${b.boss_id}_${b.name}`, String(b.count), pct.toFixed(2)])
+    rows.push(['BossDistribution', bossStageLabel, `${b.boss_id}_${b.name}`, String(b.count), pct.toFixed(2)])
   }
 
   const csv = '\uFEFF' + rows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
@@ -498,10 +596,10 @@ async function exportAllChartsPng() {
   const d = benchData.value
   if (!d) return
   const entries = [
-    { title: '各小关房间数直方图 (1-1 / 1-2 / 1-3)', url: roomChartRef.value?.getDataURL() },
+    { title: `各小关房间数直方图 (${benchStageListLabel.value})`, url: roomChartRef.value?.getDataURL() },
     { title: '功能房出现频率 (%)', url: roleChartRef.value?.getDataURL() },
     { title: '主干最短路径距离分布', url: distChartRef.value?.getDataURL() },
-    { title: 'Boss 随机分配均衡性', url: bossChartRef.value?.getDataURL() },
+    { title: `${benchFinalStage.value} 本大关 Boss 随机分配均衡性`, url: bossChartRef.value?.getDataURL() },
   ]
   if (entries.some((e) => !e.url)) {
     toast.error('请等待图表渲染完成后再导出')
@@ -587,10 +685,10 @@ onMounted(() => {
         <div>
           <h2 class="text-sm font-bold text-slate-100 flex items-center gap-2">
             <Compass class="w-4 h-4 text-gold" />
-            <span>单局 Seed 拓扑复现（1-1 ~ 1-3 确定性生成）</span>
+            <span>单局 Seed 拓扑复现（{{ inspectStageRangeLabel }} 确定性生成）</span>
           </h2>
           <p class="text-xs text-slate-500 mt-0.5">
-            直接调用服务端同款 PCG 地牢生成算法，还原任意对局的三小关 5×5 网格结构、主干最短路径与 Boss 分配
+            直接调用服务端同款 PCG 地牢生成算法，还原任意对局的 {{ inspectFloorCount }} 小关 5×5 网格结构、主干最短路径与本大关 Boss 分配
           </p>
         </div>
 
@@ -633,7 +731,7 @@ onMounted(() => {
               />
             </div>
             <div class="min-w-0">
-              <div class="text-[11px] text-slate-500">1-3 终局 Boss 分配</div>
+              <div class="text-[11px] text-slate-500">{{ inspectBossStage }} 本大关 Boss 分配</div>
               <div class="text-sm font-bold text-slate-100 flex flex-wrap items-center gap-2">
                 <span>{{ inspectData.boss_name || getBossName(inspectData.boss_id) }}</span>
                 <span class="px-1.5 py-0.5 rounded bg-panel border border-border text-[10px] font-mono text-gold">
@@ -657,28 +755,88 @@ onMounted(() => {
           </div>
 
           <div class="p-3 rounded-lg bg-obsidian border border-border">
-            <div class="text-[11px] text-slate-500">三关总房数 / 主干总步数</div>
+            <div class="text-[11px] text-slate-500">{{ inspectFloorCount }} 小关总房数 / 主干总步数</div>
             <div class="text-sm font-bold font-mono tabular-nums text-gold mt-0.5">
               {{ totalInspectRooms }} 房 · {{ totalMainPathSteps }} 步
             </div>
           </div>
         </div>
 
-        <!-- 3 Side-by-Side 5x5 Floor Maps -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- 3-Major-Stage Without-Replacement Boss Sequence -->
+        <div
+          v-if="inspectStageBosses.length > 0"
+          class="p-3 rounded-lg bg-obsidian/90 border border-border space-y-2.5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-semibold text-slate-200 flex items-center gap-2">
+              <span>{{ inspectStageBosses.length }} 大关无放回 Boss 序列</span>
+              <span class="px-1.5 py-0.5 rounded bg-gems/15 border border-gems/35 text-[10px] font-mono text-purple-200">
+                3×{{ inspectFloorCount }} 多大关体系
+              </span>
+            </div>
+            <span class="text-[11px] text-slate-500">
+              确定性洗牌 · 同一 Seed 下各大关 Boss 互不重复
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div
+              v-for="sb in inspectStageBosses"
+              :key="`major-boss-${sb.majorStage}`"
+              class="p-2.5 rounded-lg bg-panel/80 border border-border flex items-center gap-2.5"
+            >
+              <div
+                class="w-9 h-9 rounded-md border flex items-center justify-center shrink-0"
+                :style="{
+                  backgroundColor: `${sb.color}24`,
+                  borderColor: `${sb.color}66`,
+                }"
+              >
+                <PixelSprite :src="sb.sprite" :alt="sb.name" :size="28" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 text-[11px]">
+                  <span class="px-1.5 py-0.5 rounded bg-gold/15 border border-gold/35 text-gold font-mono font-semibold">
+                    {{ sb.stageTitle }}
+                  </span>
+                  <span class="text-slate-500 font-mono">{{ sb.bossStageCode }}</span>
+                  <span
+                    v-if="sb.isFinalMajor"
+                    class="px-1 py-0.5 rounded bg-hp/15 border border-hp/35 text-[10px] text-hp"
+                  >
+                    终局
+                  </span>
+                </div>
+                <div class="text-xs font-bold text-slate-100 mt-1 flex items-center gap-1.5 truncate">
+                  <span class="truncate">{{ sb.name }}</span>
+                  <span class="text-[10px] font-mono text-slate-400 shrink-0">#{{ sb.bossId }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Side-by-Side 5x5 Floor Maps -->
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           <div
-            v-for="fl in inspectData.floors"
+            v-for="(fl, idx) in inspectFloors"
             :key="fl.stage"
             class="p-3.5 rounded-lg bg-obsidian/80 border border-border space-y-2.5"
           >
-            <div class="flex items-center justify-between text-xs">
-              <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-gold/15 text-gold border border-gold/40 font-mono font-bold">
+            <div class="flex items-center justify-between text-xs gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-2 py-0.5 rounded bg-gold/15 text-gold border border-gold/40 font-mono font-bold shrink-0">
                   {{ fl.stage }}
                 </span>
-                <span class="text-slate-400 font-mono tabular-nums">{{ fl.room_count }} 房</span>
+                <span
+                  v-if="isBossFloor(fl, idx, inspectFloors.length)"
+                  class="px-1.5 py-0.5 rounded bg-hp/15 border border-hp/35 text-[10px] text-hp font-medium shrink-0"
+                >
+                  本大关 Boss
+                </span>
+                <span class="text-slate-400 font-mono tabular-nums shrink-0">{{ fl.room_count }} 房</span>
               </div>
-              <span class="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-healthy">
+              <span class="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-healthy shrink-0">
                 <Route class="w-3 h-3" />
                 主干 {{ fl.main_path_len }} 步
               </span>
@@ -986,7 +1144,9 @@ onMounted(() => {
             <div class="text-xl font-bold font-mono tabular-nums text-shield mt-1">
               {{ benchData.total_duration_ms.toFixed(1) }} <span class="text-xs font-normal">ms</span>
             </div>
-            <div class="text-[10px] text-slate-500 mt-0.5">覆盖 1-1 / 1-2 / 1-3 全三关</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">
+              覆盖 {{ benchStageRangeLabel }} 共 {{ stageKeys.length }} 小关
+            </div>
           </div>
 
           <div class="p-3.5 rounded-lg bg-obsidian border border-border">
@@ -1015,7 +1175,9 @@ onMounted(() => {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="p-3.5 rounded-lg bg-obsidian/70 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <h3 class="text-xs font-semibold text-slate-200">各小关房间数直方图（1-1 / 1-2 / 1-3）</h3>
+              <h3 class="text-xs font-semibold text-slate-200">
+                各小关房间数直方图（{{ benchStageListLabel }}）
+              </h3>
               <button
                 type="button"
                 class="text-[11px] text-slate-400 hover:text-gold inline-flex items-center gap-1"
@@ -1060,7 +1222,9 @@ onMounted(() => {
 
           <div class="p-3.5 rounded-lg bg-obsidian/70 border border-border space-y-2">
             <div class="flex items-center justify-between">
-              <h3 class="text-xs font-semibold text-slate-200">Boss 随机分配均衡性</h3>
+              <h3 class="text-xs font-semibold text-slate-200">
+                {{ benchFinalStage }} 本大关 Boss 随机分配均衡性
+              </h3>
               <button
                 type="button"
                 class="text-[11px] text-slate-400 hover:text-gold inline-flex items-center gap-1"

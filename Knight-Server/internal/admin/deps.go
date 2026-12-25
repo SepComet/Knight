@@ -852,7 +852,7 @@ type SeedInspectNode struct {
 	OnMainPath    bool   `json:"on_main_path"`
 }
 
-// SeedFloorInspect describes one generated stage floor (1-1, 1-2, 1-3) for a seed.
+// SeedFloorInspect describes one generated stage floor (1-1 .. 1-5) for a seed.
 type SeedFloorInspect struct {
 	Stage           string            `json:"stage"`
 	MajorStage      uint32            `json:"major_stage"`
@@ -865,10 +865,11 @@ type SeedFloorInspect struct {
 
 // SeedInspectResult is the response body for POST /api/admin/seed/inspect.
 type SeedInspectResult struct {
-	Seed     uint64             `json:"seed,string"`
-	BossID   uint32             `json:"boss_id"`
-	BossName string             `json:"boss_name"`
-	Floors   []SeedFloorInspect `json:"floors"`
+	Seed        uint64             `json:"seed,string"`
+	BossID      uint32             `json:"boss_id"`
+	BossName    string             `json:"boss_name"`
+	StageBosses []uint32           `json:"stage_bosses"`
+	Floors      []SeedFloorInspect `json:"floors"`
 }
 
 // BossDistItem summarizes one boss's share in a batch seed benchmark.

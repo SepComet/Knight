@@ -264,6 +264,37 @@ func TestEncodeDecodeM4Messages(t *testing.T) {
 					FieldRadius: 2.0,
 					FieldTier:   1,
 				},
+				{
+					EntityId:    53,
+					Type:        knight.EntityType_ENTITY_FIELD,
+					FieldKind:   knight.FieldKind_FIELD_STAGE_PORTAL,
+					FieldRadius: 2.0,
+					FieldTier:   1,
+				},
+			},
+		}}},
+		{Payload: &knight.Envelope_TalentOffer{TalentOffer: &knight.TalentOffer{
+			StageMajor:  1,
+			StageMinor:  1,
+			NextMajor:   1,
+			NextMinor:   2,
+			OptionIds:   []uint32{1, 6, 8},
+			TimeoutSec:  15.0,
+			TotalVoters: 2,
+			OfferSeq:    1,
+		}}},
+		{Payload: &knight.Envelope_TalentSelect{TalentSelect: &knight.TalentSelect{
+			OfferSeq: 1,
+			TalentId: 8,
+		}}},
+		{Payload: &knight.Envelope_TalentProgress{TalentProgress: &knight.TalentProgress{
+			OfferSeq:      1,
+			SelectedCount: 1,
+			TotalVoters:   2,
+			RemainingSec:  12.5,
+			Choices: []*knight.TalentChoiceSummary{
+				{Uid: 101, TalentId: 8},
+				{Uid: 102, TalentId: 0},
 			},
 		}}},
 	}

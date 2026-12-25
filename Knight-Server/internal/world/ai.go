@@ -2,6 +2,7 @@ package world
 
 import (
 	"math"
+	"math/rand/v2"
 
 	knight "knight-server/protogen"
 )
@@ -142,6 +143,30 @@ func SelectBossConfigID(seed uint64) uint32 {
 	}
 }
 
+// SelectBossConfigIDForStage 从 5 种 Boss 池（101 / 102 / 103+104 / 105 / 106）按种子确定性无放回排列抽取 majorStage 对应的 Boss，
+// 保证同一局 3 大关内 Boss 互不重复，且 majorStage==1 与 SelectBossConfigID(seed) 完全一致。
+func SelectBossConfigIDForStage(seed uint64, majorStage uint32) uint32 {
+	pool := []uint32{
+		BossConfigLord,
+		BossConfigVoidArchmage,
+		EnemyConfigBossTwinFlame,
+		EnemyConfigBossColossus,
+		EnemyConfigBossVoidHive,
+	}
+	firstIdx := int(seed % uint64(len(pool)))
+	pool[0], pool[firstIdx] = pool[firstIdx], pool[0]
+
+	s1 := splitMix64(seed ^ 0x517cc1b727220a95)
+	s2 := splitMix64(seed + 0x9e3779b97f4a7c15)
+	rng := rand.New(rand.NewPCG(s1, s2))
+	shuffleSlice(rng, pool[1:])
+
+	if majorStage == 0 {
+		majorStage = 1
+	}
+	return pool[int(majorStage-1)%len(pool)]
+}
+
 // EnemyEntity 房间内运行时的怪物或 Boss 实体。
 type EnemyEntity struct {
 	EntityID     uint32
@@ -273,7 +298,8 @@ func (e *EnemyEntity) toProto() *knight.EntityState {
 func (r *Room) spawnEnemy(spec EnemySpawnSpec) *EnemyEntity {
 	cfgID := spec.ConfigID
 	if spec.IsBoss && cfgID == 0 {
-		cfgID = SelectBossConfigID(r.seed)
+		majorStage, _ := r.stageNumbers()
+		cfgID = SelectBossConfigIDForStage(r.seed, majorStage)
 	}
 	cfg := r.enemyConfig(cfgID, spec.IsBoss)
 	maxHP := cfg.MaxHP

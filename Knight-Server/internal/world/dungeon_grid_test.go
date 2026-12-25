@@ -451,6 +451,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 	mgr := NewManager(Config{
 		TickRate:         30,
 		SnapshotRate:     15,
+		TotalMajorStages: 1,
 		TotalMinorStages: 3,
 		Recorder:         rec,
 	}, runner, sender, nil, bus)
@@ -660,7 +661,7 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		t.Fatalf("failed to reach role %d within 16 hops", targetRole)
 	}
 
-	// 1-1 → Portal → 1-2
+	// 1-1 → Portal → 三选一天赋 → 1-2
 	stepWalkToRole(RolePortal)
 	sender.drain(101)
 	runner.Post(func() {
@@ -668,10 +669,27 @@ func TestGridBacktrackingPersistenceAndStageProgression(t *testing.T) {
 		room.byUID[101].Pos = Vec2{X: (pz.MinX + pz.MaxX) / 2, Y: (pz.MinY + pz.MaxY) / 2} // 进入 PortalTriggerZone
 	})
 	runner.Step(1)
+	var offer11 *knight.TalentOffer
+	for _, m := range sender.drain(101) {
+		if o := m.GetTalentOffer(); o != nil {
+			offer11 = o
+		}
+	}
+	if offer11 == nil || len(offer11.OptionIds) == 0 {
+		t.Fatalf("expected TalentOffer after completing 1-1, got %+v", offer11)
+	}
+	mgr.Route(101, "p1", "c1", &knight.Envelope{
+		MsgId: knight.MsgId_MSG_TALENT_SELECT,
+		Payload: &knight.Envelope_TalentSelect{TalentSelect: &knight.TalentSelect{
+			OfferSeq: offer11.OfferSeq,
+			TalentId: offer11.OptionIds[0],
+		}},
+	})
+	runner.Step(1)
 	var stage12Seq, stage12Map uint32
 	runner.Post(func() {
 		if room.floor.MinorStage != 2 {
-			t.Errorf("expected MinorStage=2 after 1-1 portal, got %d", room.floor.MinorStage)
+			t.Errorf("expected MinorStage=2 after 1-1 talent select, got %d", room.floor.MinorStage)
 		}
 		stage12Seq = room.transitionSeq
 		stage12Map = room.mapDef.ID

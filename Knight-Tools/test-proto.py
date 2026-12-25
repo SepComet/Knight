@@ -15,7 +15,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTO_VERSION = 18
+PROTO_VERSION = 19
 
 # MsgId numbers and Envelope tags are independent wire namespaces; preserve both.
 MESSAGES = {
@@ -35,7 +35,8 @@ MESSAGES = {
     "melee_event": (74, 46), "floor_layout": (75, 44),
     "pickup_rejected": (76, 45), "wave_warning": (77, 47),
     "combo_event": (78, 48), "beam_event": (79, 49),
-    "telegraph_event": (80, 50),
+    "telegraph_event": (80, 50), "talent_offer": (81, 51),
+    "talent_select": (82, 52), "talent_progress": (83, 53),
     "snapshot": (96, 40), "input_batch": (97, 41),
 }
 
@@ -187,6 +188,38 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(decoded_tg.telegraph_event.source_entity_id, 42)
         self.assertEqual(decoded_tg.telegraph_event.kind, 3)
         self.assertAlmostEqual(decoded_tg.telegraph_event.end_x, 12.0)
+
+        offer_env = self.message("Envelope", msg_id=81, talent_offer={
+            "stage_major": 1,
+            "stage_minor": 5,
+            "next_major": 2,
+            "next_minor": 1,
+            "option_ids": [2, 8, 12],
+            "timeout_sec": 15.0,
+            "total_voters": 2,
+            "offer_seq": 3,
+        })
+        decoded_offer = self.round_trip(offer_env)
+        self.assertEqual(list(decoded_offer.talent_offer.option_ids), [2, 8, 12])
+        self.assertEqual(decoded_offer.talent_offer.offer_seq, 3)
+
+        select_env = self.message("Envelope", msg_id=82, talent_select={
+            "offer_seq": 3,
+            "talent_id": 8,
+        })
+        decoded_select = self.round_trip(select_env)
+        self.assertEqual(decoded_select.talent_select.talent_id, 8)
+
+        progress_env = self.message("Envelope", msg_id=83, talent_progress={
+            "offer_seq": 3,
+            "selected_count": 1,
+            "total_voters": 2,
+            "remaining_sec": 11.5,
+            "choices": [{"uid": 10001, "talent_id": 8}, {"uid": 10002, "talent_id": 0}],
+        })
+        decoded_prog = self.round_trip(progress_env)
+        self.assertEqual(decoded_prog.talent_progress.selected_count, 1)
+        self.assertEqual(len(decoded_prog.talent_progress.choices), 2)
 
     def test_protocol_version_is_synchronized(self):
         proto = (ROOT / "Knight-Proto/knight.proto").read_text(encoding="utf-8")

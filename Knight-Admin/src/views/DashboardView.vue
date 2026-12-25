@@ -363,10 +363,33 @@ const coinFlowOption = computed<EChartsOption>(() => {
   }
 })
 
-// 5. Stage Funnel Chart
+// 5. Stage Funnel Chart (dynamic 3x5 multi-stage buckets)
+function formatFunnelStageLabel(stage: string): string {
+  const normalized = stage.trim().toLowerCase()
+  if (normalized === 'victory' || normalized === 'win' || normalized === 'cleared') {
+    return '通关 Victory'
+  }
+  return stage
+}
+
+const stageFunnelSummaryText = computed(() => {
+  const funnel = balance.value?.stage_funnel ?? []
+  if (!funnel.length) {
+    return '3×5 多大关推进折损漏斗（按服务端阶段桶动态渲染）'
+  }
+  return funnel.map((item) => formatFunnelStageLabel(item.stage)).join(' → ')
+})
+
+const stageFunnelHeight = computed(() => {
+  const count = balance.value?.stage_funnel?.length ?? 0
+  return `${Math.min(320, Math.max(190, count * 34))}px`
+})
+
 const stageFunnelOption = computed<EChartsOption>(() => {
   const funnel = balance.value?.stage_funnel ?? []
-  const colors = ['#58A6FF', '#39C5CF', '#F2B84B', '#3FB950', '#8B5CF6']
+  const colors = ['#58A6FF', '#39C5CF', '#2DD4BF', '#F2B84B', '#FB923C', '#F87171', '#C084FC', '#3FB950']
+  const firstCount = funnel[0]?.count ?? 0
+
   return {
     backgroundColor: 'transparent',
     tooltip: {
@@ -374,7 +397,14 @@ const stageFunnelOption = computed<EChartsOption>(() => {
       backgroundColor: '#161B22',
       borderColor: '#2A313C',
       textStyle: { color: '#E6EDF3', fontSize: 12 },
-      formatter: '{b}：{c} 局',
+      formatter: (params: unknown) => {
+        const p = params as { name: string; value: number }
+        if (firstCount > 0) {
+          const pct = ((p.value / firstCount) * 100).toFixed(1)
+          return `${p.name}：<b>${p.value}</b> 局（留存 ${pct}%）`
+        }
+        return `${p.name}：<b>${p.value}</b> 局`
+      },
     },
     series: [
       {
@@ -382,11 +412,11 @@ const stageFunnelOption = computed<EChartsOption>(() => {
         type: 'funnel',
         left: '8%',
         right: '8%',
-        top: 12,
-        bottom: 12,
+        top: 10,
+        bottom: 10,
         minSize: '18%',
         sort: 'none',
-        gap: 4,
+        gap: funnel.length > 6 ? 2 : 4,
         label: {
           show: true,
           position: 'inside',
@@ -396,11 +426,14 @@ const stageFunnelOption = computed<EChartsOption>(() => {
           formatter: '{b} ({c})',
         },
         itemStyle: { borderColor: '#0D1117', borderWidth: 1 },
-        data: funnel.map((item, idx) => ({
-          name: item.stage,
-          value: item.count,
-          itemStyle: { color: colors[idx % colors.length] },
-        })),
+        data: funnel.map((item, idx) => {
+          const isVictory = item.stage.trim().toLowerCase() === 'victory'
+          return {
+            name: formatFunnelStageLabel(item.stage),
+            value: item.count,
+            itemStyle: { color: isVictory ? '#3FB950' : colors[idx % colors.length] },
+          }
+        }),
       },
     ],
   }
@@ -658,12 +691,12 @@ const stageFunnelOption = computed<EChartsOption>(() => {
 
       <!-- Stage Funnel & Boss Win Rates -->
       <div class="ops-card p-4 flex flex-col">
-        <div class="flex items-center justify-between mb-2">
-          <div>
+        <div class="flex items-center justify-between mb-2 gap-2">
+          <div class="min-w-0">
             <h2 class="text-sm font-semibold text-slate-100">关卡折损漏斗 & Boss 胜率</h2>
-            <p class="text-[11px] text-slate-500">1-1 → 1-2 → 1-3 → 击败 Boss</p>
+            <p class="text-[11px] text-slate-500 break-words">{{ stageFunnelSummaryText }}</p>
           </div>
-          <Skull class="w-4 h-4 text-hp" />
+          <Skull class="w-4 h-4 text-hp shrink-0" />
         </div>
 
         <StateBanner v-if="loading && !balance" mode="loading" compact />
@@ -674,7 +707,11 @@ const stageFunnelOption = computed<EChartsOption>(() => {
           compact
         />
         <template v-else>
-          <EChartBox v-if="balance?.stage_funnel?.length" :option="stageFunnelOption" height="190px" />
+          <EChartBox
+            v-if="balance?.stage_funnel?.length"
+            :option="stageFunnelOption"
+            :height="stageFunnelHeight"
+          />
 
           <div v-if="balance?.bosses?.length" class="mt-3 pt-3 border-t border-border space-y-2">
             <div class="text-[11px] font-medium text-slate-400">各 Boss 通关率对比</div>

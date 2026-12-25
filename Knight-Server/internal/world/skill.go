@@ -66,6 +66,9 @@ func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
 		p.Energy -= cfg.EnergyCost
 	}
 	cd := strat.Cooldown() * CharacterSkillCooldownScale(p.Level)
+	if p.HasTalent(TalentSkillHaste) {
+		cd *= talentSkillHasteCDMult
+	}
 	p.SkillCD = cd
 	p.SkillCDTotal = cd
 	p.AnimState = knight.EntityAnimState_ANIM_ATTACKING

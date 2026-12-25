@@ -37,7 +37,8 @@ type Config struct {
 	MoveSpeed          float32       // 玩家移动速度（世界单位/秒，默认 3.0）
 	PlayerRadius       float32       // 玩家碰撞半径（世界单位，默认 5/32）
 	PlayerHP           int32         // 玩家初始生命值（默认 100）
-	TotalMinorStages   uint32        // 每大关小关数（默认 3：1-1 ~ 1-3）
+	TotalMajorStages   uint32        // 总大关数（默认 3：1 ~ 3 大关）
+	TotalMinorStages   uint32        // 每大关小关数（默认 5：X-1 ~ X-5）
 	SharedResourceDrop *bool         // 矿石/怪物金币掉落是否全队存活玩家共享（nil 默认 true）
 	Recorder           MatchRecorder // 可选对局持久化器
 }
@@ -245,6 +246,17 @@ func (m *Manager) Route(uid uint64, _ string, connID string, env *knight.Envelop
 		m.runner.Post(func() {
 			room.handleRoomLoadedWithSeq(uid, mapID, transitionSeq)
 		})
+	case *knight.Envelope_TalentSelect:
+		room := m.roomForUID(uid)
+		if room == nil {
+			return
+		}
+		ts := env.GetTalentSelect()
+		offerSeq := ts.GetOfferSeq()
+		talentID := ts.GetTalentId()
+		m.runner.Post(func() {
+			room.handleTalentSelect(uid, offerSeq, talentID)
+		})
 	case *knight.Envelope_InputBatch:
 		batch := env.GetInputBatch()
 		if err := validateInputBatch(batch); err != nil {
@@ -279,6 +291,7 @@ func (m *Manager) onGameStarted(args event.GameStartedArgs) {
 	room, spawns = newRoom(roomConfig{
 		roomID:             args.RoomID,
 		seed:               args.Seed,
+		totalMajorStages:   m.cfg.TotalMajorStages,
 		totalMinorStages:   m.cfg.TotalMinorStages,
 		sharedResourceDrop: m.cfg.SharedResourceDrop,
 		playerUIDs:         args.PlayerUIDs,

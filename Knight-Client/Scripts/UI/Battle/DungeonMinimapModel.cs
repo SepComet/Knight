@@ -63,7 +63,9 @@ public sealed record DungeonMinimapModel(
     uint CurrentNodeId,
     IReadOnlyList<DungeonMinimapNode> Nodes)
 {
-    public static DungeonMinimapModel Empty { get; } = new(1, 1, 3, 0, Array.Empty<DungeonMinimapNode>());
+    public static DungeonMinimapModel Empty { get; } = new(1, 1, 5, 0, Array.Empty<DungeonMinimapNode>());
+
+    public string StageText => $"{Math.Clamp((int)MajorStage, 1, 3)}-{Math.Clamp((int)MinorStage, 1, 5)}";
 
     public static DungeonMinimapModel FromFloorLayout(FloorLayout? layout)
     {
@@ -88,7 +90,7 @@ public sealed record DungeonMinimapModel(
         return new DungeonMinimapModel(
             MajorStage: layout.MajorStage > 0 ? layout.MajorStage : 1u,
             MinorStage: layout.MinorStage > 0 ? layout.MinorStage : 1u,
-            TotalMinorStages: layout.TotalMinorStages > 0 ? layout.TotalMinorStages : 3u,
+            TotalMinorStages: layout.TotalMinorStages > 0 ? layout.TotalMinorStages : 5u,
             CurrentNodeId: layout.CurrentNodeId,
             Nodes: Array.AsReadOnly(nodes));
     }

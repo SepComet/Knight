@@ -26,11 +26,20 @@ func TestInspectSeedDeterminismAndJSONContract(t *testing.T) {
 	if r1.Seed != seed || r1.BossID != SelectBossConfigID(seed) || r1.BossID != EnemyConfigBossColossus || r1.BossName == "" {
 		t.Fatalf("unexpected boss info for seed=%d: %+v", seed, r1)
 	}
-	if len(r1.Floors) != 3 {
-		t.Fatalf("expected 3 floors (1-1..1-3), got %d", len(r1.Floors))
+	if len(r1.StageBosses) != int(DefaultTotalMajorStages) {
+		t.Fatalf("expected %d stage_bosses, got %v", DefaultTotalMajorStages, r1.StageBosses)
+	}
+	if r1.StageBosses[0] != r1.BossID {
+		t.Fatalf("stage_bosses[0]=%d != boss_id=%d", r1.StageBosses[0], r1.BossID)
+	}
+	if r1.StageBosses[0] == r1.StageBosses[1] || r1.StageBosses[0] == r1.StageBosses[2] || r1.StageBosses[1] == r1.StageBosses[2] {
+		t.Fatalf("stage_bosses must not repeat across 3 major stages: %v", r1.StageBosses)
+	}
+	if len(r1.Floors) != 5 {
+		t.Fatalf("expected 5 floors (1-1..1-5), got %d", len(r1.Floors))
 	}
 
-	wantStages := []string{"1-1", "1-2", "1-3"}
+	wantStages := []string{"1-1", "1-2", "1-3", "1-4", "1-5"}
 	for i, fl := range r1.Floors {
 		if fl.Stage != wantStages[i] || fl.MajorStage != 1 || fl.MinorStage != uint32(i+1) {
 			t.Fatalf("floor[%d] stage mismatch: %+v", i, fl)
@@ -64,9 +73,42 @@ func TestInspectSeedDeterminismAndJSONContract(t *testing.T) {
 	if raw["seed"] != "9007199254740993" {
 		t.Fatalf("seed JSON = %#v, want string \"9007199254740993\"", raw["seed"])
 	}
-	for _, k := range []string{"seed", "boss_id", "boss_name", "floors"} {
+	for _, k := range []string{"seed", "boss_id", "boss_name", "stage_bosses", "floors"} {
 		if _, ok := raw[k]; !ok {
 			t.Fatalf("SeedInspectResult JSON missing %q", k)
+		}
+	}
+}
+
+func TestInspectSeedStageBossesNoDuplicatesAcrossSeeds(t *testing.T) {
+	validBoss := map[uint32]bool{
+		BossConfigLord:           true,
+		BossConfigVoidArchmage:   true,
+		EnemyConfigBossTwinFlame: true,
+		EnemyConfigBossColossus:  true,
+		EnemyConfigBossVoidHive:  true,
+	}
+	for seed := uint64(1); seed <= 100; seed++ {
+		res := InspectSeed(seed)
+		if len(res.StageBosses) != 3 {
+			t.Fatalf("seed=%d expected 3 stage_bosses, got %v", seed, res.StageBosses)
+		}
+		if res.StageBosses[0] != res.BossID {
+			t.Fatalf("seed=%d StageBosses[0]=%d != BossID=%d", seed, res.StageBosses[0], res.BossID)
+		}
+		seen := make(map[uint32]bool, 3)
+		for i, bid := range res.StageBosses {
+			if !validBoss[bid] {
+				t.Fatalf("seed=%d invalid boss id %d at stage %d", seed, bid, i+1)
+			}
+			want := SelectBossConfigIDForStage(seed, uint32(i+1))
+			if bid != want {
+				t.Fatalf("seed=%d stage %d boss=%d, want %d", seed, i+1, bid, want)
+			}
+			if seen[bid] {
+				t.Fatalf("seed=%d duplicate boss %d in StageBosses=%v", seed, bid, res.StageBosses)
+			}
+			seen[bid] = true
 		}
 	}
 }
@@ -99,13 +141,15 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 		t.Fatalf("unexpected negative timing: totalMs=%v avgMicros=%v", res.TotalDurationMs, res.AvgMicrosPerRun)
 	}
 
-	// 1-3 必有 shop & elite & boss（频率 == 1.0）
-	if res.RoleFrequency["1-3"]["shop"] != 1.0 || res.RoleFrequency["1-3"]["elite"] != 1.0 || res.RoleFrequency["1-3"]["boss"] != 1.0 {
-		t.Fatalf("stage 1-3 hard role frequencies invalid: %+v", res.RoleFrequency["1-3"])
+	// 1-5 必有 shop & elite & boss（频率 == 1.0）
+	if res.RoleFrequency["1-5"]["shop"] != 1.0 || res.RoleFrequency["1-5"]["elite"] != 1.0 || res.RoleFrequency["1-5"]["boss"] != 1.0 {
+		t.Fatalf("stage 1-5 hard role frequencies invalid: %+v", res.RoleFrequency["1-5"])
 	}
-	// 1-1 / 1-2 必有 portal（频率 == 1.0）
-	if res.RoleFrequency["1-1"]["portal"] != 1.0 || res.RoleFrequency["1-2"]["portal"] != 1.0 {
-		t.Fatalf("stage 1-1/1-2 portal frequency invalid: 1-1=%v 1-2=%v", res.RoleFrequency["1-1"]["portal"], res.RoleFrequency["1-2"]["portal"])
+	// 1-1..1-4 必有 portal（频率 == 1.0）
+	for _, st := range []string{"1-1", "1-2", "1-3", "1-4"} {
+		if res.RoleFrequency[st]["portal"] != 1.0 {
+			t.Fatalf("stage %s portal frequency invalid: %v", st, res.RoleFrequency[st]["portal"])
+		}
 	}
 
 	// 连续 500 个种子 5 组 Boss 轮换分布必为各 100（ratio 0.2）
@@ -125,13 +169,13 @@ func TestBenchmarkSeedsValidationAndStats(t *testing.T) {
 		t.Fatalf("boss totals mismatch: count=%d ratio=%v", totalBoss, totalRatio)
 	}
 
-	// 主干距离直方图总样本数 == 500 * 3
+	// 主干距离直方图总样本数 == 500 * 5
 	mainPathSamples := 0
 	for _, c := range res.MainPathDistHistogram {
 		mainPathSamples += c
 	}
-	if mainPathSamples != 1500 {
-		t.Fatalf("main_path_dist_histogram total=%d, want 1500", mainPathSamples)
+	if mainPathSamples != 2500 {
+		t.Fatalf("main_path_dist_histogram total=%d, want 2500", mainPathSamples)
 	}
 
 	// 校验 JSON 序列化字段

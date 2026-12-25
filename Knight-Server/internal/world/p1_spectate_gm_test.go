@@ -310,6 +310,7 @@ func TestGMDirectorCommandsAndRaceSafety(t *testing.T) {
 		boss := room.spawnEnemy(EnemySpawnSpec{Pos: Vec2{X: 12, Y: 7}, ConfigID: BossConfigVoidArchmage, IsBoss: true})
 		room.roomHadBoss = true
 		room.bossID = boss.ConfigID
+		room.totalMajorStages = room.floor.MajorStage
 		close(bossReady)
 	})
 	<-bossReady
@@ -555,4 +556,120 @@ func TestGMBossPhase2AndClearEnemiesOnD3Bosses(t *testing.T) {
 			t.Fatal("gmClearEnemies must destroy all ColossusBoulder(204)")
 		}
 	}
+}
+
+func TestGMCommandsDuringTalentSelectAndLoadingPhases(t *testing.T) {
+	bus := event.NewBus()
+	sender := newFakeSender()
+	runner, err := tick.NewRunner(tick.Config{Rate: 30})
+	if err != nil {
+		t.Fatalf("new runner: %v", err)
+	}
+	mgr := NewManager(Config{TickRate: 30}, runner, sender, nil, bus)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		runner.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-runDone
+	}()
+
+	event.Publish(bus, event.GameStarted, event.GameStartedArgs{
+		RoomID:     80,
+		Seed:       8080,
+		PlayerUIDs: []uint64{40001, 40002},
+		PlayerLoadouts: []event.PlayerLoadout{
+			{UID: 40001, CharacterID: 1, WeaponID: 1, CharacterLevel: 1},
+			{UID: 40002, CharacterID: 2, WeaponID: 2, CharacterLevel: 1},
+		},
+	})
+
+	var room *Room
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mgr.mu.RLock()
+		room = mgr.rooms[80]
+		mgr.mu.RUnlock()
+		if room != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if room == nil {
+		t.Fatal("room 80 not created")
+	}
+
+	// 1. phaseLoading 阶段：airdrop / clear_enemies / boss_phase2 全部被拦截并返回 ErrInvalidGMCommand
+	for _, cmd := range []GMCommand{
+		{Command: "airdrop", UID: 40001, ConfigID: PickupConfigLargeHealth},
+		{Command: "clear_enemies"},
+		{Command: "boss_phase2"},
+	} {
+		if _, err := mgr.ExecuteGM(80, cmd); !errors.Is(err, ErrInvalidGMCommand) {
+			t.Fatalf("phaseLoading %q err = %v, want ErrInvalidGMCommand", cmd.Command, err)
+		}
+	}
+
+	// 2. 激活后进入 phaseTalentSelect（1-1 -> 1-2），且玩家 40001 已完成选择、40002 未选
+	talentReady := make(chan struct{})
+	var offer40001 uint32
+	var opt40001 uint32
+	runner.Post(func() {
+		room.activate()
+		room.enterTalentSelect(1, 1, 1, 2)
+		offer40001 = room.talentOfferSeq
+		if opts := room.talentOptionsByUID[40001]; len(opts) > 0 {
+			opt40001 = opts[0]
+		}
+		room.handleTalentSelect(40001, offer40001, opt40001)
+		close(talentReady)
+	})
+	<-talentReady
+
+	// phaseTalentSelect 下 airdrop / clear_enemies / boss_phase2 全部返回 ErrInvalidGMCommand 且不污染房间掉落
+	for _, cmd := range []GMCommand{
+		{Command: "airdrop", UID: 40001, ConfigID: PickupConfigLargeHealth},
+		{Command: "clear_enemies"},
+		{Command: "boss_phase2"},
+	} {
+		if _, err := mgr.ExecuteGM(80, cmd); !errors.Is(err, ErrInvalidGMCommand) {
+			t.Fatalf("phaseTalentSelect %q err = %v, want ErrInvalidGMCommand", cmd.Command, err)
+		}
+	}
+
+	checkedNoPickup := make(chan struct{})
+	runner.Post(func() {
+		if room.phase != phaseTalentSelect {
+			t.Errorf("expected room still in phaseTalentSelect, got %v", room.phase)
+		}
+		if len(room.pickups) != 0 {
+			t.Errorf("blocked airdrop must not spawn pickups during phaseTalentSelect, got %d", len(room.pickups))
+		}
+		close(checkedNoPickup)
+	})
+	<-checkedNoPickup
+
+	// 3. phaseTalentSelect 下 kick 掉唯一未选玩家 40002 → 正常移除、触发选天赋重算并推进至 1-2
+	if detail, err := mgr.ExecuteGM(80, GMCommand{Command: "kick", UID: 40002, Reason: "afk_talent"}); err != nil || detail == "" {
+		t.Fatalf("kick during phaseTalentSelect failed: detail=%q err=%v", detail, err)
+	}
+
+	verifyDone := make(chan struct{})
+	runner.Post(func() {
+		if len(room.players) != 1 || room.players[0].UID != 40001 {
+			t.Errorf("expected only player 40001 remaining after kick, got %+v", room.players)
+		}
+		if room.phase != phaseLoading {
+			t.Errorf("kicking last undecided voter must finish talent select and enter phaseLoading, got %v", room.phase)
+		}
+		if room.floor == nil || room.floor.MajorStage != 1 || room.floor.MinorStage != 2 {
+			t.Errorf("expected room advanced to stage 1-2 after kick recalculation, got %+v", room.floor)
+		}
+		close(verifyDone)
+	})
+	<-verifyDone
 }

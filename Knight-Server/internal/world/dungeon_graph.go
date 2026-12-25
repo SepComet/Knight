@@ -9,7 +9,8 @@ import (
 // 大关-小关网格地牢默认常量（对齐 玩法内容扩充设计文档 §3.1）。
 const (
 	DefaultMajorStage       uint32 = 1
-	DefaultTotalMinorStages uint32 = 3
+	DefaultTotalMajorStages uint32 = 3
+	DefaultTotalMinorStages uint32 = 5
 
 	DungeonGridSize   int32 = 5
 	DungeonStartGridX int32 = 2
@@ -321,8 +322,8 @@ func tryBuildFloorGraph(rng *rand.Rand, seed uint64, majorStage, minorStage, tot
 	// 步骤 3：强约束角色分配
 	assignFloorRoles(rng, startNode, endNode, spineInterior, branchLeaves, branchInterior, isFinalMinor)
 
-	// 步骤 4：模板映射（同小关内同类型战斗房优先不重复；Boss 房与 Boss 原型精准匹配）
-	assignFloorTemplatesForSeed(rng, seed, nodes)
+	// 步骤 4：模板映射（同小关内同类型战斗房优先不重复；Boss 房与当前大关 Boss 原型精准匹配）
+	assignFloorTemplatesForSeed(rng, seed, majorStage, nodes)
 
 	return &FloorInstance{
 		Seed:             seed,
@@ -483,10 +484,10 @@ func assignFloorRoles(
 }
 
 func assignFloorTemplates(rng *rand.Rand, nodes []*FloorNodeState) {
-	assignFloorTemplatesForSeed(rng, 0, nodes)
+	assignFloorTemplatesForSeed(rng, 0, DefaultMajorStage, nodes)
 }
 
-func assignFloorTemplatesForSeed(rng *rand.Rand, seed uint64, nodes []*FloorNodeState) {
+func assignFloorTemplatesForSeed(rng *rand.Rand, seed uint64, majorStage uint32, nodes []*FloorNodeState) {
 	pools := make(map[RoomRole][]uint32, int(RolePortal)+1)
 	cursors := make(map[RoomRole]int, int(RolePortal)+1)
 	for role := RoleStart; role <= RolePortal; role++ {
@@ -499,7 +500,7 @@ func assignFloorTemplatesForSeed(rng *rand.Rand, seed uint64, nodes []*FloorNode
 
 	for _, n := range nodes {
 		if n.Role == RoleBoss {
-			bossMapID := BossMapIDForBoss(SelectBossConfigID(seed))
+			bossMapID := BossMapIDForBoss(SelectBossConfigIDForStage(seed, majorStage))
 			if m, ok := builtinMaps[bossMapID]; ok && m.Role == RoleBoss {
 				n.MapID = bossMapID
 				continue
@@ -577,7 +578,7 @@ func buildFallbackFloorGraph(rng *rand.Rand, seed uint64, majorStage, minorStage
 	nodes[5].DistFromStart = 1
 
 	assignFloorRoles(rng, nodes[0], nodes[3], []*FloorNodeState{nodes[1], nodes[2]}, []*FloorNodeState{nodes[4], nodes[5]}, nil, isFinalMinor)
-	assignFloorTemplatesForSeed(rng, seed, nodes)
+	assignFloorTemplatesForSeed(rng, seed, majorStage, nodes)
 	return &FloorInstance{
 		Seed:             seed,
 		MajorStage:       majorStage,

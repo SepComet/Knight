@@ -295,6 +295,7 @@ const FIELD_KIND_META: Record<number, FieldKindMeta> = {
   4: { kindId: 4, label: '转换光盾', color: '#F59E0B', fill: 'rgba(245,158,11,0.18)' },
   5: { kindId: 5, label: '暗影残像', color: '#F43F5E', fill: 'rgba(244,63,94,0.16)' },
   6: { kindId: 6, label: '熔岩危险区', color: '#EF4444', fill: 'rgba(239,68,68,0.20)' },
+  7: { kindId: 7, label: '跨大关传送门', color: '#C084FC', fill: 'rgba(192,132,252,0.22)' },
 }
 
 const FIELD_KIND_NAME_TO_ID: Record<string, number> = {
@@ -310,6 +311,8 @@ const FIELD_KIND_NAME_TO_ID: Record<string, number> = {
   shadow_clone: 5,
   field_hazard_pool: 6,
   hazard_pool: 6,
+  field_stage_portal: 7,
+  stage_portal: 7,
 }
 
 export function getFieldKindMeta(kind?: number | string): FieldKindMeta {

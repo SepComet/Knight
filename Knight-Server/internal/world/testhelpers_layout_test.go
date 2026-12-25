@@ -27,6 +27,9 @@ func forceRoomMap(room *Room, mapID uint32) []*knight.SpawnAssignment {
 	cur.Role = m.Role
 	cur.Cleared = false
 	cur.Initialized = false
+	if m.Role == RoleBoss {
+		room.totalMajorStages = room.floor.MajorStage
+	}
 	room.mapDef = m
 	room.refreshGeom()
 	return room.resetPlayersForTransitionKeepLoaded(m.EntrySpawnsFor(DoorNone))
@@ -100,6 +103,9 @@ func linkNeighbor(room *Room, dir uint32, mapID uint32) *FloorNodeState {
 	}
 	nb.MapID, nb.Role, nb.Initialized, nb.Cleared = mapID, m.Role, false, false
 	nb.Enemies, nb.Pickups, nb.ShopStands, nb.Destructibles = nil, nil, nil, nil
+	if m.Role == RoleBoss {
+		room.totalMajorStages = room.floor.MajorStage
+	}
 	cur.DoorsMask |= dir
 	if cur.Neighbors == nil {
 		cur.Neighbors = map[uint32]uint32{}

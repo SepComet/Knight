@@ -186,6 +186,7 @@ public partial class DevAgentComponent : GlobalComponent
                     return;
 
                 case "/action":
+                case "/act":
                     if (method != "POST")
                     {
                         await WriteJsonAsync(context.Response, 405, new ErrorResponse(false, "Method not allowed")).ConfigureAwait(false);
@@ -600,7 +601,16 @@ public partial class DevAgentComponent : GlobalComponent
                 world.BeamEventCount,
                 world.LastBeamHitCount,
                 world.TelegraphEventCount,
-                world.LastTelegraphKind);
+                world.LastTelegraphKind,
+                session.MajorStage,
+                session.MinorStage,
+                world.TalentSelectActive,
+                world.TalentOfferSeq,
+                world.TalentOptions.ToList(),
+                world.TalentSelectedCount,
+                world.TalentTotalVoters,
+                world.TalentRemainingSec,
+                world.OwnedTalents.ToList());
         }
 
         MatchHistoryStateDto? matchHistoryState = null;
@@ -684,6 +694,7 @@ public partial class DevAgentComponent : GlobalComponent
             "clear_input" => ExecuteClearInput(),
             "set_touch_ui" => ExecuteSetTouchUi(req),
             "swap_weapon" => ExecuteSwapWeapon(),
+            "select_talent" => ExecuteSelectTalent(req),
             "set_prediction" => ExecuteSetPrediction(req),
             "set_interpolation" => ExecuteSetInterpolation(req),
             "toggle_net_debug" => ExecuteToggleNetDebug(req),
@@ -843,6 +854,29 @@ public partial class DevAgentComponent : GlobalComponent
 
         localInput.RequestSwitchWeapon();
         return (200, new ActionResult(true, "swap_weapon", null, null, null, null, null));
+    }
+
+    private (int StatusCode, object Payload) ExecuteSelectTalent(ActionRequest req)
+    {
+        if (GetTree()?.CurrentScene is not BattleWorld world)
+            return (404, new ErrorResponse(false, "Current scene is not BattleWorld"));
+
+        if (!req.TalentId.HasValue && !req.Index.HasValue)
+            return (400, new ErrorResponse(false, "select_talent requires talent_id or index"));
+
+        if (!world.TrySubmitTalentSelection(req.TalentId, req.Index, out var selectedTalentId, out var offerSeq, out var error))
+            return (409, new ErrorResponse(false, error));
+
+        return (200, new ActionResult(
+            true,
+            "select_talent",
+            TalentCatalog.Get(selectedTalentId).Name,
+            selectedTalentId.ToString(),
+            null,
+            null,
+            null,
+            TalentId: selectedTalentId,
+            OfferSeq: offerSeq));
     }
 
     private (int StatusCode, object Payload) ExecuteSetPrediction(ActionRequest req)
@@ -1426,7 +1460,16 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("beam_event_count")] int BeamEventCount = 0,
         [property: JsonPropertyName("last_beam_hit_count")] uint LastBeamHitCount = 0,
         [property: JsonPropertyName("telegraph_event_count")] int TelegraphEventCount = 0,
-        [property: JsonPropertyName("last_telegraph_kind")] string LastTelegraphKind = "");
+        [property: JsonPropertyName("last_telegraph_kind")] string LastTelegraphKind = "",
+        [property: JsonPropertyName("stage_major")] uint StageMajor = 1,
+        [property: JsonPropertyName("stage_minor")] uint StageMinor = 1,
+        [property: JsonPropertyName("talent_select_active")] bool TalentSelectActive = false,
+        [property: JsonPropertyName("talent_offer_seq")] uint TalentOfferSeq = 0,
+        [property: JsonPropertyName("talent_options")] List<uint>? TalentOptions = null,
+        [property: JsonPropertyName("talent_selected_count")] uint TalentSelectedCount = 0,
+        [property: JsonPropertyName("talent_total_voters")] uint TalentTotalVoters = 0,
+        [property: JsonPropertyName("talent_remaining_sec")] float TalentRemainingSec = 0f,
+        [property: JsonPropertyName("owned_talents")] List<uint>? OwnedTalents = null);
 
     private sealed record MatchHistoryEntryDto(
         [property: JsonPropertyName("match_id")] string MatchId,
@@ -1503,6 +1546,8 @@ public partial class DevAgentComponent : GlobalComponent
         [JsonPropertyName("expanded")] public bool? Expanded { get; set; }
         [JsonPropertyName("dx")] public float? Dx { get; set; }
         [JsonPropertyName("dy")] public float? Dy { get; set; }
+        [JsonPropertyName("talent_id")] public uint? TalentId { get; set; }
+        [JsonPropertyName("index")] public int? Index { get; set; }
     }
 
     private sealed record ActionResult(
@@ -1514,7 +1559,9 @@ public partial class DevAgentComponent : GlobalComponent
         [property: JsonPropertyName("cleared"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Cleared,
         [property: JsonPropertyName("error"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error,
         [property: JsonPropertyName("enabled"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Enabled = null,
-        [property: JsonPropertyName("expanded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Expanded = null);
+        [property: JsonPropertyName("expanded"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Expanded = null,
+        [property: JsonPropertyName("talent_id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? TalentId = null,
+        [property: JsonPropertyName("offer_seq"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? OfferSeq = null);
 
     private sealed class ScreenshotRequest
     {

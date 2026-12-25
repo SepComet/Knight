@@ -184,11 +184,13 @@ public sealed class ProcedureBattle : ProcedureBase
         _resultShown = true;
         _world?.SetInputEnabled(false);
         _world?.DetachTouchUi();
+        _world?.ResetTalentState();
         _world?.ClearSoftHint();
         _world?.ClearTopBanner();
         _uiApp.Hud.ClearSoftHint();
         _uiApp.Hud.ClearTopBanner();
         _uiApp.Hud.ClearDownedModel();
+        _uiApp.Hud.ClearTalentState();
         var isVictory = result.Outcome == GameOutcome.OutcomeVictory;
         _world?.PlayResultSfx(isVictory);
 

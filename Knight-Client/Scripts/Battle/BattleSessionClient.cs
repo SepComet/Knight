@@ -14,7 +14,7 @@ namespace SepCore.Battle;
 /// - 接收 Snapshot (96) / EntitySpawn (64) / EntityDespawn (65) / DamageEvent (66) /
 ///   DoorState (67) / ItemPicked (70) / PlayerLeft (71) / GameResult (72) / SkillEvent (73) /
 ///   MeleeEvent (74) / PickupRejected (76) / WaveWarning (77) / ComboEvent (78) / BeamEvent (79) /
-///   TelegraphEvent (80)；
+///   TelegraphEvent (80) / TalentOffer (81) / TalentProgress (83)，并发送 TalentSelect (82)；
 /// - 维护权威实体表、地牢房间进度、出口门状态与结算状态。
 /// </summary>
 public sealed class BattleSessionClient : IDisposable
@@ -36,7 +36,7 @@ public sealed class BattleSessionClient : IDisposable
     public uint TotalRooms { get; private set; }
     public uint MajorStage { get; private set; } = 1;
     public uint MinorStage { get; private set; } = 1;
-    public uint TotalMinorStages { get; private set; } = 3;
+    public uint TotalMinorStages { get; private set; } = 5;
     public uint CurrentNodeId { get; private set; }
     public uint CurrentDoorsMask { get; private set; }
     public uint CurrentEntryDir { get; private set; }
@@ -76,6 +76,8 @@ public sealed class BattleSessionClient : IDisposable
     public event Action<ComboEvent>? ComboEventReceived;
     public event Action<BeamEvent>? BeamEventReceived;
     public event Action<TelegraphEvent>? TelegraphEventReceived;
+    public event Action<TalentOffer>? TalentOfferReceived;
+    public event Action<TalentProgress>? TalentProgressReceived;
     public event Action<ulong, LeftReason>? PlayerLeftReceived;
     public event Action<Snapshot>? SnapshotReceived;
     public event Action<GameResult>? GameResultReceived;
@@ -99,6 +101,8 @@ public sealed class BattleSessionClient : IDisposable
         _subscriptions.Add(_network.Subscribe<ComboEvent>(OnComboEvent));
         _subscriptions.Add(_network.Subscribe<BeamEvent>(OnBeamEvent));
         _subscriptions.Add(_network.Subscribe<TelegraphEvent>(OnTelegraphEvent));
+        _subscriptions.Add(_network.Subscribe<TalentOffer>(OnTalentOffer));
+        _subscriptions.Add(_network.Subscribe<TalentProgress>(OnTalentProgress));
         _subscriptions.Add(_network.Subscribe<PlayerLeft>(OnPlayerLeft));
         _subscriptions.Add(_network.Subscribe<GameResult>(OnGameResult));
         _subscriptions.Add(_network.Subscribe<RoomStatePush>(OnRoomStatePush));
@@ -117,7 +121,7 @@ public sealed class BattleSessionClient : IDisposable
         DoorOpen = false;
         MajorStage = 1;
         MinorStage = 1;
-        TotalMinorStages = 3;
+        TotalMinorStages = 5;
         CurrentNodeId = 0;
         CurrentDoorsMask = 0;
         CurrentEntryDir = 0;
@@ -185,6 +189,20 @@ public sealed class BattleSessionClient : IDisposable
         if (batch != null)
             _network.Send(batch);
         return cmd;
+    }
+
+    /// <summary>向服务端提交三选一局内天赋选择（MSG_TALENT_SELECT = 82）。</summary>
+    public bool SendTalentSelect(uint offerSeq, uint talentId)
+    {
+        if (_disposed || offerSeq == 0u || talentId == 0u || IsMatchFinished || _network.State != NetworkState.Connected)
+            return false;
+
+        _network.Send(new TalentSelect
+        {
+            OfferSeq = offerSeq,
+            TalentId = talentId,
+        });
+        return true;
     }
 
     private void OnRoomTransition(RoomTransition transition)
@@ -428,6 +446,18 @@ public sealed class BattleSessionClient : IDisposable
     {
         if (_disposed) return;
         TelegraphEventReceived?.Invoke(telegraph.Clone());
+    }
+
+    private void OnTalentOffer(TalentOffer offer)
+    {
+        if (_disposed) return;
+        TalentOfferReceived?.Invoke(offer.Clone());
+    }
+
+    private void OnTalentProgress(TalentProgress progress)
+    {
+        if (_disposed) return;
+        TalentProgressReceived?.Invoke(progress.Clone());
     }
 
     private void OnPlayerLeft(PlayerLeft left)

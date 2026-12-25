@@ -304,7 +304,10 @@ public partial class BattleWorld : Node2D
     private readonly Dictionary<ulong, uint> _playerWeapons = new();
     private readonly List<AutoAimCandidate> _autoAimCandidates = new();
     private readonly GroundPromptTracker _groundPromptTracker = new();
+    private readonly TalentSelectHudModel _talentModel = new();
     private LocalPlayerInput? _localInput;
+    private bool _touchSuspendedByTalentOverlay;
+    private bool _stagePortalBannerShown;
     private bool _interpolationEnabled = true;
     private double _syncClockSeconds;
     private float _netDebugRefreshAccumulator;
@@ -338,6 +341,13 @@ public partial class BattleWorld : Node2D
     public int WaveWarningCount => _waveWarningCount;
     public uint LastWaveIndex => _lastWaveIndex;
     public uint LastWaveTotalWaves => _lastWaveTotalWaves;
+    public bool TalentSelectActive => _talentModel.Active;
+    public uint TalentOfferSeq => _talentModel.OfferSeq;
+    public IReadOnlyList<uint> TalentOptions => _talentModel.OptionIds;
+    public uint TalentSelectedCount => _talentModel.SelectedCount;
+    public uint TalentTotalVoters => _talentModel.TotalVoters;
+    public float TalentRemainingSec => _talentModel.RemainingSec;
+    public IReadOnlyList<uint> OwnedTalents => _talentModel.OwnedTalents;
     public IReadOnlyDictionary<string, int> ComboEventCounts => _comboEventCounts;
     public IReadOnlyList<ComboEventRecord> RecentComboEvents => _recentComboEvents;
     public bool InsufficientEnergyHint => _insufficientEnergyHint;
@@ -523,7 +533,7 @@ public partial class BattleWorld : Node2D
 
         if (IsInstanceValid(_camera))
         {
-            _camera.UseMouseLookAhead = !TouchUiVisible;
+            _camera.UseMouseLookAhead = !(TouchUiVisible || _touchSuspendedByTalentOverlay);
             _camera.StepFollow((float)clampedDelta);
         }
 
@@ -555,6 +565,9 @@ public partial class BattleWorld : Node2D
                 if (_topBannerTimer <= 0f)
                     _hud.ClearTopBanner();
             }
+
+            if (_talentModel.Active && _talentModel.Tick((float)clampedDelta))
+                _hud.SetTalentSelectModel(_talentModel, _memberNames);
 
             _netDebugRefreshAccumulator += (float)delta;
             if (_netDebugRefreshAccumulator >= NetDebugRefreshIntervalSeconds)
@@ -595,17 +608,21 @@ public partial class BattleWorld : Node2D
         _session.ComboEventReceived += OnComboEvent;
         _session.BeamEventReceived += OnBeamEvent;
         _session.TelegraphEventReceived += OnTelegraphEvent;
+        _session.TalentOfferReceived += OnTalentOfferReceived;
+        _session.TalentProgressReceived += OnTalentProgressReceived;
         _session.PlayerLeftReceived += OnPlayerLeft;
 
         if (_hud != null)
         {
             _hud.PredictionToggled += OnHudPredictionToggled;
             _hud.InterpolationToggled += OnHudInterpolationToggled;
+            _hud.TalentSelected += OnHudTalentSelected;
             EnsureTelemetryReporter();
             _telemetryReporter?.ResetThrottle();
             AttachHudViewTelemetry();
             var touchVisible = TouchUiVisible;
             _hud.SetTouchControlsVisible(touchVisible);
+            _hud.SetTalentSelectModel(_talentModel, _memberNames);
             if (OS.HasFeature("mobile") || touchVisible)
                 _hud.SetNetDebugExpanded(false);
             PushNetDebugToHud();
@@ -641,6 +658,8 @@ public partial class BattleWorld : Node2D
             _session.ComboEventReceived -= OnComboEvent;
             _session.BeamEventReceived -= OnBeamEvent;
             _session.TelegraphEventReceived -= OnTelegraphEvent;
+            _session.TalentOfferReceived -= OnTalentOfferReceived;
+            _session.TalentProgressReceived -= OnTalentProgressReceived;
             _session.PlayerLeftReceived -= OnPlayerLeft;
             _session = null;
         }
@@ -649,11 +668,16 @@ public partial class BattleWorld : Node2D
         {
             _hud.PredictionToggled -= OnHudPredictionToggled;
             _hud.InterpolationToggled -= OnHudInterpolationToggled;
+            _hud.TalentSelected -= OnHudTalentSelected;
             _hud.SetTouchControlsVisible(false);
             _hud.ClearSoftHint();
             _hud.ClearTopBanner();
             _hud.ClearDownedModel();
+            _hud.ClearTalentState();
         }
+        _talentModel.ResetMatch();
+        _touchSuspendedByTalentOverlay = false;
+        _stagePortalBannerShown = false;
         DetachHudViewTelemetry();
         _telemetryReporter?.ResetThrottle();
 
@@ -704,8 +728,17 @@ public partial class BattleWorld : Node2D
             }
             if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
             {
-                _touch.Visible = true;
-                _touch.OnResume();
+                if (_talentModel.Active)
+                {
+                    _touchSuspendedByTalentOverlay = true;
+                    _touch.OnPause();
+                    _touch.Visible = false;
+                }
+                else
+                {
+                    _touch.Visible = true;
+                    _touch.OnResume();
+                }
                 _touch.SetWeaponInfo(_localWeaponId, _localSecondaryWeaponId);
                 _touch.SetSkillCooldown(_lastSkillModel);
                 if (_localInput != null && IsInstanceValid(_localInput))
@@ -717,6 +750,7 @@ public partial class BattleWorld : Node2D
         }
         else
         {
+            _touchSuspendedByTalentOverlay = false;
             if (_localInput != null && IsInstanceValid(_localInput))
             {
                 _localInput.TouchMode = false;
@@ -757,6 +791,7 @@ public partial class BattleWorld : Node2D
             _touch.ResetInput();
         }
         _touch = null;
+        _touchSuspendedByTalentOverlay = false;
         _hud?.SetTouchControlsVisible(false);
         _reticleOverlay?.ClearTarget();
     }
@@ -778,6 +813,122 @@ public partial class BattleWorld : Node2D
     {
         _topBannerTimer = 0f;
         _hud?.ClearTopBanner();
+    }
+
+    /// <summary>提交本地三选一局内天赋选择（同时服务于卡片点击、快捷键 1/2/3 与 DevAgent select_talent）。</summary>
+    public bool TrySubmitTalentSelection(
+        uint? talentId,
+        int? index,
+        out uint selectedTalentId,
+        out uint offerSeq,
+        out string error)
+    {
+        selectedTalentId = 0u;
+        offerSeq = 0u;
+        error = "";
+
+        if (_session == null)
+        {
+            error = "No active BattleSessionClient";
+            return false;
+        }
+        if (_session.IsMatchFinished)
+        {
+            error = "Match is already finished";
+            return false;
+        }
+        if (!_talentModel.Active)
+        {
+            error = "Talent selection overlay is not active";
+            return false;
+        }
+        if (_talentModel.IsSpectator)
+        {
+            error = "Spectating player has no talent options to select";
+            return false;
+        }
+        if (_talentModel.HasLocalSelected)
+        {
+            error = "Local player has already submitted a talent choice for this offer";
+            return false;
+        }
+        if (!_talentModel.TryResolveSelection(talentId, index, out var resolved))
+        {
+            error = $"Invalid talent choice (talent_id={talentId}, index={index})";
+            return false;
+        }
+
+        var seq = _talentModel.OfferSeq;
+        if (!_session.SendTalentSelect(seq, resolved))
+        {
+            error = "Failed to send TalentSelect message";
+            return false;
+        }
+
+        _talentModel.TrySelectLocalByTalentId(resolved, out offerSeq);
+        selectedTalentId = resolved;
+        _hud?.SetTalentSelectModel(_talentModel, _memberNames);
+        return true;
+    }
+
+    /// <summary>重置本局天赋状态并恢复被天赋弹窗临时挂起的触控输入。</summary>
+    public void ResetTalentState()
+    {
+        var hadSuspend = _touchSuspendedByTalentOverlay;
+        _talentModel.ResetMatch();
+        if (hadSuspend)
+            ApplyTalentInputBlock(false);
+        _hud?.SetTalentSelectModel(_talentModel, _memberNames);
+    }
+
+    private void ApplyTalentInputBlock(bool blocked)
+    {
+        if (blocked)
+        {
+            _localInput?.SetEnabled(false);
+            if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion() && _touch.Visible)
+            {
+                _touchSuspendedByTalentOverlay = true;
+                _touch.OnPause();
+                _touch.Visible = false;
+            }
+        }
+        else
+        {
+            if (_touchSuspendedByTalentOverlay)
+            {
+                _touchSuspendedByTalentOverlay = false;
+                if (_touch != null && IsInstanceValid(_touch) && !_touch.IsQueuedForDeletion())
+                {
+                    _touch.Visible = true;
+                    _touch.OnResume();
+                }
+            }
+            if (_localInput != null && IsInstanceValid(_localInput) && _session != null && !_session.IsMatchFinished)
+                _localInput.SetEnabled(_localPredictor.Alive);
+        }
+    }
+
+    private void OnTalentOfferReceived(TalentOffer offer)
+    {
+        if (!_talentModel.ApplyOffer(offer))
+            return;
+
+        ApplyTalentInputBlock(true);
+        _hud?.SetTalentSelectModel(_talentModel, _memberNames);
+    }
+
+    private void OnTalentProgressReceived(TalentProgress progress)
+    {
+        if (!_talentModel.ApplyProgress(progress, _session?.LocalUid ?? 0UL))
+            return;
+
+        _hud?.SetTalentSelectModel(_talentModel, _memberNames);
+    }
+
+    private void OnHudTalentSelected(uint talentId)
+    {
+        TrySubmitTalentSelection(talentId, null, out _, out _, out _);
     }
 
     public void PlayResultSfx(bool victory)
@@ -988,6 +1139,12 @@ public partial class BattleWorld : Node2D
 
     private void OnRoomTransition(RoomTransition transition)
     {
+        _stagePortalBannerShown = false;
+        var hadTalentOverlay = _talentModel.OnRoomTransition();
+        if (hadTalentOverlay || _touchSuspendedByTalentOverlay)
+            ApplyTalentInputBlock(false);
+        _hud?.SetTalentSelectModel(_talentModel, _memberNames);
+
         ClearEntities();
         _syncMetrics.Reset();
         LoadMap(transition.MapId, transition.DoorsMask, transition.TransitionSeq);
@@ -1155,6 +1312,14 @@ public partial class BattleWorld : Node2D
         {
             RefreshBossHud();
         }
+        else if (entity.Type == EntityType.EntityField
+            && entity.FieldKind == FieldKind.FieldStagePortal
+            && !_stagePortalBannerShown)
+        {
+            _stagePortalBannerShown = true;
+            ShowTopBanner("跨大关次元传送门已开启！", "c084fc", 3.2f);
+            _vfx?.PlayDoorOpenSfx();
+        }
     }
 
     private IBattleEntityView? CreateEntityView(EntityState entity, out bool isLocal)
@@ -1248,14 +1413,14 @@ public partial class BattleWorld : Node2D
             localInput.TouchMode = touchVisible;
             if (touchVisible && _touch != null)
                 localInput.BindTouch(_touch);
-            localInput.SetEnabled(inPlay);
+            localInput.SetEnabled(inPlay && !_talentModel.Active);
             localInput.ActionsBlocked = downed;
             localInput.CommandSampled += OnLocalCommandSampled;
             _hud?.SetDownedModel(inPlay && downed
                 ? new DownedHudModel(true, _localDownedRatio, _localReviveRatio)
                 : DownedHudModel.Hidden);
             _camera.Target = motor;
-            _camera.UseMouseLookAhead = !touchVisible;
+            _camera.UseMouseLookAhead = !(touchVisible || _touchSuspendedByTalentOverlay);
             _camera.SnapToTarget();
         }
         else
@@ -1505,8 +1670,9 @@ public partial class BattleWorld : Node2D
 
             if (_localInput != null && IsInstanceValid(_localInput) && (_session == null || !_session.IsMatchFinished))
             {
-                if (_localInput.IsEnabled != inPlay)
-                    _localInput.SetEnabled(inPlay);
+                var allowInput = inPlay && !_talentModel.Active;
+                if (_localInput.IsEnabled != allowInput)
+                    _localInput.SetEnabled(allowInput);
                 _localInput.ActionsBlocked = downed;
             }
 
@@ -2150,7 +2316,7 @@ public partial class BattleWorld : Node2D
 
     private void OnLocalCommandSampled(PlayerCommand command)
     {
-        if (_session == null || !_session.IsRoomLoaded || _session.IsMatchFinished)
+        if (_session == null || !_session.IsRoomLoaded || _session.IsMatchFinished || _talentModel.Active)
             return;
 
         var (moveX, moveY) = BattleMapDefinition.GodotMoveToWorld(command.Movement);

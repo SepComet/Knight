@@ -274,7 +274,8 @@ func (r *Room) startNextWaveWarning() {
 		adjusted := spec
 		cfgID := spec.ConfigID
 		if spec.IsBoss && cfgID == 0 {
-			cfgID = SelectBossConfigID(r.seed)
+			majorStage, _ := r.stageNumbers()
+			cfgID = SelectBossConfigIDForStage(r.seed, majorStage)
 		}
 		cfg := r.enemyConfig(cfgID, spec.IsBoss)
 		adjusted.Pos = safeWaveSpawnPos(spec.Pos, cfg.Radius, avoid, r.mapDef, r.geom)
