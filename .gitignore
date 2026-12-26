@@ -35,6 +35,13 @@ Knight-Client/*.tmp
 Knight-Client/*.user
 Knight-Client/*.suo
 
+# Godot 插件热重载临时 DLL（~ 前缀）
+Knight-Client/addons/fennara/bin/~*
+
+# Python 缓存
+__pycache__/
+*.pyc
+
 # ===== Go 服务端 (Knight-Server) =====
 # 编译产物
 Knight-Server/bin/
