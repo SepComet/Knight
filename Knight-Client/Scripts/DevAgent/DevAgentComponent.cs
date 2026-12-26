@@ -1046,6 +1046,15 @@ public partial class DevAgentComponent : GlobalComponent
         if (image == null)
             return (500, new ErrorResponse(false, "Failed to capture viewport image"));
 
+        // project.godot 开启 viewport/hdr_2d=true，GetTexture() 返回线性 HDR 缓冲。
+        // 直接 SavePng 会跳过屏幕显示时的 sRGB 编码，导致暗部/中间调明显偏暗。
+        // LinearToSrgb() 仅支持 Rgb8/Rgba8，故先降为 8-bit 线性再做 sRGB 编码，
+        // 使截图亮度与肉眼所见一致（也避免视觉体检把深色 UI 误判为黑屏）。
+        var fmt = image.GetFormat();
+        if (fmt != Image.Format.Rgb8 && fmt != Image.Format.Rgba8)
+            image.Convert(Image.Format.Rgba8);
+        image.LinearToSrgb();
+
         var err = image.SavePng(targetPath);
         if (err != Godot.Error.Ok)
             return (500, new ErrorResponse(false, $"SavePng failed: {err}"));
