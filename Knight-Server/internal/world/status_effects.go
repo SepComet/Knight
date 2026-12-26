@@ -36,6 +36,23 @@ const (
 
 	flareMarkDefaultDuration float32 = 5.0
 	flareMarkCritBonus       float32 = 0.20
+
+	elementReactionCooldownSec float32 = 0.65
+
+	shatterBaseRadius     float32 = 2.6
+	shatterBaseDamage     int32   = 32
+	shatterVulnerableSec  float32 = 2.5
+	shatterVulnerableMult float64 = 1.25
+
+	venomBlastBaseRadius      float32 = 3.0
+	venomBlastBaseDamage      int32   = 34
+	venomBlastSpreadPoisonSec float32 = 3.0
+	venomBlastSpreadBurnSec   float32 = 2.5
+
+	overloadBaseRadius    float32 = 2.8
+	overloadBaseDamage    int32   = 28
+	overloadKnockbackDist float32 = 1.35
+	overloadStunSec       float32 = 0.8
 )
 
 // EnemyStatusState 敌怪/Boss 结构化轻量化元素异常与控制状态容器（嵌入 EnemyEntity）。
@@ -70,6 +87,9 @@ type EnemyStatusState struct {
 
 	// FlareMark（信号枪暴击标记, mark_mask bit2=4）：全队对其暴击率 +20%
 	FlareMarkTimer float32
+
+	// ElementReactionCD 跨元素反应单目标冷却（防止高频弹幕/多段跳伤无限引爆）
+	ElementReactionCD float32
 }
 
 // ElementStatusMask 返回同步给客户端的 ElementStatusFlag 位掩码。
@@ -142,7 +162,7 @@ func enemyBonusCritRate(e *EnemyEntity) float32 {
 	return bonus
 }
 
-// applyEnemyBurn 对敌怪施加或刷新灼烧 DoT（保留更高时长与单跳伤害）。
+// applyEnemyBurn 对敌怪施加或刷新灼烧 DoT（保留更高时长与单跳伤害），并检测跨元素剧变。
 func (r *Room) applyEnemyBurn(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32, tickDmg int32) {
 	if r.phase == phaseClosed || e == nil || !e.Alive || durationSec <= 0 || tickDmg <= 0 {
 		return
@@ -158,11 +178,20 @@ func (r *Room) applyEnemyBurn(e *EnemyEntity, ownerID uint32, ownerUID uint64, d
 	}
 	e.BurnOwnerID = ownerID
 	e.BurnOwnerUID = ownerUID
+	r.tryTriggerElementReaction(e, uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN), ownerID, ownerUID)
 }
 
-// applyEnemyFreeze 对敌怪施加或刷新冰冻/减速状态。
+// applyEnemyFreeze 对敌怪施加或刷新冰冻/减速状态（兼容既有调用方）。
 func (r *Room) applyEnemyFreeze(e *EnemyEntity, durationSec float32) {
+	r.applyEnemyFreezeBy(e, 0, 0, durationSec)
+}
+
+// applyEnemyFreezeBy 对敌怪施加或刷新冰冻/减速状态并归因施法者以检测跨元素碎冰。
+func (r *Room) applyEnemyFreezeBy(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32) {
 	if r.phase == phaseClosed || e == nil || !e.Alive || durationSec <= 0 {
+		return
+	}
+	if r.tryTriggerElementReaction(e, uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE), ownerID, ownerUID) {
 		return
 	}
 	if e.FreezeTimer < durationSec {
@@ -170,7 +199,7 @@ func (r *Room) applyEnemyFreeze(e *EnemyEntity, durationSec float32) {
 	}
 }
 
-// applyEnemyShock 对敌怪施加或刷新感电状态。
+// applyEnemyShock 对敌怪施加或刷新感电状态，并检测跨元素剧变。
 func (r *Room) applyEnemyShock(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32) {
 	if r.phase == phaseClosed || e == nil || !e.Alive || durationSec <= 0 {
 		return
@@ -180,9 +209,10 @@ func (r *Room) applyEnemyShock(e *EnemyEntity, ownerID uint32, ownerUID uint64, 
 	}
 	e.ShockOwnerID = ownerID
 	e.ShockOwnerUID = ownerUID
+	r.tryTriggerElementReaction(e, uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK), ownerID, ownerUID)
 }
 
-// applyEnemyPoison 对敌怪施加或刷新中毒 DoT 与 +15% 易伤状态。
+// applyEnemyPoison 对敌怪施加或刷新中毒 DoT 与 +15% 易伤状态，并检测跨元素剧变。
 func (r *Room) applyEnemyPoison(e *EnemyEntity, ownerID uint32, ownerUID uint64, durationSec float32, tickDmg int32) {
 	if r.phase == phaseClosed || e == nil || !e.Alive || durationSec <= 0 || tickDmg <= 0 {
 		return
@@ -198,6 +228,222 @@ func (r *Room) applyEnemyPoison(e *EnemyEntity, ownerID uint32, ownerUID uint64,
 	}
 	e.PoisonOwnerID = ownerID
 	e.PoisonOwnerUID = ownerUID
+	r.tryTriggerElementReaction(e, uint32(knight.ElementStatusFlag_ELEMENT_STATUS_POISON), ownerID, ownerUID)
+}
+
+// tryTriggerElementReaction 在敌怪携带互补元素时触发权威跨元素反应，返回是否消耗了入站元素本身（如碎冰消耗 Freeze）。
+func (r *Room) tryTriggerElementReaction(e *EnemyEntity, incomingFlag uint32, attackerID uint32, attackerUID uint64) bool {
+	if r.phase == phaseClosed || r.inElementReaction || e == nil || !e.Alive || e.InvulnActive || e.ElementReactionCD > 0 {
+		return false
+	}
+	const (
+		burnBit   = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN)
+		freezeBit = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE)
+		shockBit  = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK)
+		poisonBit = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_POISON)
+	)
+
+	var kind knight.ComboEventKind
+	switch {
+	case (incomingFlag == burnBit && e.PoisonTimer > 0) || (incomingFlag == poisonBit && e.BurnTimer > 0):
+		kind = knight.ComboEventKind_COMBO_ELEMENT_VENOM_BLAST
+	case (incomingFlag == freezeBit && (e.BurnTimer > 0 || e.ShockTimer > 0)) ||
+		((incomingFlag == burnBit || incomingFlag == shockBit) && e.FreezeTimer > 0):
+		kind = knight.ComboEventKind_COMBO_ELEMENT_SHATTER
+	case (incomingFlag == burnBit && e.ShockTimer > 0) || (incomingFlag == shockBit && e.BurnTimer > 0):
+		kind = knight.ComboEventKind_COMBO_ELEMENT_OVERLOAD
+	default:
+		return false
+	}
+
+	e.ElementReactionCD = elementReactionCooldownSec
+	r.inElementReaction = true
+	defer func() { r.inElementReaction = false }()
+
+	var radius float32
+	var baseDmg int32
+	switch kind {
+	case knight.ComboEventKind_COMBO_ELEMENT_SHATTER:
+		radius = shatterBaseRadius
+		baseDmg = shatterBaseDamage
+	case knight.ComboEventKind_COMBO_ELEMENT_VENOM_BLAST:
+		radius = venomBlastBaseRadius
+		baseDmg = venomBlastBaseDamage
+	case knight.ComboEventKind_COMBO_ELEMENT_OVERLOAD:
+		radius = overloadBaseRadius
+		baseDmg = overloadBaseDamage
+	}
+
+	if attackerUID != 0 {
+		if attacker, ok := r.byUID[attackerUID]; ok && attacker != nil && attacker.HasTalent(TalentElementalCatalyst) {
+			radius *= talentCatalystReactionMult
+			baseDmg = ScaleDamage(baseDmg, float64(talentCatalystReactionMult))
+		}
+	}
+
+	dmg := r.calcFieldDamage(attackerUID, baseDmg)
+	origin := e.Pos
+	primaryID := e.EntityID
+	consumedIncoming := false
+
+	switch kind {
+	case knight.ComboEventKind_COMBO_ELEMENT_SHATTER:
+		e.FreezeTimer = 0
+		if incomingFlag == freezeBit {
+			consumedIncoming = true
+		}
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_ELEMENT_SHATTER, origin, radius, attackerID, primaryID)
+		for _, target := range r.enemies {
+			if r.phase == phaseClosed {
+				break
+			}
+			if !target.Alive || !circlesOverlap(origin, radius, target.Pos, target.Radius) {
+				continue
+			}
+			if target.VulnerableTimer < shatterVulnerableSec {
+				target.VulnerableTimer = shatterVulnerableSec
+			}
+			if target.VulnerableMult < shatterVulnerableMult {
+				target.VulnerableMult = shatterVulnerableMult
+			}
+			target.BossMechFlags |= uint32(knight.BossMechFlag_BOSS_MECH_VULNERABLE)
+			r.damageEnemyWithOptions(attackerID, attackerUID, target, dmg, target.Pos, damageEnemyOptions{
+				TriggerHitMarks:   false,
+				BypassFrontShield: true,
+				DamageFlags:       uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_REACTION_BLAST),
+			})
+		}
+
+	case knight.ComboEventKind_COMBO_ELEMENT_VENOM_BLAST:
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_ELEMENT_VENOM_BLAST, origin, radius, attackerID, primaryID)
+		spreadPoisonTick := r.calcFieldDamage(attackerUID, poisonDefaultTickDamage)
+		spreadBurnTick := r.calcFieldDamage(attackerUID, burnDefaultTickDamage)
+		for _, target := range r.enemies {
+			if r.phase == phaseClosed {
+				break
+			}
+			if !target.Alive || !circlesOverlap(origin, radius, target.Pos, target.Radius) {
+				continue
+			}
+			r.damageEnemyWithOptions(attackerID, attackerUID, target, dmg, target.Pos, damageEnemyOptions{
+				TriggerHitMarks:   false,
+				BypassFrontShield: true,
+				DamageFlags:       uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_REACTION_BLAST),
+			})
+			if target.Alive && target.EntityID != primaryID {
+				r.applyEnemyPoison(target, attackerID, attackerUID, venomBlastSpreadPoisonSec, spreadPoisonTick)
+				r.applyEnemyBurn(target, attackerID, attackerUID, venomBlastSpreadBurnSec, spreadBurnTick)
+				if target.ElementReactionCD < elementReactionCooldownSec {
+					target.ElementReactionCD = elementReactionCooldownSec
+				}
+			}
+		}
+
+	case knight.ComboEventKind_COMBO_ELEMENT_OVERLOAD:
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_ELEMENT_OVERLOAD, origin, radius, attackerID, primaryID)
+		var attackerPos Vec2
+		hasAttackerPos := false
+		if attackerUID != 0 {
+			if attacker, ok := r.byUID[attackerUID]; ok && attacker != nil {
+				attackerPos = attacker.Pos
+				hasAttackerPos = true
+			}
+		}
+		for _, target := range r.enemies {
+			if r.phase == phaseClosed {
+				break
+			}
+			if !target.Alive || !circlesOverlap(origin, radius, target.Pos, target.Radius) {
+				continue
+			}
+			r.damageEnemyWithOptions(attackerID, attackerUID, target, dmg, target.Pos, damageEnemyOptions{
+				TriggerHitMarks:   false,
+				BypassFrontShield: true,
+				DamageFlags:       uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_REACTION_BLAST),
+			})
+			if !target.Alive {
+				continue
+			}
+			var kbDir Vec2
+			dx := target.Pos.X - origin.X
+			dy := target.Pos.Y - origin.Y
+			if d := float32(hypot(dx, dy)); d > 1e-4 {
+				kbDir = Vec2{X: dx / d, Y: dy / d}
+			} else if hasAttackerPos {
+				adx := target.Pos.X - attackerPos.X
+				ady := target.Pos.Y - attackerPos.Y
+				if ad := float32(hypot(adx, ady)); ad > 1e-4 {
+					kbDir = Vec2{X: adx / ad, Y: ady / ad}
+				} else {
+					kbDir = Vec2{X: 1, Y: 0}
+				}
+			} else {
+				kbDir = Vec2{X: 1, Y: 0}
+			}
+			r.applyKnockback(target, kbDir, overloadKnockbackDist)
+			r.applyEnemyStun(target, overloadStunSec)
+		}
+	}
+
+	return consumedIncoming
+}
+
+// tryTriggerCatalystDeathNova 天赋 15（元素剧变）：击杀携带元素异常的敌人时引发 2.8u 元素瘟疫新星并传染异常。
+func (r *Room) tryTriggerCatalystDeathNova(attackerID uint32, attackerUID uint64, dead *EnemyEntity) {
+	if r.phase == phaseClosed || r.inElementReaction || attackerUID == 0 || dead == nil {
+		return
+	}
+	attacker, ok := r.byUID[attackerUID]
+	if !ok || attacker == nil || !attacker.HasTalent(TalentElementalCatalyst) {
+		return
+	}
+	hadBurn := dead.BurnTimer > 0
+	hadFreeze := dead.FreezeTimer > 0
+	hadShock := dead.ShockTimer > 0
+	hadPoison := dead.PoisonTimer > 0
+	if !hadBurn && !hadFreeze && !hadShock && !hadPoison {
+		return
+	}
+
+	r.inElementReaction = true
+	defer func() { r.inElementReaction = false }()
+
+	origin := dead.Pos
+	novaDmg := r.calcPlayerDamage(attacker, talentCatalystNovaDamage)
+	burnTick := r.calcPlayerDamage(attacker, burnDefaultTickDamage)
+	poisonTick := r.calcPlayerDamage(attacker, poisonDefaultTickDamage)
+
+	for _, other := range r.enemies {
+		if r.phase == phaseClosed {
+			return
+		}
+		if !other.Alive || other.EntityID == dead.EntityID {
+			continue
+		}
+		if !circlesOverlap(origin, talentCatalystNovaRadius, other.Pos, other.Radius) {
+			continue
+		}
+		r.damageEnemyWithOptions(attackerID, attackerUID, other, novaDmg, other.Pos, damageEnemyOptions{
+			TriggerHitMarks:   false,
+			BypassFrontShield: true,
+			DamageFlags:       uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_REACTION_BLAST),
+		})
+		if !other.Alive {
+			continue
+		}
+		if hadBurn {
+			r.applyEnemyBurn(other, attackerID, attackerUID, 2.5, burnTick)
+		}
+		if hadFreeze {
+			r.applyEnemyFreezeBy(other, attackerID, attackerUID, 2.0)
+		}
+		if hadShock {
+			r.applyEnemyShock(other, attackerID, attackerUID, 2.5)
+		}
+		if hadPoison {
+			r.applyEnemyPoison(other, attackerID, attackerUID, 3.0, poisonTick)
+		}
+	}
 }
 
 // applyEnemyStun 对敌怪施加眩晕（Boss 持续时间折算 30% 且仅轻减速防逃课）。
@@ -246,7 +492,10 @@ func (r *Room) tickEnemyBurn(e *EnemyEntity, dtSec float32) {
 			return
 		}
 		e.BurnTickTimer += burnTickIntervalSec
-		r.damageEnemyWithOptions(e.BurnOwnerID, e.BurnOwnerUID, e, e.BurnDamageTick, e.Pos, damageEnemyOptions{TriggerHitMarks: false})
+		r.damageEnemyWithOptions(e.BurnOwnerID, e.BurnOwnerUID, e, e.BurnDamageTick, e.Pos, damageEnemyOptions{
+			TriggerHitMarks: false,
+			DamageFlags:     uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_BURN),
+		})
 		if e.BurnTimer <= 0 {
 			break
 		}
@@ -271,7 +520,10 @@ func (r *Room) tickEnemyPoison(e *EnemyEntity, dtSec float32) {
 			return
 		}
 		e.PoisonTickTimer += poisonTickIntervalSec
-		r.damageEnemyWithOptions(e.PoisonOwnerID, e.PoisonOwnerUID, e, e.PoisonDamageTick, e.Pos, damageEnemyOptions{TriggerHitMarks: false})
+		r.damageEnemyWithOptions(e.PoisonOwnerID, e.PoisonOwnerUID, e, e.PoisonDamageTick, e.Pos, damageEnemyOptions{
+			TriggerHitMarks: false,
+			DamageFlags:     uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_POISON),
+		})
 		if e.PoisonTimer <= 0 {
 			break
 		}
@@ -296,6 +548,7 @@ func (r *Room) tickEnemyStatusEffects(e *EnemyEntity, dtSec float32) {
 		e.HardStunOverride = false
 	}
 	tickTimer(&e.FlareMarkTimer, dtSec)
+	tickTimer(&e.ElementReactionCD, dtSec)
 	tickTimer(&e.ShockChainCD, dtSec)
 	if e.ShockTimer > 0 {
 		e.ShockTimer -= dtSec

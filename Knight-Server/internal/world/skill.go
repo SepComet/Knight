@@ -89,6 +89,7 @@ func (r *Room) triggerPlayerSkill(p *PlayerEntity, cmd *knight.InputCmd) {
 			CooldownSec: cd,
 		},
 	}})
+	r.tryTriggerSkillThunderPulse(p)
 }
 
 func resolveSkillDir(p *PlayerEntity, cmd *knight.InputCmd) (Vec2, float32) {

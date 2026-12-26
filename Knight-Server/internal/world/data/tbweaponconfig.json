@@ -316,7 +316,7 @@
     "splashRadius": 0,
     "energyCost": 3,
     "muzzleOffsetTiles": 0.25,
-    "description": "发射 3 枚缓速追踪元素法球，自动锁定近敌。",
+    "description": "齐射火、冰、雷 3 枚追踪法球并轮换弹序，高频触发跨元素剧变。",
     "category": 0,
     "inaccuracyDeg": 4,
     "critRate": 0.2,
@@ -329,7 +329,7 @@
     "chainRadius": 0,
     "homingTurnRateDeg": 90,
     "chargeMaxSec": 0,
-    "elementType": 0,
+    "elementType": 7,
     "specialValue": 0
   },
   {

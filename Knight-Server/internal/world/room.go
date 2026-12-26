@@ -185,9 +185,10 @@ type PlayerEntity struct {
 	PassiveID       uint32
 	PassiveUnlocked bool
 
-	// D4 局内构筑天赋（ID 1..12）与触发节流/冷却计时器
+	// D4 局内构筑天赋（ID 1..18）与触发节流/冷却计时器
 	Talents                 map[uint32]bool
 	OwnedTalents            []uint32
+	ElementCycleIdx         uint32
 	TalentCritEnergyCD      float32
 	TalentShieldShockwaveCD float32
 	TalentFieldSynergyCD    float32
@@ -430,6 +431,7 @@ type Room struct {
 	enemies              []*EnemyEntity
 	projectiles          []*ProjectileEntity
 	iteratingProjectiles bool
+	inElementReaction    bool
 	pendingProjectiles   []*ProjectileEntity
 	pickups              []*PickupEntity
 	shopStands           []*ShopStandEntity

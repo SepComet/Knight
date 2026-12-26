@@ -17,7 +17,7 @@ public sealed class D4TalentsAndStagesTests
     [Fact]
     public void ProtoV19_TalentMessagesAndStagePortal_RoundTrip()
     {
-        Assert.Equal(19u, NetworkClient.ProtoVersion);
+        Assert.Equal(21u, NetworkClient.ProtoVersion);
         Assert.Equal(81, (int)MsgId.MsgTalentOffer);
         Assert.Equal(82, (int)MsgId.MsgTalentSelect);
         Assert.Equal(83, (int)MsgId.MsgTalentProgress);
@@ -168,13 +168,13 @@ public sealed class D4TalentsAndStagesTests
         Assert.False(session.SendTalentSelect(1u, 2u));
     }
 
-    // ---------------------------------------------------------------- 12 个局内天赋目录完整性
+    // ---------------------------------------------------------------- 18 个局内天赋目录完整性
 
     [Fact]
-    public void TalentCatalog_DefinesAll12AlignedTalentsWithCategoriesAndMetadata()
+    public void TalentCatalog_DefinesAll18AlignedTalentsWithCategoriesAndMetadata()
     {
-        Assert.Equal(12, TalentCatalog.TotalTalentCount);
-        Assert.Equal(12, TalentCatalog.All.Count);
+        Assert.Equal(18, TalentCatalog.TotalTalentCount);
+        Assert.Equal(18, TalentCatalog.All.Count);
 
         var expectedNames = new Dictionary<uint, (string Name, TalentCategory Category)>
         {
@@ -190,6 +190,12 @@ public sealed class D4TalentsAndStagesTests
             [10u] = ("协战护盾", TalentCategory.Coop),
             [11u] = ("浴火救援", TalentCategory.Coop),
             [12u] = ("战术补给", TalentCategory.Coop),
+            [13u] = ("多重火力", TalentCategory.General),
+            [14u] = ("剑气纵横", TalentCategory.General),
+            [15u] = ("元素剧变", TalentCategory.General),
+            [16u] = ("雷霆脉动", TalentCategory.General),
+            [17u] = ("巨化力场", TalentCategory.Coop),
+            [18u] = ("元素共鸣弹", TalentCategory.Coop),
         };
 
         var seenIds = new HashSet<uint>();
@@ -218,8 +224,8 @@ public sealed class D4TalentsAndStagesTests
             else coopCount++;
         }
 
-        Assert.Equal(7, generalCount);
-        Assert.Equal(5, coopCount);
+        Assert.Equal(11, generalCount);
+        Assert.Equal(7, coopCount);
         Assert.False(TalentCatalog.TryGet(0u, out _));
         Assert.False(TalentCatalog.TryGet(99u, out _));
         Assert.Contains("99", TalentCatalog.Get(99u).Name);

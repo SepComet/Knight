@@ -28,6 +28,7 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
     public bool Alive { get; private set; } = true;
 
     public const float ConversionShieldHalfSpanRad = 0.92f; // ~105 度弧形光壁
+    public const float ConversionShieldEnhanceThreshold = 0.50f; // 对齐服务端 conversionShieldEnhanceRatio = 0.5
     public const float ShadowCloneBoostRadiusTiles = 1.6f;
 
     /// <summary>烈焰战旗半宽像素（精确对齐服务端权威半宽 radiusPx）。</summary>
@@ -47,6 +48,22 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
             or FieldKind.FieldConversionShield
             or FieldKind.FieldResonanceAura;
 
+    /// <summary>判定单向转换光盾是否已激活友军子弹雷电穿透强化（圣域协同或充能 >= 50%）。</summary>
+    public static bool IsConversionShieldThunderReady(float chargeRatio, uint tier)
+        => IsSynergyActive(FieldKind.FieldConversionShield, tier)
+            || (float.IsFinite(chargeRatio) && chargeRatio >= ConversionShieldEnhanceThreshold - 1e-4f);
+
+    /// <summary>部署型交互物落地与状态跃迁时短暂显示的 4 字战术微标签（严格零数字）。</summary>
+    public static string ResolveTacticalHintTag(FieldKind kind, float chargeRatio, uint tier) => kind switch
+    {
+        FieldKind.FieldFlameBanner => "穿弹附火",
+        FieldKind.FieldArcanePrism => IsSynergyActive(kind, tier) ? "火奥分裂!" : "射入分裂",
+        FieldKind.FieldResonanceAura => tier >= 3u ? "净化圣阵!" : (tier == 2u ? "共鸣回蓝!" : "入阵回盾"),
+        FieldKind.FieldConversionShield => IsConversionShieldThunderReady(chargeRatio, tier) ? "穿盾附雷!" : "挡弹充能",
+        FieldKind.FieldShadowClone => "近身加速",
+        _ => "",
+    };
+
     /// <summary>判定场域是否为敌方持续危险区（用于区分敌方红边危险池与友方协作场域）。</summary>
     public static bool IsHostileField(FieldKind kind)
         => kind == FieldKind.FieldHazardPool;
@@ -58,6 +75,13 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
     private float _facingRadians;
     private float _animTime;
     private float _tileSizePixels = 32f;
+    private Label? _hintTagLabel;
+    private float _hintTagTimer;
+    private string _lastHintTag = "";
+
+    private const float SpawnHintDurationSec = 1.8f;
+    private const float UpgradeHintDurationSec = 1.5f;
+    private const float HintFadeWindowSec = 0.45f;
 
     public override void _Ready()
     {
@@ -70,6 +94,8 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         Alive = true;
         Visible = true;
         _animTime = 0f;
+        _hintTagTimer = SpawnHintDurationSec;
+        _lastHintTag = "";
     }
 
     public void OnDespawn()
@@ -83,6 +109,11 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         OwnerId = 0;
         RadiusTiles = 2.0f;
         Tier = 1u;
+        _hintTagTimer = 0f;
+        _lastHintTag = "";
+        if (_hintTagLabel != null && IsInstanceValid(_hintTagLabel))
+            _hintTagLabel.Visible = false;
+        SelfModulate = Colors.White;
     }
 
     public void Configure(
@@ -106,7 +137,81 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         Tier = Math.Max(1u, tier);
         if (float.IsFinite(facingRadians))
             _facingRadians = facingRadians;
+        var thunderReady = FieldKind == FieldKind.FieldConversionShield
+            && IsConversionShieldThunderReady(ChargeRatio, Tier);
+        var hdr = FieldKind == FieldKind.FieldStagePortal || IsSynergyActive(FieldKind, Tier) || thunderReady
+            ? 1.52f
+            : FieldKind is FieldKind.FieldFlameBanner or FieldKind.FieldArcanePrism
+                or FieldKind.FieldResonanceAura or FieldKind.FieldConversionShield
+                ? 1.36f
+                : 1.22f;
+        SelfModulate = new Color(hdr, hdr, hdr, 1f);
+
+        var tag = ResolveTacticalHintTag(FieldKind, ChargeRatio, Tier);
+        if (!string.IsNullOrEmpty(tag))
+        {
+            if (_lastHintTag.Length > 0 && tag != _lastHintTag)
+                _hintTagTimer = UpgradeHintDurationSec;
+            _lastHintTag = tag;
+            EnsureHintTagLabel(tag);
+        }
+        else if (_hintTagLabel != null && IsInstanceValid(_hintTagLabel))
+        {
+            _hintTagLabel.Visible = false;
+        }
+
         QueueRedraw();
+    }
+
+    private void EnsureHintTagLabel(string text)
+    {
+        if (_hintTagLabel == null || !IsInstanceValid(_hintTagLabel))
+        {
+            _hintTagLabel = new Label
+            {
+                Name = "FieldHintTag",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Size = new Vector2(96f, 18f),
+                Position = new Vector2(-48f, -44f),
+                ZIndex = 24,
+            };
+            _hintTagLabel.AddThemeFontSizeOverride("font_size", 11);
+            _hintTagLabel.AddThemeConstantOverride("outline_size", 3);
+            _hintTagLabel.AddThemeColorOverride("font_outline_color", new Color(0.03f, 0.04f, 0.08f, 0.96f));
+            AddChild(_hintTagLabel);
+        }
+
+        var tagColor = FieldKind switch
+        {
+            FieldKind.FieldFlameBanner => new Color("fed7aa"),
+            FieldKind.FieldArcanePrism => IsSynergyActive(FieldKind, Tier) ? new Color("fde047") : new Color("f0abfc"),
+            FieldKind.FieldResonanceAura => Tier >= 3u ? new Color("67e8f9") : new Color("fef08a"),
+            FieldKind.FieldConversionShield => IsConversionShieldThunderReady(ChargeRatio, Tier) ? new Color("fde047") : new Color("bae6fd"),
+            FieldKind.FieldShadowClone => new Color("fda4af"),
+            _ => Colors.White,
+        };
+        _hintTagLabel.Text = text;
+        _hintTagLabel.AddThemeColorOverride("font_color", tagColor);
+        var radiusOffset = MathF.Max(22f, RadiusTiles * _tileSizePixels * 0.55f);
+        _hintTagLabel.Position = new Vector2(-48f, -MathF.Min(64f, radiusOffset + 18f));
+        _hintTagLabel.Visible = Alive && _hintTagTimer > 0f;
+    }
+
+    private void DrawShootThroughChevrons(Vector2 localOrigin, float travelSpanPx, Color color)
+    {
+        const int count = 2;
+        for (var i = 0; i < count; i++)
+        {
+            var phase = (_animTime * 1.15f + i * 0.5f) % 1f;
+            var alpha = MathF.Sin(phase * MathF.PI) * 0.85f;
+            var cx = localOrigin.X + phase * travelSpanPx;
+            var cy = localOrigin.Y;
+            var col = color with { A = alpha };
+            DrawLine(new Vector2(cx - 5f, cy - 5f), new Vector2(cx + 1f, cy), col, 2.2f);
+            DrawLine(new Vector2(cx - 5f, cy + 5f), new Vector2(cx + 1f, cy), col, 2.2f);
+        }
     }
 
     public void ApplyWorldState(Vector2 godotPosition, float facingRadians, bool moving, bool alive)
@@ -125,7 +230,20 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
     {
         if (!Alive)
             return;
-        _animTime += (float)Math.Clamp(delta, 0.0, 0.1);
+        var dt = (float)Math.Clamp(delta, 0.0, 0.1);
+        _animTime += dt;
+        if (_hintTagTimer > 0f)
+        {
+            _hintTagTimer = Math.Max(0f, _hintTagTimer - dt);
+            if (_hintTagLabel != null && IsInstanceValid(_hintTagLabel))
+            {
+                var alpha = _hintTagTimer < HintFadeWindowSec
+                    ? Math.Clamp(_hintTagTimer / HintFadeWindowSec, 0f, 1f)
+                    : 1f;
+                _hintTagLabel.Modulate = new Color(1f, 1f, 1f, alpha);
+                _hintTagLabel.Visible = _hintTagTimer > 0f;
+            }
+        }
         QueueRedraw();
     }
 
@@ -202,6 +320,11 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         DrawRect(new Rect2(-5f, gateHalfW - 4f, 10f, 10f), new Color("7c2d12"));
         DrawRect(new Rect2(-3f, gateHalfW - 2f, 6f, 6f), flameHot);
 
+        // 地面流动穿弹方向引导箭头（>> 提示队友往战旗里射）
+        DrawShootThroughChevrons(new Vector2(-16f, -gateHalfW * 0.45f), 32f, flameHot);
+        DrawShootThroughChevrons(new Vector2(-16f, 0f), 32f, flameHot);
+        DrawShootThroughChevrons(new Vector2(-16f, gateHalfW * 0.45f), 32f, flameHot);
+
         DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
         // 蓄能进度弧
@@ -223,10 +346,22 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         var bob = MathF.Sin(_animTime * 4.5f) * 3.5f;
         var pulse = 1f + 0.08f * MathF.Sin(_animTime * (flameInfused ? 10f : 7f));
 
-        // 折射作用光晕与蓄能环
-        DrawCircle(Vector2.Zero, radiusPx * 0.34f, new Color(purple.R, purple.G, purple.B, 0.14f + ChargeRatio * 0.16f));
-        DrawArc(Vector2.Zero, radiusPx * 0.34f * pulse, 0f, Mathf.Tau, 28,
-            new Color(pink.R, pink.G, pink.B, 0.55f + ChargeRatio * 0.35f), 2.0f);
+        // 折射作用真实捕获圈（严格 1.0 × radiusPx 对齐服务端子弹分裂判定范围，含巨化力场 1.35×）
+        DrawCircle(Vector2.Zero, radiusPx * 0.42f, new Color(purple.R, purple.G, purple.B, 0.14f + ChargeRatio * 0.16f));
+        const int catchSegs = 10;
+        var catchColor = flameInfused ? flameOrange : pink;
+        for (var i = 0; i < catchSegs; i++)
+        {
+            var a0 = _animTime * 0.85f + i * (Mathf.Tau / catchSegs);
+            var a1 = a0 + (Mathf.Tau / catchSegs) * 0.56f;
+            DrawArc(Vector2.Zero, radiusPx, a0, a1, 5,
+                new Color(catchColor.R, catchColor.G, catchColor.B, 0.62f + ChargeRatio * 0.25f), 2.0f);
+        }
+        for (var i = 0; i < 4; i++)
+        {
+            var dir = Vector2.FromAngle(i * (MathF.PI * 0.5f));
+            DrawLine(dir * radiusPx, dir * (radiusPx - 5f), new Color(catchColor.R, catchColor.G, catchColor.B, 0.82f), 2.0f);
+        }
 
         // Tier >= 2：烈焰×棱镜火奥充能态双色共鸣外环
         if (flameInfused)
@@ -333,6 +468,7 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
         var thunderGold = new Color("fde047");
         var sanctuaryGold = new Color("facc15");
         var sanctuarySynergy = IsSynergyActive(FieldKind.FieldConversionShield, Tier);
+        var thunderReady = IsConversionShieldThunderReady(ChargeRatio, Tier);
         var halfSpan = ConversionShieldHalfSpanRad;
         var arcRadius = ComputeConversionShieldArcRadiusPx(radiusPx);
         var pulse = 1f + 0.05f * MathF.Sin(_animTime * 8f);
@@ -346,28 +482,47 @@ public partial class BattleFieldView : Node2D, IBattleEntityView, IPoolable
                 new Color(sanctuaryGold.R, sanctuaryGold.G, sanctuaryGold.B, 0.30f), 11.0f);
         }
 
-        // 蓄能光晕
-        if (ChargeRatio > 0.05f)
+        // 蓄能光晕（对齐服务端 >= 50% 即进入雷电强化态）
+        if (ChargeRatio > 0.05f || thunderReady)
         {
-            var glowColor = (ChargeRatio >= 0.99f || sanctuarySynergy) ? thunderGold : shieldBlue;
+            var glowColor = thunderReady ? thunderGold : shieldBlue;
             DrawArc(Vector2.Zero, arcRadius + 4f, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
-                new Color(glowColor.R, glowColor.G, glowColor.B, 0.25f + ChargeRatio * 0.45f), 8.0f + ChargeRatio * 4.0f);
+                new Color(glowColor.R, glowColor.G, glowColor.B, 0.28f + ChargeRatio * 0.45f), 8.0f + ChargeRatio * 4.0f);
         }
 
         // 主弧形光壁
         DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan, _facingRadians + halfSpan, 20,
-            new Color(shieldBlue.R, shieldBlue.G, shieldBlue.B, 0.90f), sanctuarySynergy ? 6.0f : 5.0f);
+            new Color(shieldBlue.R, shieldBlue.G, shieldBlue.B, 0.90f), thunderReady ? 6.0f : 5.0f);
         DrawArc(Vector2.Zero, arcRadius, _facingRadians - halfSpan + 0.08f, _facingRadians + halfSpan - 0.08f, 20,
-            (ChargeRatio >= 0.99f || sanctuarySynergy) ? thunderGold : brightCyan, sanctuarySynergy ? 2.8f : 2.2f);
+            thunderReady ? thunderGold : brightCyan, thunderReady ? 2.8f : 2.2f);
 
         // 两端锚点菱晶
         foreach (var sign in new[] { -1f, 1f })
         {
             var a = _facingRadians + halfSpan * sign;
             var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * arcRadius;
-            DrawRect(new Rect2(p - new Vector2(4f, 4f), new Vector2(8f, 8f)), sanctuarySynergy ? sanctuaryGold : shieldBlue);
-            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), sanctuarySynergy ? Colors.White : brightCyan);
+            DrawRect(new Rect2(p - new Vector2(4f, 4f), new Vector2(8f, 8f)), thunderReady ? sanctuaryGold : shieldBlue);
+            DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), thunderReady ? Colors.White : brightCyan);
         }
+
+        // >= 50% 充能/圣域激活态：弧面跳动雷电火花提示穿盾附雷已就绪
+        if (thunderReady && !sanctuarySynergy)
+        {
+            for (var i = -1; i <= 1; i++)
+            {
+                var a = _facingRadians + i * (halfSpan * 0.48f) + MathF.Sin(_animTime * 9f + i * 2.1f) * 0.08f;
+                var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * arcRadius;
+                DrawRect(new Rect2(p - new Vector2(2f, 2f), new Vector2(4f, 4f)), thunderGold);
+            }
+        }
+
+        // 流动穿弹引导箭头
+        DrawSetTransform(Vector2.Zero, _facingRadians, Vector2.One);
+        var chevronColor = thunderReady ? thunderGold : brightCyan;
+        DrawShootThroughChevrons(new Vector2(arcRadius - 14f, -radiusPx * 0.38f), 26f, chevronColor);
+        DrawShootThroughChevrons(new Vector2(arcRadius - 12f, 0f), 26f, chevronColor);
+        DrawShootThroughChevrons(new Vector2(arcRadius - 14f, radiusPx * 0.38f), 26f, chevronColor);
+        DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
 
         // 圣域堡垒态：沿光盾内侧脉动金色圣徽节点
         if (sanctuarySynergy)

@@ -18,6 +18,7 @@ func TestD4ShouldOfferTalentWhitelist(t *testing.T) {
 		{1, 5}: true,
 		{2, 3}: true,
 		{2, 5}: true,
+		{3, 3}: true,
 	}
 	for major := uint32(1); major <= 3; major++ {
 		for minor := uint32(1); minor <= 5; minor++ {
@@ -349,8 +350,8 @@ func TestD4ThreeByFiveProgressionStagePortalAndVictory(t *testing.T) {
 	if len(bossesSeen) != 3 || bossesSeen[0] == bossesSeen[1] || bossesSeen[0] == bossesSeen[2] || bossesSeen[1] == bossesSeen[2] {
 		t.Fatalf("3 major stages must have 3 distinct bosses, got %v", bossesSeen)
 	}
-	if len(room.byUID[101].OwnedTalents) != 5 || len(room.byUID[102].OwnedTalents) != 5 {
-		t.Fatalf("players should own 5 talents after full 3x5 run: p1=%v p2=%v", room.byUID[101].OwnedTalents, room.byUID[102].OwnedTalents)
+	if len(room.byUID[101].OwnedTalents) != 6 || len(room.byUID[102].OwnedTalents) != 6 {
+		t.Fatalf("players should own 6 talents after full 3x5 run: p1=%v p2=%v", room.byUID[101].OwnedTalents, room.byUID[102].OwnedTalents)
 	}
 }
 
@@ -439,10 +440,10 @@ func TestD4TalentSelectSyncValidationAndSpectatorNonBlocking(t *testing.T) {
 				t.Fatalf("%s duplicate option %d in %v", name, id, opts)
 			}
 			seen[id] = true
-			if id >= 1 && id <= 7 {
+			if IsUniversalTalentID(id) {
 				hasUni = true
 			}
-			if id >= 8 && id <= 12 {
+			if IsCoopTalentID(id) {
 				hasCoop = true
 			}
 		}
@@ -456,7 +457,7 @@ func TestD4TalentSelectSyncValidationAndSpectatorNonBlocking(t *testing.T) {
 
 	// 找一个不在 p1 候选中的非法天赋 ID
 	invalidForP1 := uint32(1)
-	for id := uint32(1); id <= 12; id++ {
+	for id := uint32(1); id <= TalentCoopElementalAmmo; id++ {
 		inOpts := false
 		for _, o := range o1.OptionIds {
 			if o == id {

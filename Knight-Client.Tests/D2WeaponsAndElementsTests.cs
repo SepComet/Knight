@@ -38,7 +38,7 @@ public sealed class D2WeaponsAndElementsTests : IDisposable
     [Fact]
     public void ProtoV17_BeamEventElementStatusChargeRatioSlamAndNewCombos_RoundTrip()
     {
-        Assert.Equal(19u, NetworkClient.ProtoVersion);
+        Assert.Equal(21u, NetworkClient.ProtoVersion);
         Assert.Equal(79, (int)MsgId.MsgBeamEvent);
         Assert.Equal(MsgId.MsgBeamEvent, EnvelopeCodec.MsgIdFor<BeamEvent>());
         Assert.Equal(MsgId.MsgBeamEvent, EnvelopeCodec.ExpectedMsgId(Envelope.PayloadOneofCase.BeamEvent));

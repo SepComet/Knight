@@ -20,6 +20,7 @@ public partial class PlayerCamera : Camera2D
     [Export(PropertyHint.Range, "0,30,0.5")] public float MaxShakeOffset { get; set; } = 11f;
     [Export(PropertyHint.Range, "0,0.1,0.005")] public float MaxShakeRollRadians { get; set; } = 0.025f;
     [Export(PropertyHint.Range, "0.5,6,0.1")] public float TraumaDecay { get; set; } = 2.4f;
+    [Export(PropertyHint.Range, "0,0.3,0.01")] public float MaxZoomPunch { get; set; } = 0.16f;
 
     /// <summary>为 true 时由宿主（如 BattleWorld）在实体插值完成后显式调用 <see cref="StepFollow"/>，彻底消除跨节点帧序延迟。</summary>
     public bool ManualUpdate { get; set; }
@@ -28,6 +29,9 @@ public partial class PlayerCamera : Camera2D
     public bool UseMouseLookAhead { get; set; } = true;
 
     private Vector2 _lookAheadOffset;
+    private Vector2 _baseZoom = new(1.5f, 1.5f);
+    private float _zoomPunch;
+    private float _zoomPunchDecay = 5.5f;
     private float _trauma;
     private float _shakeTime;
     private bool _hasTargetPosition;
@@ -39,6 +43,7 @@ public partial class PlayerCamera : Camera2D
     {
         // 非手动驱动场景（如 PlayerSandbox）下确保在角色更新之后执行，避免 1 帧滞后。
         ProcessPriority = 10;
+        _baseZoom = Zoom.X > 0.01f && Zoom.Y > 0.01f ? Zoom : new Vector2(1.5f, 1.5f);
     }
 
     public const int UnboundedLimit = 10_000_000;
@@ -63,10 +68,32 @@ public partial class PlayerCamera : Camera2D
         _trauma = Math.Clamp(_trauma + amount, 0f, 1f);
     }
 
+    /// <summary>Triggers a transient additive zoom punch that decays exponentially back to base zoom.</summary>
+    public void AddZoomPunch(float amount, float decayRate = 5.5f)
+    {
+        if (!float.IsFinite(amount) || amount <= 0f)
+            return;
+        _zoomPunch = Math.Clamp(MathF.Max(_zoomPunch, amount), 0f, MaxZoomPunch);
+        _zoomPunchDecay = float.IsFinite(decayRate) && decayRate > 0.2f ? decayRate : 5.5f;
+    }
+
+    /// <summary>Pure decay step for zoom punch (unit-testable).</summary>
+    public static float StepZoomPunch(float currentPunch, float decayRate, float dt)
+    {
+        if (!float.IsFinite(currentPunch) || currentPunch <= 0.0005f)
+            return 0f;
+        var safeDecay = float.IsFinite(decayRate) && decayRate > 0.2f ? decayRate : 5.5f;
+        var safeDt = float.IsFinite(dt) ? Math.Clamp(dt, 0f, 0.1f) : 0f;
+        var next = currentPunch * MathF.Exp(-safeDecay * safeDt);
+        return next <= 0.0008f ? 0f : next;
+    }
+
     /// <summary>Immediately snaps camera to the current target without smoothing.</summary>
     public void SnapToTarget()
     {
         _lookAheadOffset = Vector2.Zero;
+        _zoomPunch = 0f;
+        Zoom = _baseZoom;
         if (IsInstanceValid(Target))
         {
             _lastTarget = Target;
@@ -81,6 +108,8 @@ public partial class PlayerCamera : Camera2D
     public void SnapToPosition(Vector2 worldPos)
     {
         _lookAheadOffset = Vector2.Zero;
+        _zoomPunch = 0f;
+        Zoom = _baseZoom;
         GlobalPosition = ClampToRoomBounds(worldPos);
         _hasTargetPosition = true;
         ResetSmoothing();
@@ -208,6 +237,10 @@ public partial class PlayerCamera : Camera2D
         }
 
         UpdateShake(dt);
+        _zoomPunch = StepZoomPunch(_zoomPunch, _zoomPunchDecay, dt);
+        var desiredZoom = _zoomPunch > 0f ? _baseZoom * (1f + _zoomPunch) : _baseZoom;
+        if (Zoom != desiredZoom)
+            Zoom = desiredZoom;
         ForceUpdateScroll();
     }
 
@@ -237,7 +270,7 @@ public partial class PlayerCamera : Camera2D
             return false;
         }
 
-        var zoom = Zoom;
+        var zoom = _baseZoom.X > 0.01f && _baseZoom.Y > 0.01f ? _baseZoom : Zoom;
         var safeZoomX = zoom.X > 0.01f ? zoom.X : 1f;
         var safeZoomY = zoom.Y > 0.01f ? zoom.Y : 1f;
         halfView = viewport.GetVisibleRect().Size / new Vector2(safeZoomX, safeZoomY) * 0.5f;

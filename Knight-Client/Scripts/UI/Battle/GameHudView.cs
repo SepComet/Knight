@@ -1342,6 +1342,38 @@ public partial class GameHudView : UIForm
                 });
             }
 
+            var synergyLegendBanner = new PanelContainer
+            {
+                Name = "SynergyLegendBanner",
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            synergyLegendBanner.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+            {
+                BgColor = new Color(0.06f, 0.08f, 0.14f, 0.88f),
+                BorderColor = new Color("334155"),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2,
+                AntiAliasing = false,
+                ContentMarginLeft = 12f,
+                ContentMarginRight = 12f,
+                ContentMarginTop = 6f,
+                ContentMarginBottom = 6f,
+            });
+            var synergyLegendLabel = new Label
+            {
+                Name = "SynergyLegendLabel",
+                Text = "元素反应：冰+火/雷 = 碎冰破甲  |  毒+火 = 爆燃传染  |  火+雷 = 过载眩晕    ·    队友场域：穿战旗附火  |  射棱镜分裂  |  穿金盾附雷",
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            synergyLegendLabel.AddThemeFontSizeOverride("font_size", 13);
+            synergyLegendLabel.AddThemeColorOverride("font_color", new Color("bae6fd"));
+            synergyLegendBanner.AddChild(synergyLegendLabel);
+            vbox.AddChild(synergyLegendBanner);
+
             var spectatorBanner = new PanelContainer
             {
                 Name = "TalentSpectatorBanner",

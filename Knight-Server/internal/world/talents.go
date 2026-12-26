@@ -3,12 +3,13 @@ package world
 import (
 	"log"
 	"math/rand/v2"
+	"sort"
 	"time"
 
 	knight "knight-server/protogen"
 )
 
-// D4 局内构筑：12 个局内天赋 ID（1..7 通用流派，8..12 多人专属）与权威数值常量。
+// D4 局内构筑：18 个局内天赋 ID（1..7 & 13..16 通用流派，8..12 & 17..18 多人专属）与权威数值常量。
 const (
 	TalentBulletBounce     uint32 = 1  // 子弹反弹+1：远程子弹 BounceLeft += 1
 	TalentCritEnergy       uint32 = 2  // 暴击回蓝：暴击命中敌怪回 +4 能量（0.25s 节流）
@@ -22,6 +23,14 @@ const (
 	TalentAssistShield     uint32 = 10 // 协战护盾：队友击杀敌怪（或自己击杀）恢复 +6 护盾（1.0s 节流）
 	TalentReviveFury       uint32 = 11 // 浴火救援：成功救援队友或被拉起后，双方均获 5.0s 狂暴（HasteBuff & ShadowBoost）
 	TalentTeamVitalAura    uint32 = 12 // 战术补给：进入新小关或清完战斗房时，全队存活玩家额外恢复 +15 护盾与 +20 能量
+
+	// 高显性质变天赋（ID 13..16 通用流派，ID 17..18 多人专属）
+	TalentMultiShot         uint32 = 13 // 多重火力：散射+2弹丸/扇角×1.20，单发远程与光束额外分裂1道65%伤害副弹道
+	TalentSwordWave         uint32 = 14 // 剑气纵横：每次近战斩出6.0u穿透2的65%伤害剑气；近场域升级三道扇形剑气
+	TalentElementalCatalyst uint32 = 15 // 元素剧变：跨元素反应范围与伤害+35%；击杀带异常敌人引发2.8u元素瘟疫新星
+	TalentThunderPulse      uint32 = 16 // 雷霆脉动：施放主动技能向4.5u内最多3敌劈下28伤+3s感电雷弧
+	TalentGiantFields       uint32 = 17 // 巨化力场：部署交互物范围×1.35、持续时间+2.0s
+	TalentCoopElementalAmmo uint32 = 18 // 元素共鸣弹：靠近5.0u队友或子弹穿队友交互物时无属性攻击自动轮流附魔火/冰/雷
 
 	talentOfferCount                   int     = 3
 	talentSelectTimeoutSec             float32 = 15.0
@@ -54,6 +63,30 @@ const (
 	talentReviveFuryDurationSec     float32 = 5.0
 	talentTeamVitalShieldGain       int32   = 15
 	talentTeamVitalEnergyGain       int32   = 20
+
+	talentMultiShotExtraPellets    int     = 2
+	talentMultiShotSpreadMult      float32 = 1.20
+	talentMultiShotMinSpreadDeg    float32 = 16.0
+	talentMultiShotTwinAngleDeg    float32 = 3.5
+	talentMultiShotBeamAngleDeg    float32 = 5.0
+	talentMultiShotTwinDmgMult     float64 = 0.65
+	talentSwordWaveRange           float32 = 6.0
+	talentSwordWaveSpeed           float32 = 17.0
+	talentSwordWaveRadius          float32 = 0.30
+	talentSwordWavePierce          int     = 2
+	talentSwordWaveDmgMult         float64 = 0.65
+	talentSwordWaveFanAngleDeg     float32 = 14.0
+	talentSwordWaveFieldRangeBonus float32 = 1.5
+	talentCatalystReactionMult     float32 = 1.35
+	talentCatalystNovaRadius       float32 = 2.8
+	talentCatalystNovaDamage       int32   = 22
+	talentThunderPulseRadius       float32 = 4.5
+	talentThunderPulseMaxTargets   int     = 3
+	talentThunderPulseDamage       int32   = 28
+	talentThunderPulseShockSec     float32 = 3.0
+	talentGiantFieldsRadiusMult    float32 = 1.35
+	talentGiantFieldsDurationBonus float32 = 2.0
+	talentCoopAmmoAllyRadius       float32 = 5.0
 )
 
 var (
@@ -65,6 +98,10 @@ var (
 		TalentShieldShockwave,
 		TalentMaxVitality,
 		TalentSkillHaste,
+		TalentMultiShot,
+		TalentSwordWave,
+		TalentElementalCatalyst,
+		TalentThunderPulse,
 	}
 	coopTalentPool = []uint32{
 		TalentCoopAuraHaste,
@@ -72,22 +109,38 @@ var (
 		TalentAssistShield,
 		TalentReviveFury,
 		TalentTeamVitalAura,
+		TalentGiantFields,
+		TalentCoopElementalAmmo,
 	}
 )
 
-// IsValidTalentID 判断天赋 ID 是否位于合法 1..12 范围。
+// IsValidTalentID 判断天赋 ID 是否位于合法 1..18 范围。
 func IsValidTalentID(id uint32) bool {
-	return id >= TalentBulletBounce && id <= TalentTeamVitalAura
+	return id >= TalentBulletBounce && id <= TalentCoopElementalAmmo
+}
+
+// IsUniversalTalentID 判断天赋 ID 是否属于通用流派（1..7 & 13..16）。
+func IsUniversalTalentID(id uint32) bool {
+	return (id >= TalentBulletBounce && id <= TalentSkillHaste) ||
+		(id >= TalentMultiShot && id <= TalentThunderPulse)
+}
+
+// IsCoopTalentID 判断天赋 ID 是否属于多人专属流派（8..12 & 17..18）。
+func IsCoopTalentID(id uint32) bool {
+	return (id >= TalentCoopAuraHaste && id <= TalentTeamVitalAura) ||
+		(id >= TalentGiantFields && id <= TalentCoopElementalAmmo)
 }
 
 // ShouldOfferTalent 精确判断刚完成 (majorStage, minorStage) 后是否触发三选一局内天赋。
-// 仅在 1-1、1-3、1-5、2-3、2-5 返回 true；其余小关返回 false（全员进门后直接推进，零弹窗）。
+// 仅在 1-1、1-3、1-5、2-3、2-5、3-3 返回 true；其余小关返回 false（全员进门后直接推进，零弹窗）。
 func ShouldOfferTalent(majorStage, minorStage uint32) bool {
 	switch majorStage {
 	case 1:
 		return minorStage == 1 || minorStage == 3 || minorStage == 5
 	case 2:
 		return minorStage == 3 || minorStage == 5
+	case 3:
+		return minorStage == 3
 	default:
 		return false
 	}
@@ -649,5 +702,85 @@ func (r *Room) applyTeamVitalAura() {
 		}
 		p.RestoreShield(talentTeamVitalShieldGain)
 		p.RestoreEnergy(talentTeamVitalEnergyGain)
+	}
+}
+
+// nextCoopCycleElement 按火 → 冰 → 雷顺序轮换返回单元素位（供元素法杖/共鸣弹共享）。
+func (r *Room) nextCoopCycleElement(p *PlayerEntity) uint32 {
+	if p == nil {
+		return uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN)
+	}
+	cycle := [3]uint32{
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN),
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE),
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK),
+	}
+	elem := cycle[p.ElementCycleIdx%uint32(len(cycle))]
+	p.ElementCycleIdx++
+	return elem
+}
+
+// tryImbueCoopElementFromField 天赋 18（元素共鸣弹）：无属性友方子弹穿过队友可部署交互物时轮流附魔火/冰/雷。
+func (r *Room) tryImbueCoopElementFromField(proj *ProjectileEntity, f *FieldEntity) {
+	if proj == nil || f == nil || !proj.FromPlayer || proj.IsHealBolt || proj.ElementType != 0 {
+		return
+	}
+	if f.OwnerUID == 0 || f.OwnerUID == proj.OwnerUID || !isAllyDeployableField(f.Kind) {
+		return
+	}
+	shooter, ok := r.byUID[proj.OwnerUID]
+	if !ok || shooter == nil || !shooter.HasTalent(TalentCoopElementalAmmo) {
+		return
+	}
+	proj.ElementType = r.nextCoopCycleElement(shooter)
+}
+
+// tryTriggerSkillThunderPulse 天赋 16（雷霆脉动）：施放主动技能瞬间向 4.5u 内最多 3 名最近敌怪劈下雷弧。
+func (r *Room) tryTriggerSkillThunderPulse(p *PlayerEntity) {
+	if r.phase == phaseClosed || p == nil || !p.Alive || p.Downed || !p.HasTalent(TalentThunderPulse) {
+		return
+	}
+	type targetCand struct {
+		enemy *EnemyEntity
+		d2    float32
+	}
+	maxR2 := talentThunderPulseRadius * talentThunderPulseRadius
+	cands := make([]targetCand, 0, 4)
+	for _, e := range r.enemies {
+		if !e.Alive {
+			continue
+		}
+		if d2 := distSq(p.Pos, e.Pos); d2 <= maxR2 {
+			cands = append(cands, targetCand{enemy: e, d2: d2})
+		}
+	}
+	if len(cands) == 0 {
+		return
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		if cands[i].d2 != cands[j].d2 {
+			return cands[i].d2 < cands[j].d2
+		}
+		return cands[i].enemy.EntityID < cands[j].enemy.EntityID
+	})
+	if len(cands) > talentThunderPulseMaxTargets {
+		cands = cands[:talentThunderPulseMaxTargets]
+	}
+
+	dmg := r.calcPlayerDamage(p, talentThunderPulseDamage)
+	for _, c := range cands {
+		if r.phase == phaseClosed {
+			return
+		}
+		if !c.enemy.Alive {
+			continue
+		}
+		r.broadcastComboEvent(knight.ComboEventKind_COMBO_SHOCK_CHAIN, p.Pos, talentThunderPulseRadius, p.EntityID, c.enemy.EntityID)
+		r.damageEnemyWithOptions(p.EntityID, p.UID, c.enemy, dmg, c.enemy.Pos, damageEnemyOptions{
+			TriggerHitMarks: false,
+		})
+		if c.enemy.Alive {
+			r.applyEnemyShock(c.enemy, p.EntityID, p.UID, talentThunderPulseShockSec)
+		}
 	}
 }

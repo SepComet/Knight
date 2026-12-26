@@ -77,7 +77,7 @@ public sealed class TriStatResourceTests
     [Fact]
     public void ProtoVersion_Is13_AndTriStatMessagesRoundTrip()
     {
-        Assert.Equal(19u, NetworkClient.ProtoVersion);
+        Assert.Equal(21u, NetworkClient.ProtoVersion);
 
         var snapshot = new Snapshot
         {

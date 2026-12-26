@@ -15,7 +15,7 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTO_VERSION = 19
+PROTO_VERSION = 21
 
 # MsgId numbers and Envelope tags are independent wire namespaces; preserve both.
 MESSAGES = {

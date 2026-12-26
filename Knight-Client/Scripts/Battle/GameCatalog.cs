@@ -464,11 +464,52 @@ public static class GameCatalog
         if (elementType <= 0)
             return "";
         var mask = (uint)elementType;
-        if ((mask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u) return "灼烧";
-        if ((mask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u) return "冰冻";
-        if ((mask & (uint)ElementStatusFlag.ElementStatusShock) != 0u) return "感电";
-        if ((mask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u) return "中毒";
-        return "";
+        var hasBurn = (mask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u;
+        var hasFreeze = (mask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u;
+        var hasShock = (mask & (uint)ElementStatusFlag.ElementStatusShock) != 0u;
+        var hasPoison = (mask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u;
+
+        var count = (hasBurn ? 1 : 0) + (hasFreeze ? 1 : 0) + (hasShock ? 1 : 0) + (hasPoison ? 1 : 0);
+        if (count == 0)
+            return "";
+        if (count == 1)
+        {
+            if (hasBurn) return "灼烧";
+            if (hasFreeze) return "冰冻";
+            if (hasShock) return "感电";
+            return "中毒";
+        }
+
+        var parts = new List<string>(count);
+        if (hasBurn) parts.Add("火");
+        if (hasFreeze) parts.Add("冰");
+        if (hasShock) parts.Add("雷");
+        if (hasPoison) parts.Add("毒");
+        return string.Join("/", parts);
+    }
+
+    public static string FormatElementSynergyHint(int elementType)
+    {
+        if (elementType <= 0)
+            return "";
+
+        var mask = (uint)elementType;
+        const uint burn = (uint)ElementStatusFlag.ElementStatusBurn;
+        const uint freeze = (uint)ElementStatusFlag.ElementStatusFreeze;
+        const uint shock = (uint)ElementStatusFlag.ElementStatusShock;
+        const uint poison = (uint)ElementStatusFlag.ElementStatusPoison;
+
+        if ((mask & (burn | freeze | shock)) == (burn | freeze | shock))
+            return "三色轮射：自带火/冰/雷法球，单人即可触发【碎冰破甲】与【雷火过载】";
+
+        return mask switch
+        {
+            burn => "元素联动：火+冰=碎冰破甲 · 火+毒=爆燃传染 · 火+雷=过载眩晕",
+            freeze => "元素联动：冰+火/雷 触发【超导碎冰】范围破甲易伤",
+            shock => "元素联动：雷+冰 触发【超导碎冰】破甲 · 雷+火 触发【雷火过载】眩晕",
+            poison => "元素联动：毒+火 触发【剧毒爆燃】引爆并传染周围敌军",
+            _ => "元素联动：命中异色元素异常目标可触发跨元素剧变爆发",
+        };
     }
 
     /// <summary>刺客暗影残像移速加成倍率（与服务端 ShadowBoost 1.2x 对齐）。</summary>

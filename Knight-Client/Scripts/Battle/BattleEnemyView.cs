@@ -1,10 +1,53 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Godot;
 using SepCore.Definition;
 using SepCore.Runtime.ObjectPool;
 
 namespace SepCore.Battle;
+
+/// <summary>敌怪头顶像素元素附着徽章类别（严格不含 Stun，Stun 已有旋转像素星）。</summary>
+public enum EnemyElementBadgeKind
+{
+    Burn = 1,
+    Freeze = 2,
+    Shock = 3,
+    Poison = 4,
+}
+
+/// <summary>敌怪头顶元素附着徽章与可反应预备态解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class EnemyElementBadgeResolver
+{
+    public static IReadOnlyList<EnemyElementBadgeKind> ResolveBadges(uint elementStatusMask)
+    {
+        if (elementStatusMask == 0u)
+            return Array.Empty<EnemyElementBadgeKind>();
+
+        var badges = new List<EnemyElementBadgeKind>(4);
+        if ((elementStatusMask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u)
+            badges.Add(EnemyElementBadgeKind.Burn);
+        if ((elementStatusMask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u)
+            badges.Add(EnemyElementBadgeKind.Freeze);
+        if ((elementStatusMask & (uint)ElementStatusFlag.ElementStatusShock) != 0u)
+            badges.Add(EnemyElementBadgeKind.Shock);
+        if ((elementStatusMask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u)
+            badges.Add(EnemyElementBadgeKind.Poison);
+        return badges;
+    }
+
+    public static bool IsReactionPrimed(uint elementStatusMask)
+    {
+        var burn = (elementStatusMask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u;
+        var freeze = (elementStatusMask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u;
+        var shock = (elementStatusMask & (uint)ElementStatusFlag.ElementStatusShock) != 0u;
+        var poison = (elementStatusMask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u;
+
+        return (freeze && (burn || shock))
+            || (poison && burn)
+            || (burn && shock);
+    }
+}
 
 /// <summary>敌怪元素异常、眩晕与信号枪暴击标记的纯视觉解析结果（纯 C#，可直接单元测试，严格零伤害数字）。</summary>
 public readonly record struct ElementStatusVisualState(
@@ -392,8 +435,9 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         }
 
         var hasDualMark = (MarkMask & GameCatalog.MarkFlagShadowRift) != 0;
+        var badgeLift = EnemyElementBadgeResolver.ResolveBadges(ElementStatusMask).Count > 0 ? 12f : 0f;
         var maxStacks = hasDualMark ? GameCatalog.WeaknessBeaconChainMaxStacks : GameCatalog.WeaknessBeaconMaxStacks;
-        _markStackLabel.Position = new Vector2(-28f, -RadiusPixels - 34f);
+        _markStackLabel.Position = new Vector2(-28f, -RadiusPixels - 34f - badgeLift);
         _markStackLabel.Text = $"{Math.Min(MarkStacks, maxStacks)}/{maxStacks}";
         _markStackLabel.AddThemeColorOverride("font_color", hasDualMark ? new Color("e879f9") : new Color("fde047"));
         _markStackLabel.Visible = true;
@@ -475,14 +519,36 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             {
                 var status = ElementStatusVisualResolver.Resolve(ElementStatusMask, MarkMask);
                 var pulse = 0.5f + 0.5f * MathF.Sin(_phasePulseTime * 2.2f);
-                if (status.Freeze)
-                    baseModulate = baseModulate.Lerp(new Color("7dd3fc"), 0.42f);
-                else if (status.Poison)
-                    baseModulate = baseModulate.Lerp(new Color("86efac"), 0.40f);
-                else if (status.Burn)
-                    baseModulate = baseModulate.Lerp(new Color("fb923c"), 0.25f + 0.22f * pulse);
-                else if (status.Shock)
-                    baseModulate = baseModulate.Lerp(new Color("cffafe"), 0.25f + 0.20f * pulse);
+                var activeTintCount = (status.Freeze ? 1 : 0)
+                    + (status.Poison ? 1 : 0)
+                    + (status.Burn ? 1 : 0)
+                    + (status.Shock ? 1 : 0);
+                if (activeTintCount == 1)
+                {
+                    if (status.Freeze)
+                        baseModulate = baseModulate.Lerp(new Color("7dd3fc"), 0.42f);
+                    else if (status.Poison)
+                        baseModulate = baseModulate.Lerp(new Color("86efac"), 0.40f);
+                    else if (status.Burn)
+                        baseModulate = baseModulate.Lerp(new Color("fb923c"), 0.25f + 0.22f * pulse);
+                    else if (status.Shock)
+                        baseModulate = baseModulate.Lerp(new Color("a5b4fc"), 0.28f + 0.20f * pulse);
+                }
+                else if (activeTintCount >= 2)
+                {
+                    Span<Color> palette = stackalloc Color[4];
+                    var pIdx = 0;
+                    if (status.Freeze) palette[pIdx++] = new Color("7dd3fc");
+                    if (status.Poison) palette[pIdx++] = new Color("86efac");
+                    if (status.Burn) palette[pIdx++] = new Color("fb923c");
+                    if (status.Shock) palette[pIdx++] = new Color("a5b4fc");
+                    var cyc = (_phasePulseTime * 0.85f) % pIdx;
+                    var i0 = (int)cyc;
+                    var i1 = (i0 + 1) % pIdx;
+                    var frac = cyc - i0;
+                    var shimmer = palette[i0].Lerp(palette[i1], frac);
+                    baseModulate = baseModulate.Lerp(shimmer, 0.36f + 0.14f * pulse);
+                }
             }
 
             if (BossMechFlags != 0 && Alive)
@@ -541,10 +607,11 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             DrawRect(new Rect2(-half, -half, half * 2f, half * 2f), bodyColor);
         }
 
-        // 精英怪头顶三尖像素金冠 + 2 颗缓慢升起的金粒子（有共享标记时上移避让）
+        // 精英怪头顶三尖像素金冠 + 2 颗缓慢升起的金粒子（有共享标记或元素徽章时上移避让）
         if (overlay.ShowEliteCrown)
         {
-            var crownY = Snap2(-RadiusPixels - (MarkMask != 0 ? 28f : 12f));
+            var badgeLift = EnemyElementBadgeResolver.ResolveBadges(ElementStatusMask).Count > 0 ? 12f : 0f;
+            var crownY = Snap2(-RadiusPixels - (MarkMask != 0 ? 28f : 12f) - badgeLift);
             var backing = new Color("14161f", 0.96f);
             var gold = new Color("facc15");
             var tip = new Color("fef08a");
@@ -594,6 +661,7 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         if (overlay.ShowInvulnerableHex)
             DrawInvulnerableShield();
         DrawElementStatuses();
+        DrawElementStatusBadges();
         DrawSharedMarks();
     }
 
@@ -675,17 +743,27 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             }
         }
 
-        // 3. BossMechVulnerable (8)：头顶阶梯像素破防徽章 + 四角 2px 易伤刻度（纯视觉，零伤害数字）
+        // 3. BossMechVulnerable (8)：头顶 12×12 像素裂盾破防图标 + 四角 2px 易伤刻度（纯视觉，零伤害数字）
         if (overlay.ShowVulnerableCrown)
         {
             var purple = new Color("c084fc");
             var gold = new Color("facc15");
             var bright = new Color("fef08a");
-            var crownY = Snap2(-RadiusPixels - 14f - (pulse > 0.6f ? 2f : 0f));
+            var crack = new Color("0f172a");
+            var extraLift = EnemyElementBadgeResolver.ResolveBadges(ElementStatusMask).Count > 0 ? 12f : 0f;
+            var crownY = Snap2(-RadiusPixels - 14f - extraLift - (pulse > 0.6f ? 2f : 0f));
 
-            DrawPixelSquare(new Vector2(0f, crownY), 8f, purple);
-            DrawPixelSquare(new Vector2(0f, crownY), 4f, gold);
-            DrawRect(new Rect2(-2f, crownY - 2f, 2f, 2f), bright);
+            // 12×12 裂盾外框与盾体（仅 DrawRect，零圆形）
+            DrawRect(new Rect2(-6f, crownY - 6f, 12f, 8f), purple);
+            DrawRect(new Rect2(-4f, crownY + 2f, 8f, 4f), purple);
+            DrawRect(new Rect2(-4f, crownY - 4f, 8f, 6f), gold);
+            DrawRect(new Rect2(-2f, crownY + 2f, 4f, 2f), gold);
+
+            // 锯齿竖向裂纹 + 破甲亮斑
+            DrawRect(new Rect2(0f, crownY - 6f, 2f, 4f), crack);
+            DrawRect(new Rect2(-2f, crownY - 2f, 2f, 4f), crack);
+            DrawRect(new Rect2(0f, crownY + 2f, 2f, 4f), crack);
+            DrawRect(new Rect2(2f, crownY - 4f, 2f, 2f), bright);
 
             var corner = MathF.Max(8f, Snap2(RadiusPixels * 1.1f));
             foreach (var sx in new[] { -1f, 1f })
@@ -812,12 +890,12 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
             }
         }
 
-        // 4. 感电 (Shock=4)：2 条闪烁锯齿电弧（顶点 2px 对齐，加粗外 3.0 / 内 2.0）
+        // 4. 感电 (Shock=4)：2 条闪烁电光紫蓝锯齿电弧（与冰冻冰青色彻底拉开，顶点 2px 对齐）
         if (status.Shock)
         {
             var flickerStep = (int)(t * 3.2f);
-            var cyan = new Color("38bdf8", 0.94f);
-            var bright = new Color("f0f9ff", 0.98f);
+            var electricViolet = new Color("818cf8", 0.96f);
+            var bright = new Color("f5d0fe", 0.98f);
             for (var b = 0; b < 2; b++)
             {
                 var a0 = (flickerStep * 1.7f + b * MathF.PI) % Mathf.Tau;
@@ -834,9 +912,9 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
                 var p2 = new Vector2(Snap2(p2Raw.X), Snap2(p2Raw.Y));
                 var p3 = new Vector2(Snap2(p3Raw.X), Snap2(p3Raw.Y));
 
-                DrawLine(p0, p1, cyan, 3.0f);
-                DrawLine(p1, p2, cyan, 3.0f);
-                DrawLine(p2, p3, cyan, 3.0f);
+                DrawLine(p0, p1, electricViolet, 3.0f);
+                DrawLine(p1, p2, electricViolet, 3.0f);
+                DrawLine(p2, p3, electricViolet, 3.0f);
                 DrawLine(p0, p1, bright, 2.0f);
                 DrawLine(p1, p2, bright, 2.0f);
                 DrawLine(p2, p3, bright, 2.0f);
@@ -872,12 +950,70 @@ public partial class BattleEnemyView : Node2D, IBattleEntityView, IPoolable
         DrawRect(new Rect2(cx - 1f, cy - 1f, 2f, 2f), core);
     }
 
+    private void DrawElementStatusBadges()
+    {
+        var badges = EnemyElementBadgeResolver.ResolveBadges(ElementStatusMask);
+        if (badges.Count == 0)
+            return;
+
+        var primed = EnemyElementBadgeResolver.IsReactionPrimed(ElementStatusMask);
+        var pulse = 0.5f + 0.5f * MathF.Sin(_phasePulseTime * 2.6f);
+        var plateBg = new Color("0f172a", 0.92f);
+        var primedEdge = new Color("fde047", 0.70f + 0.28f * pulse);
+        const float pitch = 12f;
+        var startX = -((badges.Count - 1) * pitch) * 0.5f;
+        var badgeY = Snap2(-RadiusPixels - 12f);
+
+        for (var i = 0; i < badges.Count; i++)
+        {
+            var cx = Snap2(startX + i * pitch);
+            if (primed)
+                DrawRect(new Rect2(cx - 6f, badgeY - 6f, 12f, 12f), primedEdge);
+            DrawRect(new Rect2(cx - 5f, badgeY - 5f, 10f, 10f), plateBg);
+
+            switch (badges[i])
+            {
+                case EnemyElementBadgeKind.Burn:
+                    DrawRect(new Rect2(cx - 3f, badgeY, 6f, 4f), new Color("ef4444"));
+                    DrawRect(new Rect2(cx - 2f, badgeY - 2f, 4f, 4f), new Color("f97316"));
+                    DrawRect(new Rect2(cx - 1f, badgeY - 4f, 2f, 2f), new Color("fef08a"));
+                    DrawRect(new Rect2(cx - 1f, badgeY, 2f, 2f), new Color("fef08a"));
+                    break;
+
+                case EnemyElementBadgeKind.Freeze:
+                    DrawRect(new Rect2(cx - 3f, badgeY - 1f, 6f, 2f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx - 1f, badgeY - 3f, 2f, 6f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx - 3f, badgeY - 3f, 2f, 2f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx + 1f, badgeY - 3f, 2f, 2f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx - 3f, badgeY + 1f, 2f, 2f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx + 1f, badgeY + 1f, 2f, 2f), new Color("38bdf8"));
+                    DrawRect(new Rect2(cx - 1f, badgeY - 1f, 2f, 2f), new Color("e0f2fe"));
+                    break;
+
+                case EnemyElementBadgeKind.Shock:
+                    DrawRect(new Rect2(cx, badgeY - 4f, 4f, 2f), new Color("818cf8"));
+                    DrawRect(new Rect2(cx - 2f, badgeY - 2f, 4f, 2f), new Color("818cf8"));
+                    DrawRect(new Rect2(cx - 2f, badgeY, 4f, 2f), new Color("818cf8"));
+                    DrawRect(new Rect2(cx - 4f, badgeY + 2f, 4f, 2f), new Color("818cf8"));
+                    DrawRect(new Rect2(cx - 1f, badgeY - 1f, 2f, 2f), new Color("fef08a"));
+                    break;
+
+                case EnemyElementBadgeKind.Poison:
+                    DrawRect(new Rect2(cx - 3f, badgeY - 2f, 6f, 4f), new Color("4ade80"));
+                    DrawRect(new Rect2(cx - 2f, badgeY + 2f, 4f, 2f), new Color("14532d"));
+                    DrawRect(new Rect2(cx - 2f, badgeY - 2f, 2f, 2f), new Color("dcfce7"));
+                    break;
+            }
+        }
+    }
+
     private void DrawSharedMarks()
     {
         if (MarkMask == 0)
             return;
 
-        var topCenter = new Vector2(0f, Snap2(-RadiusPixels - 14f));
+        var badgeLift = EnemyElementBadgeResolver.ResolveBadges(ElementStatusMask).Count > 0 ? 12f : 0f;
+        var topCenter = new Vector2(0f, Snap2(-RadiusPixels - 14f - badgeLift));
         var hasWeakness = (MarkMask & GameCatalog.MarkFlagWeaknessBeacon) != 0;
         var hasShadow = (MarkMask & GameCatalog.MarkFlagShadowRift) != 0;
         var hasFlare = (MarkMask & GameCatalog.MarkFlagFlareCrit) != 0;

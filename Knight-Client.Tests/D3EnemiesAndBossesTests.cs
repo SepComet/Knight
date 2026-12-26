@@ -34,7 +34,7 @@ public sealed class D3EnemiesAndBossesTests : IDisposable
     [Fact]
     public void ProtoV18_TelegraphHazardPoolBossMechFlagsAndD3Combos_RoundTrip()
     {
-        Assert.Equal(19u, NetworkClient.ProtoVersion);
+        Assert.Equal(21u, NetworkClient.ProtoVersion);
         Assert.Equal(80, (int)MsgId.MsgTelegraphEvent);
         Assert.Equal(MsgId.MsgTelegraphEvent, EnvelopeCodec.MsgIdFor<TelegraphEvent>());
         Assert.Equal(MsgId.MsgTelegraphEvent, EnvelopeCodec.ExpectedMsgId(Envelope.PayloadOneofCase.TelegraphEvent));

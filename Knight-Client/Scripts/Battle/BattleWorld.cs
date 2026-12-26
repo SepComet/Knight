@@ -133,12 +133,36 @@ public static class EntityLinkResolver
 /// <summary>
 /// 移动端自动瞄准候选实体过滤器（纯 C#，可脱离 Godot 单元测试）：
 /// - 跳过已死亡/零血实体；
+/// - 持有圣光医疗枪（ID=21 / FireModeMedic）时，纳入缺血或缺盾的存活站立远程队友（AutoAimTargetKind.Ally）；
 /// - 跳过处于无敌状态（StatusFlagInvulnerable）的敌怪/Boss（如虚空母巢 10s 水晶阶段），使触屏自动瞄准转锁 3 枚虚空水晶（203）；
 /// - 跳过重甲巨像掩体巨石（DestructibleConfigColossusBoulder = 204），防止触屏玩家误打己方掩体。
 /// </summary>
 public static class AutoAimCandidateFilter
 {
-    public static bool TryResolveTargetKind(EntityState? entity, out AutoAimTargetKind kind)
+    public static bool IsMedicAutoAimWeapon(uint weaponId)
+    {
+        if (weaponId == 21u)
+            return true;
+        return weaponId != 0u
+            && GameCatalog.IsLoaded
+            && GameCatalog.TryGetWeapon(weaponId, out var wp)
+            && wp.FireMode == GameCatalog.FireModeMedic;
+    }
+
+    public static float ComputeAllyVitalRatio(EntityState entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        var maxTotal = Math.Max(1, Math.Max(0, entity.MaxHp) + Math.Max(0, entity.MaxShield));
+        var curTotal = Math.Clamp(entity.Hp, 0, Math.Max(0, entity.MaxHp))
+            + Math.Clamp(entity.Shield, 0, Math.Max(0, entity.MaxShield));
+        return Math.Clamp((float)curTotal / maxTotal, 0f, 1f);
+    }
+
+    public static bool TryResolveTargetKind(
+        EntityState? entity,
+        out AutoAimTargetKind kind,
+        uint localWeaponId = 0u,
+        uint localPlayerEntityId = 0u)
     {
         kind = AutoAimTargetKind.None;
         if (entity == null)
@@ -147,6 +171,25 @@ public static class AutoAimCandidateFilter
         var alive = entity.State != EntityAnimState.AnimDead && entity.Hp > 0;
         if (!alive)
             return false;
+
+        if (entity.Type == EntityType.EntityPlayer)
+        {
+            if (!IsMedicAutoAimWeapon(localWeaponId)
+                || localPlayerEntityId == 0u
+                || entity.EntityId == localPlayerEntityId
+                || entity.State == EntityAnimState.AnimDowned)
+            {
+                return false;
+            }
+
+            var needsHeal = (entity.MaxHp > 0 && entity.Hp < entity.MaxHp)
+                || (entity.MaxShield > 0 && entity.Shield < entity.MaxShield);
+            if (!needsHeal)
+                return false;
+
+            kind = AutoAimTargetKind.Ally;
+            return true;
+        }
 
         if (entity.Type is EntityType.EntityEnemy or EntityType.EntityBoss)
         {
@@ -170,7 +213,9 @@ public static class AutoAimCandidateFilter
     public static void Collect(
         IEnumerable<EntityState> entities,
         Func<EntityState, Vector2> positionResolver,
-        List<AutoAimCandidate> destination)
+        List<AutoAimCandidate> destination,
+        uint localWeaponId = 0u,
+        uint localPlayerEntityId = 0u)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(positionResolver);
@@ -179,9 +224,10 @@ public static class AutoAimCandidateFilter
         destination.Clear();
         foreach (var entity in entities)
         {
-            if (!TryResolveTargetKind(entity, out var kind))
+            if (!TryResolveTargetKind(entity, out var kind, localWeaponId, localPlayerEntityId))
                 continue;
-            destination.Add(new AutoAimCandidate(entity.EntityId, kind, positionResolver(entity), Alive: true));
+            var vitalRatio = kind == AutoAimTargetKind.Ally ? ComputeAllyVitalRatio(entity) : 1.0f;
+            destination.Add(new AutoAimCandidate(entity.EntityId, kind, positionResolver(entity), Alive: true, HealthRatio: vitalRatio));
         }
     }
 }
@@ -251,6 +297,8 @@ public partial class BattleWorld : Node2D
     private PlayerCamera _camera = null!;
     private PackedScene? _playerScene;
     private BattleVfxAndAudio _vfx = null!;
+    private BattleFloorDecalLayer _decalLayer = null!;
+    private BattleAtmosphereDirector _atmosphere = null!;
     private CanvasLayer _nameTagLayer = null!;
     private AutoAimReticleOverlay? _reticleOverlay;
     private EntityLinkOverlay? _entityLinkOverlay;
@@ -285,6 +333,7 @@ public partial class BattleWorld : Node2D
     private float _insufficientEnergyHintTimer;
     private float _softHintTimer;
     private float _topBannerTimer;
+    private double _lastFieldPassChimeClock = -1.0;
     private bool _localDowned;
     private float _localDownedRatio;
     private float _localReviveRatio;
@@ -354,6 +403,8 @@ public partial class BattleWorld : Node2D
     public uint GetPlayerWeaponId(ulong uid) => _playerWeapons.TryGetValue(uid, out var wp) && wp > 0 ? wp : GameCatalog.DefaultWeaponId;
     public LocalPlayerInput? LocalInput => _localInput;
     public BattleMapDefinition ActiveMap => CurrentMap;
+    public BattleAtmosphereDirector Atmosphere => _atmosphere;
+    public BattleFloorDecalLayer FloorDecals => _decalLayer;
     public IReadOnlyDictionary<uint, IBattleEntityView> EntityViews => _entityViews;
     public bool DoorOpen => _session?.DoorOpen ?? false;
 
@@ -414,18 +465,26 @@ public partial class BattleWorld : Node2D
 
     public override void _Ready()
     {
-        RenderingServer.SetDefaultClearColor(new Color("101b25"));
+        RenderingServer.SetDefaultClearColor(new Color("0b131c"));
         _roomView = GetNode<BattleRoomView>("%RoomView");
         _entitiesRoot = GetNode<Node2D>("%EntitiesRoot");
         _camera = GetNode<PlayerCamera>("%PlayerCamera");
         _camera.ManualUpdate = true;
+        _decalLayer = new BattleFloorDecalLayer { Name = "BattleFloorDecalLayer" };
+        AddChild(_decalLayer);
         _vfx = new BattleVfxAndAudio { Name = "BattleVfxAndAudio" };
         AddChild(_vfx);
+        _atmosphere = new BattleAtmosphereDirector { Name = "BattleAtmosphereDirector" };
+        AddChild(_atmosphere);
         _nameTagLayer = new CanvasLayer { Name = "NameTagLayer", Layer = 5 };
         AddChild(_nameTagLayer);
         _reticleOverlay = new AutoAimReticleOverlay { Name = "AutoAimReticleOverlay" };
         AddChild(_reticleOverlay);
-        _entityLinkOverlay = new EntityLinkOverlay { Name = "EntityLinkOverlay" };
+        _entityLinkOverlay = new EntityLinkOverlay
+        {
+            Name = "EntityLinkOverlay",
+            SelfModulate = new Color(1.45f, 1.45f, 1.45f, 1f),
+        };
         AddChild(_entityLinkOverlay);
 
         if (EntityComponent.Instance != null)
@@ -538,6 +597,12 @@ public partial class BattleWorld : Node2D
         }
 
         UpdateEntityLinks((float)clampedDelta);
+        if (_atmosphere != null && IsInstanceValid(_atmosphere))
+        {
+            _atmosphere.StepFrame((float)clampedDelta, _camera, _entityViews, _localPlayerEntityId, _localResources, _localDowned);
+            if (_vfx != null && IsInstanceValid(_vfx))
+                _vfx.VisualFrozen = _atmosphere.IsVisualFrozen;
+        }
         UpdateNameTags();
 
         if (_hud != null)
@@ -685,12 +750,16 @@ public partial class BattleWorld : Node2D
         _mapLoader.Reset();
         if (_roomView != null && IsInstanceValid(_roomView))
             _roomView.ClearRoom();
+        _decalLayer?.ClearDecals();
+        _atmosphere?.ClearTransientState();
+        _atmosphere?.BindRoomProps(null);
         _localResources = BattleResourceState.Empty;
         _localGold = 0;
         _localSecondaryWeaponId = 0;
         _lastSkillModel = SkillHudModel.Default;
         _softHintTimer = 0f;
         _topBannerTimer = 0f;
+        _lastFieldPassChimeClock = -1.0;
         _localChargeRatio = 0f;
         _beamEventCount = 0;
         _lastBeamHitCount = 0;
@@ -1135,6 +1204,19 @@ public partial class BattleWorld : Node2D
             _camera.SetRoomBounds(CurrentMap.RoomBoundsGodot);
         }
         _roomView.ApplyDoors(_mapLoader.CurrentDoorsMask, DoorOpen);
+        RefreshBiomeAtmosphere();
+    }
+
+    private void RefreshBiomeAtmosphere()
+    {
+        if (_atmosphere == null || !IsInstanceValid(_atmosphere))
+            return;
+
+        var majorStage = _session?.MajorStage ?? 1u;
+        var role = EffectiveRoomRole;
+        _atmosphere.ApplyTheme(majorStage, role);
+        _roomView?.ApplyFloorTint(_atmosphere.CurrentTheme.FloorTint);
+        _atmosphere.BindRoomProps(_roomView?.RoomInstance);
     }
 
     private void OnRoomTransition(RoomTransition transition)
@@ -1177,6 +1259,7 @@ public partial class BattleWorld : Node2D
 
     private void OnFloorLayoutUpdated(FloorLayout layout)
     {
+        RefreshBiomeAtmosphere();
         UpdateHud(_localResources);
         PushDungeonProgressToHud();
     }
@@ -1505,6 +1588,7 @@ public partial class BattleWorld : Node2D
         view.GlobalPosition = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
         view.Configure(entity.ConfigId);
         view.UpdateEnhancement(entity.ProjectileEnhance, entity.EnhanceFlags);
+        view.UpdateElementMask(entity.ElementStatusMask);
         return view;
     }
 
@@ -1602,7 +1686,22 @@ public partial class BattleWorld : Node2D
             return;
         }
         else if (view is BattleProjectileView projEnhanceView)
+        {
+            var prevFlags = projEnhanceView.EnhanceFlags;
             projEnhanceView.UpdateEnhancement(entity.ProjectileEnhance, entity.EnhanceFlags);
+            projEnhanceView.UpdateElementMask(entity.ElementStatusMask);
+            var addedFlags = entity.EnhanceFlags & ~prevFlags
+                & ((uint)ProjectileEnhanceFlag.EnhanceFlagFlame
+                   | (uint)ProjectileEnhanceFlag.EnhanceFlagArcane
+                   | (uint)ProjectileEnhanceFlag.EnhanceFlagThunder);
+            if (addedFlags != 0u)
+            {
+                var playChime = _lastFieldPassChimeClock < 0.0 || (_syncClockSeconds - _lastFieldPassChimeClock) >= 0.07;
+                if (playChime)
+                    _lastFieldPassChimeClock = _syncClockSeconds;
+                _vfx.SpawnFieldPassSpark(projEnhanceView.GlobalPosition, addedFlags, playChime);
+            }
+        }
         else if (view is BattlePickupView shopView && entity.Type == EntityType.EntityShopStand)
         {
             if (shopView.ConfigId != entity.ShopItemConfigId || shopView.ShopPrice != entity.ShopPrice)
@@ -1849,7 +1948,14 @@ public partial class BattleWorld : Node2D
                         attackerPos);
 
                     if (despawnedEnemy.IsBoss)
-                        _camera.AddTrauma(0.26f);
+                    {
+                        _camera.AddTrauma(0.32f);
+                        _camera.AddZoomPunch(0.13f, 2.4f);
+                        _decalLayer?.SpawnDecal(BattleDecalKind.ScorchCrater, despawnedEnemy.GlobalPosition, scaleMultiplier: 1.45f, bypassThrottle: true);
+                        _atmosphere?.TriggerShockwave(despawnedEnemy.GlobalPosition, 260f, 0.52f, 0.026f, 0.28f);
+                        _atmosphere?.TriggerFlashLight(despawnedEnemy.GlobalPosition, new Color("fb923c"), 1.65f, 4.8f, 0.32f);
+                        _atmosphere?.TriggerHitstop(0.048f);
+                    }
                 }
             }
         }
@@ -1857,15 +1963,23 @@ public partial class BattleWorld : Node2D
         {
             despawnedPlayer.OnDespawn();
         }
+        else if (!_clearingEntities
+            && reason != DespawnReason.DespawnRoomCleanup
+            && view is BattleFieldView { FieldKind: FieldKind.FieldHazardPool } hazardField
+            && IsInstanceValid(hazardField))
+        {
+            _decalLayer?.SpawnDecal(BattleDecalKind.VenomStain, hazardField.GlobalPosition, scaleMultiplier: 1.15f);
+        }
 
         if (ShouldSpawnProjectileImpactVfx(_clearingEntities, reason)
             && view is BattleProjectileView projView && IsInstanceValid(projView))
         {
             var isExplosive = GameCatalog.TryGetProjectile(projView.ConfigId, out var projCfg) && projCfg.IsExplosiveVfx;
+            Vector2 impactGodotPos;
             if (hadProjectileTracker && projectileTracker != null)
             {
                 var impactWorldPos = projectileTracker.ResolveDespawnImpactWorldPosition(reason, CurrentCollision);
-                var impactGodotPos = CurrentMap.WorldToGodot(impactWorldPos.X, impactWorldPos.Y);
+                impactGodotPos = CurrentMap.WorldToGodot(impactWorldPos.X, impactWorldPos.Y);
                 var remainingDistPx = projView.GlobalPosition.DistanceTo(impactGodotPos);
                 if (reason == DespawnReason.DespawnLifetimeEnd && remainingDistPx is > 4f and <= 96f)
                 {
@@ -1885,7 +1999,28 @@ public partial class BattleWorld : Node2D
             }
             else
             {
-                _vfx.SpawnImpactEffect(projView.GlobalPosition, projView.CoreColor, isExplosive);
+                impactGodotPos = projView.GlobalPosition;
+                _vfx.SpawnImpactEffect(impactGodotPos, projView.CoreColor, isExplosive);
+            }
+
+            if (isExplosive || projView.ConfigId is 4u or 7u or 21u)
+            {
+                var isVenom = projView.ConfigId == 21u;
+                _decalLayer?.SpawnDecal(
+                    isVenom ? BattleDecalKind.VenomStain : BattleDecalKind.ScorchCrater,
+                    impactGodotPos,
+                    scaleMultiplier: projView.ConfigId == 4u ? 1.18f : 0.92f);
+                _atmosphere?.TriggerFlashLight(
+                    impactGodotPos,
+                    isVenom ? new Color("a3e635") : projView.CoreColor,
+                    energy: 1.05f,
+                    scale: 2.8f,
+                    durationSec: 0.16f);
+                _atmosphere?.TriggerShockwave(impactGodotPos, 110f, 0.30f, 0.012f, 0.14f);
+            }
+            else if (projView.ConfigId == 19u)
+            {
+                _decalLayer?.SpawnDecal(BattleDecalKind.FrostPatch, impactGodotPos, scaleMultiplier: 0.85f);
             }
         }
         else if (ShouldSpawnShopPurchaseVfx(_clearingEntities, reason)
@@ -1943,12 +2078,23 @@ public partial class BattleWorld : Node2D
         var godotPos = CurrentMap.WorldToGodot(damage.PosX, damage.PosY);
         var isLocalTarget = damage.TargetId == _localPlayerEntityId;
         var totalHit = Math.Max(0, damage.Damage) + Math.Max(0, damage.ShieldAbsorbed);
+        var feedback = DamageFeedbackResolver.Resolve(damage.DamageFlags, damage.IsCrit, isLocalTarget);
         if (totalHit > 0 || damage.Damage > 0)
-            _vfx.SpawnDamagePopup(godotPos, damage.Damage, isLocalTarget, damage.IsCrit, damage.ShieldAbsorbed);
+            _vfx.SpawnDamagePopup(godotPos, damage.Damage, isLocalTarget, damage.IsCrit, damage.ShieldAbsorbed, damage.DamageFlags);
 
-        if (isLocalTarget && totalHit > 0)
+        if (isLocalTarget && totalHit > 0 && feedback.TriggerCameraTrauma)
         {
-            _camera.AddTrauma(totalHit >= GameCatalog.Global.HeavyHitTraumaDamageThreshold ? 0.65f : 0.42f);
+            var isHeavyHit = totalHit >= GameCatalog.Global.HeavyHitTraumaDamageThreshold;
+            _camera.AddTrauma(isHeavyHit ? 0.65f : 0.42f);
+            if (isHeavyHit)
+            {
+                _atmosphere?.TriggerHitstop(0.035f);
+                _camera.AddZoomPunch(0.05f, 6.0f);
+            }
+        }
+        else if (damage.IsCrit && damage.Damage > 0 && feedback.TriggerFullHitFlash)
+        {
+            _atmosphere?.TriggerFlashLight(godotPos, new Color("fbbf24"), 0.75f, 2.0f, 0.10f);
         }
 
         if (isLocalTarget && damage.NewHp <= 0 && damage.Damage > 0)
@@ -1965,8 +2111,10 @@ public partial class BattleWorld : Node2D
         {
             if (targetView is BattleEnemyView enemyView)
             {
-                enemyView.TriggerHitFlash();
-                _camera.AddTrauma(0.14f);
+                if (feedback.TriggerFullHitFlash)
+                    enemyView.TriggerHitFlash();
+                if (feedback.TriggerCameraTrauma)
+                    _camera.AddTrauma(0.14f);
             }
             else if (targetView is BattleDestructibleView oreView)
             {
@@ -2031,6 +2179,12 @@ public partial class BattleWorld : Node2D
                 {
                     UpdateHud(_localResources);
                 }
+                var synergyHint = GameCatalog.FormatElementSynergyHint(GameCatalog.GetWeapon(picked.NewWeaponId).ElementType);
+                if (!string.IsNullOrEmpty(synergyHint))
+                {
+                    _softHintTimer = 3.0f;
+                    _hud?.SetSoftHint(new SoftHintHudModel(true, synergyHint, "bae6fd"));
+                }
             }
             if (_session != null)
             {
@@ -2073,7 +2227,13 @@ public partial class BattleWorld : Node2D
 
         var pos = CurrentMap.WorldToGodot(skill.PosX, skill.PosY);
         var rad = BattleMapDefinition.WorldDegreesToGodotRadians(skill.DirAngle);
+        var skillCfgForFx = GameCatalog.GetSkill(skill.SkillId);
         _vfx.SpawnSkillEffect(pos, rad, skill.SkillId);
+        _atmosphere?.TriggerFlashLight(pos, new Color(skillCfgForFx.VfxColorHex), 1.05f, 3.0f, 0.20f);
+        if (skill.SkillId == 1u)
+            _decalLayer?.SpawnDecal(BattleDecalKind.ScorchCrater, pos, scaleMultiplier: 0.78f, bypassThrottle: true);
+        else if (skill.SkillId == 3u)
+            _decalLayer?.SpawnDecal(BattleDecalKind.ArcaneScorch, pos, scaleMultiplier: 0.78f, bypassThrottle: true);
         _camera.AddTrauma(0.45f);
         if (_entityViews.TryGetValue(skill.CasterId, out var casterView) && casterView is PlayerMotor casterMotor)
         {
@@ -2127,7 +2287,14 @@ public partial class BattleWorld : Node2D
             swingSign,
             melee.EnhanceFlags);
         if (melee.AttackStyle == MeleeAttackStyle.MeleeStyleSlam)
+        {
             _camera.AddTrauma(0.32f);
+            _camera.AddZoomPunch(0.065f, 5.5f);
+            _decalLayer?.SpawnDecal(BattleDecalKind.QuakeCracks, vfxPos, scaleMultiplier: 1.15f, bypassThrottle: true);
+            _atmosphere?.TriggerShockwave(vfxPos, MathF.Max(96f, rangePx * 1.25f), 0.34f, 0.016f, 0.18f);
+            _atmosphere?.TriggerFlashLight(vfxPos, new Color("f59e0b"), 1.15f, 3.0f, 0.18f);
+            _atmosphere?.TriggerHitstop(0.038f);
+        }
         if (melee.DestroyedBullets > 0)
             _camera.AddTrauma(0.14f);
     }
@@ -2161,6 +2328,10 @@ public partial class BattleWorld : Node2D
         }
 
         _vfx.SpawnBeamEffect(startGodot, endGodot, beam.EnhanceFlags, isEnemyBeam, isBossBeam);
+        var beamPalette = BeamVfxResolver.Resolve(beam.EnhanceFlags, isEnemyBeam, isBossBeam);
+        var beamLightColor = new Color(beamPalette.MidColorHex);
+        _atmosphere?.TriggerFlashLight(startGodot, beamLightColor, isBossBeam ? 1.35f : 0.85f, isBossBeam ? 3.4f : 2.3f, 0.14f);
+        _atmosphere?.TriggerFlashLight(endGodot, new Color(beamPalette.SparkColorHex), isBossBeam ? 1.45f : 0.95f, isBossBeam ? 3.8f : 2.6f, 0.16f);
 
         if (_entityViews.TryGetValue(beam.AttackerId, out var attackerView) && attackerView is PlayerMotor attackerMotor)
         {
@@ -2168,7 +2339,10 @@ public partial class BattleWorld : Node2D
         }
 
         if (isBossBeam)
+        {
             _camera.AddTrauma(0.38f);
+            _camera.AddZoomPunch(0.05f, 4.8f);
+        }
         else if (!isEnemyBeam && beam.AttackerId == _localPlayerEntityId)
             _camera.AddTrauma(beam.HitCount > 0 ? 0.22f : WeaponShotFeedbackResolver.ResolveBaseShotTrauma(beam.WeaponId));
         else if (isEnemyBeam && beam.HitCount > 0)
@@ -2244,6 +2418,7 @@ public partial class BattleWorld : Node2D
         }
 
         _vfx.SpawnComboEffect(godotPos, radiusPx, combo.Kind, secondaryPos);
+        TriggerComboAtmosphereAndTether(combo, godotPos, radiusPx);
         if (combo.Kind is ComboEventKind.ComboFlamePrismStorm or ComboEventKind.ComboHiveCrystalsBroken)
             _camera.AddTrauma(0.38f);
         else if (combo.Kind is ComboEventKind.ComboSanctuaryBastion
@@ -2252,6 +2427,10 @@ public partial class BattleWorld : Node2D
             or ComboEventKind.ComboTwinShieldBreak
             or ComboEventKind.ComboChargerWallStun)
             _camera.AddTrauma(0.24f);
+        else if (combo.Kind is ComboEventKind.ComboElementShatter
+            or ComboEventKind.ComboElementVenomBlast
+            or ComboEventKind.ComboElementOverload)
+            _camera.AddTrauma(0.20f);
         else if (combo.Kind == ComboEventKind.ComboGravityPull)
             _camera.AddTrauma(0.14f);
 
@@ -2291,6 +2470,92 @@ public partial class BattleWorld : Node2D
             return;
         for (var i = 0; i < expired.Count; i++)
             _recentEnemyDespawnPositions.Remove(expired[i]);
+    }
+
+    private void TriggerComboAtmosphereAndTether(ComboEvent combo, Vector2 godotPos, float radiusPx)
+    {
+        if (!ComboEventVfxResolver.TryResolve(combo.Kind, out var info))
+            return;
+
+        var primary = new Color(info.PrimaryColorHex);
+        var secondary = new Color(info.SecondaryColorHex);
+
+        switch (combo.Kind)
+        {
+            case ComboEventKind.ComboFlamePrismStorm:
+                _decalLayer?.SpawnDecal(BattleDecalKind.ScorchCrater, godotPos, scaleMultiplier: 1.30f, bypassThrottle: true);
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(140f, radiusPx * 1.35f), 0.44f, 0.022f, 0.24f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.50f, 4.4f, 0.26f);
+                _atmosphere?.TriggerHitstop(0.042f);
+                _camera.AddZoomPunch(0.085f, 4.5f);
+                break;
+
+            case ComboEventKind.ComboExecutionChain:
+            case ComboEventKind.ComboHiveCrystalsBroken:
+                _decalLayer?.SpawnDecal(BattleDecalKind.ArcaneScorch, godotPos, scaleMultiplier: 1.25f, bypassThrottle: true);
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(130f, radiusPx * 1.28f), 0.42f, 0.020f, 0.22f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.42f, 4.2f, 0.24f);
+                _atmosphere?.TriggerHitstop(0.040f);
+                _camera.AddZoomPunch(0.075f, 4.8f);
+                break;
+
+            case ComboEventKind.ComboSanctuaryBastion:
+            case ComboEventKind.ComboTwinShieldBreak:
+            case ComboEventKind.ComboTeamRevive:
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(110f, radiusPx * 1.15f), 0.36f, 0.014f, 0.18f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.22f, 3.6f, 0.22f);
+                break;
+
+            case ComboEventKind.ComboChargerWallStun:
+                _decalLayer?.SpawnDecal(BattleDecalKind.QuakeCracks, godotPos, scaleMultiplier: 1.10f, bypassThrottle: true);
+                _atmosphere?.TriggerShockwave(godotPos, 115f, 0.32f, 0.015f, 0.16f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.10f, 3.0f, 0.18f);
+                break;
+
+            case ComboEventKind.ComboElementShatter:
+                _decalLayer?.SpawnDecal(BattleDecalKind.FrostPatch, godotPos, scaleMultiplier: 1.20f);
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(105f, radiusPx * 1.15f), 0.30f, 0.015f, 0.18f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.25f, 3.4f, 0.18f);
+                break;
+
+            case ComboEventKind.ComboElementVenomBlast:
+                _decalLayer?.SpawnDecal(BattleDecalKind.VenomStain, godotPos, scaleMultiplier: 1.25f);
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(115f, radiusPx * 1.20f), 0.34f, 0.017f, 0.20f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.30f, 3.6f, 0.20f);
+                break;
+
+            case ComboEventKind.ComboElementOverload:
+                _decalLayer?.SpawnDecal(BattleDecalKind.ScorchCrater, godotPos, scaleMultiplier: 1.15f);
+                _atmosphere?.TriggerShockwave(godotPos, MathF.Max(112f, radiusPx * 1.18f), 0.32f, 0.018f, 0.19f);
+                _atmosphere?.TriggerFlashLight(godotPos, primary, 1.35f, 3.6f, 0.20f);
+                break;
+        }
+
+        if (combo.Kind is ComboEventKind.ComboFlamePrismStorm
+            or ComboEventKind.ComboSanctuaryBastion
+            or ComboEventKind.ComboExecutionChain
+            or ComboEventKind.ComboTeamRevive)
+        {
+            var actorPos = ResolveEntityVisualGodotPos(combo.ActorId);
+            Vector2? partnerPos = null;
+            if (combo.TargetId != 0u && combo.TargetId != combo.ActorId)
+            {
+                if (_entityViews.TryGetValue(combo.TargetId, out var targetView)
+                    && targetView is BattleFieldView fieldView
+                    && fieldView.OwnerId != 0u
+                    && fieldView.OwnerId != combo.ActorId)
+                {
+                    partnerPos = ResolveEntityVisualGodotPos(fieldView.OwnerId);
+                }
+                else if (combo.Kind == ComboEventKind.ComboTeamRevive)
+                {
+                    partnerPos = ResolveEntityVisualGodotPos(combo.TargetId);
+                }
+            }
+
+            if (actorPos.HasValue)
+                _vfx?.SpawnCoopResonanceTether(actorPos.Value, godotPos, primary, secondary, partnerPos);
+        }
     }
 
     private void ShowTopBanner(string message, string colorHex, float durationSec)
@@ -2421,7 +2686,7 @@ public partial class BattleWorld : Node2D
 
         foreach (var entity in _session.Entities.Values)
         {
-            if (!AutoAimCandidateFilter.TryResolveTargetKind(entity, out var kind))
+            if (!AutoAimCandidateFilter.TryResolveTargetKind(entity, out var kind, _localWeaponId, _localPlayerEntityId))
                 continue;
 
             Vector2 godotPos;
@@ -2430,7 +2695,10 @@ public partial class BattleWorld : Node2D
             else
                 godotPos = CurrentMap.WorldToGodot(entity.PosX, entity.PosY);
 
-            _autoAimCandidates.Add(new AutoAimCandidate(entity.EntityId, kind, godotPos, Alive: true));
+            var vitalRatio = kind == AutoAimTargetKind.Ally
+                ? AutoAimCandidateFilter.ComputeAllyVitalRatio(entity)
+                : 1.0f;
+            _autoAimCandidates.Add(new AutoAimCandidate(entity.EntityId, kind, godotPos, Alive: true, HealthRatio: vitalRatio));
         }
 
         return _autoAimCandidates;
@@ -2788,6 +3056,8 @@ public partial class BattleWorld : Node2D
 
             if (_vfx != null && IsInstanceValid(_vfx))
                 _vfx.ClearTransientEffects();
+            _decalLayer?.ClearDecals();
+            _atmosphere?.ClearTransientState();
         }
         finally
         {
@@ -2840,9 +3110,12 @@ public partial class BattleWorld : Node2D
             if (!_hasTarget)
                 return;
 
-            var color = _targetKind == AutoAimTargetKind.Destructible
-                ? new Color("fbbf24")
-                : new Color("f87171");
+            var color = _targetKind switch
+            {
+                AutoAimTargetKind.Ally => new Color("4ade80"),
+                AutoAimTargetKind.Destructible => new Color("fbbf24"),
+                _ => new Color("f87171"),
+            };
             var radius = 20f + 2.5f * MathF.Sin(_pulse);
             DrawArc(_targetPos, radius, 0f, Mathf.Tau, 28, new Color(color.R, color.G, color.B, 0.9f), 2.2f);
             for (var i = 0; i < 4; i++)
@@ -2850,6 +3123,13 @@ public partial class BattleWorld : Node2D
                 var angle = i * Mathf.Pi * 0.5f + _pulse * 0.25f;
                 var dir = Vector2.FromAngle(angle);
                 DrawLine(_targetPos + dir * (radius - 4f), _targetPos + dir * (radius + 5f), color, 2.2f);
+            }
+            if (_targetKind == AutoAimTargetKind.Ally)
+            {
+                var crossCenter = _targetPos + new Vector2(0f, -radius - 9f);
+                var crossColor = new Color("dcfce7");
+                DrawLine(crossCenter + new Vector2(-4f, 0f), crossCenter + new Vector2(4f, 0f), crossColor, 2.2f);
+                DrawLine(crossCenter + new Vector2(0f, -4f), crossCenter + new Vector2(0f, 4f), crossColor, 2.2f);
             }
         }
     }

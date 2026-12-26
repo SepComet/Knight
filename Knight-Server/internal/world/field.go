@@ -204,6 +204,13 @@ func (r *Room) spawnField(f *FieldEntity) *FieldEntity {
 	if f == nil {
 		return nil
 	}
+	if isAllyDeployableField(f.Kind) {
+		if owner := r.fieldOwner(f); owner != nil && owner.HasTalent(TalentGiantFields) {
+			f.Radius *= talentGiantFieldsRadiusMult
+			f.Duration += talentGiantFieldsDurationBonus
+			f.MaxDuration += talentGiantFieldsDurationBonus
+		}
+	}
 	f.EntityID = r.allocEntityID()
 	r.fields = append(r.fields, f)
 	r.broadcastEntitySpawn([]*knight.EntityState{f.toProto()})
@@ -566,10 +573,16 @@ func (r *Room) isConversionShieldEnhanced(f *FieldEntity) bool {
 	return float32(f.AbsorbedDamage)/float32(conversionShieldFullAbsorb) >= conversionShieldEnhanceRatio
 }
 
-// tryEmitMeleeFieldWave 近战兼容交互物增幅：玩家靠近战旗(<=2.2u)或满能/圣域激活态光盾(<=2.2u)时，
-// 发射短程火焰剑气(5.5u, AOE, 战旗+1充能)、雷电穿透剑气(6.5u, 穿透2)或融合火雷剑气，并返回 EnhanceFlags。
+// tryEmitMeleeFieldWave 近战兼容交互物增幅与天赋 14（剑气纵横）：
+// - 靠近战旗(<=2.2u)或满能/圣域激活态光盾(<=2.2u)时发射火焰/雷电/融合剑气，并返回 EnhanceFlags；
+// - 持有天赋 14 且无场域增幅时，每次近战额外斩出 1 道 6.0u 穿透 2 的 65% 伤害奥术剑气（EnhanceFlags 返回 0）；
+// - 持有天赋 14 且有场域增幅时，升级主剑气射程 +1.5u、穿透 +1，并两侧各追加一道 ±14° 扇形剑气。
 func (r *Room) tryEmitMeleeFieldWave(p *PlayerEntity, w WeaponConfig, preLungePos, origin Vec2) uint32 {
-	if p == nil || len(r.fields) == 0 {
+	if p == nil {
+		return 0
+	}
+	hasSwordWave := p.HasTalent(TalentSwordWave)
+	if len(r.fields) == 0 && !hasSwordWave {
 		return 0
 	}
 	r2 := meleeFieldEnhanceRadius * meleeFieldEnhanceRadius
@@ -602,6 +615,19 @@ func (r *Room) tryEmitMeleeFieldWave(p *PlayerEntity, w WeaponConfig, preLungePo
 		flags |= uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
 	}
 	if flags == 0 {
+		if !hasSwordWave {
+			return 0
+		}
+		if len(r.projectiles)+len(r.pendingProjectiles) < maxRoomProjectiles {
+			waveDmg := ScaleDamage(r.calcPlayerDamage(p, w.Damage), talentSwordWaveDmgMult)
+			wave := r.createProjectileFull(p.EntityID, p.UID, true, ProjConfigSniper, origin, p.Facing, talentSwordWaveSpeed, talentSwordWaveRange, talentSwordWaveRadius, waveDmg, 0, talentSwordWavePierce, 0.25)
+			wave.EnhanceKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_ARCANE
+			wave.EnhanceFlags = uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
+			if p.HasTalent(TalentCoopElementalAmmo) && r.hasNearbyStandingAlly(p, talentCoopAmmoAllyRadius) {
+				wave.ElementType = r.nextCoopCycleElement(p)
+			}
+			r.broadcastEntitySpawn([]*knight.EntityState{wave.toProto()})
+		}
 		return 0
 	}
 
@@ -629,18 +655,39 @@ func (r *Room) tryEmitMeleeFieldWave(p *PlayerEntity, w WeaponConfig, preLungePo
 				waveKind = knight.ProjectileEnhanceKind_PROJ_ENHANCE_THUNDER
 			}
 		}
+		if hasSwordWave {
+			waveRange += talentSwordWaveFieldRangeBonus
+			wavePierce++
+		}
 
-		wave := r.createProjectileFull(p.EntityID, p.UID, true, ProjConfigPistol, origin, p.Facing, meleeWaveSpeed, waveRange, meleeWaveRadius, waveDmg, waveAOE, wavePierce, 0.25)
-		wave.EnhanceKind = waveKind
-		wave.EnhanceFlags = flags
-		wave.PassedFields = make(map[uint32]struct{}, 2)
-		if flameBanner != nil {
-			wave.PassedFields[flameBanner.EntityID] = struct{}{}
+		spawnWave := func(angle float32, dmg int32) *ProjectileEntity {
+			wave := r.createProjectileFull(p.EntityID, p.UID, true, ProjConfigPistol, origin, angle, meleeWaveSpeed, waveRange, meleeWaveRadius, dmg, waveAOE, wavePierce, 0.25)
+			wave.EnhanceKind = waveKind
+			wave.EnhanceFlags = flags
+			wave.PassedFields = make(map[uint32]struct{}, 2)
+			if flameBanner != nil {
+				wave.PassedFields[flameBanner.EntityID] = struct{}{}
+			}
+			if thunderShield != nil {
+				wave.PassedFields[thunderShield.EntityID] = struct{}{}
+			}
+			return wave
 		}
-		if thunderShield != nil {
-			wave.PassedFields[thunderShield.EntityID] = struct{}{}
+
+		var spawned []*knight.EntityState
+		center := spawnWave(p.Facing, waveDmg)
+		spawned = append(spawned, center.toProto())
+		if hasSwordWave {
+			sideDmg := ScaleDamage(waveDmg, talentSwordWaveDmgMult)
+			for _, offset := range [2]float32{-talentSwordWaveFanAngleDeg, talentSwordWaveFanAngleDeg} {
+				if len(r.projectiles)+len(r.pendingProjectiles) >= maxRoomProjectiles {
+					break
+				}
+				side := spawnWave(normalizeAngleDeg(p.Facing+offset), sideDmg)
+				spawned = append(spawned, side.toProto())
+			}
 		}
-		r.broadcastEntitySpawn([]*knight.EntityState{wave.toProto()})
+		r.broadcastEntitySpawn(spawned)
 	}
 
 	return flags
@@ -701,6 +748,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
 			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
+			r.tryImbueCoopElementFromField(proj, f)
 			// 同职业防膨胀：普通子弹与去程飞刃按 EnhanceFlags 防叠；折返飞刃按 ReturnPassFlags 允许回程二穿但防同程双旗叠乘。
 			flameFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_FLAME)
 			if proj.BoomerangReturning {
@@ -729,6 +777,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
 			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
+			r.tryImbueCoopElementFromField(proj, f)
 			// 同职业防膨胀：普通子弹与去程飞刃防二次折射；折返飞刃按 ReturnPassFlags 允许回程再次折射分裂并防同程递归。
 			arcaneFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_ARCANE)
 			if proj.BoomerangReturning {
@@ -897,6 +946,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
 			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
+			r.tryImbueCoopElementFromField(proj, f)
 			// 同职业防膨胀：已含 ENHANCE_FLAG_THUNDER 的子弹绝不重复叠伤或叠加穿透（折返飞刃按回程位单独放行一次）。
 			thunderFlag := uint32(knight.ProjectileEnhanceFlag_ENHANCE_FLAG_THUNDER)
 			if proj.BoomerangReturning {
@@ -934,6 +984,7 @@ func (r *Room) onProjectilePassFields(proj *ProjectileEntity, prevPos, nextPos V
 			}
 			markProjectileFieldPassed(proj, f.EntityID)
 			r.tryTriggerFieldSynergyMana(proj.OwnerUID, f)
+			r.tryImbueCoopElementFromField(proj, f)
 		}
 	}
 	return false, spawned
@@ -997,8 +1048,12 @@ func (r *Room) tickFields(dtSec float32) {
 			}
 
 		case knight.FieldKind_FIELD_SHADOW_CLONE:
-			// 队友（含刺客）处于残像 1.6u 范围内刷新 ShadowBoostTimer=2.5s。
-			boostR2 := shadowCloneBoostRadius * shadowCloneBoostRadius
+			// 队友（含刺客）处于残像作用范围内刷新 ShadowBoostTimer=2.5s（巨化力场同步放大 Buff 半径）。
+			boostR := f.Radius * 0.73
+			if boostR < shadowCloneBoostRadius {
+				boostR = shadowCloneBoostRadius
+			}
+			boostR2 := boostR * boostR
 			for _, ally := range r.players {
 				if ally.Alive && !ally.Downed && distSq(f.Pos, ally.Pos) <= boostR2 {
 					if ally.ShadowBoostTimer < shadowBoostDurationSec {

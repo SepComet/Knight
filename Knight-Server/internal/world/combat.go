@@ -277,6 +277,7 @@ func (p *ProjectileEntity) toProto() *knight.EntityState {
 		ConfigId:          p.ConfigID,
 		ProjectileEnhance: p.EnhanceKind,
 		EnhanceFlags:      p.EnhanceFlags,
+		ElementStatusMask: p.ElementType,
 	}
 }
 
@@ -367,6 +368,26 @@ func (r *Room) createPlayerProjectile(p *PlayerEntity, w WeaponConfig, angle flo
 	return r.createPlayerProjectileWithSpeed(p, w, angle, w.ProjSpeed, dmg, isCrit, pierce)
 }
 
+// decomposeWeaponElements 按固定顺序（火、冰、雷、毒）拆解武器元素位掩码中的激活单元素位。
+func decomposeWeaponElements(mask uint32) []uint32 {
+	if mask == 0 {
+		return nil
+	}
+	order := [4]uint32{
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN),
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE),
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK),
+		uint32(knight.ElementStatusFlag_ELEMENT_STATUS_POISON),
+	}
+	var out []uint32
+	for _, bit := range order {
+		if mask&bit != 0 {
+			out = append(out, bit)
+		}
+	}
+	return out
+}
+
 func (r *Room) createPlayerProjectileWithSpeed(p *PlayerEntity, w WeaponConfig, angle, speed float32, dmg int32, isCrit bool, pierce int) *ProjectileEntity {
 	muzzleExtra := w.MuzzleOffsetTiles
 	if muzzleExtra <= 0 {
@@ -385,10 +406,45 @@ func (r *Room) createPlayerProjectileWithSpeed(p *PlayerEntity, w WeaponConfig, 
 	proj.HomingTurnRateDeg = w.HomingTurnRateDeg
 	proj.Speed = speed
 	proj.MaxRange = w.Range
+	if elems := decomposeWeaponElements(w.ElementType); len(elems) == 1 &&
+		w.Mode != FireBeam && w.Mode != FireHealBolt && w.Mode != FireGravityPull && w.Mode != FireCharge {
+		proj.ElementType = elems[0]
+		if w.SpecialValue > 0 {
+			proj.ElementDuration = w.SpecialValue
+		}
+	}
+	if proj.ElementType == 0 && w.Mode != FireHealBolt && w.Mode != FireMine && w.Mode != FireFlareMark &&
+		p.HasTalent(TalentCoopElementalAmmo) && r.hasNearbyStandingAlly(p, talentCoopAmmoAllyRadius) {
+		proj.ElementType = r.nextCoopCycleElement(p)
+	}
 	if (proj.BounceLeft > 0 || pierce > 1) && proj.HitEntities == nil {
 		proj.HitEntities = make(map[uint32]struct{}, pierce)
 	}
 	return proj
+}
+
+// cloneProjectileForMultiShot 在持有天赋 13（多重火力）且未超上限时，派生一道 65% 伤害副弹道并保留武器特性。
+func (r *Room) cloneProjectileForMultiShot(p *PlayerEntity, w WeaponConfig, mainProj *ProjectileEntity, twinAngle, speed float32, pierce int) *ProjectileEntity {
+	if p == nil || !p.HasTalent(TalentMultiShot) || len(r.projectiles)+len(r.pendingProjectiles) >= maxRoomProjectiles {
+		return nil
+	}
+	twinDmg := ScaleDamage(mainProj.Damage, talentMultiShotTwinDmgMult)
+	twin := r.createPlayerProjectileWithSpeed(p, w, twinAngle, speed, twinDmg, mainProj.IsCrit, pierce)
+	twin.ElementType = mainProj.ElementType
+	twin.ElementDuration = mainProj.ElementDuration
+	twin.IsBoomerang = mainProj.IsBoomerang
+	twin.MaxRange = mainProj.MaxRange
+	if twin.IsBoomerang && twin.HitEntities == nil {
+		twin.HitEntities = make(map[uint32]struct{}, 8)
+	}
+	twin.IsHealBolt = mainProj.IsHealBolt
+	twin.HealHPAmount = mainProj.HealHPAmount
+	twin.HealShieldAmount = mainProj.HealShieldAmount
+	twin.IsGravityPull = mainProj.IsGravityPull
+	twin.GravityPullRadius = mainProj.GravityPullRadius
+	twin.IsFlareMark = mainProj.IsFlareMark
+	twin.FlareMarkDuration = mainProj.FlareMarkDuration
+	return twin
 }
 
 // releaseChargeWeapon 处理蓄力型武器（如复合长弓 ID=15）松手边沿发射：
@@ -438,15 +494,29 @@ func (r *Room) releaseChargeWeapon(p *PlayerEntity, w WeaponConfig) {
 		dmg = ScaleDamage(dmg, 2.0)
 	}
 	angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
+	if p.HasTalent(TalentMultiShot) {
+		proj := r.createPlayerProjectileWithSpeed(p, w, angle-talentMultiShotTwinAngleDeg, speed, dmg, isCrit, pierce)
+		spawned := []*knight.EntityState{proj.toProto()}
+		if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, speed, pierce); twin != nil {
+			spawned = append(spawned, twin.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
+		return
+	}
 	proj := r.createPlayerProjectileWithSpeed(p, w, angle, speed, dmg, isCrit, pierce)
 	r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
 }
 
-// performBeamAttack 处理瞬时直线穿透光束（如脉冲激光枪 ID=16）：
-// 遇墙精确截断，沿射线兼容烈焰战旗(+35%+灼烧+共享充能)与满能/圣域光盾(+25%+雷电增幅)，
-// 穿透命中沿途所有敌怪（每敌1次、附感电、推进弱点信标）与矿石，广播 MSG_BEAM_EVENT。
+// performBeamAttack 处理瞬时直线穿透光束（如脉冲激光枪 ID=16）；持有天赋 13 时额外折射一道 65% 伤害副光束。
 func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
-	dir := degToDir(p.Facing)
+	r.fireBeamAlongAngle(p, w, p.Facing, 1.0)
+	if p.HasTalent(TalentMultiShot) && r.phase != phaseClosed {
+		r.fireBeamAlongAngle(p, w, p.Facing+talentMultiShotBeamAngleDeg, talentMultiShotTwinDmgMult)
+	}
+}
+
+func (r *Room) fireBeamAlongAngle(p *PlayerEntity, w WeaponConfig, angleDeg float32, extraDmgMult float64) {
+	dir := degToDir(angleDeg)
 	beamR := w.ProjRadius
 	if beamR <= 0 {
 		beamR = 0.25
@@ -537,7 +607,7 @@ func (r *Room) performBeamAttack(p *PlayerEntity, w WeaponConfig) {
 		shockDur = shockDefaultDurationSec
 	}
 	burnTickDmg := r.calcPlayerDamage(p, burnDefaultTickDamage)
-	scaledBase := ScaleDamage(w.Damage, dmgMult)
+	scaledBase := ScaleDamage(w.Damage, dmgMult*extraDmgMult)
 
 	var hitCount uint32
 	for _, h := range hits {
@@ -684,15 +754,34 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		if count < 1 {
 			count = 1
 		}
+		spreadDeg := w.SpreadDeg
+		if p.HasTalent(TalentMultiShot) {
+			count += talentMultiShotExtraPellets
+			spreadDeg *= talentMultiShotSpreadMult
+			if spreadDeg < talentMultiShotMinSpreadDeg {
+				spreadDeg = talentMultiShotMinSpreadDeg
+			}
+		}
+		elems := decomposeWeaponElements(w.ElementType)
+		cycleBase := int(p.ElementCycleIdx)
+		if len(elems) > 1 {
+			p.ElementCycleIdx++
+		}
 		var spawned []*knight.EntityState
 		for i := 0; i < count; i++ {
 			offset := float32(0)
 			if count > 1 {
-				offset = -w.SpreadDeg/2 + w.SpreadDeg*float32(i)/float32(count-1)
+				offset = -spreadDeg/2 + spreadDeg*float32(i)/float32(count-1)
 			}
 			angle := r.applyPlayerInaccuracy(p, p.Facing+offset, w.InaccuracyDeg)
 			dmg, isCrit := r.calcShotDamage(p, w)
 			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+			if len(elems) > 0 {
+				proj.ElementType = elems[(cycleBase+i)%len(elems)]
+				if w.SpecialValue > 0 {
+					proj.ElementDuration = w.SpecialValue
+				}
+			}
 			spawned = append(spawned, proj.toProto())
 		}
 		r.broadcastEntitySpawn(spawned)
@@ -701,8 +790,17 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		// 立即发射第 1 发，剩余连发入队按间隔发射
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		if p.HasTalent(TalentMultiShot) {
+			proj := r.createPlayerProjectile(p, w, angle-talentMultiShotTwinAngleDeg, dmg, isCrit, pierce)
+			spawned := []*knight.EntityState{proj.toProto()}
+			if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+				spawned = append(spawned, twin.toProto())
+			}
+			r.broadcastEntitySpawn(spawned)
+		} else {
+			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+			r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		}
 		if w.BurstCount > 1 {
 			p.BurstRemaining = w.BurstCount - 1
 			p.BurstTimer = w.BurstInterval
@@ -711,21 +809,38 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	case FireAOE:
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		if p.HasTalent(TalentMultiShot) {
+			proj := r.createPlayerProjectile(p, w, angle-talentMultiShotTwinAngleDeg, dmg, isCrit, pierce)
+			spawned := []*knight.EntityState{proj.toProto()}
+			if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+				spawned = append(spawned, twin.toProto())
+			}
+			r.broadcastEntitySpawn(spawned)
+		} else {
+			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+			r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		}
 
 	case FireSpray:
 		count := w.PelletCount
 		if count < 1 {
 			count = 1
 		}
+		spreadDeg := w.SpreadDeg
+		if p.HasTalent(TalentMultiShot) {
+			count += talentMultiShotExtraPellets
+			spreadDeg *= talentMultiShotSpreadMult
+			if spreadDeg < talentMultiShotMinSpreadDeg {
+				spreadDeg = talentMultiShotMinSpreadDeg
+			}
+		}
 		var spawned []*knight.EntityState
 		for i := 0; i < count; i++ {
 			angle := p.Facing
 			if count > 1 {
-				angle += -w.SpreadDeg/2 + w.SpreadDeg*float32(i)/float32(count-1)
-			} else if w.SpreadDeg > 0 && r.rng != nil {
-				angle += (r.rng.Float32() - 0.5) * w.SpreadDeg
+				angle += -spreadDeg/2 + spreadDeg*float32(i)/float32(count-1)
+			} else if spreadDeg > 0 && r.rng != nil {
+				angle += (r.rng.Float32() - 0.5) * spreadDeg
 			}
 			angle = r.applyPlayerInaccuracy(p, angle, w.InaccuracyDeg)
 			dmg, isCrit := r.calcShotDamage(p, w)
@@ -739,13 +854,21 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	case FireBoomerang:
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		baseAngle := angle
+		if p.HasTalent(TalentMultiShot) {
+			baseAngle -= talentMultiShotTwinAngleDeg
+		}
+		proj := r.createPlayerProjectile(p, w, baseAngle, dmg, isCrit, pierce)
 		proj.IsBoomerang = true
 		proj.MaxRange = w.Range
 		if proj.HitEntities == nil {
 			proj.HitEntities = make(map[uint32]struct{}, 8)
 		}
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		spawned := []*knight.EntityState{proj.toProto()}
+		if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+			spawned = append(spawned, twin.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
 
 	case FireMine:
 		r.enforcePlayerMineCap(p.UID, maxMinesPerPlayer-1)
@@ -773,7 +896,11 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 	case FireHealBolt:
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		baseAngle := angle
+		if p.HasTalent(TalentMultiShot) {
+			baseAngle -= talentMultiShotTwinAngleDeg
+		}
+		proj := r.createPlayerProjectile(p, w, baseAngle, dmg, isCrit, pierce)
 		proj.IsHealBolt = true
 		healHP := int32(math.Round(float64(w.SpecialValue)))
 		if healHP <= 0 {
@@ -781,12 +908,20 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		}
 		proj.HealHPAmount = healHP
 		proj.HealShieldAmount = healBoltShieldAmount
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		spawned := []*knight.EntityState{proj.toProto()}
+		if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+			spawned = append(spawned, twin.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
 
 	case FireGravityPull:
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		baseAngle := angle
+		if p.HasTalent(TalentMultiShot) {
+			baseAngle -= talentMultiShotTwinAngleDeg
+		}
+		proj := r.createPlayerProjectile(p, w, baseAngle, dmg, isCrit, pierce)
 		proj.IsGravityPull = true
 		pullR := w.SpecialValue
 		if pullR <= 0 {
@@ -796,12 +931,20 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 			pullR = gravityPullDefaultRad
 		}
 		proj.GravityPullRadius = pullR
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		spawned := []*knight.EntityState{proj.toProto()}
+		if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+			spawned = append(spawned, twin.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
 
 	case FireFlareMark:
 		angle := r.applyPlayerInaccuracy(p, p.Facing, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+		baseAngle := angle
+		if p.HasTalent(TalentMultiShot) {
+			baseAngle -= talentMultiShotTwinAngleDeg
+		}
+		proj := r.createPlayerProjectile(p, w, baseAngle, dmg, isCrit, pierce)
 		proj.IsFlareMark = true
 		markDur := w.SpecialValue
 		if markDur <= 0 {
@@ -810,7 +953,11 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		proj.FlareMarkDuration = markDur
 		proj.ElementType = uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN)
 		proj.ElementDuration = flareBurnDurationSec
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		spawned := []*knight.EntityState{proj.toProto()}
+		if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+			spawned = append(spawned, twin.toProto())
+		}
+		r.broadcastEntitySpawn(spawned)
 
 	default: // FireSingle / FireBounce（支持狙击穿透、SMG 微散射、等离子反弹+溅射、手枪等）
 		angle := p.Facing
@@ -819,8 +966,17 @@ func (r *Room) tryFireWeapon(p *PlayerEntity) {
 		}
 		angle = r.applyPlayerInaccuracy(p, angle, w.InaccuracyDeg)
 		dmg, isCrit := r.calcShotDamage(p, w)
-		proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
-		r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		if p.HasTalent(TalentMultiShot) {
+			proj := r.createPlayerProjectile(p, w, angle-talentMultiShotTwinAngleDeg, dmg, isCrit, pierce)
+			spawned := []*knight.EntityState{proj.toProto()}
+			if twin := r.cloneProjectileForMultiShot(p, w, proj, angle+talentMultiShotTwinAngleDeg, w.ProjSpeed, pierce); twin != nil {
+				spawned = append(spawned, twin.toProto())
+			}
+			r.broadcastEntitySpawn(spawned)
+		} else {
+			proj := r.createPlayerProjectile(p, w, angle, dmg, isCrit, pierce)
+			r.broadcastEntitySpawn([]*knight.EntityState{proj.toProto()})
+		}
 	}
 }
 
@@ -993,7 +1149,11 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 	}
 	var chains []chainTrigger
 
-	// 1. 命中存活敌怪（伤害 + 暴击 + 安全击退 + 眩晕/感电 + 收集暴击连锁电击）
+	// 1. 命中存活敌怪（伤害 + 暴击 + 安全击退 + 眩晕/感电 + 共鸣弹附魔 + 收集暴击连锁电击）
+	var coopMeleeElem uint32
+	if p.HasTalent(TalentCoopElementalAmmo) && r.hasNearbyStandingAlly(p, talentCoopAmmoAllyRadius) {
+		coopMeleeElem = r.nextCoopCycleElement(p)
+	}
 	for _, e := range r.enemies {
 		if !e.Alive {
 			continue
@@ -1011,6 +1171,16 @@ func (r *Room) performMeleeAttack(p *PlayerEntity, w WeaponConfig) {
 			HasSourcePos:      true,
 			BypassFrontShield: isSlam,
 		})
+		if coopMeleeElem != 0 && e.Alive {
+			switch coopMeleeElem {
+			case uint32(knight.ElementStatusFlag_ELEMENT_STATUS_BURN):
+				r.applyEnemyBurn(e, p.EntityID, p.UID, 2.5, r.calcPlayerDamage(p, burnDefaultTickDamage))
+			case uint32(knight.ElementStatusFlag_ELEMENT_STATUS_FREEZE):
+				r.applyEnemyFreezeBy(e, p.EntityID, p.UID, 2.0)
+			case uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK):
+				r.applyEnemyShock(e, p.EntityID, p.UID, 2.5)
+			}
+		}
 		if w.KnockbackForce > 0 && e.Alive {
 			kbDir := dir
 			if isSlam {
@@ -1306,7 +1476,7 @@ func (r *Room) applyProjectileHitEffects(proj *ProjectileEntity, e *EnemyEntity)
 		if dur <= 0 {
 			dur = freezeDefaultDurationSec
 		}
-		r.applyEnemyFreeze(e, dur)
+		r.applyEnemyFreezeBy(e, proj.OwnerID, proj.OwnerUID, dur)
 	}
 
 	if proj.EnhanceFlags&shockFlags != 0 || proj.ElementType == uint32(knight.ElementStatusFlag_ELEMENT_STATUS_SHOCK) {
@@ -2019,6 +2189,7 @@ type damageEnemyOptions struct {
 	HasSourcePos      bool
 	BypassFrontShield bool
 	BypassReductions  bool
+	DamageFlags       uint32
 }
 
 func (r *Room) damageEnemy(attackerID uint32, attackerUID uint64, e *EnemyEntity, rawDamage int32, hitPos Vec2) {
@@ -2086,12 +2257,20 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 			dmg = applyShieldReduction(dmg)
 		}
 	}
+	damageFlags := opts.DamageFlags
+	isDoT := damageFlags&uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_BURN|knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_POISON) != 0
+	if !isDoT && (e.PoisonTimer > 0 || (e.VulnerableTimer > 0 && e.VulnerableMult > 1.0)) {
+		damageFlags |= uint32(knight.DamageFeedbackFlag_DAMAGE_FEEDBACK_VULNERABLE_AMP)
+	}
+
 	actual := dmg
 	if actual > e.HP {
 		actual = e.HP
 	}
 	e.HP -= actual
-	e.DamagedTimer = globalCfg.EnemyHitFlashSec
+	if !isDoT {
+		e.DamagedTimer = globalCfg.EnemyHitFlashSec
+	}
 
 	if attackerUID != 0 {
 		if p, ok := r.byUID[attackerUID]; ok {
@@ -2101,13 +2280,14 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 
 	r.broadcastReliable(&knight.Envelope{Payload: &knight.Envelope_DamageEvent{
 		DamageEvent: &knight.DamageEvent{
-			AttackerId: attackerID,
-			TargetId:   e.EntityID,
-			PosX:       hitPos.X,
-			PosY:       hitPos.Y,
-			NewHp:      e.HP,
-			Damage:     actual,
-			IsCrit:     isCrit,
+			AttackerId:  attackerID,
+			TargetId:    e.EntityID,
+			PosX:        hitPos.X,
+			PosY:        hitPos.Y,
+			NewHp:       e.HP,
+			Damage:      actual,
+			IsCrit:      isCrit,
+			DamageFlags: damageFlags,
 		},
 	}})
 
@@ -2168,6 +2348,8 @@ func (r *Room) damageEnemyWithOptions(attackerID uint32, attackerUID uint64, e *
 		}
 		// 刺客暗影裂痕死亡爆发：360° 飞镖 + 减冷却。
 		r.onEnemyDeathMarks(e)
+		// 天赋 15（元素剧变）：击杀携带元素异常的敌怪时引发 2.8u 元素瘟疫新星并传染异常。
+		r.tryTriggerCatalystDeathNova(attackerID, attackerUID, e)
 		if e.IsBoss {
 			if allBossesDefeated {
 				r.dropLootForBoss(e)

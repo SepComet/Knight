@@ -78,7 +78,7 @@ enum MsgId {
 // 1~31 连接与会话
 // ----------------------------------------------------------------------------
 
-// PROTO_VERSION = 19（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 21（任何改动 +1，见文件头规则 2）
 message HandshakeReq {
   uint32 proto_version = 1;
   string token = 2;  // HTTP /api/v1/login 返回的会话令牌
@@ -232,6 +232,15 @@ enum DespawnReason {
   DESPAWN_ROOM_CLEANUP = 3;  // 房间切换清理
 }
 
+// 伤害反馈细分位掩码（驱动客户端区分直击、持续 DoT 跳伤、破甲易伤增幅与元素剧变爆发，严格零伤害数字）
+enum DamageFeedbackFlag {
+  DAMAGE_FEEDBACK_NONE = 0;
+  DAMAGE_FEEDBACK_DOT_BURN = 1;       // bit0：灼烧持续跳伤（轻火苗上浮，不震屏、不整身闪白）
+  DAMAGE_FEEDBACK_DOT_POISON = 2;     // bit1：中毒持续跳伤（轻毒泡上浮，不震屏、不整身闪白）
+  DAMAGE_FEEDBACK_VULNERABLE_AMP = 4; // bit2：命中处于破甲/中毒易伤目标的直击增幅反馈
+  DAMAGE_FEEDBACK_REACTION_BLAST = 8; // bit3：跨元素反应或元素瘟疫新星爆发伤害
+}
+
 // 命中反馈（SRS §3.5 客户端特效数据源）；伤害权威结果以快照 hp 为准
 message DamageEvent {
   uint32 attacker_id = 1;  // 实体 ID
@@ -242,6 +251,7 @@ message DamageEvent {
   int32 damage = 6;  // 本次命中的实际扣血量（非负，含致死时按剩余 HP 截断），用于飘字
   bool is_crit = 7;          // 是否为暴击伤害
   int32 shield_absorbed = 8; // 本次命中由护盾吸收的伤害量（非负）
+  uint32 damage_flags = 9;   // 伤害反馈细分位掩码（DamageFeedbackFlag）
 }
 
 // 出口状态（当前房间）
@@ -390,6 +400,9 @@ enum ComboEventKind {
   COMBO_CHARGER_WALL_STUN = 8;  // 冲锋红线怪撞墙 2s 眩晕易伤破防
   COMBO_HIVE_CRYSTALS_BROKEN = 9; // 虚空母巢 3 枚水晶全破进入 4s 瘫痪易伤
   COMBO_TWIN_SHIELD_BREAK = 10; // 冰火双子共鸣护盾/狂暴机制提示
+  COMBO_ELEMENT_SHATTER = 11;     // 冰冻 × 灼烧/感电：超导碎冰（破冰爆裂 + 破甲易伤）
+  COMBO_ELEMENT_VENOM_BLAST = 12; // 中毒 × 灼烧：剧毒爆燃（毒火轰爆 + 瘟疫扩散）
+  COMBO_ELEMENT_OVERLOAD = 13;    // 灼烧 × 感电：雷火过载（电磁爆破 + 击退短晕）
 }
 
 // 敌怪/Boss 攻击前摇预警类型
@@ -417,10 +430,10 @@ message TelegraphEvent {
 // S→C 过关三选一局内天赋候选（单播给每位在场玩家；观战阵亡玩家 option_ids 为空）
 message TalentOffer {
   uint32 stage_major = 1;           // 刚完成的大关号（如 1）
-  uint32 stage_minor = 2;           // 刚完成的小关号（1-1/1-3/1-5/2-3/2-5）
+  uint32 stage_minor = 2;           // 刚完成的小关号（1-1/1-3/1-5/2-3/2-5/3-3）
   uint32 next_major = 3;            // 即将进入的大关号
   uint32 next_minor = 4;            // 即将进入的小关号
-  repeated uint32 option_ids = 5;   // 本玩家的 3 个候选局内天赋 ID（1..12）
+  repeated uint32 option_ids = 5;   // 本玩家的 3 个候选局内天赋 ID（1..18）
   float timeout_sec = 6;            // 自动兜底倒计时总时长（默认 15.0s）
   uint32 total_voters = 7;          // 本轮需要完成选择的存活玩家总数
   uint32 offer_seq = 8;             // 单调递增选择轮次序号（防重复/过期选择）
@@ -622,7 +635,7 @@ message EntityState {
   uint32 enhance_flags = 31;                     // 仅 ENTITY_PROJECTILE：子弹多交互物增幅位掩码（ProjectileEnhanceFlag）
   float downed_ratio = 32;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：剩余流血倒计时比例（0~1）
   float revive_ratio = 33;                       // 仅 ENTITY_PLAYER（ANIM_DOWNED）：当前被救援进度比例（0~1）
-  uint32 element_status_mask = 34;               // 仅敌怪/Boss：当前元素异常与控制位掩码（ElementStatusFlag）
+  uint32 element_status_mask = 34;               // 敌怪/Boss 当前元素异常与控制位掩码，或 ENTITY_PROJECTILE 自身元素属性位掩码（ElementStatusFlag）
   float charge_ratio = 35;                       // 仅 ENTITY_PLAYER：蓄力武器当前蓄力进度（0~1）
   uint32 linked_target_id = 36;                  // 仅敌怪/Boss：连线目标实体 ID（护盾图腾师→受保护友军 / 冰火双子互连）
   uint32 boss_mech_flags = 37;                   // 仅敌怪/Boss：机制状态位掩码（BossMechFlag）

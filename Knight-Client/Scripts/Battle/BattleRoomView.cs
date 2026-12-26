@@ -21,9 +21,13 @@ public partial class BattleRoomView : Node2D
     private Node2D? _fxRoot;
     private BattlePortalGlow? _portalGlow;
     private BattleMapDefinition? _map;
+    private Color _floorTint = Colors.White;
 
     /// <summary>当前已实例化的房间模板 id（0 = 未实例化）。</summary>
     public uint InstancedMapId { get; private set; }
+
+    /// <summary>当前已实例化的房间场景根节点（供氛围控制器读取 %Props 火盆/篝火位置）。</summary>
+    public Node2D? RoomInstance => _roomInstance;
 
     public static string GetRoomScenePath(uint mapId) => string.Format(RoomScenePathFormat, mapId);
 
@@ -33,6 +37,32 @@ public partial class BattleRoomView : Node2D
         TextureFilter = TextureFilterEnum.Nearest;
     }
 
+    /// <summary>按大关生物群系为静态地面层施加轻度色调（保持墙体与角色贴图原色锐利）。</summary>
+    public void ApplyFloorTint(Color floorTint)
+    {
+        _floorTint = floorTint;
+        ApplyFloorLayerConfig(_roomInstance);
+    }
+
+    private void ApplyFloorLayerConfig(Node2D? room)
+    {
+        if (room == null || !IsInstanceValid(room))
+            return;
+
+        if (room.GetNodeOrNull<CanvasItem>("%Floor") is { } floor)
+        {
+            floor.ZAsRelative = false;
+            floor.ZIndex = -3;
+            floor.Modulate = _floorTint;
+        }
+        if (room.GetNodeOrNull<CanvasItem>("%FloorDetail") is { } floorDetail)
+        {
+            floorDetail.ZAsRelative = false;
+            floorDetail.ZIndex = -2;
+            floorDetail.Modulate = _floorTint;
+        }
+    }
+
     /// <summary>切换到指定房间模板（同模板不重复实例化）。</summary>
     public void ShowRoom(BattleMapDefinition map)
     {
@@ -40,6 +70,7 @@ public partial class BattleRoomView : Node2D
         if (InstancedMapId == map.MapId && _roomInstance != null && IsInstanceValid(_roomInstance))
         {
             _map = map;
+            ApplyFloorLayerConfig(_roomInstance);
             return;
         }
 
@@ -53,6 +84,7 @@ public partial class BattleRoomView : Node2D
             room.Name = $"Room_{map.MapId:D3}";
             AddChild(room);
             _roomInstance = room;
+            ApplyFloorLayerConfig(room);
         }
         else
         {
@@ -138,6 +170,7 @@ public partial class BattleDoorGlow : Node2D
     public override void _Ready()
     {
         TextureFilter = TextureFilterEnum.Nearest;
+        SelfModulate = new Color(1.32f, 1.32f, 1.32f, 1f);
         _tween = CreateTween().SetLoops();
         _tween.TweenProperty(this, "modulate:a", 0.45f, 0.9).From(1f).SetTrans(Tween.TransitionType.Sine);
         _tween.TweenProperty(this, "modulate:a", 1f, 0.9).SetTrans(Tween.TransitionType.Sine);
@@ -226,10 +259,11 @@ public partial class BattlePortalGlow : Node2D
         _tweens.Clear();
     }
 
-    /// <summary>门开（房间清空）时满亮度，否则半透明待机。</summary>
+    /// <summary>门开（房间清空）时满亮度并启用 HDR 辉光，否则半透明待机。</summary>
     public void SetActive(bool active)
     {
         Modulate = new Color(1f, 1f, 1f, active ? 1f : 0.45f);
+        SelfModulate = active ? new Color(1.45f, 1.45f, 1.45f, 1f) : Colors.White;
     }
 
     private enum PortalLayerKind

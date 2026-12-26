@@ -85,4 +85,5 @@ kcp_port=37777
 
 [rendering]
 
+viewport/hdr_2d=true
 textures/vram_compression/import_etc2_astc=true

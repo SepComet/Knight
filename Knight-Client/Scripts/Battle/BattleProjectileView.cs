@@ -513,6 +513,7 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
     public uint ConfigId { get; private set; }
     public ProjectileEnhanceKind Enhancement { get; private set; } = ProjectileEnhanceKind.ProjEnhanceNone;
     public uint EnhanceFlags { get; private set; }
+    public uint ElementMask { get; private set; }
     public ProjectileVisualStyle VisualStyle { get; private set; } = ProjectileVisualStyle.None;
     public Color CoreColor => _coreColor;
 
@@ -527,7 +528,10 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
     private Color _glowColor = new("ff9f43", 0.55f);
     private Color? _secondaryTrailColor;
     private ProjectilePixelVisualSpec _pixelSpec;
+    private int _elementBonusTrailCrumbs;
     private int _activeSpriteVariant = -1;
+
+    private int EffectiveTrailCrumbCount => Math.Max(_pixelSpec.TrailCrumbCount, _elementBonusTrailCrumbs);
 
     private readonly Vector2[] _crumbRing = new Vector2[MaxTrailCrumbs];
     private int _crumbHead;
@@ -621,109 +625,59 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         }
     }
 
-    private void RefreshSpriteTexture(int variant = 0)
+    /// <summary>选择性 2D HDR 自发光倍率（纯 C#，可直接单元测试；实体地雷与普通物理弹保持 1.0f 锐利度）。</summary>
+    public static float ResolveHdrSelfModulateMultiplier(uint configId, ProjectileVisualStyle style)
     {
-        EnsureSprite();
-        if (_sprite == null || !IsInstanceValid(_sprite))
-            return;
-
-        var isEnhancedOrb = _pixelSpec.Shape == ProjectilePixelShape.Orb
-            && (VisualStyle != ProjectileVisualStyle.None || ConfigId is 7u or 9u or 24u);
-        var effectiveVariant = _pixelSpec.Shape == ProjectilePixelShape.GroundMine
-            ? variant
-            : (isEnhancedOrb ? 1 : 0);
-
-        var (texture, hframes, external) = PixelProjectileTextureCache.GetTexture(
-            _pixelSpec.Shape,
-            _coreColor,
-            _glowColor,
-            Colors.White,
-            effectiveVariant);
-
-        _activeSpriteVariant = effectiveVariant;
-        _sprite.Texture = texture;
-        _sprite.Hframes = hframes;
-        _sprite.Vframes = 1;
-        _sprite.Frame = hframes > 1 ? ((int)MathF.Floor(_spinAnimTime * GlaiveAnimFps)) % hframes : 0;
-        _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite);
-        _sprite.TextureFilter = TextureFilterEnum.Nearest;
-        _sprite.Modulate = external && VisualStyle != ProjectileVisualStyle.None
-            ? _glowColor.Lerp(Colors.White, 0.35f) with { A = 1f }
-            : Colors.White;
+        if (configId == 21u)
+            return 1.0f;
+        if (style >= ProjectileVisualStyle.FlameArcane)
+            return 1.62f;
+        if (style != ProjectileVisualStyle.None)
+            return 1.46f;
+        if (configId is 3u or 5u or 7u or 9u or 12u or 16u or 18u or 19u or 22u or 23u or 24u)
+            return 1.32f;
+        return 1.0f;
     }
 
-    public override void _Ready()
+    /// <summary>按投射物自身元素属性位掩码解析鲜明的元素配色（纯 C#，可直接单元测试）。</summary>
+    public static bool TryResolveElementPalette(uint elementMask, out Color coreColor, out Color glowColor)
     {
-        EnsureSprite();
-    }
-
-    public void OnSpawn()
-    {
-        EnsureSprite();
-        Visible = true;
-        _hasPosition = false;
-        _pulseTime = 0f;
-        _spinAnimTime = 0f;
-        _activeSpriteVariant = -1;
-        ClearTrailCrumbs();
-        Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
-        EnhanceFlags = 0u;
-        VisualStyle = ProjectileVisualStyle.None;
-        _secondaryTrailColor = null;
-        Rotation = 0f;
-        if (_sprite != null && IsInstanceValid(_sprite))
+        if ((elementMask & (uint)ElementStatusFlag.ElementStatusBurn) != 0u)
         {
-            _sprite.Frame = 0;
-            _sprite.Visible = true;
+            coreColor = new Color("fef08a");
+            glowColor = new Color("f97316", 0.88f);
+            return true;
         }
+        if ((elementMask & (uint)ElementStatusFlag.ElementStatusFreeze) != 0u)
+        {
+            coreColor = new Color("e0f2fe");
+            glowColor = new Color("38bdf8", 0.88f);
+            return true;
+        }
+        if ((elementMask & (uint)ElementStatusFlag.ElementStatusShock) != 0u)
+        {
+            coreColor = new Color("f5d0fe");
+            glowColor = new Color("818cf8", 0.90f);
+            return true;
+        }
+        if ((elementMask & (uint)ElementStatusFlag.ElementStatusPoison) != 0u)
+        {
+            coreColor = new Color("dcfce7");
+            glowColor = new Color("4ade80", 0.88f);
+            return true;
+        }
+
+        coreColor = default;
+        glowColor = default;
+        return false;
     }
 
-    public void OnDespawn()
+    private void ApplyEffectiveColors()
     {
-        ClearTrailCrumbs();
-        _hasPosition = false;
-        _spinAnimTime = 0f;
-        _activeSpriteVariant = -1;
-        Visible = false;
-        if (_sprite != null && IsInstanceValid(_sprite))
-            _sprite.Visible = false;
-    }
-
-    public void Configure(uint configId)
-    {
-        ConfigId = configId;
-        var proj = GameCatalog.GetProjectile(configId);
-        _baseCoreColor = new Color(proj.CoreColorHex);
-        var glow = new Color(proj.GlowColorHex);
-        _baseGlowColor = new Color(glow.R, glow.G, glow.B, proj.IsExplosiveVfx ? 0.6f : 0.55f);
-        _coreColor = _baseCoreColor;
-        _glowColor = _baseGlowColor;
         _secondaryTrailColor = null;
-        Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
-        EnhanceFlags = 0u;
-        VisualStyle = ProjectileVisualStyle.None;
-        _pixelSpec = ProjectilePixelVisualResolver.Resolve(configId, VisualStyle);
+        _elementBonusTrailCrumbs = 0;
 
-        ClearTrailCrumbs();
-        _hasPosition = false;
-        _spinAnimTime = 0f;
-        _activeSpriteVariant = -1;
-        RefreshSpriteTexture(0);
-        QueueRedraw();
-    }
-
-    public void UpdateEnhancement(ProjectileEnhanceKind enhance, uint enhanceFlags = 0u)
-    {
-        var style = ResolveVisualStyle(enhance, enhanceFlags);
-        if (Enhancement == enhance && EnhanceFlags == enhanceFlags && VisualStyle == style)
-            return;
-
-        Enhancement = enhance;
-        EnhanceFlags = enhanceFlags;
-        VisualStyle = style;
-        _secondaryTrailColor = null;
-
-        switch (style)
+        switch (VisualStyle)
         {
             case ProjectileVisualStyle.Flame:
                 _coreColor = new Color("fef08a");
@@ -762,12 +716,154 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
                 _secondaryTrailColor = new Color("c084fc", 0.92f);
                 break;
             default:
-                _coreColor = _baseCoreColor;
-                _glowColor = _baseGlowColor;
+                if (ConfigId != 21u && TryResolveElementPalette(ElementMask, out var elemCore, out var elemGlow))
+                {
+                    _coreColor = elemCore;
+                    _glowColor = elemGlow;
+                    _elementBonusTrailCrumbs = 2;
+                }
+                else
+                {
+                    _coreColor = _baseCoreColor;
+                    _glowColor = _baseGlowColor;
+                }
                 break;
         }
 
+        if (VisualStyle != ProjectileVisualStyle.None
+            && !_secondaryTrailColor.HasValue
+            && ConfigId != 21u
+            && TryResolveElementPalette(ElementMask, out _, out var elemGlow2))
+        {
+            _secondaryTrailColor = elemGlow2;
+        }
+    }
+
+    private void RefreshSpriteTexture(int variant = 0)
+    {
+        EnsureSprite();
+        if (_sprite == null || !IsInstanceValid(_sprite))
+            return;
+
+        var isEnhancedOrb = _pixelSpec.Shape == ProjectilePixelShape.Orb
+            && (VisualStyle != ProjectileVisualStyle.None || ElementMask != 0u || ConfigId is 7u or 9u or 24u);
+        var effectiveVariant = _pixelSpec.Shape == ProjectilePixelShape.GroundMine
+            ? variant
+            : (isEnhancedOrb ? 1 : 0);
+
+        var (texture, hframes, external) = PixelProjectileTextureCache.GetTexture(
+            _pixelSpec.Shape,
+            _coreColor,
+            _glowColor,
+            Colors.White,
+            effectiveVariant);
+
+        _activeSpriteVariant = effectiveVariant;
+        _sprite.Texture = texture;
+        _sprite.Hframes = hframes;
+        _sprite.Vframes = 1;
+        _sprite.Frame = hframes > 1 ? ((int)MathF.Floor(_spinAnimTime * GlaiveAnimFps)) % hframes : 0;
+        _sprite.Scale = new Vector2(BattlePixelScale.Sprite, BattlePixelScale.Sprite);
+        _sprite.TextureFilter = TextureFilterEnum.Nearest;
+        _sprite.Modulate = external && (VisualStyle != ProjectileVisualStyle.None || ElementMask != 0u)
+            ? _glowColor.Lerp(Colors.White, 0.35f) with { A = 1f }
+            : Colors.White;
+        var hdr = ResolveHdrSelfModulateMultiplier(ConfigId, VisualStyle);
+        if (ElementMask != 0u && ConfigId != 21u)
+            hdr = MathF.Max(hdr, 1.42f);
+        _sprite.SelfModulate = new Color(hdr, hdr, hdr, 1f);
+    }
+
+    public override void _Ready()
+    {
+        EnsureSprite();
+    }
+
+    public void OnSpawn()
+    {
+        EnsureSprite();
+        Visible = true;
+        _hasPosition = false;
+        _pulseTime = 0f;
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
+        ClearTrailCrumbs();
+        Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
+        EnhanceFlags = 0u;
+        ElementMask = 0u;
+        _elementBonusTrailCrumbs = 0;
+        VisualStyle = ProjectileVisualStyle.None;
+        _secondaryTrailColor = null;
+        Rotation = 0f;
+        if (_sprite != null && IsInstanceValid(_sprite))
+        {
+            _sprite.Frame = 0;
+            _sprite.Visible = true;
+        }
+    }
+
+    public void OnDespawn()
+    {
+        ClearTrailCrumbs();
+        _hasPosition = false;
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
+        Visible = false;
+        if (_sprite != null && IsInstanceValid(_sprite))
+        {
+            _sprite.Visible = false;
+            _sprite.SelfModulate = Colors.White;
+        }
+    }
+
+    public void Configure(uint configId)
+    {
+        ConfigId = configId;
+        var proj = GameCatalog.GetProjectile(configId);
+        _baseCoreColor = new Color(proj.CoreColorHex);
+        var glow = new Color(proj.GlowColorHex);
+        _baseGlowColor = new Color(glow.R, glow.G, glow.B, proj.IsExplosiveVfx ? 0.6f : 0.55f);
+        _coreColor = _baseCoreColor;
+        _glowColor = _baseGlowColor;
+        _secondaryTrailColor = null;
+        Enhancement = ProjectileEnhanceKind.ProjEnhanceNone;
+        EnhanceFlags = 0u;
+        ElementMask = 0u;
+        _elementBonusTrailCrumbs = 0;
+        VisualStyle = ProjectileVisualStyle.None;
+        _pixelSpec = ProjectilePixelVisualResolver.Resolve(configId, VisualStyle);
+
+        ClearTrailCrumbs();
+        _hasPosition = false;
+        _spinAnimTime = 0f;
+        _activeSpriteVariant = -1;
+        RefreshSpriteTexture(0);
+        QueueRedraw();
+    }
+
+    public void UpdateEnhancement(ProjectileEnhanceKind enhance, uint enhanceFlags = 0u)
+    {
+        var style = ResolveVisualStyle(enhance, enhanceFlags);
+        if (Enhancement == enhance && EnhanceFlags == enhanceFlags && VisualStyle == style)
+            return;
+
+        Enhancement = enhance;
+        EnhanceFlags = enhanceFlags;
+        VisualStyle = style;
+        ApplyEffectiveColors();
+
         _pixelSpec = ProjectilePixelVisualResolver.Resolve(ConfigId, VisualStyle);
+        RefreshSpriteTexture(_activeSpriteVariant < 0 ? 0 : _activeSpriteVariant);
+        QueueRedraw();
+    }
+
+    public void UpdateElementMask(uint elementMask)
+    {
+        if (ElementMask == elementMask)
+            return;
+
+        ElementMask = elementMask;
+        ApplyEffectiveColors();
         RefreshSpriteTexture(_activeSpriteVariant < 0 ? 0 : _activeSpriteVariant);
         QueueRedraw();
     }
@@ -783,7 +879,7 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
             }
             GlobalPosition = godotPosition;
             _hasPosition = true;
-            if (_pixelSpec.TrailCrumbCount > 0)
+            if (EffectiveTrailCrumbCount > 0)
                 TryRecordCrumb(godotPosition);
         }
 
@@ -833,7 +929,7 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
                 RefreshSpriteTexture(blinkVariant);
         }
 
-        if (_pixelSpec.TrailCrumbCount > 0 || _pixelSpec.EnhanceWakeSparkCount > 0 || _pixelSpec.Shape == ProjectilePixelShape.GroundMine)
+        if (EffectiveTrailCrumbCount > 0 || _pixelSpec.EnhanceWakeSparkCount > 0 || _pixelSpec.Shape == ProjectilePixelShape.GroundMine)
             QueueRedraw();
     }
 
@@ -866,7 +962,7 @@ public partial class BattleProjectileView : Node2D, IBattleEntityView, IPoolable
         }
 
         // 离散 2px 对齐尾迹碎屑（4×4 → 2×2）
-        var drawCrumbs = Math.Min(_pixelSpec.TrailCrumbCount, _crumbCount);
+        var drawCrumbs = Math.Min(EffectiveTrailCrumbCount, _crumbCount);
         for (var i = 0; i < drawCrumbs; i++)
         {
             var ringIndex = (_crumbHead + _crumbCount - 1 - i) % MaxTrailCrumbs;

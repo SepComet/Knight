@@ -392,6 +392,62 @@ func (DespawnReason) EnumDescriptor() ([]byte, []int) {
 	return file_knight_proto_rawDescGZIP(), []int{3}
 }
 
+// 伤害反馈细分位掩码（驱动客户端区分直击、持续 DoT 跳伤、破甲易伤增幅与元素剧变爆发，严格零伤害数字）
+type DamageFeedbackFlag int32
+
+const (
+	DamageFeedbackFlag_DAMAGE_FEEDBACK_NONE           DamageFeedbackFlag = 0
+	DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_BURN       DamageFeedbackFlag = 1 // bit0：灼烧持续跳伤（轻火苗上浮，不震屏、不整身闪白）
+	DamageFeedbackFlag_DAMAGE_FEEDBACK_DOT_POISON     DamageFeedbackFlag = 2 // bit1：中毒持续跳伤（轻毒泡上浮，不震屏、不整身闪白）
+	DamageFeedbackFlag_DAMAGE_FEEDBACK_VULNERABLE_AMP DamageFeedbackFlag = 4 // bit2：命中处于破甲/中毒易伤目标的直击增幅反馈
+	DamageFeedbackFlag_DAMAGE_FEEDBACK_REACTION_BLAST DamageFeedbackFlag = 8 // bit3：跨元素反应或元素瘟疫新星爆发伤害
+)
+
+// Enum value maps for DamageFeedbackFlag.
+var (
+	DamageFeedbackFlag_name = map[int32]string{
+		0: "DAMAGE_FEEDBACK_NONE",
+		1: "DAMAGE_FEEDBACK_DOT_BURN",
+		2: "DAMAGE_FEEDBACK_DOT_POISON",
+		4: "DAMAGE_FEEDBACK_VULNERABLE_AMP",
+		8: "DAMAGE_FEEDBACK_REACTION_BLAST",
+	}
+	DamageFeedbackFlag_value = map[string]int32{
+		"DAMAGE_FEEDBACK_NONE":           0,
+		"DAMAGE_FEEDBACK_DOT_BURN":       1,
+		"DAMAGE_FEEDBACK_DOT_POISON":     2,
+		"DAMAGE_FEEDBACK_VULNERABLE_AMP": 4,
+		"DAMAGE_FEEDBACK_REACTION_BLAST": 8,
+	}
+)
+
+func (x DamageFeedbackFlag) Enum() *DamageFeedbackFlag {
+	p := new(DamageFeedbackFlag)
+	*p = x
+	return p
+}
+
+func (x DamageFeedbackFlag) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DamageFeedbackFlag) Descriptor() protoreflect.EnumDescriptor {
+	return file_knight_proto_enumTypes[4].Descriptor()
+}
+
+func (DamageFeedbackFlag) Type() protoreflect.EnumType {
+	return &file_knight_proto_enumTypes[4]
+}
+
+func (x DamageFeedbackFlag) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DamageFeedbackFlag.Descriptor instead.
+func (DamageFeedbackFlag) EnumDescriptor() ([]byte, []int) {
+	return file_knight_proto_rawDescGZIP(), []int{4}
+}
+
 type DoorStateValue int32
 
 const (
@@ -422,11 +478,11 @@ func (x DoorStateValue) String() string {
 }
 
 func (DoorStateValue) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[4].Descriptor()
+	return file_knight_proto_enumTypes[5].Descriptor()
 }
 
 func (DoorStateValue) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[4]
+	return &file_knight_proto_enumTypes[5]
 }
 
 func (x DoorStateValue) Number() protoreflect.EnumNumber {
@@ -435,7 +491,7 @@ func (x DoorStateValue) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DoorStateValue.Descriptor instead.
 func (DoorStateValue) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{4}
+	return file_knight_proto_rawDescGZIP(), []int{5}
 }
 
 type PickupRejectReason int32
@@ -480,11 +536,11 @@ func (x PickupRejectReason) String() string {
 }
 
 func (PickupRejectReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[5].Descriptor()
+	return file_knight_proto_enumTypes[6].Descriptor()
 }
 
 func (PickupRejectReason) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[5]
+	return &file_knight_proto_enumTypes[6]
 }
 
 func (x PickupRejectReason) Number() protoreflect.EnumNumber {
@@ -493,7 +549,7 @@ func (x PickupRejectReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PickupRejectReason.Descriptor instead.
 func (PickupRejectReason) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{5}
+	return file_knight_proto_rawDescGZIP(), []int{6}
 }
 
 // 近战攻击风格
@@ -533,11 +589,11 @@ func (x MeleeAttackStyle) String() string {
 }
 
 func (MeleeAttackStyle) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[6].Descriptor()
+	return file_knight_proto_enumTypes[7].Descriptor()
 }
 
 func (MeleeAttackStyle) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[6]
+	return &file_knight_proto_enumTypes[7]
 }
 
 func (x MeleeAttackStyle) Number() protoreflect.EnumNumber {
@@ -546,7 +602,7 @@ func (x MeleeAttackStyle) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MeleeAttackStyle.Descriptor instead.
 func (MeleeAttackStyle) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{6}
+	return file_knight_proto_rawDescGZIP(), []int{7}
 }
 
 // 跨角色技能化学反应 / 团队救援事件类型
@@ -564,6 +620,9 @@ const (
 	ComboEventKind_COMBO_CHARGER_WALL_STUN    ComboEventKind = 8  // 冲锋红线怪撞墙 2s 眩晕易伤破防
 	ComboEventKind_COMBO_HIVE_CRYSTALS_BROKEN ComboEventKind = 9  // 虚空母巢 3 枚水晶全破进入 4s 瘫痪易伤
 	ComboEventKind_COMBO_TWIN_SHIELD_BREAK    ComboEventKind = 10 // 冰火双子共鸣护盾/狂暴机制提示
+	ComboEventKind_COMBO_ELEMENT_SHATTER      ComboEventKind = 11 // 冰冻 × 灼烧/感电：超导碎冰（破冰爆裂 + 破甲易伤）
+	ComboEventKind_COMBO_ELEMENT_VENOM_BLAST  ComboEventKind = 12 // 中毒 × 灼烧：剧毒爆燃（毒火轰爆 + 瘟疫扩散）
+	ComboEventKind_COMBO_ELEMENT_OVERLOAD     ComboEventKind = 13 // 灼烧 × 感电：雷火过载（电磁爆破 + 击退短晕）
 )
 
 // Enum value maps for ComboEventKind.
@@ -580,6 +639,9 @@ var (
 		8:  "COMBO_CHARGER_WALL_STUN",
 		9:  "COMBO_HIVE_CRYSTALS_BROKEN",
 		10: "COMBO_TWIN_SHIELD_BREAK",
+		11: "COMBO_ELEMENT_SHATTER",
+		12: "COMBO_ELEMENT_VENOM_BLAST",
+		13: "COMBO_ELEMENT_OVERLOAD",
 	}
 	ComboEventKind_value = map[string]int32{
 		"COMBO_NONE":                 0,
@@ -593,6 +655,9 @@ var (
 		"COMBO_CHARGER_WALL_STUN":    8,
 		"COMBO_HIVE_CRYSTALS_BROKEN": 9,
 		"COMBO_TWIN_SHIELD_BREAK":    10,
+		"COMBO_ELEMENT_SHATTER":      11,
+		"COMBO_ELEMENT_VENOM_BLAST":  12,
+		"COMBO_ELEMENT_OVERLOAD":     13,
 	}
 )
 
@@ -607,11 +672,11 @@ func (x ComboEventKind) String() string {
 }
 
 func (ComboEventKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[7].Descriptor()
+	return file_knight_proto_enumTypes[8].Descriptor()
 }
 
 func (ComboEventKind) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[7]
+	return &file_knight_proto_enumTypes[8]
 }
 
 func (x ComboEventKind) Number() protoreflect.EnumNumber {
@@ -620,7 +685,7 @@ func (x ComboEventKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ComboEventKind.Descriptor instead.
 func (ComboEventKind) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{7}
+	return file_knight_proto_rawDescGZIP(), []int{8}
 }
 
 // 敌怪/Boss 攻击前摇预警类型
@@ -666,11 +731,11 @@ func (x TelegraphKind) String() string {
 }
 
 func (TelegraphKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[8].Descriptor()
+	return file_knight_proto_enumTypes[9].Descriptor()
 }
 
 func (TelegraphKind) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[8]
+	return &file_knight_proto_enumTypes[9]
 }
 
 func (x TelegraphKind) Number() protoreflect.EnumNumber {
@@ -679,7 +744,7 @@ func (x TelegraphKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TelegraphKind.Descriptor instead.
 func (TelegraphKind) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{8}
+	return file_knight_proto_rawDescGZIP(), []int{9}
 }
 
 // 敌怪/Boss 协作机制状态位掩码（EntityState.boss_mech_flags）
@@ -725,11 +790,11 @@ func (x BossMechFlag) String() string {
 }
 
 func (BossMechFlag) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[9].Descriptor()
+	return file_knight_proto_enumTypes[10].Descriptor()
 }
 
 func (BossMechFlag) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[9]
+	return &file_knight_proto_enumTypes[10]
 }
 
 func (x BossMechFlag) Number() protoreflect.EnumNumber {
@@ -738,7 +803,7 @@ func (x BossMechFlag) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BossMechFlag.Descriptor instead.
 func (BossMechFlag) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{9}
+	return file_knight_proto_rawDescGZIP(), []int{10}
 }
 
 // 敌方元素异常与控制状态位掩码（EntityState.element_status_mask）
@@ -784,11 +849,11 @@ func (x ElementStatusFlag) String() string {
 }
 
 func (ElementStatusFlag) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[10].Descriptor()
+	return file_knight_proto_enumTypes[11].Descriptor()
 }
 
 func (ElementStatusFlag) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[10]
+	return &file_knight_proto_enumTypes[11]
 }
 
 func (x ElementStatusFlag) Number() protoreflect.EnumNumber {
@@ -797,7 +862,7 @@ func (x ElementStatusFlag) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ElementStatusFlag.Descriptor instead.
 func (ElementStatusFlag) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{10}
+	return file_knight_proto_rawDescGZIP(), []int{11}
 }
 
 type LeftReason int32
@@ -827,11 +892,11 @@ func (x LeftReason) String() string {
 }
 
 func (LeftReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[11].Descriptor()
+	return file_knight_proto_enumTypes[12].Descriptor()
 }
 
 func (LeftReason) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[11]
+	return &file_knight_proto_enumTypes[12]
 }
 
 func (x LeftReason) Number() protoreflect.EnumNumber {
@@ -840,7 +905,7 @@ func (x LeftReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LeftReason.Descriptor instead.
 func (LeftReason) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{11}
+	return file_knight_proto_rawDescGZIP(), []int{12}
 }
 
 type GameOutcome int32
@@ -876,11 +941,11 @@ func (x GameOutcome) String() string {
 }
 
 func (GameOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[12].Descriptor()
+	return file_knight_proto_enumTypes[13].Descriptor()
 }
 
 func (GameOutcome) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[12]
+	return &file_knight_proto_enumTypes[13]
 }
 
 func (x GameOutcome) Number() protoreflect.EnumNumber {
@@ -889,7 +954,7 @@ func (x GameOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GameOutcome.Descriptor instead.
 func (GameOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{12}
+	return file_knight_proto_rawDescGZIP(), []int{13}
 }
 
 type EntityType int32
@@ -943,11 +1008,11 @@ func (x EntityType) String() string {
 }
 
 func (EntityType) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[13].Descriptor()
+	return file_knight_proto_enumTypes[14].Descriptor()
 }
 
 func (EntityType) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[13]
+	return &file_knight_proto_enumTypes[14]
 }
 
 func (x EntityType) Number() protoreflect.EnumNumber {
@@ -956,7 +1021,7 @@ func (x EntityType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EntityType.Descriptor instead.
 func (EntityType) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{13}
+	return file_knight_proto_rawDescGZIP(), []int{14}
 }
 
 // 战场交互物类型（仅 ENTITY_FIELD 使用）
@@ -1008,11 +1073,11 @@ func (x FieldKind) String() string {
 }
 
 func (FieldKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[14].Descriptor()
+	return file_knight_proto_enumTypes[15].Descriptor()
 }
 
 func (FieldKind) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[14]
+	return &file_knight_proto_enumTypes[15]
 }
 
 func (x FieldKind) Number() protoreflect.EnumNumber {
@@ -1021,7 +1086,7 @@ func (x FieldKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FieldKind.Descriptor instead.
 func (FieldKind) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{14}
+	return file_knight_proto_rawDescGZIP(), []int{15}
 }
 
 // 子弹强化/元素视觉类型（仅 ENTITY_PROJECTILE 使用；主视觉枚举，组合态详见 enhance_flags）
@@ -1064,11 +1129,11 @@ func (x ProjectileEnhanceKind) String() string {
 }
 
 func (ProjectileEnhanceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[15].Descriptor()
+	return file_knight_proto_enumTypes[16].Descriptor()
 }
 
 func (ProjectileEnhanceKind) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[15]
+	return &file_knight_proto_enumTypes[16]
 }
 
 func (x ProjectileEnhanceKind) Number() protoreflect.EnumNumber {
@@ -1077,7 +1142,7 @@ func (x ProjectileEnhanceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ProjectileEnhanceKind.Descriptor instead.
 func (ProjectileEnhanceKind) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{15}
+	return file_knight_proto_rawDescGZIP(), []int{16}
 }
 
 // 子弹与近战交互物增幅位掩码（EntityState.enhance_flags / MeleeEvent.enhance_flags）
@@ -1123,11 +1188,11 @@ func (x ProjectileEnhanceFlag) String() string {
 }
 
 func (ProjectileEnhanceFlag) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[16].Descriptor()
+	return file_knight_proto_enumTypes[17].Descriptor()
 }
 
 func (ProjectileEnhanceFlag) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[16]
+	return &file_knight_proto_enumTypes[17]
 }
 
 func (x ProjectileEnhanceFlag) Number() protoreflect.EnumNumber {
@@ -1136,7 +1201,7 @@ func (x ProjectileEnhanceFlag) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ProjectileEnhanceFlag.Descriptor instead.
 func (ProjectileEnhanceFlag) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{16}
+	return file_knight_proto_rawDescGZIP(), []int{17}
 }
 
 // 对齐 SRS §3.4 玩家状态；怪物/Boss 复用同一动画状态集
@@ -1185,11 +1250,11 @@ func (x EntityAnimState) String() string {
 }
 
 func (EntityAnimState) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[17].Descriptor()
+	return file_knight_proto_enumTypes[18].Descriptor()
 }
 
 func (EntityAnimState) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[17]
+	return &file_knight_proto_enumTypes[18]
 }
 
 func (x EntityAnimState) Number() protoreflect.EnumNumber {
@@ -1198,7 +1263,7 @@ func (x EntityAnimState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EntityAnimState.Descriptor instead.
 func (EntityAnimState) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{17}
+	return file_knight_proto_rawDescGZIP(), []int{18}
 }
 
 type InputButtons int32
@@ -1240,11 +1305,11 @@ func (x InputButtons) String() string {
 }
 
 func (InputButtons) Descriptor() protoreflect.EnumDescriptor {
-	return file_knight_proto_enumTypes[18].Descriptor()
+	return file_knight_proto_enumTypes[19].Descriptor()
 }
 
 func (InputButtons) Type() protoreflect.EnumType {
-	return &file_knight_proto_enumTypes[18]
+	return &file_knight_proto_enumTypes[19]
 }
 
 func (x InputButtons) Number() protoreflect.EnumNumber {
@@ -1253,10 +1318,10 @@ func (x InputButtons) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InputButtons.Descriptor instead.
 func (InputButtons) EnumDescriptor() ([]byte, []int) {
-	return file_knight_proto_rawDescGZIP(), []int{18}
+	return file_knight_proto_rawDescGZIP(), []int{19}
 }
 
-// PROTO_VERSION = 19（任何改动 +1，见文件头规则 2）
+// PROTO_VERSION = 21（任何改动 +1，见文件头规则 2）
 type HandshakeReq struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ProtoVersion   uint32                 `protobuf:"varint,1,opt,name=proto_version,json=protoVersion,proto3" json:"proto_version,omitempty"`
@@ -2306,6 +2371,7 @@ type DamageEvent struct {
 	Damage         int32                  `protobuf:"varint,6,opt,name=damage,proto3" json:"damage,omitempty"`                                       // 本次命中的实际扣血量（非负，含致死时按剩余 HP 截断），用于飘字
 	IsCrit         bool                   `protobuf:"varint,7,opt,name=is_crit,json=isCrit,proto3" json:"is_crit,omitempty"`                         // 是否为暴击伤害
 	ShieldAbsorbed int32                  `protobuf:"varint,8,opt,name=shield_absorbed,json=shieldAbsorbed,proto3" json:"shield_absorbed,omitempty"` // 本次命中由护盾吸收的伤害量（非负）
+	DamageFlags    uint32                 `protobuf:"varint,9,opt,name=damage_flags,json=damageFlags,proto3" json:"damage_flags,omitempty"`          // 伤害反馈细分位掩码（DamageFeedbackFlag）
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2392,6 +2458,13 @@ func (x *DamageEvent) GetIsCrit() bool {
 func (x *DamageEvent) GetShieldAbsorbed() int32 {
 	if x != nil {
 		return x.ShieldAbsorbed
+	}
+	return 0
+}
+
+func (x *DamageEvent) GetDamageFlags() uint32 {
+	if x != nil {
+		return x.DamageFlags
 	}
 	return 0
 }
@@ -3449,10 +3522,10 @@ func (x *TelegraphEvent) GetDurationSec() float32 {
 type TalentOffer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	StageMajor    uint32                 `protobuf:"varint,1,opt,name=stage_major,json=stageMajor,proto3" json:"stage_major,omitempty"`     // 刚完成的大关号（如 1）
-	StageMinor    uint32                 `protobuf:"varint,2,opt,name=stage_minor,json=stageMinor,proto3" json:"stage_minor,omitempty"`     // 刚完成的小关号（1-1/1-3/1-5/2-3/2-5）
+	StageMinor    uint32                 `protobuf:"varint,2,opt,name=stage_minor,json=stageMinor,proto3" json:"stage_minor,omitempty"`     // 刚完成的小关号（1-1/1-3/1-5/2-3/2-5/3-3）
 	NextMajor     uint32                 `protobuf:"varint,3,opt,name=next_major,json=nextMajor,proto3" json:"next_major,omitempty"`        // 即将进入的大关号
 	NextMinor     uint32                 `protobuf:"varint,4,opt,name=next_minor,json=nextMinor,proto3" json:"next_minor,omitempty"`        // 即将进入的小关号
-	OptionIds     []uint32               `protobuf:"varint,5,rep,packed,name=option_ids,json=optionIds,proto3" json:"option_ids,omitempty"` // 本玩家的 3 个候选局内天赋 ID（1..12）
+	OptionIds     []uint32               `protobuf:"varint,5,rep,packed,name=option_ids,json=optionIds,proto3" json:"option_ids,omitempty"` // 本玩家的 3 个候选局内天赋 ID（1..18）
 	TimeoutSec    float32                `protobuf:"fixed32,6,opt,name=timeout_sec,json=timeoutSec,proto3" json:"timeout_sec,omitempty"`    // 自动兜底倒计时总时长（默认 15.0s）
 	TotalVoters   uint32                 `protobuf:"varint,7,opt,name=total_voters,json=totalVoters,proto3" json:"total_voters,omitempty"`  // 本轮需要完成选择的存活玩家总数
 	OfferSeq      uint32                 `protobuf:"varint,8,opt,name=offer_seq,json=offerSeq,proto3" json:"offer_seq,omitempty"`           // 单调递增选择轮次序号（防重复/过期选择）
@@ -4199,7 +4272,7 @@ type EntityState struct {
 	EnhanceFlags      uint32                 `protobuf:"varint,31,opt,name=enhance_flags,json=enhanceFlags,proto3" json:"enhance_flags,omitempty"`                                                  // 仅 ENTITY_PROJECTILE：子弹多交互物增幅位掩码（ProjectileEnhanceFlag）
 	DownedRatio       float32                `protobuf:"fixed32,32,opt,name=downed_ratio,json=downedRatio,proto3" json:"downed_ratio,omitempty"`                                                    // 仅 ENTITY_PLAYER（ANIM_DOWNED）：剩余流血倒计时比例（0~1）
 	ReviveRatio       float32                `protobuf:"fixed32,33,opt,name=revive_ratio,json=reviveRatio,proto3" json:"revive_ratio,omitempty"`                                                    // 仅 ENTITY_PLAYER（ANIM_DOWNED）：当前被救援进度比例（0~1）
-	ElementStatusMask uint32                 `protobuf:"varint,34,opt,name=element_status_mask,json=elementStatusMask,proto3" json:"element_status_mask,omitempty"`                                 // 仅敌怪/Boss：当前元素异常与控制位掩码（ElementStatusFlag）
+	ElementStatusMask uint32                 `protobuf:"varint,34,opt,name=element_status_mask,json=elementStatusMask,proto3" json:"element_status_mask,omitempty"`                                 // 敌怪/Boss 当前元素异常与控制位掩码，或 ENTITY_PROJECTILE 自身元素属性位掩码（ElementStatusFlag）
 	ChargeRatio       float32                `protobuf:"fixed32,35,opt,name=charge_ratio,json=chargeRatio,proto3" json:"charge_ratio,omitempty"`                                                    // 仅 ENTITY_PLAYER：蓄力武器当前蓄力进度（0~1）
 	LinkedTargetId    uint32                 `protobuf:"varint,36,opt,name=linked_target_id,json=linkedTargetId,proto3" json:"linked_target_id,omitempty"`                                          // 仅敌怪/Boss：连线目标实体 ID（护盾图腾师→受保护友军 / 冰火双子互连）
 	BossMechFlags     uint32                 `protobuf:"varint,37,opt,name=boss_mech_flags,json=bossMechFlags,proto3" json:"boss_mech_flags,omitempty"`                                             // 仅敌怪/Boss：机制状态位掩码（BossMechFlag）
@@ -5435,7 +5508,7 @@ const file_knight_proto_rawDesc = "" +
 	"\rEntityDespawn\x12\x1d\n" +
 	"\n" +
 	"entity_ids\x18\x01 \x03(\rR\tentityIds\x12-\n" +
-	"\x06reason\x18\x02 \x01(\x0e2\x15.knight.DespawnReasonR\x06reason\"\xe6\x01\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x15.knight.DespawnReasonR\x06reason\"\x89\x02\n" +
 	"\vDamageEvent\x12\x1f\n" +
 	"\vattacker_id\x18\x01 \x01(\rR\n" +
 	"attackerId\x12\x1b\n" +
@@ -5445,7 +5518,8 @@ const file_knight_proto_rawDesc = "" +
 	"\x06new_hp\x18\x05 \x01(\x05R\x05newHp\x12\x16\n" +
 	"\x06damage\x18\x06 \x01(\x05R\x06damage\x12\x17\n" +
 	"\ais_crit\x18\a \x01(\bR\x06isCrit\x12'\n" +
-	"\x0fshield_absorbed\x18\b \x01(\x05R\x0eshieldAbsorbed\"9\n" +
+	"\x0fshield_absorbed\x18\b \x01(\x05R\x0eshieldAbsorbed\x12!\n" +
+	"\fdamage_flags\x18\t \x01(\rR\vdamageFlags\"9\n" +
 	"\tDoorState\x12,\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x16.knight.DoorStateValueR\x05state\"\xf3\x02\n" +
 	"\x0eRoomTransition\x12\x15\n" +
@@ -5804,7 +5878,13 @@ const file_knight_proto_rawDesc = "" +
 	"\x0eDESPAWN_KILLED\x10\x00\x12\x14\n" +
 	"\x10DESPAWN_CONSUMED\x10\x01\x12\x18\n" +
 	"\x14DESPAWN_LIFETIME_END\x10\x02\x12\x18\n" +
-	"\x14DESPAWN_ROOM_CLEANUP\x10\x03*0\n" +
+	"\x14DESPAWN_ROOM_CLEANUP\x10\x03*\xb4\x01\n" +
+	"\x12DamageFeedbackFlag\x12\x18\n" +
+	"\x14DAMAGE_FEEDBACK_NONE\x10\x00\x12\x1c\n" +
+	"\x18DAMAGE_FEEDBACK_DOT_BURN\x10\x01\x12\x1e\n" +
+	"\x1aDAMAGE_FEEDBACK_DOT_POISON\x10\x02\x12\"\n" +
+	"\x1eDAMAGE_FEEDBACK_VULNERABLE_AMP\x10\x04\x12\"\n" +
+	"\x1eDAMAGE_FEEDBACK_REACTION_BLAST\x10\b*0\n" +
 	"\x0eDoorStateValue\x12\x0f\n" +
 	"\vDOOR_LOCKED\x10\x00\x12\r\n" +
 	"\tDOOR_OPEN\x10\x01*\xd0\x01\n" +
@@ -5819,7 +5899,7 @@ const file_knight_proto_rawDesc = "" +
 	"\x10MELEE_STYLE_NONE\x10\x00\x12\x15\n" +
 	"\x11MELEE_STYLE_SLASH\x10\x01\x12\x16\n" +
 	"\x12MELEE_STYLE_THRUST\x10\x02\x12\x14\n" +
-	"\x10MELEE_STYLE_SLAM\x10\x03*\xaa\x02\n" +
+	"\x10MELEE_STYLE_SLAM\x10\x03*\x80\x03\n" +
 	"\x0eComboEventKind\x12\x0e\n" +
 	"\n" +
 	"COMBO_NONE\x10\x00\x12\x1b\n" +
@@ -5833,7 +5913,10 @@ const file_knight_proto_rawDesc = "" +
 	"\x17COMBO_CHARGER_WALL_STUN\x10\b\x12\x1e\n" +
 	"\x1aCOMBO_HIVE_CRYSTALS_BROKEN\x10\t\x12\x1b\n" +
 	"\x17COMBO_TWIN_SHIELD_BREAK\x10\n" +
-	"*\xb2\x01\n" +
+	"\x12\x19\n" +
+	"\x15COMBO_ELEMENT_SHATTER\x10\v\x12\x1d\n" +
+	"\x19COMBO_ELEMENT_VENOM_BLAST\x10\f\x12\x1a\n" +
+	"\x16COMBO_ELEMENT_OVERLOAD\x10\r*\xb2\x01\n" +
 	"\rTelegraphKind\x12\x12\n" +
 	"\x0eTELEGRAPH_NONE\x10\x00\x12\x19\n" +
 	"\x15TELEGRAPH_SNIPER_LINE\x10\x01\x12\x1d\n" +
@@ -5924,142 +6007,143 @@ func file_knight_proto_rawDescGZIP() []byte {
 	return file_knight_proto_rawDescData
 }
 
-var file_knight_proto_enumTypes = make([]protoimpl.EnumInfo, 19)
+var file_knight_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
 var file_knight_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_knight_proto_goTypes = []any{
 	(MsgId)(0),                  // 0: knight.MsgId
 	(ErrorCode)(0),              // 1: knight.ErrorCode
 	(RoomSessionState)(0),       // 2: knight.RoomSessionState
 	(DespawnReason)(0),          // 3: knight.DespawnReason
-	(DoorStateValue)(0),         // 4: knight.DoorStateValue
-	(PickupRejectReason)(0),     // 5: knight.PickupRejectReason
-	(MeleeAttackStyle)(0),       // 6: knight.MeleeAttackStyle
-	(ComboEventKind)(0),         // 7: knight.ComboEventKind
-	(TelegraphKind)(0),          // 8: knight.TelegraphKind
-	(BossMechFlag)(0),           // 9: knight.BossMechFlag
-	(ElementStatusFlag)(0),      // 10: knight.ElementStatusFlag
-	(LeftReason)(0),             // 11: knight.LeftReason
-	(GameOutcome)(0),            // 12: knight.GameOutcome
-	(EntityType)(0),             // 13: knight.EntityType
-	(FieldKind)(0),              // 14: knight.FieldKind
-	(ProjectileEnhanceKind)(0),  // 15: knight.ProjectileEnhanceKind
-	(ProjectileEnhanceFlag)(0),  // 16: knight.ProjectileEnhanceFlag
-	(EntityAnimState)(0),        // 17: knight.EntityAnimState
-	(InputButtons)(0),           // 18: knight.InputButtons
-	(*HandshakeReq)(nil),        // 19: knight.HandshakeReq
-	(*HandshakeAck)(nil),        // 20: knight.HandshakeAck
-	(*Heartbeat)(nil),           // 21: knight.Heartbeat
-	(*Error)(nil),               // 22: knight.Error
-	(*CreateRoomReq)(nil),       // 23: knight.CreateRoomReq
-	(*JoinRoomReq)(nil),         // 24: knight.JoinRoomReq
-	(*LeaveRoom)(nil),           // 25: knight.LeaveRoom
-	(*SetReady)(nil),            // 26: knight.SetReady
-	(*SetLoadout)(nil),          // 27: knight.SetLoadout
-	(*RoomChatReq)(nil),         // 28: knight.RoomChatReq
-	(*RoomChatPush)(nil),        // 29: knight.RoomChatPush
-	(*StartGame)(nil),           // 30: knight.StartGame
-	(*GetRoomListReq)(nil),      // 31: knight.GetRoomListReq
-	(*RoomSummary)(nil),         // 32: knight.RoomSummary
-	(*GetRoomListResp)(nil),     // 33: knight.GetRoomListResp
-	(*RoomStatePush)(nil),       // 34: knight.RoomStatePush
-	(*RoomMember)(nil),          // 35: knight.RoomMember
-	(*GameStart)(nil),           // 36: knight.GameStart
-	(*EntitySpawn)(nil),         // 37: knight.EntitySpawn
-	(*EntityDespawn)(nil),       // 38: knight.EntityDespawn
-	(*DamageEvent)(nil),         // 39: knight.DamageEvent
-	(*DoorState)(nil),           // 40: knight.DoorState
-	(*RoomTransition)(nil),      // 41: knight.RoomTransition
-	(*SpawnAssignment)(nil),     // 42: knight.SpawnAssignment
-	(*RoomLoaded)(nil),          // 43: knight.RoomLoaded
-	(*FloorNodeMeta)(nil),       // 44: knight.FloorNodeMeta
-	(*FloorLayout)(nil),         // 45: knight.FloorLayout
-	(*ItemPicked)(nil),          // 46: knight.ItemPicked
-	(*PickupRejected)(nil),      // 47: knight.PickupRejected
-	(*SkillEvent)(nil),          // 48: knight.SkillEvent
-	(*MeleeEvent)(nil),          // 49: knight.MeleeEvent
-	(*WaveSpawnPoint)(nil),      // 50: knight.WaveSpawnPoint
-	(*WaveWarning)(nil),         // 51: knight.WaveWarning
-	(*TelegraphEvent)(nil),      // 52: knight.TelegraphEvent
-	(*TalentOffer)(nil),         // 53: knight.TalentOffer
-	(*TalentSelect)(nil),        // 54: knight.TalentSelect
-	(*TalentChoiceSummary)(nil), // 55: knight.TalentChoiceSummary
-	(*TalentProgress)(nil),      // 56: knight.TalentProgress
-	(*BeamEvent)(nil),           // 57: knight.BeamEvent
-	(*ComboEvent)(nil),          // 58: knight.ComboEvent
-	(*PlayerLeft)(nil),          // 59: knight.PlayerLeft
-	(*GameResult)(nil),          // 60: knight.GameResult
-	(*PlayerResult)(nil),        // 61: knight.PlayerResult
-	(*EntityState)(nil),         // 62: knight.EntityState
-	(*Snapshot)(nil),            // 63: knight.Snapshot
-	(*InputCmd)(nil),            // 64: knight.InputCmd
-	(*InputBatch)(nil),          // 65: knight.InputBatch
-	(*Envelope)(nil),            // 66: knight.Envelope
+	(DamageFeedbackFlag)(0),     // 4: knight.DamageFeedbackFlag
+	(DoorStateValue)(0),         // 5: knight.DoorStateValue
+	(PickupRejectReason)(0),     // 6: knight.PickupRejectReason
+	(MeleeAttackStyle)(0),       // 7: knight.MeleeAttackStyle
+	(ComboEventKind)(0),         // 8: knight.ComboEventKind
+	(TelegraphKind)(0),          // 9: knight.TelegraphKind
+	(BossMechFlag)(0),           // 10: knight.BossMechFlag
+	(ElementStatusFlag)(0),      // 11: knight.ElementStatusFlag
+	(LeftReason)(0),             // 12: knight.LeftReason
+	(GameOutcome)(0),            // 13: knight.GameOutcome
+	(EntityType)(0),             // 14: knight.EntityType
+	(FieldKind)(0),              // 15: knight.FieldKind
+	(ProjectileEnhanceKind)(0),  // 16: knight.ProjectileEnhanceKind
+	(ProjectileEnhanceFlag)(0),  // 17: knight.ProjectileEnhanceFlag
+	(EntityAnimState)(0),        // 18: knight.EntityAnimState
+	(InputButtons)(0),           // 19: knight.InputButtons
+	(*HandshakeReq)(nil),        // 20: knight.HandshakeReq
+	(*HandshakeAck)(nil),        // 21: knight.HandshakeAck
+	(*Heartbeat)(nil),           // 22: knight.Heartbeat
+	(*Error)(nil),               // 23: knight.Error
+	(*CreateRoomReq)(nil),       // 24: knight.CreateRoomReq
+	(*JoinRoomReq)(nil),         // 25: knight.JoinRoomReq
+	(*LeaveRoom)(nil),           // 26: knight.LeaveRoom
+	(*SetReady)(nil),            // 27: knight.SetReady
+	(*SetLoadout)(nil),          // 28: knight.SetLoadout
+	(*RoomChatReq)(nil),         // 29: knight.RoomChatReq
+	(*RoomChatPush)(nil),        // 30: knight.RoomChatPush
+	(*StartGame)(nil),           // 31: knight.StartGame
+	(*GetRoomListReq)(nil),      // 32: knight.GetRoomListReq
+	(*RoomSummary)(nil),         // 33: knight.RoomSummary
+	(*GetRoomListResp)(nil),     // 34: knight.GetRoomListResp
+	(*RoomStatePush)(nil),       // 35: knight.RoomStatePush
+	(*RoomMember)(nil),          // 36: knight.RoomMember
+	(*GameStart)(nil),           // 37: knight.GameStart
+	(*EntitySpawn)(nil),         // 38: knight.EntitySpawn
+	(*EntityDespawn)(nil),       // 39: knight.EntityDespawn
+	(*DamageEvent)(nil),         // 40: knight.DamageEvent
+	(*DoorState)(nil),           // 41: knight.DoorState
+	(*RoomTransition)(nil),      // 42: knight.RoomTransition
+	(*SpawnAssignment)(nil),     // 43: knight.SpawnAssignment
+	(*RoomLoaded)(nil),          // 44: knight.RoomLoaded
+	(*FloorNodeMeta)(nil),       // 45: knight.FloorNodeMeta
+	(*FloorLayout)(nil),         // 46: knight.FloorLayout
+	(*ItemPicked)(nil),          // 47: knight.ItemPicked
+	(*PickupRejected)(nil),      // 48: knight.PickupRejected
+	(*SkillEvent)(nil),          // 49: knight.SkillEvent
+	(*MeleeEvent)(nil),          // 50: knight.MeleeEvent
+	(*WaveSpawnPoint)(nil),      // 51: knight.WaveSpawnPoint
+	(*WaveWarning)(nil),         // 52: knight.WaveWarning
+	(*TelegraphEvent)(nil),      // 53: knight.TelegraphEvent
+	(*TalentOffer)(nil),         // 54: knight.TalentOffer
+	(*TalentSelect)(nil),        // 55: knight.TalentSelect
+	(*TalentChoiceSummary)(nil), // 56: knight.TalentChoiceSummary
+	(*TalentProgress)(nil),      // 57: knight.TalentProgress
+	(*BeamEvent)(nil),           // 58: knight.BeamEvent
+	(*ComboEvent)(nil),          // 59: knight.ComboEvent
+	(*PlayerLeft)(nil),          // 60: knight.PlayerLeft
+	(*GameResult)(nil),          // 61: knight.GameResult
+	(*PlayerResult)(nil),        // 62: knight.PlayerResult
+	(*EntityState)(nil),         // 63: knight.EntityState
+	(*Snapshot)(nil),            // 64: knight.Snapshot
+	(*InputCmd)(nil),            // 65: knight.InputCmd
+	(*InputBatch)(nil),          // 66: knight.InputBatch
+	(*Envelope)(nil),            // 67: knight.Envelope
 }
 var file_knight_proto_depIdxs = []int32{
 	1,  // 0: knight.Error.code:type_name -> knight.ErrorCode
 	2,  // 1: knight.RoomSummary.state:type_name -> knight.RoomSessionState
-	32, // 2: knight.GetRoomListResp.rooms:type_name -> knight.RoomSummary
+	33, // 2: knight.GetRoomListResp.rooms:type_name -> knight.RoomSummary
 	2,  // 3: knight.RoomStatePush.state:type_name -> knight.RoomSessionState
-	35, // 4: knight.RoomStatePush.members:type_name -> knight.RoomMember
-	62, // 5: knight.EntitySpawn.entities:type_name -> knight.EntityState
+	36, // 4: knight.RoomStatePush.members:type_name -> knight.RoomMember
+	63, // 5: knight.EntitySpawn.entities:type_name -> knight.EntityState
 	3,  // 6: knight.EntityDespawn.reason:type_name -> knight.DespawnReason
-	4,  // 7: knight.DoorState.state:type_name -> knight.DoorStateValue
-	42, // 8: knight.RoomTransition.spawns:type_name -> knight.SpawnAssignment
-	44, // 9: knight.FloorLayout.nodes:type_name -> knight.FloorNodeMeta
-	5,  // 10: knight.PickupRejected.reason:type_name -> knight.PickupRejectReason
-	6,  // 11: knight.MeleeEvent.attack_style:type_name -> knight.MeleeAttackStyle
-	50, // 12: knight.WaveWarning.points:type_name -> knight.WaveSpawnPoint
-	8,  // 13: knight.TelegraphEvent.kind:type_name -> knight.TelegraphKind
-	55, // 14: knight.TalentProgress.choices:type_name -> knight.TalentChoiceSummary
-	7,  // 15: knight.ComboEvent.kind:type_name -> knight.ComboEventKind
-	11, // 16: knight.PlayerLeft.reason:type_name -> knight.LeftReason
-	12, // 17: knight.GameResult.outcome:type_name -> knight.GameOutcome
-	61, // 18: knight.GameResult.results:type_name -> knight.PlayerResult
-	13, // 19: knight.EntityState.type:type_name -> knight.EntityType
-	17, // 20: knight.EntityState.state:type_name -> knight.EntityAnimState
-	14, // 21: knight.EntityState.field_kind:type_name -> knight.FieldKind
-	15, // 22: knight.EntityState.projectile_enhance:type_name -> knight.ProjectileEnhanceKind
-	62, // 23: knight.Snapshot.entities:type_name -> knight.EntityState
-	64, // 24: knight.InputBatch.inputs:type_name -> knight.InputCmd
+	5,  // 7: knight.DoorState.state:type_name -> knight.DoorStateValue
+	43, // 8: knight.RoomTransition.spawns:type_name -> knight.SpawnAssignment
+	45, // 9: knight.FloorLayout.nodes:type_name -> knight.FloorNodeMeta
+	6,  // 10: knight.PickupRejected.reason:type_name -> knight.PickupRejectReason
+	7,  // 11: knight.MeleeEvent.attack_style:type_name -> knight.MeleeAttackStyle
+	51, // 12: knight.WaveWarning.points:type_name -> knight.WaveSpawnPoint
+	9,  // 13: knight.TelegraphEvent.kind:type_name -> knight.TelegraphKind
+	56, // 14: knight.TalentProgress.choices:type_name -> knight.TalentChoiceSummary
+	8,  // 15: knight.ComboEvent.kind:type_name -> knight.ComboEventKind
+	12, // 16: knight.PlayerLeft.reason:type_name -> knight.LeftReason
+	13, // 17: knight.GameResult.outcome:type_name -> knight.GameOutcome
+	62, // 18: knight.GameResult.results:type_name -> knight.PlayerResult
+	14, // 19: knight.EntityState.type:type_name -> knight.EntityType
+	18, // 20: knight.EntityState.state:type_name -> knight.EntityAnimState
+	15, // 21: knight.EntityState.field_kind:type_name -> knight.FieldKind
+	16, // 22: knight.EntityState.projectile_enhance:type_name -> knight.ProjectileEnhanceKind
+	63, // 23: knight.Snapshot.entities:type_name -> knight.EntityState
+	65, // 24: knight.InputBatch.inputs:type_name -> knight.InputCmd
 	0,  // 25: knight.Envelope.msg_id:type_name -> knight.MsgId
-	19, // 26: knight.Envelope.handshake_req:type_name -> knight.HandshakeReq
-	20, // 27: knight.Envelope.handshake_ack:type_name -> knight.HandshakeAck
-	21, // 28: knight.Envelope.heartbeat:type_name -> knight.Heartbeat
-	22, // 29: knight.Envelope.error:type_name -> knight.Error
-	23, // 30: knight.Envelope.create_room_req:type_name -> knight.CreateRoomReq
-	24, // 31: knight.Envelope.join_room_req:type_name -> knight.JoinRoomReq
-	25, // 32: knight.Envelope.leave_room:type_name -> knight.LeaveRoom
-	26, // 33: knight.Envelope.set_ready:type_name -> knight.SetReady
-	30, // 34: knight.Envelope.start_game:type_name -> knight.StartGame
-	34, // 35: knight.Envelope.room_state_push:type_name -> knight.RoomStatePush
-	36, // 36: knight.Envelope.game_start:type_name -> knight.GameStart
-	31, // 37: knight.Envelope.get_room_list_req:type_name -> knight.GetRoomListReq
-	33, // 38: knight.Envelope.get_room_list_resp:type_name -> knight.GetRoomListResp
-	27, // 39: knight.Envelope.set_loadout:type_name -> knight.SetLoadout
-	28, // 40: knight.Envelope.room_chat_req:type_name -> knight.RoomChatReq
-	29, // 41: knight.Envelope.room_chat_push:type_name -> knight.RoomChatPush
-	37, // 42: knight.Envelope.entity_spawn:type_name -> knight.EntitySpawn
-	38, // 43: knight.Envelope.entity_despawn:type_name -> knight.EntityDespawn
-	39, // 44: knight.Envelope.damage_event:type_name -> knight.DamageEvent
-	40, // 45: knight.Envelope.door_state:type_name -> knight.DoorState
-	41, // 46: knight.Envelope.room_transition:type_name -> knight.RoomTransition
-	43, // 47: knight.Envelope.room_loaded:type_name -> knight.RoomLoaded
-	46, // 48: knight.Envelope.item_picked:type_name -> knight.ItemPicked
-	59, // 49: knight.Envelope.player_left:type_name -> knight.PlayerLeft
-	60, // 50: knight.Envelope.game_result:type_name -> knight.GameResult
-	48, // 51: knight.Envelope.skill_event:type_name -> knight.SkillEvent
-	45, // 52: knight.Envelope.floor_layout:type_name -> knight.FloorLayout
-	47, // 53: knight.Envelope.pickup_rejected:type_name -> knight.PickupRejected
-	49, // 54: knight.Envelope.melee_event:type_name -> knight.MeleeEvent
-	51, // 55: knight.Envelope.wave_warning:type_name -> knight.WaveWarning
-	58, // 56: knight.Envelope.combo_event:type_name -> knight.ComboEvent
-	57, // 57: knight.Envelope.beam_event:type_name -> knight.BeamEvent
-	52, // 58: knight.Envelope.telegraph_event:type_name -> knight.TelegraphEvent
-	53, // 59: knight.Envelope.talent_offer:type_name -> knight.TalentOffer
-	54, // 60: knight.Envelope.talent_select:type_name -> knight.TalentSelect
-	56, // 61: knight.Envelope.talent_progress:type_name -> knight.TalentProgress
-	63, // 62: knight.Envelope.snapshot:type_name -> knight.Snapshot
-	65, // 63: knight.Envelope.input_batch:type_name -> knight.InputBatch
+	20, // 26: knight.Envelope.handshake_req:type_name -> knight.HandshakeReq
+	21, // 27: knight.Envelope.handshake_ack:type_name -> knight.HandshakeAck
+	22, // 28: knight.Envelope.heartbeat:type_name -> knight.Heartbeat
+	23, // 29: knight.Envelope.error:type_name -> knight.Error
+	24, // 30: knight.Envelope.create_room_req:type_name -> knight.CreateRoomReq
+	25, // 31: knight.Envelope.join_room_req:type_name -> knight.JoinRoomReq
+	26, // 32: knight.Envelope.leave_room:type_name -> knight.LeaveRoom
+	27, // 33: knight.Envelope.set_ready:type_name -> knight.SetReady
+	31, // 34: knight.Envelope.start_game:type_name -> knight.StartGame
+	35, // 35: knight.Envelope.room_state_push:type_name -> knight.RoomStatePush
+	37, // 36: knight.Envelope.game_start:type_name -> knight.GameStart
+	32, // 37: knight.Envelope.get_room_list_req:type_name -> knight.GetRoomListReq
+	34, // 38: knight.Envelope.get_room_list_resp:type_name -> knight.GetRoomListResp
+	28, // 39: knight.Envelope.set_loadout:type_name -> knight.SetLoadout
+	29, // 40: knight.Envelope.room_chat_req:type_name -> knight.RoomChatReq
+	30, // 41: knight.Envelope.room_chat_push:type_name -> knight.RoomChatPush
+	38, // 42: knight.Envelope.entity_spawn:type_name -> knight.EntitySpawn
+	39, // 43: knight.Envelope.entity_despawn:type_name -> knight.EntityDespawn
+	40, // 44: knight.Envelope.damage_event:type_name -> knight.DamageEvent
+	41, // 45: knight.Envelope.door_state:type_name -> knight.DoorState
+	42, // 46: knight.Envelope.room_transition:type_name -> knight.RoomTransition
+	44, // 47: knight.Envelope.room_loaded:type_name -> knight.RoomLoaded
+	47, // 48: knight.Envelope.item_picked:type_name -> knight.ItemPicked
+	60, // 49: knight.Envelope.player_left:type_name -> knight.PlayerLeft
+	61, // 50: knight.Envelope.game_result:type_name -> knight.GameResult
+	49, // 51: knight.Envelope.skill_event:type_name -> knight.SkillEvent
+	46, // 52: knight.Envelope.floor_layout:type_name -> knight.FloorLayout
+	48, // 53: knight.Envelope.pickup_rejected:type_name -> knight.PickupRejected
+	50, // 54: knight.Envelope.melee_event:type_name -> knight.MeleeEvent
+	52, // 55: knight.Envelope.wave_warning:type_name -> knight.WaveWarning
+	59, // 56: knight.Envelope.combo_event:type_name -> knight.ComboEvent
+	58, // 57: knight.Envelope.beam_event:type_name -> knight.BeamEvent
+	53, // 58: knight.Envelope.telegraph_event:type_name -> knight.TelegraphEvent
+	54, // 59: knight.Envelope.talent_offer:type_name -> knight.TalentOffer
+	55, // 60: knight.Envelope.talent_select:type_name -> knight.TalentSelect
+	57, // 61: knight.Envelope.talent_progress:type_name -> knight.TalentProgress
+	64, // 62: knight.Envelope.snapshot:type_name -> knight.Snapshot
+	66, // 63: knight.Envelope.input_batch:type_name -> knight.InputBatch
 	64, // [64:64] is the sub-list for method output_type
 	64, // [64:64] is the sub-list for method input_type
 	64, // [64:64] is the sub-list for extension type_name
@@ -6117,7 +6201,7 @@ func file_knight_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_knight_proto_rawDesc), len(file_knight_proto_rawDesc)),
-			NumEnums:      19,
+			NumEnums:      20,
 			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   0,

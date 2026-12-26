@@ -479,6 +479,15 @@ public static class ComboEventVfxResolver
             case ComboEventKind.ComboTwinShieldBreak:
                 info = new ComboEventVfxInfo(kind, "双子共鸣变动！", "fb923c", "38bdf8", ShowTopBanner: true);
                 return true;
+            case ComboEventKind.ComboElementShatter:
+                info = new ComboEventVfxInfo(kind, "超导碎冰 · 破甲!", "38bdf8", "e0f2fe", ShowTopBanner: false);
+                return true;
+            case ComboEventKind.ComboElementVenomBlast:
+                info = new ComboEventVfxInfo(kind, "剧毒爆燃 · 传染!", "4ade80", "f97316", ShowTopBanner: false);
+                return true;
+            case ComboEventKind.ComboElementOverload:
+                info = new ComboEventVfxInfo(kind, "雷火过载 · 眩晕!", "fb923c", "818cf8", ShowTopBanner: false);
+                return true;
             default:
                 info = default;
                 return false;
@@ -579,6 +588,90 @@ public static class EnemyDeathVfxResolver
     }
 }
 
+/// <summary>伤害反馈细分分类（区分直击、持续 DoT 跳伤、破甲易伤增幅与元素反应爆发，严格零伤害数字）。</summary>
+public enum DamageFeedbackKind
+{
+    DirectHit = 0,
+    BurnDoT = 1,
+    PoisonDoT = 2,
+    VulnerableDirectHit = 3,
+    ReactionBlast = 4,
+}
+
+/// <summary>伤害反馈表现规格（纯 C#，可直接单元测试）。</summary>
+public readonly record struct DamageFeedbackSpec(
+    DamageFeedbackKind Kind,
+    bool TriggerCameraTrauma,
+    bool TriggerFullHitFlash,
+    bool PlayHitSound,
+    string PrimaryColorHex,
+    string SecondaryColorHex,
+    float SmokeScaleMultiplier);
+
+/// <summary>伤害反馈表现解析器（纯 C#，可脱离 Godot 单元测试）。</summary>
+public static class DamageFeedbackResolver
+{
+    public static DamageFeedbackSpec Resolve(uint damageFlags, bool isCrit, bool isLocalTarget)
+    {
+        if ((damageFlags & (uint)DamageFeedbackFlag.DamageFeedbackDotBurn) != 0u)
+        {
+            return new DamageFeedbackSpec(
+                DamageFeedbackKind.BurnDoT,
+                TriggerCameraTrauma: false,
+                TriggerFullHitFlash: false,
+                PlayHitSound: false,
+                PrimaryColorHex: "f97316",
+                SecondaryColorHex: "fef08a",
+                SmokeScaleMultiplier: 0.55f);
+        }
+
+        if ((damageFlags & (uint)DamageFeedbackFlag.DamageFeedbackDotPoison) != 0u)
+        {
+            return new DamageFeedbackSpec(
+                DamageFeedbackKind.PoisonDoT,
+                TriggerCameraTrauma: false,
+                TriggerFullHitFlash: false,
+                PlayHitSound: false,
+                PrimaryColorHex: "4ade80",
+                SecondaryColorHex: "dcfce7",
+                SmokeScaleMultiplier: 0.55f);
+        }
+
+        if ((damageFlags & (uint)DamageFeedbackFlag.DamageFeedbackReactionBlast) != 0u)
+        {
+            return new DamageFeedbackSpec(
+                DamageFeedbackKind.ReactionBlast,
+                TriggerCameraTrauma: false,
+                TriggerFullHitFlash: true,
+                PlayHitSound: false,
+                PrimaryColorHex: "e879f9",
+                SecondaryColorHex: "fef08a",
+                SmokeScaleMultiplier: 0.90f);
+        }
+
+        if (!isLocalTarget && (damageFlags & (uint)DamageFeedbackFlag.DamageFeedbackVulnerableAmp) != 0u)
+        {
+            return new DamageFeedbackSpec(
+                DamageFeedbackKind.VulnerableDirectHit,
+                TriggerCameraTrauma: true,
+                TriggerFullHitFlash: true,
+                PlayHitSound: true,
+                PrimaryColorHex: "e879f9",
+                SecondaryColorHex: "facc15",
+                SmokeScaleMultiplier: 1.25f);
+        }
+
+        return new DamageFeedbackSpec(
+            DamageFeedbackKind.DirectHit,
+            TriggerCameraTrauma: true,
+            TriggerFullHitFlash: true,
+            PlayHitSound: true,
+            PrimaryColorHex: isLocalTarget ? "ff6b6b" : (isCrit ? "fbbf24" : "ffe066"),
+            SecondaryColorHex: "ffffff",
+            SmokeScaleMultiplier: 1.0f);
+    }
+}
+
 /// <summary>
 /// 战斗特效与音效管理器：
 /// - 战斗伤害不显示具体数字，仅以受击火花 / 暴击星爆 / 护盾蓝光与音效反馈
@@ -597,6 +690,9 @@ public partial class BattleVfxAndAudio : Node2D
     private readonly Queue<EnemyCorpseRemnantNode> _corpseRemnants = new();
     private Shader? _hitFlashShader;
     private bool _hitFlashShaderLoaded;
+
+    /// <summary>纯视觉微顿帧开关（由 BattleAtmosphereDirector 按帧同步，仅暂停瞬态特效动画，不影响网络同步）。</summary>
+    public bool VisualFrozen { get; set; }
 
     private const string FxCircularSlash = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/CircularSlash/SpriteSheet.png";
     private const string FxSlashCurved = "res://Textures/Ninja Adventure - Asset Pack/FX/Attack/SlashCurved/SpriteSheet.png";
@@ -622,13 +718,33 @@ public partial class BattleVfxAndAudio : Node2D
         int damage,
         bool isLocalTarget,
         bool isCrit = false,
-        int shieldAbsorbed = 0)
+        int shieldAbsorbed = 0,
+        uint damageFlags = 0u)
     {
         if (damage <= 0 && shieldAbsorbed > 0)
         {
             SpawnImpactEffect(godotPos, new Color("60a5fa"), false);
             SoundComponent.Instance?.PlaySound(SoundId.Hit);
             return;
+        }
+
+        var feedback = DamageFeedbackResolver.Resolve(damageFlags, isCrit, isLocalTarget);
+        var primary = new Color(feedback.PrimaryColorHex);
+        var secondary = new Color(feedback.SecondaryColorHex);
+
+        switch (feedback.Kind)
+        {
+            case DamageFeedbackKind.BurnDoT:
+                SpawnPixelSparks(godotPos + new Vector2(0f, -6f), -MathF.PI * 0.5f, primary, secondary, 3, 34f, 65f);
+                return;
+
+            case DamageFeedbackKind.PoisonDoT:
+                SpawnPixelSparks(godotPos + new Vector2(0f, -6f), -MathF.PI * 0.5f, primary, secondary, 3, 30f, 65f);
+                return;
+
+            case DamageFeedbackKind.ReactionBlast:
+                SpawnPixelSparks(godotPos, 0f, primary, secondary, 4, 52f, 360f);
+                return;
         }
 
         var showCrit = isCrit && !isLocalTarget;
@@ -645,7 +761,43 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnImpactEffect(godotPos, impactColor, false);
         }
 
-        SoundComponent.Instance?.PlaySound(SoundId.Hit);
+        if (feedback.Kind == DamageFeedbackKind.VulnerableDirectHit)
+        {
+            SpawnPixelSparks(godotPos, 0f, primary, secondary, 6, 58f, 360f);
+        }
+
+        if (feedback.PlayHitSound)
+            SoundComponent.Instance?.PlaySound(SoundId.Hit);
+    }
+
+    /// <summary>友方子弹穿过队友部署场域（战旗/棱镜/光盾）的即时强化闪烁与清脆音效。</summary>
+    public void SpawnFieldPassSpark(Vector2 godotPos, uint newlyAddedEnhanceFlags, bool playChime)
+    {
+        if (!godotPos.IsFinite())
+            return;
+
+        Color primary;
+        Color secondary;
+        if ((newlyAddedEnhanceFlags & (uint)ProjectileEnhanceFlag.EnhanceFlagFlame) != 0u)
+        {
+            primary = new Color("fb923c");
+            secondary = new Color("fef08a");
+        }
+        else if ((newlyAddedEnhanceFlags & (uint)ProjectileEnhanceFlag.EnhanceFlagThunder) != 0u)
+        {
+            primary = new Color("fde047");
+            secondary = new Color("38bdf8");
+        }
+        else
+        {
+            primary = new Color("e879f9");
+            secondary = new Color("faf5ff");
+        }
+
+        SpawnPixelSparks(godotPos, 0f, primary, secondary, 7, 54f, 360f);
+        SpawnSpriteSheetFx(godotPos, FxMagicSpark, 4, 24f, 0f, primary, 1f);
+        if (playChime)
+            SoundComponent.Instance?.PlaySound(SoundId.Magic2);
     }
 
     /// <summary>反弹等离子球撞墙弹射火花与轻脆回弹音效。</summary>
@@ -802,6 +954,7 @@ public partial class BattleVfxAndAudio : Node2D
             {
                 Position = godotPos,
                 ZIndex = 46,
+                SelfModulate = new Color(1.38f, 1.38f, 1.38f, 1f),
             };
             AddChild(slamNode);
 
@@ -835,6 +988,9 @@ public partial class BattleVfxAndAudio : Node2D
             {
                 Position = godotPos,
                 ZIndex = 48,
+                SelfModulate = (isThunder || enhanceVisual != MeleeEnhanceVisualKind.None)
+                    ? new Color(1.48f, 1.48f, 1.48f, 1f)
+                    : Colors.White,
             };
             AddChild(thrustNode);
 
@@ -866,6 +1022,9 @@ public partial class BattleVfxAndAudio : Node2D
             {
                 Position = godotPos,
                 ZIndex = 48,
+                SelfModulate = (isLightsaber || enhanceVisual != MeleeEnhanceVisualKind.None)
+                    ? new Color(1.48f, 1.48f, 1.48f, 1f)
+                    : Colors.White,
             };
             AddChild(slashNode);
 
@@ -1038,6 +1197,36 @@ public partial class BattleVfxAndAudio : Node2D
                 SoundComponent.Instance?.PlaySound(SoundId.Magic2);
                 SoundComponent.Instance?.PlaySound(SoundId.Fireball);
                 break;
+
+            case ComboEventKind.ComboElementShatter:
+                // 冰晶破盾碎裂（纯非数字像素爆发与音效）
+                SpawnSpriteSheetFx(godotPos, FxShieldBlue, 6, 20f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxMagicSparkCircle, 6, 18f, 0f, secondary, BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos, 0f, secondary, primary, 16, 82f, 360f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -26f), info.BannerText, secondary, 1.12f, lifetime: 1.08f, driftRange: 5f);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic2);
+                SoundComponent.Instance?.PlaySound(SoundId.Hit);
+                break;
+
+            case ComboEventKind.ComboElementVenomBlast:
+                // 毒火剧烈爆燃（双色像素爆炸 + 毒烟，绝无伤害数字）
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 22f, 0f, secondary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxSmokeCircular, 8, 18f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos, 0f, primary, secondary, 18, 88f, 360f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -26f), info.BannerText, primary, 1.14f, lifetime: 1.08f, driftRange: 5f);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+                SoundComponent.Instance?.PlaySound(SoundId.Magic1);
+                break;
+
+            case ComboEventKind.ComboElementOverload:
+                // 雷火电磁过载（雷暴 + 火焰像素爆发，绝无伤害数字）
+                SpawnSpriteSheetFx(godotPos, FxThunder, 8, 22f, 0f, secondary, BattlePixelScale.Sprite);
+                SpawnSpriteSheetFx(godotPos, FxExplosion, 9, 22f, 0f, primary, BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos, 0f, primary, secondary, 18, 86f, 360f);
+                SpawnFloatingText(godotPos + new Vector2(0f, -26f), info.BannerText, new Color("fef08a"), 1.14f, lifetime: 1.08f, driftRange: 5f);
+                SoundComponent.Instance?.PlaySound(SoundId.MeleeThunder);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+                break;
         }
     }
 
@@ -1097,6 +1286,20 @@ public partial class BattleVfxAndAudio : Node2D
             SpawnSpriteSheetFx(godotPos + new Vector2(-14f, -8f), FxSmoke, 6, 22f, 0f, smokeTint, BattlePixelScale.Sprite);
             SpawnSpriteSheetFx(godotPos + new Vector2(14f, 8f), FxSmoke, 6, 22f, 0f, smokeTint, BattlePixelScale.Sprite);
             SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+
+            // Boss 击杀二段/三段延迟连环像素爆散（纯视觉，不动 Engine.TimeScale）
+            AddChild(new DelayedBurstNode(0.10f, () =>
+            {
+                SpawnSpriteSheetFx(godotPos + new Vector2(-18f, -12f), FxExplosion, 9, 24f, 0f, new Color("fde047"), BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos + new Vector2(-18f, -12f), 0f, new Color("fb923c"), Colors.White, 10, 74f, 360f);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+            }));
+            AddChild(new DelayedBurstNode(0.22f, () =>
+            {
+                SpawnSpriteSheetFx(godotPos + new Vector2(18f, 10f), FxExplosion, 9, 24f, 0f, new Color("fb923c"), BattlePixelScale.Sprite);
+                SpawnPixelSparks(godotPos + new Vector2(18f, 10f), 0f, new Color("fef08a"), new Color("f97316"), 12, 82f, 360f);
+                SoundComponent.Instance?.PlaySound(SoundId.Fireball);
+            }));
         }
 
         // 2×2 像素网格对齐火星
@@ -1383,13 +1586,42 @@ public partial class BattleVfxAndAudio : Node2D
 
     private static Vector2 Snap2(Vector2 p) => new(Snap2(p.X), Snap2(p.Y));
 
+    /// <summary>多人化学反应瞬间的高光双色共鸣连携弧（连接触发者与搭档至反应核心，0.42s HDR 发光）。</summary>
+    public void SpawnCoopResonanceTether(
+        Vector2 actorPos,
+        Vector2 epicenterPos,
+        Color primary,
+        Color secondary,
+        Vector2? partnerPos = null)
+    {
+        if (!actorPos.IsFinite() || !epicenterPos.IsFinite())
+            return;
+
+        var validPartner = partnerPos.HasValue && partnerPos.Value.IsFinite() ? partnerPos : null;
+        var tether = new CoopResonanceTetherNode(actorPos, epicenterPos, validPartner, primary, secondary, 0.42f)
+        {
+            ZIndex = 53,
+            SelfModulate = new Color(1.70f, 1.70f, 1.70f, 1f),
+        };
+        AddChild(tether);
+    }
+
     private void SpawnSpriteSheetFx(Vector2 pos, string texturePath, int hframes, float fps, float rotation, Color tint, float scale = BattlePixelScale.Sprite)
     {
         var tex = LoadCachedTexture(texturePath);
         if (tex == null)
             return;
 
-        var fx = new SpriteSheetFxNode(tex, hframes, fps, rotation, tint, scale) { Position = pos };
+        var isEnergySheet = texturePath == FxExplosion
+            || texturePath == FxThunder
+            || texturePath == FxMagicSpark
+            || texturePath == FxMagicSparkCircle
+            || texturePath == FxShieldBlue;
+        var fx = new SpriteSheetFxNode(tex, hframes, fps, rotation, tint, scale)
+        {
+            Position = pos,
+            SelfModulate = isEnergySheet ? new Color(1.45f, 1.45f, 1.45f, 1f) : Colors.White,
+        };
         AddChild(fx);
     }
 
@@ -1571,6 +1803,8 @@ public partial class BattleVfxAndAudio : Node2D
 
         public override void _Process(double delta)
         {
+            if (GetParent() is BattleVfxAndAudio { VisualFrozen: true })
+                return;
             _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
             var frame = (int)(_elapsed * _fps);
             if (frame >= Hframes)
@@ -1592,6 +1826,7 @@ public partial class BattleVfxAndAudio : Node2D
         public SparkBurstNode(Color color, int count, float maxSpeed)
         {
             _color = color;
+            SelfModulate = new Color(1.55f, 1.55f, 1.55f, 1f);
             _sparks = new (Vector2, float, float)[count];
             for (var i = 0; i < count; i++)
             {
@@ -1604,6 +1839,8 @@ public partial class BattleVfxAndAudio : Node2D
 
         public override void _Process(double delta)
         {
+            if (GetParent() is BattleVfxAndAudio { VisualFrozen: true })
+                return;
             _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
             if (_elapsed >= Lifetime)
             {
@@ -2153,6 +2390,8 @@ public partial class BattleVfxAndAudio : Node2D
 
         public override void _Process(double delta)
         {
+            if (GetParent() is BattleVfxAndAudio { VisualFrozen: true })
+                return;
             _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
             if (_elapsed >= _duration || _frames.Length == 0)
             {
@@ -2172,6 +2411,7 @@ public partial class BattleVfxAndAudio : Node2D
 
         public PixelSparkNode(float dirRad, Color mainColor, Color accentColor, int count, float maxSpeed, float spreadDeg)
         {
+            SelfModulate = new Color(1.55f, 1.55f, 1.55f, 1f);
             _particles = new (Vector2, Vector2, Color, float)[count];
             var spreadRad = spreadDeg * (MathF.PI / 180f);
             for (var i = 0; i < count; i++)
@@ -2186,6 +2426,8 @@ public partial class BattleVfxAndAudio : Node2D
 
         public override void _Process(double delta)
         {
+            if (GetParent() is BattleVfxAndAudio { VisualFrozen: true })
+                return;
             var dt = (float)Math.Clamp(delta, 0.0, 0.1);
             _elapsed += dt;
             if (_elapsed >= Lifetime)
@@ -2303,6 +2545,7 @@ public partial class BattleVfxAndAudio : Node2D
             _primary = primary;
             _secondary = secondary;
             _duration = Math.Max(0.12f, duration);
+            SelfModulate = new Color(1.62f, 1.62f, 1.62f, 1f);
         }
 
         public override void _Process(double delta)
@@ -2347,6 +2590,7 @@ public partial class BattleVfxAndAudio : Node2D
             _emerald = emerald;
             _gold = gold;
             _duration = Math.Max(0.2f, duration);
+            SelfModulate = new Color(1.52f, 1.52f, 1.52f, 1f);
         }
 
         public override void _Process(double delta)
@@ -2493,6 +2737,7 @@ public partial class BattleVfxAndAudio : Node2D
             _dualTone = dualTone;
             _duration = Math.Max(0.08f, duration);
             _widthMultiplier = Math.Clamp(widthMultiplier, 0.6f, 2.5f);
+            SelfModulate = new Color(1.82f, 1.82f, 1.82f, 1f);
         }
 
         public override void _Process(double delta)
@@ -2656,6 +2901,7 @@ public partial class BattleVfxAndAudio : Node2D
             _primary = primary;
             _secondary = secondary;
             _duration = Math.Max(0.10f, duration);
+            SelfModulate = new Color(1.72f, 1.72f, 1.72f, 1f);
         }
 
         public override void _Process(double delta)
@@ -3078,6 +3324,117 @@ public partial class BattleVfxAndAudio : Node2D
             DrawCircle(_start, orbR, _secondary with { A = 0.35f * strobe });
             DrawArc(_start, orbR * (1.25f - 0.5f * t), 0f, Mathf.Tau, 24, _primary with { A = 0.95f * strobe }, 2.6f);
             DrawCircle(_start, 5f + 5f * t, _core with { A = strobe });
+        }
+    }
+
+    /// <summary>轻量延迟回调节点（用于 Boss 击杀多段像素连环爆散，严格不动 Engine.TimeScale）。</summary>
+    private sealed partial class DelayedBurstNode : Node
+    {
+        private readonly float _delaySec;
+        private readonly Action _callback;
+        private float _elapsed;
+        private bool _fired;
+
+        public DelayedBurstNode(float delaySec, Action callback)
+        {
+            _delaySec = MathF.Max(0.01f, delaySec);
+            _callback = callback;
+        }
+
+        public override void _Process(double delta)
+        {
+            if (_fired)
+                return;
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _delaySec)
+            {
+                _fired = true;
+                _callback();
+                QueueFree();
+            }
+        }
+    }
+
+    /// <summary>跨角色化学反应双色 HDR 共鸣连携弧（连接触发者/搭档至反应核心，零伤害数字）。</summary>
+    private sealed partial class CoopResonanceTetherNode : Node2D
+    {
+        private readonly Vector2 _actorPos;
+        private readonly Vector2 _epicenterPos;
+        private readonly Vector2? _partnerPos;
+        private readonly Color _primary;
+        private readonly Color _secondary;
+        private readonly float _duration;
+        private float _elapsed;
+
+        public CoopResonanceTetherNode(
+            Vector2 actorPos,
+            Vector2 epicenterPos,
+            Vector2? partnerPos,
+            Color primary,
+            Color secondary,
+            float duration)
+        {
+            _actorPos = actorPos;
+            _epicenterPos = epicenterPos;
+            _partnerPos = partnerPos;
+            _primary = primary;
+            _secondary = secondary;
+            _duration = MathF.Max(0.14f, duration);
+        }
+
+        public override void _Process(double delta)
+        {
+            _elapsed += (float)Math.Clamp(delta, 0.0, 0.1);
+            if (_elapsed >= _duration)
+            {
+                QueueFree();
+                return;
+            }
+            QueueRedraw();
+        }
+
+        public override void _Draw()
+        {
+            var t = Math.Clamp(_elapsed / _duration, 0f, 1f);
+            var alpha = t < 0.2f ? t / 0.2f : (1f - (t - 0.2f) / 0.8f);
+            var seed = (int)(_elapsed * 26f);
+
+            if (_actorPos.DistanceSquaredTo(_epicenterPos) > 16f)
+                DrawResonanceArc(_actorPos, _epicenterPos, _primary, _secondary, seed, alpha);
+            if (_partnerPos.HasValue && _partnerPos.Value.DistanceSquaredTo(_epicenterPos) > 16f)
+                DrawResonanceArc(_partnerPos.Value, _epicenterPos, _secondary, _primary, seed + 5, alpha);
+
+            // 爆心 2px 网格十字星芒
+            var ep = Snap2(_epicenterPos);
+            var s = t < 0.45f ? 8f : 4f;
+            DrawRect(new Rect2(ep.X - s * 0.5f, ep.Y - s * 0.5f, s, s), Colors.White with { A = alpha });
+            DrawRect(new Rect2(ep.X - s * 1.5f, ep.Y - 1f, s * 3f, 2f), _primary with { A = alpha * 0.9f });
+            DrawRect(new Rect2(ep.X - 1f, ep.Y - s * 1.5f, 2f, s * 3f), _secondary with { A = alpha * 0.9f });
+        }
+
+        private void DrawResonanceArc(Vector2 a, Vector2 b, Color outerCol, Color coreCol, int seed, float alpha)
+        {
+            var diff = b - a;
+            var len = diff.Length();
+            if (len < 4f)
+                return;
+            var dir = diff / len;
+            var perp = new Vector2(-dir.Y, dir.X);
+            const int segs = 10;
+            var prev = a;
+            for (var i = 1; i <= segs; i++)
+            {
+                var frac = (float)i / segs;
+                var env = MathF.Sin(frac * MathF.PI);
+                var wave = MathF.Sin(frac * MathF.PI * 2.5f - _elapsed * 18f) * 8.5f * env;
+                var jag = i == segs ? 0f : (((i + seed) & 1) == 0 ? 1.8f : -1.8f) * env;
+                var next = a.Lerp(b, frac) + perp * (wave + jag);
+                DrawLine(prev, next, outerCol with { A = 0.72f * alpha }, 4.5f * alpha + 1.0f);
+                DrawLine(prev, next, coreCol with { A = 0.96f * alpha }, 1.8f * alpha + 0.6f);
+                prev = next;
+            }
+            var sa = Snap2(a);
+            DrawRect(new Rect2(sa.X - 3f, sa.Y - 3f, 6f, 6f), coreCol with { A = alpha });
         }
     }
 }

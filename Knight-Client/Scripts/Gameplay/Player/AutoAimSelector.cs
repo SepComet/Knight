@@ -12,6 +12,7 @@ public enum AutoAimTargetKind
     None = 0,
     Enemy = 1,
     Destructible = 2,
+    Ally = 3,
 }
 
 /// <summary>自动瞄准候选实体快照（纯值对象，与场景树解耦）。</summary>
@@ -19,7 +20,8 @@ public readonly record struct AutoAimCandidate(
     uint EntityId,
     AutoAimTargetKind Kind,
     Vector2 Position,
-    bool Alive = true);
+    bool Alive = true,
+    float HealthRatio = 1.0f);
 
 /// <summary>自动瞄准决策输出（仅决定初始发射角 aim_angle，服务端仍生成独立飞行子弹，绝非 Hitscan）。</summary>
 public readonly record struct AutoAimResult(
@@ -32,6 +34,7 @@ public readonly record struct AutoAimResult(
 
     public string TargetKindName => TargetKind switch
     {
+        AutoAimTargetKind.Ally => "ally",
         AutoAimTargetKind.Enemy => "enemy",
         AutoAimTargetKind.Destructible => "destructible",
         _ => "none",
@@ -39,7 +42,8 @@ public readonly record struct AutoAimResult(
 }
 
 /// <summary>
-/// 移动端自动瞄准 3 级优先级决策器（纯 C#，可直接单元测试）：
+/// 移动端自动瞄准 4 级优先级决策器（纯 C#，可直接单元测试）：
+/// 0. 缺血/缺盾的存活站立队友（仅持有圣光医疗枪等医疗武器时进入候选，血盾比例最低优先、近似时最近优先）；
 /// 1. 敌对怪物 / Boss（最近优先，距离 &lt;= maxRange）；
 /// 2. 可破坏矿石（ENTITY_DESTRUCTIBLE，最近优先，仅在无敌怪时锁定，方便单键挖矿）；
 /// 3. 当前摇杆移动方向（无目标且移动向量非零时沿移动方向瞄准；静止且无目标则保持当前朝向）。
@@ -49,6 +53,7 @@ public static class AutoAimSelector
     public static float DefaultMaxRangeWorldTiles => GameCatalog.Global.AutoAimMaxRange;
     private static float MoveDeadzoneSq => GameCatalog.Global.MoveInputDeadzoneSq;
     private const float CoincidentEpsilonSq = 1e-8f;
+    private const float AllyPriorityRatioTieEpsilon = 0.05f;
 
     public static AutoAimResult Select(
         Vector2 origin,
@@ -64,6 +69,10 @@ public static class AutoAimSelector
 
         if (candidates != null && candidates.Count > 0 && maxRangeSq > 0f)
         {
+            AutoAimCandidate? bestAlly = null;
+            var bestAllyRatio = float.PositiveInfinity;
+            var bestAllyDistSq = float.PositiveInfinity;
+
             AutoAimCandidate? bestEnemy = null;
             var bestEnemyDistSq = float.PositiveInfinity;
 
@@ -84,7 +93,19 @@ public static class AutoAimSelector
                 if (distSq > maxRangeSq)
                     continue;
 
-                if (c.Kind == AutoAimTargetKind.Enemy)
+                if (c.Kind == AutoAimTargetKind.Ally)
+                {
+                    var ratio = float.IsFinite(c.HealthRatio) ? Math.Clamp(c.HealthRatio, 0f, 1f) : 1f;
+                    if (!bestAlly.HasValue
+                        || ratio < bestAllyRatio - AllyPriorityRatioTieEpsilon
+                        || (MathF.Abs(ratio - bestAllyRatio) <= AllyPriorityRatioTieEpsilon && distSq < bestAllyDistSq))
+                    {
+                        bestAllyRatio = ratio;
+                        bestAllyDistSq = distSq;
+                        bestAlly = c;
+                    }
+                }
+                else if (c.Kind == AutoAimTargetKind.Enemy)
                 {
                     if (distSq < bestEnemyDistSq)
                     {
@@ -100,6 +121,13 @@ public static class AutoAimSelector
                         bestDestructible = c;
                     }
                 }
+            }
+
+            if (bestAlly.HasValue)
+            {
+                var target = bestAlly.Value;
+                var aim = ComputeAimAngle(origin, target.Position, safeFacing);
+                return new AutoAimResult(aim, target.EntityId, AutoAimTargetKind.Ally, target.Position);
             }
 
             if (bestEnemy.HasValue)
